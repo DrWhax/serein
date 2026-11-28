@@ -262,8 +262,9 @@ public actor StickerService {
     }
 
     /// Runs the queued work: downloads from storage sync / sync messages, reference resolution.
-    public func register(on jobs: JobQueue) async {
-        self.jobs = jobs
+    /// `notify`: the queue to poke when sticker actions enqueue follow-up jobs (defaults to `jobs`).
+    public func register(on jobs: JobQueue, notify: JobQueue? = nil) async {
+        self.jobs = notify ?? jobs
         await jobs.register(StickerPackDownloadJob.queueType) { [self] job in
             let p = try JSONDecoder().decode(StickerPackDownloadJob.self, from: job.data)
             try await self.download(packId: p.packId, packKey: p.packKey, finalStatus: StickerPackStatus(rawValue: p.finalStatus) ?? .downloaded,

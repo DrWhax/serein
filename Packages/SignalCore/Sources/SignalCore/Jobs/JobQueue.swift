@@ -47,6 +47,7 @@ public actor JobQueue {
 
     let database: SignalDatabase
     let policy: RetryPolicy
+    let onPoke: (@Sendable () -> Void)?
     var handlers: [String: Handler] = [:]
     var failureHandlers: [String: FailureHandler] = [:]
     var attempts: [String: Int] = [:]
@@ -60,9 +61,10 @@ public actor JobQueue {
     public nonisolated let events: AsyncStream<JobEvent>
     let sink: AsyncStream<JobEvent>.Continuation
 
-    public init(database: SignalDatabase, policy: RetryPolicy = RetryPolicy()) {
+    public init(database: SignalDatabase, policy: RetryPolicy = RetryPolicy(), onPoke: (@Sendable () -> Void)? = nil) {
         self.database = database
         self.policy = policy
+        self.onPoke = onPoke
         (events, sink) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
     }
 
@@ -119,7 +121,10 @@ public actor JobQueue {
     }
 
     /// Wakes the run loop (new job committed).
-    public nonisolated func poke() { Task { await self.wake() } }
+    public nonisolated func poke() {
+        Task { await self.wake() }
+        onPoke?()
+    }
 
     func wake() {
         waiter?.resume()

@@ -54,6 +54,9 @@ public actor SignalClient {
     public struct Session: Sendable {
         public let account: Account
         public let jobs: JobQueue
+        /// Dedicated queue for bulk sticker pack downloads / operations so they never head-of-line
+        /// block outgoing messages, receipts or storage sync.
+        public let stickerJobs: JobQueue
         public let messenger: Messenger
         public let receiver: MessageReceiver
         public let profiles: ProfileService
@@ -171,6 +174,7 @@ public actor SignalClient {
         if let session {
             await session.maintenance.stopAndWait()
             await session.jobs.stopAndWait()
+            await session.stickerJobs.stopAndWait()
             await session.downloads.stopAndWait()
         }
         await preKeys?.value
@@ -201,7 +205,10 @@ public actor SignalClient {
             await stopWorkers()
             session = nil
         }
-        let jobs = JobQueue(database: database)
+        // Sticker pack downloads run on their own JobQueue over the same `jobs` table (disjoint
+        // queueTypes), so dozens of packs queued after link-and-sync never stall outgoing messages.
+        let stickerJobs = JobQueue(database: database)
+        let jobs = JobQueue(database: database, onPoke: { Task { await stickerJobs.wake() } })
         let http = HTTPClient(rootCertificatesDER: endpoints.rootCertificatesDER)
         let store = try AttachmentStore(root: directory.appendingPathComponent("attachments"))
         let services = AttachmentServices(store: store, uploader: AttachmentUploader(http: http, forms: socket), media: media)
@@ -219,10 +226,11 @@ public actor SignalClient {
         let stickers = StickerService(account: account, database: database, http: http, endpoints: endpoints, store: store, media: media, parser: parser)
         let profiles = ProfileService(account: account, database: database, socket: socket, http: http, cdn0: endpoints.cdnURLs[0], store: store)
         await messenger.register()
-        await stickers.register(on: jobs)
+        await stickers.register(on: stickerJobs, notify: jobs)
         await storage.register(on: jobs)
         await contactSync.register(on: jobs)
         await jobs.start()
+        await stickerJobs.start()
         let receiver = MessageReceiver(account: account, database: database, trustRoots: trustRoots, parser: parser, jobs: jobs,
                                        groupRefresher: { await groups.refreshForMessage(masterKey: $0, revision: $1, groupChange: $2, timestamp: $3) })
         let params = config.serverPublicParams
@@ -252,7 +260,7 @@ public actor SignalClient {
         let maintenance = Maintenance(database: database, store: store, keyTransparency: keyTransparency)
         // A deleted message's attachment files go as soon as its rows do.
         PendingFileDeleter.install(pool: database.pool, store: store)
-        session = Session(account: account, jobs: jobs, messenger: messenger, receiver: receiver, profiles: profiles, storage: storage,
+        session = Session(account: account, jobs: jobs, stickerJobs: stickerJobs, messenger: messenger, receiver: receiver, profiles: profiles, storage: storage,
                           groups: groups, stickers: stickers, downloads: downloads, attachmentStore: store, http: http,
                           discovery: ContactDiscovery(net: net, database: database, socket: socket),
                           usernames: UsernameService(account: account, database: database, socket: socket),

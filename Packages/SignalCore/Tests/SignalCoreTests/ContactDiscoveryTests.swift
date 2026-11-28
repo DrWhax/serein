@@ -115,6 +115,47 @@ import Testing
         await queue.stop()
     }
 
+    @Test func separateQueuesDoNotHeadOfLineBlock() async throws {
+        let (db, _) = try LinkedClient.temporaryDatabase()
+        let slow = JobQueue(database: db)
+        let fast = JobQueue(database: db, onPoke: { Task { await slow.wake() } })
+        struct Gate { var started = false; var waiter: CheckedContinuation<Void, Never>?; var release: CheckedContinuation<Void, Never>? }
+        let gate = Mutex(Gate())
+        let fastRan = Mutex(false)
+        await slow.register("sticker") { _ in
+            gate.withLock { g -> CheckedContinuation<Void, Never>? in
+                g.started = true
+                defer { g.waiter = nil }
+                return g.waiter
+            }?.resume()
+            await withCheckedContinuation { c in gate.withLock { $0.release = c } }
+        }
+        await fast.register("conversation") { _ in
+            fastRan.withLock { $0 = true }
+        }
+        try await db.pool.write { db in
+            _ = try JobQueue.insert(db, queueType: "sticker", payload: Payload(n: 1))
+        }
+        await slow.start()
+        await fast.start()
+        await withCheckedContinuation { c in
+            let already = gate.withLock { g -> Bool in
+                if g.started { return true }
+                g.waiter = c
+                return false
+            }
+            if already { c.resume() }
+        }
+        // Enqueue a conversation job behind the in-flight sticker job: it must run immediately.
+        try await fast.enqueue(queueType: "conversation", payload: Payload(n: 2))
+        try await fast.waitUntilIdle(timeout: .seconds(5))
+        #expect(fastRan.withLock { $0 } == true)
+        gate.withLock { defer { $0.release = nil }; return $0.release }?.resume()
+        try await slow.waitUntilIdle(timeout: .seconds(5))
+        await fast.stopAndWait()
+        await slow.stopAndWait()
+    }
+
     @Test func messagePadding() throws {
         // Desktop padMessage: (n + 2) rounded up to a multiple of 80, minus 1.
         for (n, expected) in [(0, 79), (77, 79), (78, 79), (79, 159), (158, 159), (159, 239)] {
