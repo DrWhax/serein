@@ -1,12 +1,12 @@
 #if os(Linux)
-import SwiftUI
+@_spi(Qt) import SwiftUI
 
 public struct RemoteVideoView: View {
     let source: (any CallVideoFrameSource)?
     let fit: VideoRenderer.Fit
     let maxWidth, maxHeight: Int
     let onSize: ((Int, Int) -> Void)?
-    @State private var image: RGBAImage?
+    @State private var surface = QtLiveRasterSource()
 
     public init(source: (any CallVideoFrameSource)?, fit: VideoRenderer.Fit = .cover, maxWidth: Int = CallVideoConstants.maxFrame.width,
                 maxHeight: Int = CallVideoConstants.maxFrame.height, onSize: ((Int, Int) -> Void)? = nil) {
@@ -23,12 +23,9 @@ public struct RemoteVideoView: View {
     }
 
     public var body: some View {
-        ZStack {
-            Color.clear
-            if let image { PixelImage(image, fit: fit == .cover ? .cover : .contain) }
-        }
+        QtLiveRasterView(source: surface, fit: fit == .cover ? .cover : .contain)
         .task(id: Feed(source: source.map(ObjectIdentifier.init), width: maxWidth, height: maxHeight)) {
-            image = nil
+            surface.clear()
             guard let source, (1...CallVideoConstants.maxFrame.width).contains(maxWidth),
                   (1...CallVideoConstants.maxFrame.height).contains(maxHeight) else { return }
             var buffer = [UInt8](repeating: 0, count: maxWidth * maxHeight * 4)
@@ -37,7 +34,7 @@ public struct RemoteVideoView: View {
                 if let size = source.receiveVideoFrame(into: &buffer, maxWidth: maxWidth, maxHeight: maxHeight),
                    (1...maxWidth).contains(size.width), (1...maxHeight).contains(size.height),
                    size.width * size.height * 4 <= buffer.count {
-                    image = RGBAImage(width: size.width, height: size.height, pixels: Data(buffer.prefix(size.width * size.height * 4)))
+                    surface.present(rgba8: Data(buffer.prefix(size.width * size.height * 4)), width: size.width, height: size.height)
                     let measured = CGSize(width: size.width, height: size.height)
                     if measured != previous {
                         previous = measured
@@ -46,22 +43,47 @@ public struct RemoteVideoView: View {
                 }
                 do { try await Task.sleep(for: .milliseconds(16)) } catch { break }
             }
+            surface.clear()
         }
     }
 }
 
-@MainActor @Observable public final class LocalVideoModel {
+@MainActor public final class LocalVideoModel {
     public private(set) var current: VideoPlanes?
-    public private(set) var image: RGBAImage?
+    let surface = QtLiveRasterSource()
+    private var pending: CapturedFrame?
+    private var worker: Task<Void, Never>?
+    private var generation: UInt64 = 0
     public init() {}
+
+    /// Coalesces to the latest frame, converts NV12 → RGBA off the main thread, and pushes
+    /// directly to the Qt RasterWidget without triggering SwiftUI layout or material blur.
     public func present(_ frame: CapturedFrame) {
-        let planes = frame.planes
-        current = planes
-        image = VideoRenderer.image(planes, mirrored: true)
+        pending = frame
+        guard worker == nil else { return }
+        let gen = generation
+        worker = Task { [weak self] in
+            while let self, !Task.isCancelled, self.generation == gen, let next = self.pending {
+                self.pending = nil
+                let rendered = await Task.detached(priority: .userInitiated) {
+                    VideoRenderer.nv12Image(width: next.width, height: next.height, nv12: next.nv12, mirrored: true, bgra: true)
+                }.value
+                guard self.generation == gen else { break }
+                if let rendered {
+                    self.surface.present(bgra8: rendered.pixels, width: rendered.width, height: rendered.height)
+                }
+            }
+            if let self, self.generation == gen { self.worker = nil }
+        }
     }
+
     public func clear() {
+        generation &+= 1
+        pending = nil
+        worker?.cancel()
+        worker = nil
         current = nil
-        image = nil
+        surface.clear()
     }
 }
 
@@ -73,10 +95,7 @@ public struct LocalVideoView: View {
         self.fit = fit
     }
     public var body: some View {
-        ZStack {
-            Color.clear
-            if let image = model.image { PixelImage(image, fit: fit == .cover ? .cover : .contain) }
-        }
+        QtLiveRasterView(source: model.surface, fit: fit == .cover ? .cover : .contain)
     }
 }
 #endif

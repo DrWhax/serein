@@ -38,7 +38,7 @@ SereinCameraOpen serein_capture_from_remote(int fd, const char *node, uint32_t n
     g_autoptr(GError) error = NULL;
     g_autoptr(GstElement) source = NULL, rate = NULL;
     capture->pipeline = gst_parse_launch("pipewiresrc name=source ! video/x-raw,width=(int)[2,8192],height=(int)[2,8192] ! "
-        "videoconvert ! videoscale ! videorate name=rate drop-only=true ! appsink name=sink max-buffers=1 drop=true sync=false", &error);
+        "videorate name=rate drop-only=true ! videoconvert ! videoscale ! appsink name=sink max-buffers=1 drop=true sync=false", &error);
     if (error || !capture->pipeline) goto failed;
     source = gst_bin_get_by_name(GST_BIN(capture->pipeline), "source");
     rate = gst_bin_get_by_name(GST_BIN(capture->pipeline), "rate");

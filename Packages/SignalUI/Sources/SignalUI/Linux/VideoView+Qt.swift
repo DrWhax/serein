@@ -1,5 +1,5 @@
 #if os(Linux)
-import SwiftUI
+@_spi(Qt) import SwiftUI
 
 extension VideoPlaybackEngine {
     func framesForDisplay() -> AsyncStream<VideoPlanes?> {
@@ -19,7 +19,7 @@ public struct VideoView: View {
     let fit: VideoRenderer.Fit
     let background: Color
     @Environment(\.displayScale) var displayScale
-    @State private var image: RGBAImage?
+    @State private var surface = QtLiveRasterSource()
 
     public init(engine: VideoPlaybackEngine, fit: VideoRenderer.Fit = .contain, background: Color = .black) {
         self.engine = engine
@@ -30,7 +30,7 @@ public struct VideoView: View {
     public var body: some View {
         ZStack {
             background
-            if let image { PixelImage(image, fit: fit == .cover ? .cover : .contain) }
+            QtLiveRasterView(source: surface, fit: fit == .cover ? .cover : .contain)
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             if let wanted = Self.displaySize(CGSize(width: size.width * displayScale, height: size.height * displayScale), cover: fit == .cover) {
@@ -40,8 +40,18 @@ public struct VideoView: View {
         .task(id: ObjectIdentifier(engine)) {
             for await frame in engine.framesForDisplay() {
                 if Task.isCancelled { break }
-                image = frame.flatMap { VideoRenderer.image($0, rotation: engine.rotation) }
+                let rotation = engine.rotation
+                let rendered = await Task.detached(priority: .userInitiated) {
+                    frame.flatMap { VideoRenderer.image($0, rotation: rotation, bgra: true) }
+                }.value
+                if Task.isCancelled { break }
+                if let rendered {
+                    surface.present(bgra8: rendered.pixels, width: rendered.width, height: rendered.height)
+                } else {
+                    surface.clear()
+                }
             }
+            surface.clear()
         }
     }
 
