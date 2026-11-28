@@ -19,7 +19,7 @@ mkdir -p "$root"/tmp/.X11-unix "$root"/proc "$root"/sys/devices/system/cpu "$roo
 for path in bin lib $loader usr/bin/python3 usr/bin/python3.12 usr/lib/python3.12 \
     usr/lib/swift/linux/*.so* usr/local/lib/libsqlcipher.so* usr/local/lib/serein/workers \
     "usr/lib/$triplet" usr/share/alsa usr/share/ca-certificates usr/share/fontconfig \
-    usr/share/fonts usr/share/glib-2.0/schemas usr/share/locale usr/share/qt6 usr/share/zoneinfo \
+    usr/share/fonts usr/share/glib-2.0/schemas usr/share/locale usr/share/pipewire usr/share/qt6 usr/share/zoneinfo \
     usr/share/X11 usr/share/mime usr/share/doc usr/share/polkit-1/actions/org.signalsafe.SignalSafe.policy \
     etc/ssl/certs etc/fonts etc/alsa etc/ld.so.cache etc/ld.so.conf etc/ld.so.conf.d etc/hosts \
     etc/host.conf etc/services etc/gai.conf etc/nsswitch.conf etc/passwd etc/group etc/os-release \
