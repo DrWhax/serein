@@ -83,7 +83,12 @@ public final class XPCChannel: Sendable {
         // window. Otherwise a timed-out or cancelled reader can stop at once.
         let stop: @Sendable () -> Void = {
             if late == nil { socket.interrupt() }
-            else { DispatchQueue.global().asyncAfter(deadline: .now() + 5) { socket.interrupt() } }
+            else {
+                Thread.detachNewThread {
+                    Thread.sleep(forTimeInterval: 5)
+                    socket.interrupt()
+                }
+            }
         }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (caller: CheckedContinuation<T, Error>) in
@@ -92,7 +97,10 @@ public final class XPCChannel: Sendable {
                     do { try await Task.sleep(for: deadline) } catch { return }
                     outcome.finish(.failure(XPCServiceError.timedOut), first: stop)
                 })
-                DispatchQueue.global().async {
+                // Confined Linux processes run with HAVE_DISPATCH_WORKQ_MONITORING=0 (fixed
+                // libdispatch pool): blocking socket I/O must stay off DispatchQueue.global()
+                // so concurrent requests cannot starve GRDB and Swift Concurrency.
+                Thread.detachNewThread {
                     defer { session.requests.remove(socket) }
                     do {
                         let reply = try self.exchange(message, on: socket, maxReply: maxReply)
@@ -123,7 +131,7 @@ public final class XPCChannel: Sendable {
     public func sendSync(_ payload: Data, timeout: Duration, maxReply: Int) throws -> Data {
         let (session, socket) = try begin()
         let reply = SyncReply()
-        DispatchQueue.global().async {
+        Thread.detachNewThread {
             defer { session.requests.remove(socket) }
             do {
                 let received = try self.exchange(.init(payload: payload), on: socket, maxReply: maxReply)

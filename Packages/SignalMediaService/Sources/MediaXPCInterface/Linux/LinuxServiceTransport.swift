@@ -209,27 +209,31 @@ public enum XPCServer {
         let capacity = DispatchSemaphore(value: 32)
         while let session = try? Socket(serein_accept_channel(listener.fd, 0, token.high, token.low)) {
             guard capacity.wait(timeout: .now()) == .success else { continue }
-            DispatchQueue.global().async {
+            // Confined Linux workers run with HAVE_DISPATCH_WORKQ_MONITORING=0 (fixed
+            // libdispatch pool): blocking accept/read/write must stay off DispatchQueue.global()
+            // or nproc in-flight sockets starve Swift Concurrency and deadlock the service.
+            Thread.detachNewThread {
                 defer { capacity.signal() }
                 guard let handler = try? make() else { return }
                 let active = ActiveRequests()
                 defer { active.end(); handler.sessionEnded() }
                 while let request = try? Socket(serein_accept_channel(session.fd, 1, 0, 0)) {
                     guard active.insert(request) else { continue }
-                    DispatchQueue.global().async {
-                        do {
-                            let message = try XPCMessage.read(from: request, maxPayload: handler.maxRequestBytes)
-                            Task {
-                                let reply: XPCMessage
-                                do { reply = try await handler.reply(to: message) }
-                                catch { reply = .init(error: String(describing: error)) }
-                                DispatchQueue.global().async {
-                                    defer { active.remove(request) }
-                                    try? reply.write(to: request)
-                                }
-                            }
-                        } catch {
-                            active.remove(request)
+                    Thread.detachNewThread {
+                        defer { active.remove(request) }
+                        guard let message = try? XPCMessage.read(from: request, maxPayload: handler.maxRequestBytes) else { return }
+                        let done = DispatchSemaphore(value: 0)
+                        let result = Mutex<XPCMessage?>(nil)
+                        Task {
+                            let reply: XPCMessage
+                            do { reply = try await handler.reply(to: message) }
+                            catch { reply = .init(error: String(describing: error)) }
+                            result.withLock { $0 = reply }
+                            done.signal()
+                        }
+                        done.wait()
+                        if let reply = result.withLock({ $0 }) {
+                            try? reply.write(to: request)
                         }
                     }
                 }
@@ -245,7 +249,7 @@ public final class EndpointService: XPCMessageHandler {
         guard requirement == .fetcher else { exit(78) }
         let endpoint = XPCEndpoint(high: .random(in: .min ... .max), low: .random(in: .min ... .max))
         self.endpoint = endpoint
-        DispatchQueue.global().async {
+        Thread.detachNewThread {
             XPCServer.listen(.fetcherToParser, token: endpoint, sessions: { handler })
         }
     }

@@ -43,13 +43,15 @@ public final class LinuxHTTPRequest: Sendable {
         }
     }
 
-    // GIO's blocking calls run on the dispatch I/O worker pool. Task cancellation
-    // interrupts the native connect, TLS handshake, header wait or stream read.
+    // GIO's blocking calls must stay off DispatchQueue.global(): the confined desktop
+    // runs with HAVE_DISPATCH_WORKQ_MONITORING=0 (fixed libdispatch pool), so nproc
+    // concurrent network waits would starve libdispatch and Swift Concurrency. Task
+    // cancellation interrupts the native connect, TLS handshake, header wait or read.
     private func io<Result: Sendable>(_ work: @escaping @Sendable (UInt64) throws -> Result) async throws -> Result {
         try await withTaskCancellationHandler {
             try Task.checkCancellation()
             return try await withCheckedThrowingContinuation { continuation in
-                DispatchQueue.global(qos: .utility).async {
+                Thread.detachNewThread {
                     continuation.resume(with: Swift.Result { try self.lock.withLock { try work(self.id) } })
                 }
             }
