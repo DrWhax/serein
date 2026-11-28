@@ -394,8 +394,10 @@ public enum ConversationQueries {
         let id: String = row["id"]
         let json = (try? MessageStore.jsonObject(row["json"] ?? "{}")) ?? [:]
         let kind: ConversationSummary.Kind = (row["type"] as String?) == "group" ? .group : .private
+        // `isStory IS 0` (true of every type asked for) lets messages_conversation_no_story_id
+        // give the rows in order: without it the whole conversation is read and sorted.
         let last = lastMessage ? try Row.fetchOne(db, sql: """
-            SELECT \(messageColumns) FROM messages WHERE conversationId = ? AND type IN ('incoming', 'outgoing')
+            SELECT \(messageColumns) FROM messages WHERE conversationId = ? AND isStory IS 0 AND type IN ('incoming', 'outgoing')
             ORDER BY received_at DESC, sent_at DESC LIMIT 1
             """, arguments: [id]).map { row in
                 var m = message(row)
@@ -541,7 +543,8 @@ public enum ConversationQueries {
         }
         return try Row.fetchAll(db, sql: """
             SELECT \(messageColumns) FROM messages
-            WHERE conversationId = ? AND type IN ('incoming', 'outgoing', \(TimelineNotice.types.map { "'\($0)'" }.joined(separator: ", "))) AND received_at < ?
+            WHERE conversationId = ? AND isStory IS 0
+              AND type IN ('incoming', 'outgoing', \(TimelineNotice.types.map { "'\($0)'" }.joined(separator: ", "))) AND received_at < ?
             ORDER BY received_at DESC, sent_at DESC LIMIT ?
             """, arguments: [conversationId, before, limit]).map(message).reversed().map { m in
                 var m = m
@@ -692,8 +695,20 @@ public enum ConversationQueries {
 
 extension SignalDatabase {
     /// `fetch` now and after every commit that changes what it read, until the consumer stops.
+    /// GRDB fetches such an observation (its region recorded anew each time) on the writer,
+    /// after the commit: keep it for cheap reads; give the heavy ones their tables.
     public func observe<T: Sendable & Equatable>(_ fetch: @escaping @Sendable (Database) throws -> T) -> AsyncThrowingStream<T, Error> {
-        let values = ValueObservation.tracking(fetch).removeDuplicates().values(in: pool)
+        stream(ValueObservation.tracking(fetch))
+    }
+
+    /// `fetch` now and after every commit to one of `tables`, read from a snapshot: it never
+    /// holds up writes. `tables` must name every table `fetch` may read.
+    public func observe<T: Sendable & Equatable>(tables: [String], _ fetch: @escaping @Sendable (Database) throws -> T) -> AsyncThrowingStream<T, Error> {
+        stream(ValueObservation.tracking(regions: tables.map { Table($0) }, fetch: fetch))
+    }
+
+    func stream<T: Sendable & Equatable>(_ observation: ValueObservation<ValueReducers.Fetch<T>>) -> AsyncThrowingStream<T, Error> {
+        let values = observation.removeDuplicates().values(in: pool)
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -705,13 +720,17 @@ extension SignalDatabase {
         }
     }
 
-    public func inboxUpdates() -> AsyncThrowingStream<[ConversationSummary], Error> { observe(ConversationQueries.inbox) }
+    /// Conversation summaries read the items (pins, our ACI, blocked lists), the conversations
+    /// (groups' state too), their messages and the last message's attachments.
+    static let summaryTables = ["items", "conversations", "messages", "message_attachments"]
 
-    public func contactUpdates() -> AsyncThrowingStream<[String: ContactInfo], Error> { observe(ConversationQueries.contacts) }
+    public func inboxUpdates() -> AsyncThrowingStream<[ConversationSummary], Error> { observe(tables: Self.summaryTables, ConversationQueries.inbox) }
+
+    public func contactUpdates() -> AsyncThrowingStream<[String: ContactInfo], Error> { observe(tables: ["conversations"], ConversationQueries.contacts) }
 
     public func chatFolderUpdates() -> AsyncThrowingStream<[ChatFolder], Error> { observe { try ChatFolderStore.current($0) } }
 
-    public func composableUpdates() -> AsyncThrowingStream<[ConversationSummary], Error> { observe(ConversationQueries.composable) }
+    public func composableUpdates() -> AsyncThrowingStream<[ConversationSummary], Error> { observe(tables: Self.summaryTables, ConversationQueries.composable) }
 
     public func unseen(conversationId: String) async throws -> UnseenSummary? {
         try await pool.read { try ConversationQueries.unseen($0, conversationId: conversationId) }

@@ -693,11 +693,12 @@ extension CallingService: CallControl {
         Task {
             let cutoff = Int64(Date().timeIntervalSince1970 * 1000) - 60_000
             let report = try? await db.pool.read { db -> String in
+                // The last week only: an imported history holds every message ever sent.
                 let stuck = try Row.fetchAll(db, sql: """
                     SELECT m.sent_at, c.type AS kind, m.hasAttachments, length(m.body) AS len, m.json ->> '$.sendStateByConversationId' AS states
                     FROM messages m JOIN conversations c ON c.id = m.conversationId
-                    WHERE m.type = 'outgoing' AND m.json LIKE '%"Pending"%' AND m.sent_at < ? ORDER BY m.sent_at DESC LIMIT 5
-                    """, arguments: [cutoff])
+                    WHERE m.type = 'outgoing' AND m.json LIKE '%"Pending"%' AND m.sent_at < ? AND m.sent_at > ? ORDER BY m.sent_at DESC LIMIT 5
+                    """, arguments: [cutoff, cutoff - 7 * 86_400_000])
                 let jobs = try Row.fetchAll(db, sql: "SELECT queueType, count(*) AS n FROM jobs GROUP BY queueType")
                 let lines = stuck.map { r -> String in
                     let states = (r["states"] as String?) ?? ""

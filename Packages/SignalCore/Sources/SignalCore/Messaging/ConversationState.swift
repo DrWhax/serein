@@ -21,6 +21,12 @@ enum ConversationState {
         serviceId == ourAci || json["systemGivenName"] != nil || json["systemFamilyName"] != nil || (json["profileSharing"] as? Bool ?? false)
     }
 
+    /// Upstream's conditions, one OR: trusted, or a message of ours, or messages from before
+    /// message requests, or an empty private chat (unless ignored), or an empty whitelisted
+    /// group, or a group invitation awaiting approval. The inbox asks this of every
+    /// conversation after every change, so the cheap ones come first and the history is only
+    /// asked whether it holds a message (no count: `type` is in no index, so a count reads
+    /// every row of the conversation).
     static func isAccepted(_ db: Database, conversationId: String, ourAci: String, ignoreEmptyConvo: Bool = false) throws -> Bool {
         guard let row = try Row.fetchOne(db, sql: "SELECT type, serviceId, json FROM conversations WHERE id = ?", arguments: [conversationId]) else { return false }
         let json = try MessageStore.jsonObject(row["json"])
@@ -28,25 +34,22 @@ enum ConversationState {
         if serviceId == ourAci { return true }
         if json["removalStage"] != nil { return false }
         if json["messageRequestResponseType"] as? Int == MessageRequestResponse.accept.rawValue { return true }
+        if json["messageCountBeforeMessageRequests"] as? Int ?? 0 > 0 { return true }
         let isGroup = (row["type"] as String?) == "group"
-        if isGroup, let g = try GroupStore.load(db, conversationId: conversationId), g.state?.isPendingApproval(ourAci) == true { return true }
-        let sent = try Int.fetchOne(db, sql: "SELECT count(*) FROM messages WHERE conversationId = ? AND type = 'outgoing'", arguments: [conversationId]) ?? 0
-        let total = try Int.fetchOne(db, sql: "SELECT count(*) FROM messages WHERE conversationId = ? AND type IN ('incoming', 'outgoing')",
-                                     arguments: [conversationId]) ?? 0
-        let before = json["messageCountBeforeMessageRequests"] as? Int ?? 0
-        var trusted: Bool
         if isGroup {
-            trusted = false
             if let addedBy = json["addedBy"] as? String,
-               let a = try Row.fetchOne(db, sql: "SELECT serviceId, json FROM conversations WHERE id = ?", arguments: [addedBy]) {
-                trusted = isTrusted(db, privateConversation: try MessageStore.jsonObject(a["json"]), serviceId: a["serviceId"], ourAci: ourAci)
-            }
-        } else {
-            trusted = isTrusted(db, privateConversation: json, serviceId: serviceId, ourAci: ourAci)
+               let a = try Row.fetchOne(db, sql: "SELECT serviceId, json FROM conversations WHERE id = ?", arguments: [addedBy]),
+               isTrusted(db, privateConversation: try MessageStore.jsonObject(a["json"]), serviceId: a["serviceId"], ourAci: ourAci) { return true }
+        } else if isTrusted(db, privateConversation: json, serviceId: serviceId, ourAci: ourAci) {
+            return true
         }
-        let emptyPrivate = total == 0 && !isGroup && !ignoreEmptyConvo
-        let emptyWhitelistedGroup = total == 0 && isGroup && (json["profileSharing"] as? Bool ?? false)
-        return trusted || sent > 0 || before > 0 || emptyPrivate || emptyWhitelistedGroup
+        if try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM messages WHERE conversationId = ? AND type = 'outgoing')",
+                             arguments: [conversationId]) == true { return true }
+        let empty = try Bool.fetchOne(db, sql: "SELECT NOT EXISTS (SELECT 1 FROM messages WHERE conversationId = ? AND type IN ('incoming', 'outgoing'))",
+                                      arguments: [conversationId]) ?? true
+        if empty, isGroup ? json["profileSharing"] as? Bool ?? false : !ignoreEmptyConvo { return true }
+        if isGroup, let g = try GroupStore.load(db, conversationId: conversationId), g.state?.isPendingApproval(ourAci) == true { return true }
+        return false
     }
 
     /// `applyMessageRequestResponse`, with the notices of what changed (ChatEventNotices).
