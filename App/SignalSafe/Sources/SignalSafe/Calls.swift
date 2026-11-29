@@ -216,6 +216,7 @@ extension CallingService: CallControl {
             ringingCall = (id, isVideo, callId)
             if accountSettings.incomingCallNotification { DesktopActions.requestAttention() }
         case .callStateChange(let id, let state, let reason, let acceptedTime, let callId):
+            Self.trace("calling: state=\(state) reason=\(reason.map { "\($0)" } ?? "-")")
             if ringingCall?.callId == callId, state == .ended { ringingCall = nil }
             // Only the call on screen: not an earlier or later call with the same contact, nor a
             // rejected offer (no call of ours).

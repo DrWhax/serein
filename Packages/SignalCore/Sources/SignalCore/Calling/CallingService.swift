@@ -219,20 +219,45 @@ public final class CallingService {
 
     // MARK: outgoing signalling
 
+    private static func signalingKind(_ m: CallingMessage) -> String {
+        if let o = m.offer { return "offer(\(o.type == .videoCall ? "video" : "audio"), \(o.opaque.count)B)" }
+        if let a = m.answer { return "answer(\(a.opaque.count)B)" }
+        if let ice = m.iceCandidates { return "ice(\(ice.count))" }
+        if let h = m.hangup { return "hangup(\(h.type))" }
+        if m.busy != nil { return "busy" }
+        if let op = m.opaque { return "opaque(\(op.data?.count ?? 0)B)" }
+        return "empty"
+    }
+
+    private static func safeErrorSummary(_ error: any Error) -> String {
+        switch error {
+        case SendError.unregistered: return "SendError.unregistered"
+        case SendError.untrustedIdentities(let ids): return "SendError.untrustedIdentities(\(ids.count))"
+        case SendError.keysOutOfDate: return "SendError.keysOutOfDate"
+        case SendError.deviceMismatchUnresolved: return "SendError.deviceMismatchUnresolved"
+        case SendError.invalidKeysResponse(let why): return "SendError.invalidKeysResponse(\(why))"
+        case SendError.notAMember: return "SendError.notAMember"
+        case ChatRequestError.http(let status, _, _): return "ChatRequestError.http(\(status))"
+        case ChatRequestError.notConnected: return "ChatRequestError.notConnected"
+        case is CancellationError: return "CancellationError"
+        default: return String(describing: type(of: error))
+        }
+    }
+
     /// `#handleOutgoingSignaling`: 1:1 call messages go to every device of the peer. Offers and
     /// urgent opaque messages wake the recipient; the send must finish within 15 s.
     func handleOutgoingSignaling(_ remoteUserId: UserId, _ message: CallingMessage, urgency: CallMessageUrgency?) async -> Bool {
+        let kind = Self.signalingKind(message)
         let urgent = urgency == .handleImmediately || message.offer != nil
         var content = Signalservice_Content()
         content.callMessage = Self.proto(message, urgency: urgency)
         let payload = OutgoingPayload(content: content, timestamp: UInt64(MessageStore.now()), contentHint: .default, urgent: urgent)
         let sender = messenger.sender
-        let send = Task { () -> Bool in
+        let send = Task { () -> Result<SendResult, any Error> in
             do {
-                _ = try await sender.send(payload, to: remoteUserId)
-                return true
+                return .success(try await sender.send(payload, to: remoteUserId))
             } catch {
-                return false
+                return .failure(error)
             }
         }
         let timeout = Task { () -> Bool in
@@ -240,9 +265,18 @@ public final class CallingService {
             send.cancel()
             return false
         }
-        let ok = await send.value
+        let outcome = await send.value
         timeout.cancel()
-        return ok
+        switch outcome {
+        case .success(let result):
+            rtc.handleLogMessage?(.info, "CallingService.swift", #line,
+                                  "signaling out \(kind): sent to \(result.devices.count) devices (sealed=\(result.sealed), destDevice=\(message.destinationDeviceId.map(String.init) ?? "all"))")
+            return true
+        case .failure(let error):
+            rtc.handleLogMessage?(.warn, "CallingService.swift", #line,
+                                  "signaling out \(kind): failed (\(Self.safeErrorSummary(error)))")
+            return false
+        }
     }
 
     /// `#handleSendCallMessageToGroup`: opaque group-call messages (the first one rings).
@@ -260,15 +294,25 @@ public final class CallingService {
     /// `handleCallingMessage`: a CallMessage from the receive pipeline.
     public func handleCallingMessage(_ e: CallMessageEnvelope) async {
         let m = e.message
-        if m.hasOffer, !config.incomingCallNotification { return }
+        let converted = Self.callingMessage(m)
+        let kind = Self.signalingKind(converted)
+        if m.hasOffer, !config.incomingCallNotification {
+            rtc.handleLogMessage?(.info, "CallingService.swift", #line, "signaling in \(kind): ignored (incoming notifications off)")
+            return
+        }
         let ourAci = account.aci
         let info = try? await database.pool.write { db -> (senderKey: Data?, conversationId: String, accepted: Bool) in
             let conversationId = try MessageStore.privateConversation(db, serviceId: e.sender)
             return (try ProtocolStore.identityKeyBytes(db, serviceId: e.sender), conversationId,
                     try ConversationState.isAccepted(db, conversationId: conversationId, ourAci: ourAci, ignoreEmptyConvo: true))
         }
-        guard let info, let senderKey = info.senderKey, senderKey.count == 33 else { return }
+        guard let info, let senderKey = info.senderKey, senderKey.count == 33 else {
+            rtc.handleLogMessage?(.warn, "CallingService.swift", #line,
+                                  "signaling in \(kind): dropped (senderKeyLen=\(info?.senderKey?.count ?? -1))")
+            return
+        }
         if m.hasOffer, !info.accepted {
+            rtc.handleLogMessage?(.info, "CallingService.swift", #line, "signaling in \(kind): unaccepted (pni=\(e.destinationIsPni))")
             // Calls on our PNI are dropped; on our ACI the caller is told we need to accept first.
             if e.destinationIsPni { return }
             let callId = m.offer.id
@@ -282,7 +326,9 @@ public final class CallingService {
             return
         }
         let ageSec = max(0, (e.receivedAt - Int64(e.serverTimestamp)) / 1000)
-        rtc.handleCallingMessage(Self.callingMessage(m), RingRTC.CallingMessageOptions(
+        rtc.handleLogMessage?(.info, "CallingService.swift", #line,
+                              "signaling in \(kind): from device \(e.senderDevice), dest=\(converted.destinationDeviceId.map(String.init) ?? "all"), local=\(localDeviceId), age=\(ageSec)s")
+        rtc.handleCallingMessage(converted, RingRTC.CallingMessageOptions(
             remoteUserId: e.sender, remoteUuid: Self.uuidBytes(e.sender), remoteDeviceId: e.senderDevice, localDeviceId: localDeviceId,
             ageSec: Int(ageSec), receivedAtCounter: 0, receivedAtDate: e.receivedAt,
             senderIdentityKey: senderKey.dropFirst(), receiverIdentityKey: account.aciIdentity.publicKey.serialize().dropFirst()))
