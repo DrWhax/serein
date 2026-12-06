@@ -295,6 +295,8 @@ import SignalUI
     var stickerPackPreview: (id: String, key: String)?
     /// `desktop.shareContact.prod` (isShareContactEnabled).
     var shareContactEnabled = false
+    /// `desktop.stickerPackHiding.prod` (isHidingStickerPacksEnabled).
+    var hidingStickerPacksEnabled = false
     /// Admins may end a group for everyone (upstream's version-gated `desktop.groupTerminate.send`).
     var terminateGroupEnabled = false
     /// Muting others in a group call (`desktop.remoteMute.send`).

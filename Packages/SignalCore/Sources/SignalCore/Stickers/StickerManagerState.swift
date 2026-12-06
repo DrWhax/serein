@@ -1,5 +1,5 @@
 // What the Sticker manager panel and the sticker picker show (ts/state/selectors/stickers.std.ts):
-// installed packs by position, received and blessed packs newest first, known packs, recent
+// installed packs by position, received (not hidden) and blessed packs newest first, known packs, recent
 // stickers (`getRecentStickers`, 24) and installed favourites. Images are read on demand with
 // `StickerService.stickerData` and decoded by the media service.
 
@@ -38,6 +38,8 @@ public struct StickerManagerState: Sendable, Equatable {
     public var packsById: [String: StickerPackSummary]
     public var recents: [StickerSummary]
     public var favorites: [StickerSummary]
+    /// `hiddenPackIds`: packs hidden from `received` (8.37).
+    public var hiddenPackIds: Set<String> = []
 }
 
 extension Stickers {
@@ -52,6 +54,7 @@ extension Stickers {
                                       coverStickerId: r["coverStickerId"] ?? 0, stickerCount: r["stickerCount"] ?? 0, position: r["position"] ?? 0,
                                       createdAt: r["createdAt"] ?? 0, stickers: stickers[id] ?? [])
         }
+        let hidden = try hiddenPackIds(db)
         let newestFirst: (StickerPackSummary, StickerPackSummary) -> Bool = { $0.createdAt > $1.createdAt }
         func sticker(_ row: Row) -> StickerSummary {
             StickerSummary(packId: row["packId"], id: row["id"], emoji: row["emoji"], width: row["width"], height: row["height"])
@@ -66,10 +69,11 @@ extension Stickers {
             """).map(sticker)
         return StickerManagerState(
             installed: packs.filter { $0.status == .installed }.sorted { ($0.position, $0.id) < ($1.position, $1.id) },
-            received: packs.filter { [.downloaded, .pending, .installed].contains($0.status) && !$0.isBlessed }.sorted(by: newestFirst),
+            received: packs.filter { [.downloaded, .pending, .installed].contains($0.status) && !$0.isBlessed && !hidden.contains($0.id) }
+                .sorted(by: newestFirst),
             blessed: packs.filter(\.isBlessed).sorted(by: newestFirst),
             known: packs.filter { !$0.isBlessed && $0.status == .known }.sorted(by: newestFirst),
             packsById: Dictionary(uniqueKeysWithValues: packs.map { ($0.id, $0) }),
-            recents: recents, favorites: favorites)
+            recents: recents, favorites: favorites, hiddenPackIds: hidden)
     }
 }

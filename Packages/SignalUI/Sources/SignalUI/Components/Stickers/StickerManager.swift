@@ -1,7 +1,8 @@
 // Ports of ts/components/stickers/StickerManager.dom.tsx and StickerManagerPackRow.dom.tsx
 // (stylesheets/components/StickerManager.scss): the sticker panel. "All": the Signal Artist
 // Series packs and the packs shared with you (each with install / installed); "My stickers":
-// the installed packs (reorderable), or the empty state.
+// the installed packs (reorderable), or the empty state. A received pack can be hidden (8.37,
+// `HidePackDialog`; behind `desktop.stickerPackHiding`).
 //
 // Not ported yet: drag reordering of installed packs (the drag handle).
 
@@ -53,16 +54,19 @@ public struct StickerManagerPackRow: View {
     let onClickPreview: (String) -> Void
     let install: (StickerPack) -> Void
     let uninstall: (StickerPack) -> Void
+    /// `hideStickerPack`: offered (after a confirmation) when set.
+    let hide: ((StickerPack) -> Void)?
     @Environment(\.i18n) var i18n
     @Environment(\.axoModalStack) var modals
 
     public init(pack: StickerPack, control: Control, onClickPreview: @escaping (String) -> Void = { _ in }, install: @escaping (StickerPack) -> Void = { _ in },
-                uninstall: @escaping (StickerPack) -> Void = { _ in }) {
+                uninstall: @escaping (StickerPack) -> Void = { _ in }, hide: ((StickerPack) -> Void)? = nil) {
         self.pack = pack
         self.control = control
         self.onClickPreview = onClickPreview
         self.install = install
         self.uninstall = uninstall
+        self.hide = hide
     }
 
     /// Uninstalling a pack that is not blessed asks first (it may not be re-installable).
@@ -70,11 +74,29 @@ public struct StickerManagerPackRow: View {
         guard !pack.isBlessed, let modals else { return uninstall(pack) }
         let id = "uninstall-\(pack.id)"
         modals.present(id: id) {
-            AxoConfirmDialog.Root(title: nil, description: i18n("icu:stickers--StickerManager--UninstallWarning")) {
+            AxoConfirmDialog.Root(title: i18n("icu:stickers--StickerManager--UninstallWarning--Title"),
+                                  description: i18n("icu:stickers--StickerManager--UninstallWarning--Body")) {
                 AxoConfirmDialog.Cancel(i18n("icu:cancel")) { modals.dismiss(id: id) }
-                AxoConfirmDialog.Action(i18n("icu:stickers--StickerManager--Uninstall"), variant: .strongDestructive) {
+                AxoConfirmDialog.Action(i18n("icu:stickers--StickerManager--UninstallWarning--Remove"), variant: .subtleDestructive) {
                     modals.dismiss(id: id)
                     uninstall(pack)
+                }
+            }
+        }
+    }
+
+    /// `promptHidePack` → `HidePackDialog`; Hide hides (and uninstalls) the pack.
+    func handleHide() {
+        guard let hide else { return }
+        guard let modals else { return hide(pack) }
+        let id = "hide-\(pack.id)"
+        modals.present(id: id) {
+            AxoConfirmDialog.Root(title: i18n("icu:stickers--StickerManagerHidePackDialog--Title"),
+                                  description: i18n("icu:stickers--StickerManagerHidePackDialog--Body")) {
+                AxoConfirmDialog.Cancel(i18n("icu:cancel")) { modals.dismiss(id: id) }
+                AxoConfirmDialog.Action(i18n("icu:stickers--StickerManagerHidePackDialog--Hide"), variant: .subtleDestructive) {
+                    modals.dismiss(id: id)
+                    hide(pack)
                 }
             }
         }
@@ -123,6 +145,9 @@ public struct StickerManagerPackRow: View {
             } else {
                 Button(i18n("icu:stickers--StickerManagerPackContextMenu--Add")) { install(pack) }
             }
+            if hide != nil {
+                Button(i18n("icu:stickers--StickerManagerPackContextMenu--Hide"), action: handleHide)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(pack.title)
@@ -139,13 +164,17 @@ public struct StickerManager: View {
     let onClickPreview: (String) -> Void
     let install: (StickerPack) -> Void
     let uninstall: (StickerPack) -> Void
+    /// Hiding received packs (`isHidingStickerPacksEnabled`); nil when off.
+    let hide: ((StickerPack) -> Void)?
     @Environment(\.i18n) var i18n
     /// The panel focuses itself on mount (`focusRef.current.focus()`), showing its ring.
     private var focus = AxoFocusState()
 
     public init(tab: Tab = .all, blessedPacks: [StickerPack], receivedPacks: [StickerPack], installedPacks: [StickerPack],
                 setTabAll: @escaping () -> Void = {}, onClickPreview: @escaping (String) -> Void = { _ in },
-                install: @escaping (StickerPack) -> Void = { _ in }, uninstall: @escaping (StickerPack) -> Void = { _ in }) {
+                install: @escaping (StickerPack) -> Void = { _ in }, uninstall: @escaping (StickerPack) -> Void = { _ in },
+                hide: ((StickerPack) -> Void)? = nil) {
+        self.hide = hide
         self.tab = tab
         self.blessedPacks = blessedPacks
         self.receivedPacks = receivedPacks
@@ -156,9 +185,13 @@ public struct StickerManager: View {
         self.uninstall = uninstall
     }
 
-    func rows(_ packs: [StickerPack], _ control: StickerManagerPackRow.Control) -> some View {
+    /// `isHideEnabled`: only the received packs can be hidden.
+    func rows(_ packs: [StickerPack], _ control: StickerManagerPackRow.Control, isHideEnabled: Bool = false) -> some View {
         VStack(spacing: 0) {
-            ForEach(packs) { StickerManagerPackRow(pack: $0, control: control, onClickPreview: onClickPreview, install: install, uninstall: uninstall) }
+            ForEach(packs) {
+                StickerManagerPackRow(pack: $0, control: control, onClickPreview: onClickPreview, install: install, uninstall: uninstall,
+                                      hide: isHideEnabled ? hide : nil)
+            }
         }
     }
 
@@ -184,7 +217,7 @@ public struct StickerManager: View {
                     heading("icu:stickers--StickerManager--ReceivedPacks2").padding(.top, 16).padding(.bottom, 2)
                     CSSText(i18n("icu:stickers--StickerManager--ReceivedPacksDescription"), type: .bodySmall, color: .labelSecondary)
                         .padding(.horizontal, 8).padding(.bottom, 4)
-                    rows(receivedPacks, .installButton)
+                    rows(receivedPacks, .installButton, isHideEnabled: true)
                 }
             case .myStickers:
                 if installedPacks.isEmpty {

@@ -81,6 +81,7 @@ public final class StorageService: Sendable {
     /// local representation and is passed through).
     static let mergedTypes: Set<Signalservice_ManifestRecord.Identifier.TypeEnum> = [
         .contact, .groupv2, .account, .storyDistributionList, .stickerPack, .callLink, .chatFolder, .notificationProfile, .favoriteStickerPack,
+        .hiddenStickerPack,
     ]
 
     let account: Account
@@ -318,6 +319,7 @@ public final class StorageService: Sendable {
         out += try StorageRecords.notificationProfileEntries(db, ctx: ctx)
         out += try StorageRecords.stickerPackEntries(db, ctx: ctx)
         out += try StorageRecords.favoriteStickerEntries(db, ctx: ctx)
+        out += try StorageRecords.hiddenStickerPackEntries(db, ctx: ctx)
         out += try StorageRecords.callLinkEntries(db, ctx: ctx)
         out += try StorageRecords.chatFolderEntries(db, ctx: ctx)
         return out
@@ -506,6 +508,7 @@ public final class StorageService: Sendable {
         case (.storyDistributionList, .storyDistributionList(let r)?): return try StorageRecords.mergeStoryList(db, r, storageID: storageID, ctx: ctx)
         case (.stickerPack, .installedStickerPack(let r)?): return try StorageRecords.mergeStickerPack(db, r, storageID: storageID, ctx: ctx)
         case (.favoriteStickerPack, .sticker(let r)?): return try StorageRecords.mergeFavoriteSticker(db, r, storageID: storageID, ctx: ctx)
+        case (.hiddenStickerPack, .hiddenStickerPack(let r)?): return try StorageRecords.mergeHiddenStickerPack(db, r, storageID: storageID, ctx: ctx)
         case (.callLink, .callLink(let r)?): return try StorageRecords.mergeCallLink(db, r, storageID: storageID, ctx: ctx)
         case (.chatFolder, .chatFolder(let r)?): return try StorageRecords.mergeChatFolder(db, r, storageID: storageID, ctx: ctx)
         case (.notificationProfile, .notificationProfile(let r)?): return try StorageRecords.mergeNotificationProfile(db, r, storageID: storageID, ctx: ctx)

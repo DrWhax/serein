@@ -102,7 +102,8 @@ struct ConversationPanelView: View {
                                   if let p = packs.first(where: { $0.id == id }) { session.showStickerPackPreview(packId: p.id, packKey: p.key) }
                               },
                               install: { session.installStickerPack($0.id, key: $0.key) },
-                              uninstall: { session.uninstallStickerPack($0.id) })
+                              uninstall: { session.uninstallStickerPack($0.id) },
+                              hide: session.hidingStickerPacksEnabled ? { session.hideStickerPack($0.id) } : nil)
     }
 
     // MARK: details

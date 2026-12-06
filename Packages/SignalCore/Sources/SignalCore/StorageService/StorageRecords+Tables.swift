@@ -1,6 +1,7 @@
 // Records kept in their own tables: StoryDistributionListRecord (storyDistributions +
 // storyDistributionMembers), InstalledStickerPackRecord (sticker_packs /
-// uninstalled_sticker_packs), FavoriteStickerRecord (favorite_stickers), CallLinkRecord
+// uninstalled_sticker_packs), FavoriteStickerRecord (favorite_stickers), HiddenStickerPackRecord
+// (hidden_sticker_packs), CallLinkRecord
 // (callLinks / defunctCallLinks / pending refresh jobs), ChatFolderRecord (chatFolders) and
 // NotificationProfile (notificationProfiles). Ports of the matching to*/merge* functions in
 // ts/services/storageRecordOps.preload.ts and the SQL they call in ts/sql.
@@ -22,6 +23,7 @@ enum StorageOwner: Hashable, Sendable {
     case installedPack(String)
     case uninstalledPack(String)
     case favoriteSticker(packId: String, stickerId: Int)
+    case hiddenStickerPack(String)
     case callLink(roomId: String)
     case defunctCallLink(roomId: String)
     case pendingCallLink(jobId: String)
@@ -308,6 +310,56 @@ extension StorageRecords {
                   storageVersion = excluded.storageVersion, storageUnknownFields = excluded.storageUnknownFields, storageNeedsSync = 0
                 """, arguments: [packId, stickerId, packKey, favoritedAt, isDeleted ? deletedAt : nil, status, storageID, Int64(ctx.version),
                                  StorageLocal.unknownFields(r)])
+        }
+        return StorageMergeResult(shouldDrop: shouldDrop)
+    }
+
+    // MARK: hidden sticker packs
+
+    /// `toHiddenStickerPackRecord`; an expired tombstone is dropped (`generateManifest`).
+    static func hiddenStickerPackEntries(_ db: Database, ctx: StorageMergeContext) throws -> [StorageLocalEntry] {
+        try Row.fetchAll(db, sql: "SELECT * FROM hidden_sticker_packs ORDER BY packId").map { row in
+            let packId: String = row["packId"]
+            let unhiddenAt = (row["unhiddenAtTimestampMs"] as Int64?).flatMap { $0 == 0 ? nil : $0 }
+            var r = Signalservice_HiddenStickerPackRecord()
+            r.packID = Data(hex: packId) ?? Data()
+            if let unhiddenAt {
+                r.unhiddenAtTimestamp = UInt64(max(0, unhiddenAt))
+            } else {
+                r.packKey = (row["packKey"] as String?).flatMap { Data(base64Encoded: $0) } ?? Data()
+            }
+            try StorageLocal.attach(row["storageUnknownFields"], to: &r)
+            let expired = unhiddenAt.map { StorageLocal.isOlderThan($0, ctx.messageQueueTime, now: ctx.now) } ?? false
+            return StorageLocalEntry(type: .hiddenStickerPack, owner: .hiddenStickerPack(packId), storageID: row["storageID"],
+                                     storageVersion: u64(row, "storageVersion"), needsSync: (row["storageNeedsSync"] as Int64? ?? 0) != 0,
+                                     record: record(.hiddenStickerPack(r)), drop: expired)
+        }
+    }
+
+    /// `mergeHiddenStickerPackRecord`: a live record hides the pack, a tombstone keeps it shown,
+    /// an expired tombstone is deleted.
+    static func mergeHiddenStickerPack(_ db: Database, _ r: Signalservice_HiddenStickerPackRecord, storageID: String,
+                                       ctx: StorageMergeContext) throws -> StorageMergeResult {
+        guard !r.packID.isEmpty else { throw StorageServiceError.recordTypeMismatch("hidden sticker pack without packId") }
+        let packId = r.packID.hexString
+        let unhiddenAt = Int64(clamping: r.unhiddenAtTimestamp)
+        let isDeleted = unhiddenAt > 0
+        let shouldDrop = isDeleted && StorageLocal.isOlderThan(unhiddenAt, ctx.messageQueueTime, now: ctx.now)
+        if shouldDrop {
+            try db.execute(sql: "DELETE FROM hidden_sticker_packs WHERE packId = ?", arguments: [packId])
+        } else {
+            var packKey: String? = nil
+            if !isDeleted {
+                guard !r.packKey.isEmpty else { throw StorageServiceError.recordTypeMismatch("hidden sticker pack without packKey") }
+                packKey = r.packKey.base64EncodedString()
+            }
+            try db.execute(sql: """
+                INSERT INTO hidden_sticker_packs (packId, packKey, unhiddenAtTimestampMs, storageID, storageVersion, storageUnknownFields, storageNeedsSync)
+                VALUES (?, ?, ?, ?, ?, ?, 0)
+                ON CONFLICT(packId) DO UPDATE SET packKey = excluded.packKey, unhiddenAtTimestampMs = excluded.unhiddenAtTimestampMs,
+                  storageID = excluded.storageID, storageVersion = excluded.storageVersion, storageUnknownFields = excluded.storageUnknownFields,
+                  storageNeedsSync = 0
+                """, arguments: [packId, packKey, isDeleted ? unhiddenAt : nil, storageID, Int64(ctx.version), StorageLocal.unknownFields(r)])
         }
         return StorageMergeResult(shouldDrop: shouldDrop)
     }
@@ -621,6 +673,9 @@ extension StorageOwner {
         case .favoriteSticker(let packId, let stickerId):
             try db.execute(sql: "UPDATE favorite_stickers SET storageID = ?, storageVersion = ?, storageNeedsSync = 0 WHERE packId = ? AND stickerId = ?",
                            arguments: [storageID, v, packId, stickerId])
+        case .hiddenStickerPack(let packId):
+            try db.execute(sql: "UPDATE hidden_sticker_packs SET storageID = ?, storageVersion = ?, storageNeedsSync = 0 WHERE packId = ?",
+                           arguments: [storageID, v, packId])
         case .callLink(let roomId):
             try db.execute(sql: "UPDATE callLinks SET storageID = ?, storageVersion = ?, storageNeedsSync = 0 WHERE roomId = ?", arguments: [storageID, v, roomId])
         case .defunctCallLink(let roomId):
@@ -646,6 +701,7 @@ extension StorageOwner {
         case .uninstalledPack(let id): try db.execute(sql: "UPDATE uninstalled_sticker_packs SET storageNeedsSync = 1 WHERE id = ?", arguments: [id])
         case .favoriteSticker(let packId, let stickerId):
             try db.execute(sql: "UPDATE favorite_stickers SET storageNeedsSync = 1 WHERE packId = ? AND stickerId = ?", arguments: [packId, stickerId])
+        case .hiddenStickerPack(let packId): try db.execute(sql: "UPDATE hidden_sticker_packs SET storageNeedsSync = 1 WHERE packId = ?", arguments: [packId])
         case .callLink(let roomId): try db.execute(sql: "UPDATE callLinks SET storageNeedsSync = 1 WHERE roomId = ?", arguments: [roomId])
         case .defunctCallLink(let roomId): try db.execute(sql: "UPDATE defunctCallLinks SET storageNeedsSync = 1 WHERE roomId = ?", arguments: [roomId])
         case .pendingCallLink(let jobId): try StorageRecords.updatePendingCallLink(db, jobId: jobId) { $0.storageNeedsSync = true }
@@ -664,6 +720,7 @@ extension StorageOwner {
         case .uninstalledPack(let id): try db.execute(sql: "DELETE FROM uninstalled_sticker_packs WHERE id = ?", arguments: [id])
         case .favoriteSticker(let packId, let stickerId):
             try db.execute(sql: "DELETE FROM favorite_stickers WHERE packId = ? AND stickerId = ?", arguments: [packId, stickerId])
+        case .hiddenStickerPack(let packId): try db.execute(sql: "DELETE FROM hidden_sticker_packs WHERE packId = ?", arguments: [packId])
         case .notificationProfile(let id): try db.execute(sql: "DELETE FROM notificationProfiles WHERE id = ?", arguments: [id])
         case .installedPack, .callLink, .defunctCallLink, .pendingCallLink, .chatFolder: break
         }
@@ -676,6 +733,7 @@ extension StorageOwner {
         switch entry.record.record {
         case .storyDistributionList(let r): tombstone = r.deletedAtTimestamp > 0
         case .sticker(let r): tombstone = r.deletedAtTimestamp > 0
+        case .hiddenStickerPack(let r): tombstone = r.unhiddenAtTimestamp > 0
         case .callLink(let r): tombstone = r.deletedAtTimestampMs > 0
         case .chatFolder(let r): tombstone = r.deletedAtTimestampMs > 0
         case .notificationProfile(let r): tombstone = r.deletedAtTimestampMs > 0 || syncDisabled
@@ -695,6 +753,12 @@ extension StorageOwner {
             } else {
                 try db.execute(sql: "UPDATE favorite_stickers SET storageID = NULL, storageVersion = NULL WHERE packId = ? AND stickerId = ?",
                                arguments: [packId, stickerId])
+            }
+        case .hiddenStickerPack(let packId):
+            if tombstone {
+                try db.execute(sql: "DELETE FROM hidden_sticker_packs WHERE packId = ?", arguments: [packId])
+            } else {
+                try db.execute(sql: "UPDATE hidden_sticker_packs SET storageID = NULL, storageVersion = NULL WHERE packId = ?", arguments: [packId])
             }
         case .storyList(let id):
             if tombstone { try db.execute(sql: "DELETE FROM storyDistributions WHERE id = ?", arguments: [id]) } else {

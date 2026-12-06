@@ -58,6 +58,23 @@ public final class SignalDatabase: Sendable {
                 END
                 """)
         }
+        // Upstream 1890-hidden-sticker-packs (8.37). 1880-linked-devices is for Desktop as a
+        // primary device, which Serein does not support.
+        m.registerMigration("upstream-1890-hidden-sticker-packs") { db in
+            try db.execute(sql: """
+                CREATE TABLE hidden_sticker_packs (
+                  packId TEXT NOT NULL,
+                  packKey TEXT,
+                  unhiddenAtTimestampMs INTEGER,
+                  storageID TEXT,
+                  storageVersion INTEGER,
+                  storageUnknownFields BLOB,
+                  storageNeedsSync INTEGER NOT NULL DEFAULT 0,
+
+                  PRIMARY KEY (packId)
+                ) STRICT
+                """)
+        }
         return m
     }
 

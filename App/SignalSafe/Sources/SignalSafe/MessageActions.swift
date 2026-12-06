@@ -238,6 +238,7 @@ struct PinMessageRequest {
                 for try await o in db.observe({ db in
                     StickerObservation(state: try Stickers.managerState(db),
                                        favorites: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.stickerFavorites.prod", version: version),
+                                       hidePacks: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.stickerPackHiding.prod", version: version),
                                        shareContact: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.shareContact.prod", version: version),
                                        terminateGroup: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.groupTerminate.send.prod", version: version),
                                        remoteMute: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.remoteMute.send.prod", version: version),
@@ -248,6 +249,7 @@ struct PinMessageRequest {
                     self?.stickerState = o.state
                     self?.favoriteStickersEnabled = o.favorites
                     self?.shareContactEnabled = o.shareContact
+                    self?.hidingStickerPacksEnabled = o.hidePacks
                     self?.terminateGroupEnabled = o.terminateGroup
                     self?.remoteMuteSendEnabled = o.remoteMute
                     let limits = GroupAddition.limits(recommended: o.groupSizeRecommended, hard: o.groupSizeHard)
@@ -325,6 +327,27 @@ struct PinMessageRequest {
         guard let session = signalSession else { return }
         Task {
             do { try await session.stickers.install(packId: packId, packKey: key, actionSource: .ui) } catch { toast = .stickerPackInstallFailed }
+        }
+    }
+
+    /// `markStickerPackAsHidden(packId, true)`: "Sticker pack hidden", with Undo.
+    func hideStickerPack(_ packId: String) {
+        guard let session = signalSession else { return }
+        Task {
+            do { if try await session.stickers.hide(packId: packId) { toast = .stickerPackHidden(packId: packId) } } catch {
+                Self.trace("sticker pack hide failed: \(error)")
+            }
+        }
+    }
+
+    /// `markStickerPackAsHidden(packId, false)` (the toast's Undo).
+    func unhideStickerPack(_ packId: String) {
+        guard let session = signalSession else { return }
+        Task {
+            do {
+                try await session.stickers.unhide(packId: packId)
+                toast = .stickerPackUnhidden
+            } catch { Self.trace("sticker pack unhide failed: \(error)") }
         }
     }
 
@@ -582,6 +605,8 @@ struct PinMessageRequest {
 struct StickerObservation: Equatable, Sendable {
     var state: StickerManagerState
     var favorites: Bool
+    /// `desktop.stickerPackHiding` (isHidingStickerPacksEnabled).
+    var hidePacks: Bool
     var shareContact: Bool
     /// Ending a group for everyone (`desktop.groupTerminate.send`).
     var terminateGroup: Bool

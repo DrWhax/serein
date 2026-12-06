@@ -175,6 +175,7 @@ public enum Stickers {
         let old = try status(db, packId)
         try db.execute(sql: "UPDATE sticker_packs SET status = 'installed', installedAt = ?, position = ? WHERE id = ?",
                        arguments: [timestamp, newPosition, packId])
+        try unhideSQL(db, packId: packId)   // doInstallStickerPack → maybeUnhideStickerPack
         guard old != .installed else { return false }
         try db.execute(sql: "UPDATE sticker_packs SET storageNeedsSync = 1 WHERE id = ?", arguments: [packId])
         return true
@@ -206,6 +207,7 @@ public enum Stickers {
         else { return [] }
         let paths = try String.fetchAll(db, sql: "SELECT path FROM stickers WHERE packId = ? AND path IS NOT NULL", arguments: [packId])
         try db.execute(sql: "DELETE FROM sticker_packs WHERE id = ?", arguments: [packId])
+        try unhideSQL(db, packId: packId)   // deletePackReference → maybeUnhideStickerPack
         return paths
     }
 

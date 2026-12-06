@@ -50,7 +50,7 @@ import Testing
             try await c.server.call("setStorageRecords")
             let result = try #require(try await c.storage.sync())
             #expect(result.contacts == 1 && result.groups == 1 && result.account)
-            #expect(result.other == 7 && result.unknown == 1 && result.errors == 0)
+            #expect(result.other == 8 && result.unknown == 0 && result.errors == 0)
             let aliceAci = c.aliceAci
             try await c.database.pool.read { db throws in
                 let alice = try #require(try String.fetchOne(db, sql: "SELECT id FROM conversations WHERE serviceId = ?", arguments: [aliceAci]))
@@ -89,8 +89,9 @@ import Testing
                 #expect(try Items.get(db, "backupTier", as: UInt64.self) == 200)
                 #expect(try Items.get(db, "usernameLinkColor", as: Int.self) == 5)
                 #expect(try Items.get(db, "notificationProfileOverride", as: StorageRecords.NotificationProfileOverride.self)?.disabledAtMs ?? 0 > 0)
-                // HIDDEN_STICKER_PACK is kept by storageID only
-                #expect(try Items.get(db, "storage-service-unknown-records", as: [StorageIDRecord].self)?.map(\.itemType) == [10])
+                // HIDDEN_STICKER_PACK (8.37) is merged: the pack is hidden, nothing is left unknown.
+                #expect(try Stickers.hiddenPackIds(db) == [String(repeating: "dd", count: 16)])
+                #expect(try Items.get(db, "storage-service-unknown-records", as: [StorageIDRecord].self)?.isEmpty ?? true)
             }
         }
     }
@@ -134,7 +135,7 @@ import Testing
             #expect(acct["donorSubscriberCurrencyCode"] as? String == "EUR" && acct["backupTier"] as? Int == 200)
             #expect((acct["usernameLink"] as? [String: Any])?["color"] as? Int == 5)
             #expect((acct["pinnedConversations"] as? [Any])?.count == 2 && acct["universalExpireTimer"] as? Int == 3600)
-            // Other records: My Story and All Chats were added, the unknown type passed through.
+            // Other records: My Story and All Chats were added, the hidden pack went back up.
             let lists = s.payloads(5, "storyDistributionList").compactMap { $0["identifier"] as? String }
             #expect(Set(lists) == [Data(count: 16).base64EncodedString(), StorageLocal.uuidBytes("2f8d8d6e-7b55-4c3b-9c1e-1a2b3c4d5e6f")!.base64EncodedString()])
             #expect(s.payloads(8, "chatFolder").count == 2 && s.records(type: 6).count == 2 && s.records(type: 11).count == 1 && s.records(type: 7).count == 1)

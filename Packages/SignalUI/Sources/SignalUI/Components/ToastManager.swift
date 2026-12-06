@@ -36,6 +36,7 @@ public enum ToastType: Sendable {
     case receiptSaveFailed
     case remoteConfigChanged(changes: [(name: String, from: String, to: String)])
     case reportedSpam, reportedSpamAndBlocked, stickerPackInstallFailed, sqlError
+    case stickerPackHidden(packId: String), stickerPackUnhidden
     case storyMuted, storyReact, storyReply, storyVideoError, storyVideoUnsupported
     case tapToViewExpiredIncoming, tapToViewExpiredOutgoing
     case tooManyMessagesToDeleteForEveryone(count: Int)
@@ -53,6 +54,7 @@ public struct ToastManagerActions {
     public var onUndoArchive: (_ conversationId: String, _ wasPinned: Bool) -> Void = { _, _ in }
     public var openFileInFolder: (String) -> Void = { _ in }
     public var retryCallQualitySurvey: () -> Void = {}
+    public var onUndoHideStickerPack: (_ packId: String) -> Void = { _ in }
     public var saveHeapSnapshot: () -> Void = {}
     public init() {}
 }
@@ -197,6 +199,9 @@ public struct ToastManager: View {
         case .reportedSpam: text("icu:MessageRequests--report-spam-success-toast")
         case .reportedSpamAndBlocked: text("icu:MessageRequests--block-and-report-spam-success-toast")
         case .stickerPackInstallFailed: text("icu:stickers--toast--InstallFailed")
+        case .stickerPackHidden(let packId):
+            text("icu:stickers--Toast--StickerPackHidden", action: (i18n("icu:stickers--Toast--StickerPackHidden--Undo"), { actions.onUndoHideStickerPack(packId) }))
+        case .stickerPackUnhidden: text("icu:stickers--Toast--StickerPackUnhidden")
         case .sqlError: text("icu:Toast--SQLError", autoDismissDisabled: true, action: submitLog())
         case .storyMuted: text("icu:Stories__toast--hasNoSound", timeout: Self.shortTimeout)
         case .storyReact: text("icu:Stories__toast--sending-reaction", timeout: Self.shortTimeout)

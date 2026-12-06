@@ -305,6 +305,7 @@ struct RootView: View {
                 if wasPinned { session.setPinnedChat(true, for: id) }
             }
             actions.openFileInFolder = DesktopActions.revealFile
+            actions.onUndoHideStickerPack = { session.unhideStickerPack($0) }
             return AnyView(ToastManager(toast: session.toast, actions: actions, megaphone: megaphone(breakpoint, expand)))
         }
         context.updateSearchTerm = { if session.isComposing { session.composeSearch = $0 } else { session.updateSearch($0) } }

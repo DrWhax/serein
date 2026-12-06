@@ -95,6 +95,9 @@ struct BackupImporter {
                 try Self.check(sawAccount, "chat item before AccountData")
                 try fromChatItem(i)
             case .installedStickerPack(let p): try fromStickerPack(p)
+            case .hiddenStickerPack(let p): try fromHiddenStickerPack(p)
+            // Not imported yet (upstream imports favourites from 8.37's backups too).
+            case .favoriteStickerList: break
             case .notificationProfile(let p): try fromNotificationProfile(p)
             case .chatFolder(let f): try fromChatFolder(f)
             case .adHocCall(let c): try fromAdHocCall(c)
@@ -996,6 +999,14 @@ struct BackupImporter {
             """, arguments: [id, key, position, now])
         try JobQueue.insert(db, queueType: StickerPackDownloadJob.queueType,
                             payload: StickerPackDownloadJob(packId: id, packKey: key, finalStatus: "installed", position: Int(position), actionSource: "backup"))
+    }
+
+    /// `#fromHiddenStickerPack`
+    mutating func fromHiddenStickerPack(_ p: BackupProto_StickerPack) throws {
+        try Self.check(p.packID.count == 16, "Hidden sticker pack must have a valid pack id")
+        try Self.check(p.packKey.count == 32, "Hidden sticker pack must have a valid pack key")
+        try db.execute(sql: "INSERT INTO hidden_sticker_packs (packId, packKey, unhiddenAtTimestampMs, storageNeedsSync) VALUES (?, ?, NULL, 0)",
+                       arguments: [p.packID.hexString, p.packKey.base64EncodedString()])
     }
 
     mutating func fromChatFolder(_ f: BackupProto_ChatFolder) throws {
