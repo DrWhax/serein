@@ -157,7 +157,39 @@ struct ComposerTextView: NSViewRepresentable {
 
 /// NSTextView drawing its placeholder while empty.
 final class PlaceholderTextView: NSTextView {
-    var placeholder = ""
+    var placeholder = "" {
+        didSet { if placeholder != oldValue, string.isEmpty { needsDisplay = true } }
+    }
+    /// Whether the last drawn frame (or the last change) showed the placeholder. Typing only
+    /// invalidates the rect around the new glyphs (and TextKit 2 draws text in its own layers,
+    /// often with no `draw(_:)` of ours at all), so going between empty and not empty must
+    /// invalidate the whole view, or "Message" stays on screen behind the text.
+    private var showsPlaceholder = true
+    private func syncPlaceholder() {
+        let empty = string.isEmpty
+        guard empty != showsPlaceholder else { return }
+        showsPlaceholder = empty
+        setNeedsDisplay(bounds)
+    }
+    override var string: String {
+        get { super.string }
+        set {
+            super.string = newValue
+            syncPlaceholder()
+        }
+    }
+    override func didChangeText() {
+        super.didChangeText()
+        syncPlaceholder()
+    }
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        syncPlaceholder()
+    }
+    override func unmarkText() {
+        super.unmarkText()
+        syncPlaceholder()
+    }
     weak var controller: ComposerController?
     /// The context menu's Format items (localised labels).
     var formatItems: [(String, BodyRange.Style)] = []
@@ -264,7 +296,8 @@ final class PlaceholderTextView: NSTextView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard string.isEmpty else { return }
+        showsPlaceholder = string.isEmpty
+        guard showsPlaceholder else { return }
         let style = LegacyType.body1()
         let attrs: [NSAttributedString.Key: Any] = [.font: style.ctFont as NSFont, .foregroundColor: NSColor.placeholderTextColor]
         (placeholder as NSString).draw(at: NSPoint(x: 0, y: 0), withAttributes: attrs)
