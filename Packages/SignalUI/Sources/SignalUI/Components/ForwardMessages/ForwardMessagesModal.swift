@@ -127,7 +127,7 @@ public struct ForwardMessagesModal: View {
             if cannotMessage {
                 AxoBaseDialog.Host {
                     AxoConfirmDialog.Root(title: nil, description: i18n("icu:GroupV2--cannot-send")) {
-                        AxoConfirmDialog.Ok(i18n("icu:Confirmation--confirm")) { cannotMessage = false }
+                        AxoConfirmDialog.Ok { cannotMessage = false }
                     }
                 }
             }

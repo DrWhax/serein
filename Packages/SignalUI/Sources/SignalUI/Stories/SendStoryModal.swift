@@ -381,7 +381,7 @@ public struct SendStoryModal: View {
     @ViewBuilder var dialogs: some View {
         if hasAnnouncementsOnlyAlert {
             AxoConfirmDialog.Root(title: nil, description: i18n("icu:SendStoryModal__announcements-only")) {
-                AxoConfirmDialog.Ok(i18n("icu:Confirmation--confirm")) { hasAnnouncementsOnlyAlert = false }
+                AxoConfirmDialog.Ok { hasAnnouncementsOnlyAlert = false }
             }
         } else if let id = confirmRemoveGroupId {
             AxoConfirmDialog.Root(title: nil, description: i18n("icu:SendStoryModal__confirm-remove-group")) {
