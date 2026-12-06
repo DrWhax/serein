@@ -93,6 +93,9 @@ extension CallingService {
         switch event {
         case .callMessage(let m): await handleCallingMessage(m)
         case .callHistoryChanged: emit(.historyChanged)
+        case .groupCallUpdate(let conversationId):
+            // `peekNotConnectedGroupCall` (it records a call we have not seen, too).
+            _ = try? await peekGroupCall(conversationId: conversationId)
         default: break
         }
     }

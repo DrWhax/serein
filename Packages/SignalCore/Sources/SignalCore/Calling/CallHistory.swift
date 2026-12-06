@@ -89,7 +89,11 @@ public enum CallHistoryTransitions {
             guard d.startedById == nil || p.startedById == nil || p.startedById == d.startedById else {
                 throw CallHistoryError.mismatch("startedById must be same if it exists")
             }
-            guard p.direction == d.direction else { throw CallHistoryError.mismatch("direction must be same") }
+            // 8.37: a group call made from a groupCallUpdate (incoming, creator unknown) may still
+            // turn outgoing with a later CallEventSync.
+            guard p.direction == d.direction || isGroupCallWithUnknownCreator(prev) else {
+                throw CallHistoryError.mismatch("direction must be same unless unknown")
+            }
             guard p.type == d.type else { throw CallHistoryError.mismatch("type must be same") }
             guard p.mode == d.mode else { throw CallHistoryError.mismatch("mode must be same") }
         }
@@ -102,6 +106,11 @@ public enum CallHistoryTransitions {
         out.timestamp = timestamp(prev, e)
         out.endedTimestamp = nil
         return CallHistoryDetails(details: out, status: status)
+    }
+
+    /// `isGroupCallHistoryWithUnknownCreator`
+    static func isGroupCallWithUnknownCreator(_ h: CallHistoryDetails) -> Bool {
+        h.details.mode == .group && h.details.direction == .incoming && h.status == .genericGroupCall && h.details.ringerId == nil
     }
 
     /// `transitionTimestamp`

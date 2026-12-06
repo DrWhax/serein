@@ -31,6 +31,9 @@ public enum ReceiveEvent: Sendable, Equatable {
     case callMessage(CallMessageEnvelope)
     /// Call history, call log or call link changes from a sync message were stored.
     case callHistoryChanged
+    /// A member started or joined the group's call (a groupCallUpdate): peek it
+    /// (`peekNotConnectedGroupCall`).
+    case groupCallUpdate(conversationId: String)
     /// A message carried a Groups v2 context: bring the group up to `revision` (GroupsService.update).
     case groupContext(masterKey: Data, revision: Int, groupChange: Data?, sender: String, timestamp: UInt64)
     /// Envelope dropped (decryption or validation failed); state changes were rolled back.

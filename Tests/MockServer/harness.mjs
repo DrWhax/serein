@@ -159,6 +159,7 @@ function buildDataMessage(spec, timestamp) {
     attachments: (spec.quote.attachments ?? []).map((a) => ({ contentType: a.contentType ?? null, fileName: a.fileName ?? null, thumbnail: null })),
     bodyRanges: [], type: 0 };
   if (spec.isViewOnce) m.isViewOnce = true;
+  if (spec.groupCallUpdate) { m.body = null; m.groupCallUpdate = { eraId: spec.groupCallUpdate.eraId ?? null }; }
   if (spec.contact) m.contact = [{ name: spec.contact.name ?? null, organization: spec.contact.organization ?? null, avatar: null,
     number: (spec.contact.number ?? []).map((n) => ({ value: n.value, type: n.type ?? 1, label: n.label ?? null })), email: [], address: [],
     aciBinary: aciBin(spec.contact.aci), note: spec.contact.note ?? null }];

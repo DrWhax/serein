@@ -856,6 +856,9 @@ import SignalUI
         eventsTask = Task { [weak self] in
             for await e in await client.events() {
                 if case .callMessage(let call) = e { self?.handleCallMessage(call) }
+                // A group call started (peek it) and call history stored by the receiver.
+                if case .groupCallUpdate = e { self?.forwardToCalling(e) }
+                if case .callHistoryChanged = e { self?.forwardToCalling(e) }
                 Self.trace(Self.mockReadyPath != nil ? "event \(e)".prefix(160) : "event \(Self.kind(e))")
                 if case .message(_, let conversationId, let sender, _, _, _, _, _) = e { self?.clearTyping(conversationId, sender) }
                 self.map { $0.onEvent?(e, $0) }

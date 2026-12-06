@@ -585,6 +585,10 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         }
         // Blocked contacts and groups (MessageReceiver isBlocked / isGroupBlocked): dropped.
         if try MessageModifiers.isBlocked(db, conversationId: conversation, sender: d.sender) { return [] }
+        // A group call started or joined: not a chat message (8.37 handleGroupCallUpdateMessage).
+        if m.hasGroupCallUpdate {
+            return events + (try handleGroupCallUpdate(m, sender: d.sender, conversationId: conversation, isIncoming: true, db))
+        }
         if m.hasProfileKey { try MessageStore.setProfileKey(db, serviceId: d.sender, m.profileKey) }
         let isGroupMessage = m.hasGroupV2 && m.groupV2.hasMasterKey
         // Timer and profile-key updates are not chat messages.
@@ -818,6 +822,11 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                 throw ReceiveError.invalidEnvelope("sent transcript without destination")
             }
             if try MessageStore.find(db, author: account.aci, sentAt: sent.timestamp) != nil { return [] }
+            // Our other device joined a group call: no message, and never a new call.
+            if m.hasGroupCallUpdate {
+                return try handleGroupCallUpdate(m, sender: account.aci, conversationId: conversation, isIncoming: false, db)
+                    + [.sync(kind: "sentGroupCallUpdate", senderDevice: d.senderDevice)]
+            }
             if m.hasPollCreate, MessageModifiers.pollJSON(m.pollCreate) == nil { return [] }
             if m.flags & ConversationState.expirationTimerUpdateFlag != 0 {
                 try ConversationState.applyIncomingTimer(db, conversationId: conversation, seconds: m.expireTimer, version: m.expireTimerVersion,

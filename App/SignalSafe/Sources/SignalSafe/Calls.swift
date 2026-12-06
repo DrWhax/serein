@@ -183,6 +183,12 @@ extension CallingService: CallControl {
         Task { await calling.handleCallingMessage(e) }
     }
 
+    /// Receive events for CallingService.handle (group call updates, call history syncs).
+    func forwardToCalling(_ e: ReceiveEvent) {
+        guard let calling else { return }
+        Task { await calling.handle(e) }
+    }
+
     // MARK: events
 
     func enqueueCallingEvent(_ event: CallingEvent) -> Task<Void, Never> {
