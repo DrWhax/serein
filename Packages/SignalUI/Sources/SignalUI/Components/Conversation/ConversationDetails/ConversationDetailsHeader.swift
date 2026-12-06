@@ -90,7 +90,8 @@ public struct ConversationDetailsHeader: View {
                 subtitleText(i18n("icu:ConversationDetailsHeader--members", ["number": .number(Double(membersCount ?? 0))]))
             }
         } else if !isMe, let about, !about.isEmpty {
-            About(text: about).cssTextColor(Self.subtitleColor).modifier(SubtitleBox())
+            // __subtitle is text-align: center.
+            About(text: about, alignment: .center).cssTextColor(Self.subtitleColor).modifier(SubtitleBox())
         }
     }
 

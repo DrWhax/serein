@@ -91,6 +91,10 @@ import SignalUI
             if selectedConversationId != oldValue {
                 thawAnimations()
                 observeTimeline(leaving: oldValue)
+                // `throttledGetProfiles`: the members' names, abouts and photos, refetched.
+                if let id = selectedConversationId, let profiles = session?.profiles {
+                    Task.detached(priority: .utility) { await profiles.refreshOnOpen(conversationId: id) }
+                }
             }
         }
     }

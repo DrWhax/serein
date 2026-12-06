@@ -12,6 +12,7 @@
 import Foundation
 import GRDB
 import LibSignalClient
+import Synchronization
 
 public struct Profile: Sendable, Equatable {
     public var serviceId: String
@@ -46,6 +47,8 @@ public final class ProfileService: Sendable {
         var store: AttachmentStore
     }
     let avatars: Avatars?
+    /// When each chat last had its members' profiles refetched on open (`throttledGetProfiles`).
+    let openRefreshes = Mutex<[String: ContinuousClock.Instant]>([:])
     /// Avatars larger than this are not downloaded (upstream caps uploads at 5 MiB).
     static let maxAvatarBytes = 10 << 20
 
@@ -134,6 +137,46 @@ public final class ProfileService: Sendable {
         try await database.pool.write { db in try self.store(db, result) }
         if let url = result.avatarPath, let profileKey { try? await fetchAvatar(serviceId: serviceId, url: url, profileKey: profileKey) }
         return result
+    }
+
+    /// `throttledGetProfiles` (lodash throttle of `getProfiles`, five minutes).
+    static let openRefreshInterval: Duration = .seconds(5 * 60)
+
+    /// `onConversationOpened` → `conversation.throttledGetProfiles()`: refetch the profiles of
+    /// the chat's members (the contact, or every member of a group) so a changed name, about
+    /// or photo shows up; a profile is otherwise fetched only once. At most once per five
+    /// minutes per chat; failures are dropped, as upstream's are.
+    public func refreshOnOpen(conversationId: String, now: ContinuousClock.Instant = .now) async {
+        guard claimOpenRefresh(conversationId, now: now) else { return }
+        guard let ids = try? await database.pool.read({ try Self.memberServiceIds($0, conversationId: conversationId) }), !ids.isEmpty else { return }
+        await SignalClient.forEach(ids, concurrency: 4) { [self] id in _ = try? await fetch(id) }
+    }
+
+    /// Whether a refresh of `conversationId` is due at `now` (and, if so, records it).
+    func claimOpenRefresh(_ conversationId: String, now: ContinuousClock.Instant) -> Bool {
+        openRefreshes.withLock { last in
+            if let previous = last[conversationId], now - previous < Self.openRefreshInterval { return false }
+            last[conversationId] = now
+            return true
+        }
+    }
+
+    /// `getMembers`: a direct chat's contact (by ACI: a PNI-only contact has no profile to fetch
+    /// with a key), or a group's current members.
+    static func memberServiceIds(_ db: Database, conversationId: String) throws -> [String] {
+        guard let row = try Row.fetchOne(db, sql: "SELECT type, serviceId, json FROM conversations WHERE id = ?", arguments: [conversationId])
+        else { return [] }
+        switch row["type"] as String? {
+        case "private":
+            guard let id: String = row["serviceId"], !id.isEmpty, !id.hasPrefix("PNI:") else { return [] }
+            return [id]
+        case "group":
+            let json = (try? MessageStore.jsonObject(row["json"] ?? "{}")) ?? [:]
+            var seen = Set<String>()
+            return (json["membersV2"] as? [[String: Any]] ?? []).compactMap { $0["aci"] as? String }.filter { !$0.isEmpty && seen.insert($0).inserted }
+        default:
+            return []
+        }
     }
 
     /// `setAndMaybeFetchProfileAvatar`: download only for accepted chats and people in a group

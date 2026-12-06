@@ -1,6 +1,7 @@
 // ts/components/ProfileEditor.dom.stories.tsx (names, about and colour as the capture drew
 // them from `casual` and getRandomColor).
 
+import ImageIO
 import SwiftUI
 import Testing
 @testable import SignalUI
@@ -34,5 +35,26 @@ import Testing
         }
         let confirming = PortalStage { TimelineMessageTests.stage(Self.editor(username: "signaluser.123", state: .confirmingDelete)) } modal: { EmptyView() }
         try Snapshot.assertMatches(confirming.axoViewport(), story: s + "confirming-delete", theme: theme)
+    }
+    /// The About page's five presets are whole items: each its own row with emoji and label
+    /// (they once collapsed onto one row in the item group's grid, labels hidden).
+    @Test func bioPresetsAreRows() throws {
+        AxoFonts.register()
+        let view = ProfileBioEditor(aboutText: "Out of Office 4/1/2027", aboutEmoji: nil, onSave: { _, _ in }, onCancel: {})
+            .frame(width: 700)
+            .environment(\.colorScheme, .dark)
+            .environment(\.axoAnimationsDisabled, true)
+            .environment(\.axoStaticRendering, true)
+            .background(Color.black)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        let image = try #require(renderer.cgImage)
+        if let dir = ProcessInfo.processInfo.environment["BIO_RENDER_DIR"],
+           let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: dir).appendingPathComponent("bio.png") as CFURL, "public.png" as CFString, 1, nil) {
+            CGImageDestinationAddImage(dest, image, nil)
+            CGImageDestinationFinalize(dest)
+        }
+        // Field (~48) + five 40pt rows + footer (~72): well over 300pt.
+        #expect(CGFloat(image.height) / 2 > 300)
     }
 }

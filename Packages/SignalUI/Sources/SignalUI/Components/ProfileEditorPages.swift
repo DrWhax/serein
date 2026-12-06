@@ -126,21 +126,19 @@ public struct ProfileBioEditor: View {
                 AxoList.Root {
                     AxoList.Body {
                         AxoItem.Group {
+                            // Each preset is a whole item (Root > Leading + Content): the group's grid
+                            // places only tagged item parts, so bare buttons here collapse onto one row.
                             ForEach(defaultBios, id: \.emoji) { bio in
-                                SwiftUI.Button {
-                                    stagedEmoji = bio.emoji
-                                    stagedText = bio.label
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        FunStaticEmoji(bio.emoji, size: 24).frame(width: 24, height: 24)
-                                        CSSText(bio.label, style: CSSTextStyle(AxoType.bodyLarge), wrap: .truncate, color: .labelPrimary)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                AxoItem.Root {
+                                    AxoItem.Leading { FunStaticEmoji(bio.emoji, size: 24).frame(width: 24, height: 24) }
+                                    AxoItem.Content {
+                                        AxoItem.Label(bio.label)
+                                        AxoItem.HiddenTrigger(label: bio.label) {
+                                            stagedEmoji = bio.emoji
+                                            stagedText = bio.label
+                                        }
                                     }
-                                    .padding(.horizontal, 12).padding(.vertical, 10)
-                                    .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(bio.label)
                             }
                         }
                     }

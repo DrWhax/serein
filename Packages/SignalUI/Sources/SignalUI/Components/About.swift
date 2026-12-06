@@ -18,6 +18,8 @@ public struct About: View {
     @Environment(\.brandLogo) var productLogo
     /// The conversation About: a contact's about text.
     let contactAbout: String?
+    /// Where the contact about's lines sit in its box (centred in the details header's subtitle).
+    let contactAlignment: CSSTextAlign
     @Environment(\.i18n) var i18n
 
     /// The About window.
@@ -29,16 +31,19 @@ public struct About: View {
         self.version = version
         self.closeAbout = closeAbout
         contactAbout = nil
+        contactAlignment = .start
     }
 
-    /// ts/components/conversation/About: a contact's about text.
-    public init(text: String) {
+    /// ts/components/conversation/About: a contact's about text (`alignment`: as its container's
+    /// `text-align`).
+    public init(text: String, alignment: CSSTextAlign = .start) {
         appEnv = ""
         arch = ""
         platform = ""
         version = ""
         closeAbout = {}
         contactAbout = text
+        contactAlignment = alignment
     }
 
     var env: String {
@@ -66,8 +71,8 @@ public struct About: View {
         if let contactAbout {
             if !contactAbout.isEmpty {
                 CSSText(runs: [Emojify.run(contactAbout)], style: LegacyType.body1(), wrap: .clamp(2),
-                        color: AxoColor(light: LegacyColor.gray60, dark: LegacyColor.gray25))
-                    .frame(maxWidth: 400, alignment: .leading)
+                        alignment: contactAlignment, color: AxoColor(light: LegacyColor.gray60, dark: LegacyColor.gray25))
+                    .frame(maxWidth: 400, alignment: contactAlignment == .center ? .center : .leading)
             }
         } else {
             window

@@ -75,6 +75,49 @@ import Testing
         #expect(throws: SignalCryptoError.badMAC) { try ProfileService.decryptName(short, profileKey: SignalCrypto.randomBytes(32)) }
     }
 
+    /// Opening a chat refetches its members' profiles (a later about or name change shows up),
+    /// at most once per five minutes per chat.
+    @Test func openingAChatRefetchesItsProfilesThrottled() async throws {
+        try await LinkedClient.with { c in
+            try await c.receiveFromAlice("my profile key", withProfileKey: true)
+            let id = try await c.database.pool.write { try MessageStore.privateConversation($0, serviceId: c.aliceAci) }
+            func forget() async throws {
+                try await c.database.pool.write { db in
+                    try MessageStore.updateConversationJSON(db, conversationId: id) { $0["profileName"] = nil; $0["about"] = "stale" }
+                }
+            }
+            try await forget()
+            let start = ContinuousClock.now
+            await c.profiles.refreshOnOpen(conversationId: id, now: start)
+            var json = try await c.conversationJSON(serviceId: c.aliceAci)
+            #expect(json["profileName"] as? String == "Alice" && json["about"] == nil)
+
+            try await forget()
+            await c.profiles.refreshOnOpen(conversationId: id, now: start + .seconds(299))
+            json = try await c.conversationJSON(serviceId: c.aliceAci)
+            #expect(json["profileName"] == nil && json["about"] as? String == "stale")
+
+            await c.profiles.refreshOnOpen(conversationId: id, now: start + .seconds(300))
+            json = try await c.conversationJSON(serviceId: c.aliceAci)
+            #expect(json["profileName"] as? String == "Alice" && json["about"] == nil)
+        }
+    }
+
+    @Test func openRefreshMembers() throws {
+        let db = try DatabaseQueue()
+        try db.write { db in
+            try db.execute(sql: "CREATE TABLE conversations (id TEXT PRIMARY KEY, type TEXT, serviceId TEXT, json TEXT)")
+            try db.execute(sql: "INSERT INTO conversations VALUES ('d', 'private', 'aci-1', '{}'), ('p', 'private', 'PNI:x', '{}'), ('g', 'group', NULL, ?)",
+                           arguments: [#"{"membersV2":[{"aci":"aci-1"},{"aci":"aci-2"},{"aci":"aci-1"},{"aci":""}]}"#])
+        }
+        try db.read { db throws in
+            #expect(try ProfileService.memberServiceIds(db, conversationId: "d") == ["aci-1"])
+            #expect(try ProfileService.memberServiceIds(db, conversationId: "p") == [])
+            #expect(try ProfileService.memberServiceIds(db, conversationId: "g") == ["aci-1", "aci-2"])
+            #expect(try ProfileService.memberServiceIds(db, conversationId: "missing") == [])
+        }
+    }
+
     @Test func accessKeyVerifierMatchesServerDefinition() throws {
         let profileKey = try ProfileKey(contents: Data(repeating: 7, count: 32))
         let accessKey = profileKey.deriveAccessKey()

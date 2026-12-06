@@ -175,7 +175,8 @@ struct ContactSurfaceDialogs: View {
         c.avatar = session.avatarImage(session.contacts[info.serviceId]?.avatar)
         // A photo not downloaded (a message request's) is shown blurred, to download on a click.
         c.hasAvatar = c.avatar != nil || session.contacts[info.serviceId]?.hasRemoteAvatar == true
-        c.about = [info.aboutEmoji, info.about].compactMap { $0 }.joined(separator: " ")
+        // `getAboutText`: no text, no about (an emoji alone is not shown).
+        c.about = info.about.map { a in info.aboutEmoji.map { "\($0) \(a)" } ?? a }
         c.isVerified = info.isVerified
         c.isBlocked = info.isBlocked
         c.acceptedMessageRequest = info.acceptedMessageRequest
