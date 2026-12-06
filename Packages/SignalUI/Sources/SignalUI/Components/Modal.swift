@@ -242,6 +242,8 @@ public struct ModalPage<Content: View, Footer: View>: View {
                                     action: onClose)
                 }
             }
+            // Full width with the back button at the start, even with no title or close button.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
             if let headerChildren { headerChildren }
         }

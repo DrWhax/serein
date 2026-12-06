@@ -92,6 +92,9 @@ public struct ConversationPanel<Header: View, Content: View>: View {
                 .padding(.leading, 24).padding(.trailing, 6)
                 header.frame(maxWidth: .infinity)
             }
+            // The bar is the panel's width with the back button at its start: an empty header
+            // (EmptyView takes no space, frame or not) would otherwise centre the button.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 52)
             .cssTextColor(.labelPrimary)
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
