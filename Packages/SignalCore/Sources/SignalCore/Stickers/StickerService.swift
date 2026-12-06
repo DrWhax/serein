@@ -41,6 +41,13 @@ public enum Stickers {
     static let maxStickersPerPack = 1024
     /// Download attempts before a pack is left in `error` (`downloadAttempts > 3`).
     static let maxDownloadAttempts = 3
+    /// `MAX_STICKER_CIPHERTEXT_BYTE_LENGTH` and `MAX_STICKER_PACK_MANIFEST_CIPHERTEXT_BYTE_LENGTH`:
+    /// a sticker or a manifest from the CDN, and a sticker attachment in a message.
+    public static let maxCiphertextBytes = 1 << 20
+    /// `isAttachmentTooLarge` for a sticker: the padded, encrypted size over 1 MiB.
+    static func isTooLarge(plaintextSize: Int) -> Bool {
+        AttachmentCipher.ciphertextSizeForChunking(unpaddedPlaintextSize: plaintextSize) > maxCiphertextBytes
+    }
 
     /// `BLESSED_PACKS`: the default packs every client has.
     static let blessedPacks: [(id: String, key: String)] = [
@@ -284,9 +291,11 @@ public actor StickerService {
 
     func cdn(_ path: String) -> URL { URL(string: endpoints.cdnURLs[0]!.absoluteString + path)! }
 
+    /// A sticker or a pack manifest from the CDN: at most 1 MiB of ciphertext
+    /// (`MAX_STICKER_CIPHERTEXT_BYTE_LENGTH`, `MAX_STICKER_PACK_MANIFEST_CIPHERTEXT_BYTE_LENGTH`).
     func fetch(_ path: String) async throws -> Data {
         var client = http
-        client.maxResponseBytes = 2 << 20
+        client.maxResponseBytes = Stickers.maxCiphertextBytes
         return try await client.send("GET", cdn(path)).body
     }
 

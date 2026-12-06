@@ -290,3 +290,49 @@ struct StickerUnitTests {
         #expect(StickerPackUpload.shareURL(packId: "ab", packKey: "cd").absoluteString == "https://signal.art/addstickers/#pack_id=ab&pack_key=cd")
     }
 }
+
+/// 8.37: stickers and pack manifests are at most 1 MiB of ciphertext.
+@Suite(.serialized) struct StickerSizeLimitTests {
+    @Test func limit() {
+        #expect(Stickers.maxCiphertextBytes == 1 << 20)
+        // The padded, encrypted size (upstream's getAttachmentCiphertextSize) decides.
+        let largest = (0...(1 << 20)).last { !Stickers.isTooLarge(plaintextSize: $0) }!
+        #expect(AttachmentCipher.ciphertextSizeForChunking(unpaddedPlaintextSize: largest) <= 1 << 20)
+        #expect(Stickers.isTooLarge(plaintextSize: largest + 1))
+        #expect(!Stickers.isTooLarge(plaintextSize: 300 << 10))
+    }
+
+    /// A sticker attachment over the limit is refused before anything is fetched; another
+    /// attachment type of that size is not held to it.
+    @Test func oversizedStickerAttachmentIsTooBig() async throws {
+        try await LinkedClient.with { c in
+            func job(_ type: MessageAttachmentType) async throws -> AttachmentDownloadJob {
+                var a = MessageAttachment(contentType: "image/webp", size: 2 << 20)
+                a.cdnKey = "never-fetched-\(type.rawValue)"
+                a.cdnNumber = 3
+                a.key = AttachmentCipher.generateKeys().base64EncodedString()
+                a.digest = Data(count: 32).base64EncodedString()
+                a.pending = true
+                let attachment = a
+                return try await c.database.pool.write { db in
+                    let conversation = try MessageStore.privateConversation(db, serviceId: c.aliceAci)
+                    let id = try MessageStore.insert(db, .init(conversationId: conversation, type: "incoming", body: "", sentAt: UInt64(MessageStore.now()),
+                                                               source: nil, sourceDevice: nil, serverGuid: nil, serverTimestamp: nil, unidentified: false))
+                    try MessageAttachments.upsert(db, .init(messageId: id, type: type, order: 0), conversationId: conversation, sentAt: 1,
+                                                  receivedAt: 1, messageType: "incoming", attachment)
+                    return AttachmentDownloadJob(messageId: id, attachmentType: type, signature: attachment.signature, receivedAt: 1, sentAt: 1,
+                                                 attachment: attachment)
+                }
+            }
+            let sticker = try await job(.sticker)
+            await c.downloads.run(sticker)
+            let stored = try await c.database.pool.read { db in try MessageAttachments.fetch(db, messageId: sticker.messageId).first?.1 }
+            #expect(stored?.wasTooBig == true)
+
+            let other = try await job(.attachment)
+            await c.downloads.run(other)
+            let otherStored = try await c.database.pool.read { db in try MessageAttachments.fetch(db, messageId: other.messageId).first?.1 }
+            #expect(otherStored?.wasTooBig != true)
+        }
+    }
+}

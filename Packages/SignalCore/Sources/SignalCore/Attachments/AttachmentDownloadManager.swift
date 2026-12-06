@@ -374,6 +374,8 @@ public actor AttachmentDownloadManager {
         guard let keyB64 = a.key, let keys = Data(base64Encoded: keyB64) else { throw AttachmentDownloadError.missingPointer }
         let maxSize = try await db.read { try AttachmentPolicy.maximumIncomingSize($0) }
         guard a.size <= maxSize else { throw AttachmentDownloadError.tooBig(a.size) }
+        // A sticker's ciphertext is at most 1 MiB (8.37 `isAttachmentTooLarge`, standard tier).
+        if job.attachmentType == .sticker, Stickers.isTooLarge(plaintextSize: a.size) { throw AttachmentDownloadError.tooBig(a.size) }
         let blob = try await fetch(a, maxBytes: job.ciphertextSize + 64 << 10)
         let integrity: AttachmentIntegrity
         if let d = a.digest.flatMap({ Data(base64Encoded: $0) }) { integrity = .encrypted(digest: d) }
