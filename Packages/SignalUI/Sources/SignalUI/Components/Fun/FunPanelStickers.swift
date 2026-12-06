@@ -26,11 +26,14 @@ public struct FunStickerPack: Hashable, Sendable {
     public var id: String
     public var title: String
     public var cover: RGBAImage?
+    /// The cover's sticker, for `FunPanelStickers.loadingImages` when `cover` is nil.
+    public var coverStickerId: Int?
     public var stickers: [FunStickerItem]
-    public init(id: String, title: String, cover: RGBAImage?, stickers: [FunStickerItem]) {
+    public init(id: String, title: String, cover: RGBAImage?, coverStickerId: Int? = nil, stickers: [FunStickerItem]) {
         self.id = id
         self.title = title
         self.cover = cover
+        self.coverStickerId = coverStickerId
         self.stickers = stickers
     }
 }
@@ -59,6 +62,10 @@ public struct FunPanelStickers: View {
     /// it leaning left); off only to compare with upstream's captures.
     var centersGrid = true
     var onSelectTimeSticker: (_ analog: Bool) -> Void = { _ in }
+    /// Reads a sticker's image when its cell (or a cover) is drawn and the item carries none:
+    /// only what scrolls into view loads, and an image arriving redraws that cell, not the
+    /// whole grid (which, while hundreds decoded after launch, threw the scroll position back).
+    var loadImage: ((_ packId: String, _ stickerId: Int) -> RGBAImage?)?
     @State private var searchInput = ""
     @State private var selected: FunStickersSection?
     @Environment(\.i18n) var i18n
@@ -111,14 +118,17 @@ public struct FunPanelStickers: View {
             if sections.allSatisfy({ $0.stickers.isEmpty }) && !searchInput.isEmpty {
                 FunResultsHeader(runs: [CSSTextRun(i18n("icu:FunPanelStickers__SearchResults__EmptyHeading") + " "), Emojify.run("🙁")])
             } else {
+                let featured = showTimeStickers && searchInput.trimmingCharacters(in: .whitespaces).isEmpty
                 ScrollViewReader { proxy in
                     FunScroller(centering: centersGrid ? CGFloat(Self.columns) * Self.cell : nil) {
-                        VStack(alignment: .leading, spacing: 20) {
-                            if showTimeStickers && searchInput.trimmingCharacters(in: .whitespaces).isEmpty { featuredSection }
-                            ForEach(sections, id: \.id) { s in sectionView(s) }
+                        // One lazy list of headers and rows (not a lazy stack per section in an
+                        // eager one), so what is not on screen is neither laid out nor drawn.
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            if featured { featuredSection }
+                            ForEach(Self.gridRows(sections, gapBeforeFirst: featured)) { row in rowView(row) }
                         }
                     }
-                    .onChange(of: selected) { if !staticRendering, let selected { proxy.scrollTo(selected, anchor: .top) } }
+                    .onChange(of: selected) { if !staticRendering, let selected { proxy.scrollTo(GridRow.ID.header(selected), anchor: .top) } }
                 }
             }
         } footer: {
@@ -129,30 +139,50 @@ public struct FunPanelStickers: View {
     /// `favoriteStickersSet`.
     func isFavorite(_ s: FunStickerItem) -> Bool { favorites.contains { $0.packId == s.packId && $0.id == s.id } }
 
-    func sectionView(_ s: (id: FunStickersSection, title: String, stickers: [FunStickerItem])) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            FunGridHeader(title: s.title) { EmptyView() }
-            let rows = stride(from: 0, to: s.stickers.count, by: Self.columns).map { Array(s.stickers[$0..<min($0 + Self.columns, s.stickers.count)]) }
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows.indices, id: \.self) { r in
-                    HStack(spacing: 0) {
-                        ForEach(Array(rows[r].enumerated()), id: \.offset) { _, sticker in
-                            FunItemButton(label: sticker.emoji ?? "") { onSelectSticker(sticker) } content: {
-                                if let image = sticker.image { FittedSticker(image: image, box: Self.cell - 4) }
-                            }
-                            .frame(width: Self.cell, height: Self.cell)
-                            // StickerContextMenu: add or remove the favourite.
-                            .contextMenu {
-                                if isFavoriteStickersEnabled {
-                                    if isFavorite(sticker) {
-                                        SwiftUI.Button(i18n("icu:FunPanelStickers__StickerContextMenu--RemoveFavorite"), systemImage: "star.slash") {
-                                            onMarkStickerAsFavorite(sticker, false)
-                                        }
-                                    } else {
-                                        SwiftUI.Button(i18n("icu:FunPanelStickers__StickerContextMenu--AddFavorite"), systemImage: "star") {
-                                            onMarkStickerAsFavorite(sticker, true)
-                                        }
-                                    }
+    /// A section header (20px above it but the first) or a row of up to four stickers.
+    struct GridRow: Identifiable {
+        enum ID: Hashable {
+            case header(FunStickersSection)
+            case stickers(FunStickersSection, row: Int)
+        }
+        let id: ID
+        var title = ""
+        var gapAbove = false
+        var stickers: [FunStickerItem] = []
+    }
+
+    static func gridRows(_ sections: [(id: FunStickersSection, title: String, stickers: [FunStickerItem])], gapBeforeFirst: Bool) -> [GridRow] {
+        var out: [GridRow] = []
+        for (i, s) in sections.enumerated() {
+            out.append(GridRow(id: .header(s.id), title: s.title, gapAbove: i > 0 || gapBeforeFirst))
+            for (r, start) in stride(from: 0, to: s.stickers.count, by: columns).enumerated() {
+                out.append(GridRow(id: .stickers(s.id, row: r), stickers: Array(s.stickers[start..<min(start + columns, s.stickers.count)])))
+            }
+        }
+        return out
+    }
+
+    @ViewBuilder func rowView(_ row: GridRow) -> some View {
+        switch row.id {
+        case .header:
+            FunGridHeader(title: row.title) { EmptyView() }.padding(.top, row.gapAbove ? 20 : 0)
+        case .stickers:
+            HStack(spacing: 0) {
+                ForEach(Array(row.stickers.enumerated()), id: \.offset) { _, sticker in
+                    FunItemButton(label: sticker.emoji ?? "") { onSelectSticker(sticker) } content: {
+                        LoadedStickerImage(image: sticker.image, load: loader(sticker.packId, sticker.id)) { FittedSticker(image: $0, box: Self.cell - 4) }
+                    }
+                    .frame(width: Self.cell, height: Self.cell)
+                    // StickerContextMenu: add or remove the favourite.
+                    .contextMenu {
+                        if isFavoriteStickersEnabled {
+                            if isFavorite(sticker) {
+                                SwiftUI.Button(i18n("icu:FunPanelStickers__StickerContextMenu--RemoveFavorite"), systemImage: "star.slash") {
+                                    onMarkStickerAsFavorite(sticker, false)
+                                }
+                            } else {
+                                SwiftUI.Button(i18n("icu:FunPanelStickers__StickerContextMenu--AddFavorite"), systemImage: "star") {
+                                    onMarkStickerAsFavorite(sticker, true)
                                 }
                             }
                         }
@@ -160,7 +190,18 @@ public struct FunPanelStickers: View {
                 }
             }
         }
-        .id(s.id)
+    }
+
+    func loader(_ packId: String, _ stickerId: Int?) -> (() -> RGBAImage?)? {
+        guard let loadImage, let stickerId else { return nil }
+        return { loadImage(packId, stickerId) }
+    }
+
+    /// With the stickers' images read on demand (see `loadImage`).
+    public func loadingImages(_ load: @escaping (_ packId: String, _ stickerId: Int) -> RGBAImage?) -> FunPanelStickers {
+        var p = self
+        p.loadImage = load
+        return p
     }
 
     var featuredSection: some View {
@@ -198,12 +239,10 @@ public struct FunPanelStickers: View {
         }
         for p in packs {
             let isSelected = selected == .pack(p.id)
-            items.append((.pack(p.id), p.title, AnyView(Group {
-                if let cover = p.cover {
-                    // FunSubNav__Image: 26px, (10 − 3)px corners, 90% when selected
-                    PixelImage(cover, fit: .fill).frame(width: 26, height: 26).clipShape(RoundedRectangle(cornerRadius: 7))
-                        .scaleEffect(isSelected ? 0.9 : 1)
-                }
+            items.append((.pack(p.id), p.title, AnyView(LoadedStickerImage(image: p.cover, load: loader(p.id, p.coverStickerId)) { cover in
+                // FunSubNav__Image: 26px, (10 − 3)px corners, 90% when selected
+                PixelImage(cover, fit: .fill).frame(width: 26, height: 26).clipShape(RoundedRectangle(cornerRadius: 7))
+                    .scaleEffect(isSelected ? 0.9 : 1)
             })))
         }
         return HStack(spacing: 0) {
@@ -228,6 +267,17 @@ public struct FunPanelStickers: View {
                 .padding(6)
             }
         }
+    }
+}
+
+/// A sticker's image, given or read by `load` in this view's own body: what `load` observes
+/// (the session's image cache) then redraws this view alone.
+struct LoadedStickerImage<Content: View>: View {
+    let image: RGBAImage?
+    let load: (() -> RGBAImage?)?
+    @ViewBuilder let content: (RGBAImage) -> Content
+    var body: some View {
+        if let image = image ?? load?() { content(image) }
     }
 }
 

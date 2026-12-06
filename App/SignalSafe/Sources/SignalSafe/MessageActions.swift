@@ -260,11 +260,12 @@ struct PinMessageRequest {
         }
     }
 
-    /// The installed packs as the sticker panel's.
+    /// The installed packs as the sticker panel's, without images: the panel reads them with
+    /// `stickerImage` per cell as it scrolls into view (`FunPanelStickers.loadingImages`).
     var funStickerPacks: [FunStickerPack] {
         stickerPacks.map { p in
-            FunStickerPack(id: p.id, title: p.title, cover: stickerImage(packId: p.id, stickerId: p.coverStickerId),
-                           stickers: p.stickers.map { FunStickerItem(id: $0.id, packId: p.id, image: stickerImage(packId: p.id, stickerId: $0.id), emoji: $0.emoji) })
+            FunStickerPack(id: p.id, title: p.title, cover: nil, coverStickerId: p.coverStickerId,
+                           stickers: p.stickers.map { FunStickerItem(id: $0.id, packId: p.id, image: nil, emoji: $0.emoji) })
         }
     }
 
@@ -275,11 +276,12 @@ struct PinMessageRequest {
                          onMarkStickerAsFavorite: { sticker, favorite in
                              self.setStickerFavorite(packId: sticker.packId, stickerId: sticker.id, favorite)
                          }, onShowFavoritesHint: { self.toast = .stickerFavoritesHint })
+            .loadingImages { self.stickerImage(packId: $0, stickerId: $1) }
     }
 
-    /// A picker item for a sticker (its first frame, loaded on demand).
+    /// A picker item for a sticker (its first frame is loaded by the panel's cell).
     func funSticker(_ s: StickerSummary) -> FunStickerItem {
-        FunStickerItem(id: s.id, packId: s.packId, image: stickerImage(packId: s.packId, stickerId: s.id), emoji: s.emoji)
+        FunStickerItem(id: s.id, packId: s.packId, image: nil, emoji: s.emoji)
     }
 
     /// A pack as the sticker manager and the preview show it.

@@ -106,6 +106,61 @@ import Testing
         #expect(grid.rect.width == 320 && abs(grid.rect.minX - (visible - grid.rect.maxX)) <= 0.5, "left \(grid.rect.minX), right \(visible - grid.rect.maxX)")
     }
 
+    /// The grid is one list: a header per section (20px above all but the first) and rows of
+    /// four, the scroll targets being the headers.
+    @Test func stickerGridRows() {
+        let s = (0..<6).map { FunStickerItem(id: $0, packId: "a", image: nil) }
+        let rows = FunPanelStickers.gridRows([(.recents, "R", Array(s[0..<5])), (.pack("a"), "A", []), (.pack("b"), "B", s)], gapBeforeFirst: false)
+        typealias ID = FunPanelStickers.GridRow.ID
+        #expect(rows.map(\.id) == [ID.header(.recents), .stickers(.recents, row: 0), .stickers(.recents, row: 1), .header(.pack("a")),
+                                   .header(.pack("b")), .stickers(.pack("b"), row: 0), .stickers(.pack("b"), row: 1)])
+        #expect(rows.map(\.gapAbove) == [false, false, false, true, true, false, false])
+        #expect(rows.map(\.stickers.count) == [0, 4, 1, 0, 0, 4, 2])
+        #expect(FunPanelStickers.gridRows([(.recents, "R", s)], gapBeforeFirst: true)[0].gapAbove)
+    }
+
+    @MainActor final class Loads { var keys: Set<String> = [] }
+
+    /// Opening the panel reads only the images on screen (and the sub-nav's covers), and
+    /// scrolling reads the ones scrolled to: right after launch it once decoded every sticker of
+    /// every pack, each redrawing the whole grid, which threw the scroll position back.
+    @Test func stickerImagesLoadAsTheyScrollIntoView() async throws {
+        _ = NSApplication.shared
+        let packs = (0..<20).map { p in
+            FunStickerPack(id: "p\(p)", title: "Pack \(p)", cover: nil, coverStickerId: 0,
+                           stickers: (0..<100).map { FunStickerItem(id: $0, packId: "p\(p)", image: nil) })
+        }
+        let loads = Loads()
+        let view = FunPanelStickers(packs: packs, favorites: [], recents: [])
+            .loadingImages { pack, id in loads.keys.insert("\(pack)/\(id)"); return nil }
+            .frame(width: FunMetrics.dialogWidth, height: FunMetrics.panelHeight)
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: FunMetrics.dialogWidth, height: FunMetrics.panelHeight), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = host
+        func scrollViews(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? [] + v.subviews.flatMap(scrollViews) }
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        for _ in 0..<200 where !loads.keys.contains("p0/4") { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(loads.keys.contains("p0/0") && loads.keys.contains("p19/0"), "the first rows and the covers")
+        #expect(loads.keys.count < 150, "\(loads.keys.count) of 2000 read on opening")
+        #expect(!loads.keys.contains("p19/99"))
+
+        // The grid's (the sub-nav's scrolls sideways), once its content is laid out.
+        func grid() -> NSScrollView? { scrollViews(host).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) } }
+        for _ in 0..<200 where (grid()?.documentView?.frame.height ?? 0) <= 1000 { try await Task.sleep(for: .milliseconds(50)) }
+        let grid = try #require(grid())
+        #expect(grid.documentView!.frame.height > 1000, "\(scrollViews(host).map { $0.documentView?.frame ?? .zero })")
+        // To the end, again as rows realised there replace the lazy stack's estimate.
+        for _ in 0..<200 where !loads.keys.contains("p19/99") {
+            grid.contentView.scroll(to: NSPoint(x: 0, y: grid.documentView!.frame.height - grid.contentView.bounds.height))
+            grid.reflectScrolledClipView(grid.contentView)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(loads.keys.contains("p19/99"))
+        #expect(!loads.keys.contains("p10/50"), "nothing between read on the way")
+    }
+
     @Test(arguments: ["light", "dark"])
     func funPicker(theme: String) throws {
         let stage = PortalStage {
