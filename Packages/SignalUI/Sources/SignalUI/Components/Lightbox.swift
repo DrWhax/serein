@@ -117,18 +117,12 @@ public struct Lightbox<Children: View>: View {
             .background(Color.black)
             .contentShape(Rectangle())
             .onTapGesture(perform: closeLightbox)
-            .onKeyPress(.escape) {
-                closeLightbox()
-                return .handled
-            }
-            .onKeyPress(.leftArrow) {
-                if selectedIndex > 0 || hasPrevMessage { onPrevAttachment() }
-                return .handled
-            }
-            .onKeyPress(.rightArrow) {
-                if selectedIndex < media.count - 1 || hasNextMessage { onNextAttachment() }
-                return .handled
-            }
+            .onKeyPress(.escape) { handleKey(.escape) ? .handled : .ignored }
+            .onKeyPress(.leftArrow) { handleKey(.leftArrow) ? .handled : .ignored }
+            .onKeyPress(.rightArrow) { handleKey(.rightArrow) ? .handled : .ignored }
+            // Upstream listens on the document: the keys work wherever the focus is (the
+            // composer behind keeps it on macOS), for images and videos alike.
+            .windowKeys(handleKey)
             .onKeyPress(characters: ["=", "+", "-", "0"], phases: .down) { press in
                 guard press.modifiers.contains(.command), current?.kind == .image, current?.image != nil else { return .ignored }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { zoom = LightboxZoomableImage.keyZoom(zoom, press.characters) }
@@ -137,6 +131,16 @@ public struct Lightbox<Children: View>: View {
             .onChange(of: selectedIndex) { zoom = 1 }
             .onAppear { closeFocused = true }
         }
+    }
+
+    /// Escape closes; ← and → page through the media (into the previous or next message's).
+    func handleKey(_ key: WindowKey) -> Bool {
+        switch key {
+        case .escape: closeLightbox()
+        case .leftArrow: if selectedIndex > 0 || hasPrevMessage { onPrevAttachment() }
+        case .rightArrow: if selectedIndex < media.count - 1 || hasNextMessage { onNextAttachment() }
+        }
+        return true
     }
 
     // MARK: Header
