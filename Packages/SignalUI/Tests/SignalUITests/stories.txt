@@ -669,6 +669,7 @@ components-storyviewer--your-story
 components-storyviewer--your-story-failed
 components-storydetailsmodal--my-story
 components-storydetailsmodal--other-story
+components-storydetailsmodal--with-attachment-and-expiration
 components-storyviewsnrepliesmodal--can-reply
 components-storyviewsnrepliesmodal--group-read-receipts-off
 components-storyviewsnrepliesmodal--in-a-group

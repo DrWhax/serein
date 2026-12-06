@@ -5,16 +5,36 @@
 import SwiftUI
 
 public enum AxoBaseDialog {
-    /// `<AxoBaseDialog.Host>` + overlay: fills the window, dims it, centres `content`.
+    /// `<AxoBaseDialog.Host>` + overlay: fills the window, dims it, places `content` (centred,
+    /// or 8.37's `bottom-end`).
     public struct Host<Content: View>: View {
         let content: Content
-        public init(@ViewBuilder content: () -> Content) { self.content = content() }
+        let position: AxoDialog.ContentPosition
+        let onDismiss: (() -> Void)?
+        /// - Parameter onDismiss: Radix's `onOpenChange(false)`: a click on the overlay or Escape.
+        ///   Nil leaves dismissing to the dialog's own controls.
+        public init(position: AxoDialog.ContentPosition = .center, onDismiss: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
+            self.content = content()
+            self.position = position
+            self.onDismiss = onDismiss
+        }
         public var body: some View {
             ZStack {
                 Rectangle().fill(AxoColor.fillOverlay).ignoresSafeArea()
-                WholePointCenter { content.padding(4) }        // m-1
+                    .contentShape(Rectangle())
+                    .onTapGesture { onDismiss?() }
+                switch position {
+                case .center:
+                    WholePointCenter { content.padding(4) }        // m-1
+                case .bottomEnd:
+                    // `.axo-dialog-content-bottom-end`: the 4px margin plus a 16px last track,
+                    // 20px from the bottom and trailing edges.
+                    content.padding(4).padding([.bottom, .trailing], 16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onExitCommand { onDismiss?() }
         }
     }
 

@@ -1,9 +1,9 @@
-// Port of ts/components/StoryDetailsModal.dom.tsx (+ stylesheets/components/
-// StoryDetailsModal.scss): the dark "story details" modal in the bottom-right corner. The
-// title is a dropdown trigger ("Sent <time>", "File size <size>", "Disappears in <countdown>")
-// with Copy timestamp (and Download attachment for internal users); the body lists the
-// recipients grouped by send status (Failed, Viewed by, Read by, Delivered to, Sent to,
-// Pending), each sorted by title, or, for someone else's story, the sender under "Sent".
+// Port of ts/components/StoryDetailsModal.dom.tsx (8.37: an AxoDialog, md, bottom-end, forced
+// dark): "Details" with a close button; a details item ("Sent <time>", "File size <size>",
+// "Disappears in <countdown>") whose More actions menu copies the timestamp (and downloads the
+// attachment for internal users); then the recipients in AxoContactLists grouped by send status
+// (Failed, Viewed by, Read by, Delivered to, Sent to, Pending), each sorted by title, or, for
+// someone else's story, the sender under "Sent".
 //
 // Avatar badges are not drawn (donor badges are out of scope).
 
@@ -39,7 +39,6 @@ public struct StoryDetailsModal: View {
     let onClose: () -> Void
     let onSaveAttachment: () -> Void
     @State private var menuOpen = false
-    private var focus = AxoFocusState()
     @Environment(\.i18n) var i18n
     @Environment(\.conversationListNow) var fixedNow
     @Environment(\.timeZone) var timeZone
@@ -75,92 +74,88 @@ public struct StoryDetailsModal: View {
     }
 
     public var body: some View {
-        ModalHost(onClose: onClose, alignment: .bottomTrailing) {
-            ModalPage(modalName: "StoryDetailsModal", strings: ModalStrings(back: i18n("icu:back"), close: i18n("icu:close")), hasXButton: true,
-                      onClose: onClose) {
-                content
-            }
-            .titleView(debugger)
-            .contentTakesFocus()
-            .frame(minWidth: 320)
-            .environment(\.colorScheme, .dark)
-        }
-    }
-
-    /// `__contact-container`: a gray-75 top border over the groups.
-    var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let sendState {
-                // The sender is in the send state too, but not "sent to".
-                let recipients = sendState.filter { $0.id != sender.id }
-                ForEach(Self.groupOrder, id: \.self) { status in
-                    let group = recipients.filter { $0.status == status }
-                        .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }    // contactSortCollator
-                    if !group.isEmpty {
-                        contactGroup(label(status), group.map { ($0, $0.updatedAt) })
+        AxoBaseDialog.Host(position: .bottomEnd, onDismiss: onClose) {
+            AxoDialog.Content(size: .md, hasFooter: false) {
+                AxoDialog.Header {
+                    AxoDialog.Title(i18n("icu:StoryListItem__info"))
+                    AxoDialog.Close(action: onClose)
+                }
+                AxoDialog.Body(padding: .md) {
+                    AxoList.Group {
+                        detailsItem
+                        contactLists
                     }
                 }
-            } else {
-                contactGroup(i18n("icu:sent"), [(sender, timestamp)])
             }
         }
-        .padding(.top, 1)
-        .overlay(alignment: .top) { Rectangle().fill(Color(rgba: LegacyColor.gray75)).frame(height: 1) }
+        .environment(\.colorScheme, .dark)     // AxoTheme.Override force-dark
     }
 
-    func contactGroup(_ header: String, _ contacts: [(StoryDetailsRecipient, Date?)]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // __contact-group__header: font-body-1-bold, padding-block 10px (first child: no top margin).
-            CSSText(header, style: LegacyType.body1(weight: 600), wrap: .nowrap)
-                .padding(.vertical, 10)
-                .padding(.bottom, -8)
-            ForEach(contacts, id: \.0.id) { contact, time in
-                // __contact: padding-block 8px, 8px apart.
-                HStack(alignment: .center, spacing: 0) {
-                    Avatar(strings: AvatarStrings(i18n: i18n), title: contact.title, size: 32, conversationType: .direct, color: contact.color,
-                           image: contact.avatar.map { AnyView(PixelImage($0, fit: .cover)) })
-                    ContactName(title: contact.title, style: LegacyType.body1())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 10)
-                    if let time {
-                        CSSText(long(time), style: LegacyType.body1(), wrap: .nowrap)
-                            .fixedSize()
-                            .padding(.leading, 6)
+    /// `contactLists`: one list per send status, or the sender under "Sent".
+    @ViewBuilder var contactLists: some View {
+        if let sendState {
+            // The sender is in the send state too, but not one of the recipients.
+            let recipients = sendState.filter { $0.id != sender.id }
+            ForEach(Self.groupOrder, id: \.self) { status in
+                let group = recipients.filter { $0.status == status }
+                    .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }    // contactSortCollator
+                if !group.isEmpty {
+                    AxoContactList.Root(title: label(status)) {
+                        ForEach(group) { contactItem($0, $0.updatedAt) }
                     }
                 }
-                .padding(.vertical, 8)
             }
+        } else {
+            AxoContactList.Root(title: i18n("icu:sent")) { contactItem(sender, timestamp) }
         }
     }
 
-    /// `StoryDetailsModal__debugger`: the dropdown trigger in the title.
-    var debugger: some View {
-        let gray25 = AxoColor(light: LegacyColor.gray25, dark: LegacyColor.gray25)
-        let bold = LegacyType.body1(weight: 600)
-        let regular = AxoFonts.interName(weight: 400)
-        func line(_ key: String, _ name: String, _ value: String) -> some View {
-            CSSText(runs: CSSTextRun.runs(i18n.richText(key, [name: .element(name)]), elements: [name: CSSTextRun(value, fontName: regular)]),
-                    style: bold, wrap: .nowrap, color: gray25)
-        }
+    /// `ContactItem`: a 32px avatar, the name, the time as the value.
+    func contactItem(_ contact: StoryDetailsRecipient, _ time: Date?) -> some View {
+        AxoContactList.Item(title: contact.title, titleView: AnyView(ContactName(title: contact.title, style: CSSTextStyle(AxoType.bodyMedium))),
+                            value: time.map(long), avatar: {
+            Avatar(strings: AvatarStrings(i18n: i18n), title: contact.title, size: 32, conversationType: .direct, color: contact.color,
+                   image: contact.avatar.map { AnyView(PixelImage($0, fit: .cover)) })
+        }, description: { EmptyView() }, accessory: { EmptyView() })
+    }
+
+    /// `DetailsItem`: the sent time, file size and time left, with the More actions menu.
+    var detailsItem: some View {
         let remaining = expirationTimestamp.map { Int($0.timeIntervalSince(now)) }
-        return AxoDropdownMenu.Root(isOpen: $menuOpen) {
-            Button {} label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    line("icu:StoryDetailsModal__sent-time", "time", long(timestamp))
-                    if let attachmentSize { line("icu:StoryDetailsModal__file-size", "size", formatFileSize(attachmentSize)) }
-                    if let remaining, remaining > 0 {
-                        line("icu:StoryDetailsModal__disappears-in", "countdown", ExpirationTimer.format(i18n, remaining, largest: 2))
+        let hasTimeRemaining = (remaining ?? 0) > 0
+        func rich(_ key: String, _ name: String, _ value: String) -> String { i18n(key, [name: .string(value)]) }
+        return AxoList.Root {
+            AxoList.Body {
+                AxoItem.Group(spacing: .sm) {
+                    AxoItem.Root {
+                        AxoItem.Content {
+                            AxoItem.Label(rich("icu:StoryDetailsModal__sent-time", "time", long(timestamp)))
+                            if attachmentSize != nil || hasTimeRemaining {
+                                AxoItem.Description {
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        if let attachmentSize {
+                                            AxoBaseItem.Text(rich("icu:StoryDetailsModal__file-size", "size", formatFileSize(attachmentSize)), type: .bodySmall)
+                                        }
+                                        if let remaining, hasTimeRemaining {
+                                            AxoBaseItem.Text(rich("icu:StoryDetailsModal__disappears-in", "countdown",
+                                                              ExpirationTimer.format(i18n, remaining, largest: 2)), type: .bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                            AxoItem.Accessory(centerToFullHeight: true) { moreActions }
+                        }
                     }
                 }
-                .fixedSize()
-                .contentShape(Rectangle())
             }
-            .buttonStyle(UndimmedButtonStyle())
-            .axoFocusRing(focus.visible(autoFocus: true), in: Rectangle())
-            .focusable(interactions: .activate)
-            .focusEffectDisabled()
-            .focused(focus.$focused)
-            .onChange(of: focus.focused) { _, now in if !now { focus.autoFocusConsumed = true } }
+        }
+    }
+
+    var moreActions: some View {
+        AxoDropdownMenu.Root(isOpen: $menuOpen) {
+            AxoItem.IconAction(label: i18n("icu:StoryDetailsModal__more-actions"), variant: .impliedSecondary, symbol: "more", tooltip: false) {
+                menuOpen.toggle()
+            }
         } items: {
             AxoDropdownMenu.Item(i18n("icu:StoryDetailsModal__copy-timestamp"), symbol: "copy") {
                 DesktopDisplay.copy(String(Int64(timestamp.timeIntervalSince1970 * 1000)))

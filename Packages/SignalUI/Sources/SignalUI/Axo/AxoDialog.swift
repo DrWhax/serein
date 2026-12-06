@@ -1,6 +1,7 @@
 // Port of ts/axo/AxoDialog.dom.tsx (Radix Dialog): Content (sm 320 / md 400 / lg 720),
 // Header (grid: back | title | close), Title, Back, Close, Body (scrolling, max 440),
-// Description, Footer, FooterContent, Actions, Action, IconAction.
+// Description, Footer, FooterContent, Actions, Action, IconAction. ContentPosition (center,
+// bottom-end) is applied by `AxoBaseDialog.Host`.
 
 import SwiftUI
 
@@ -8,6 +9,8 @@ public enum AxoDialog {
     public enum ContentSize: Sendable { case sm, md, lg
         var width: CGFloat { self == .sm ? 320 : self == .md ? 400 : 720 }
     }
+    /// `ContentPosition` (8.37): where the dialog sits in the window.
+    public enum ContentPosition: Sendable { case center, bottomEnd }
     public enum BodyPadding: Sendable {
         case lg, md, sm
         /// `deprecated-only-scrollbar-gutter`: no inline padding (content with its own scroller).
