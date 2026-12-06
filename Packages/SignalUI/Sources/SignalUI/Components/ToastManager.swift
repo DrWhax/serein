@@ -36,7 +36,7 @@ public enum ToastType: Sendable {
     case receiptSaveFailed
     case remoteConfigChanged(changes: [(name: String, from: String, to: String)])
     case reportedSpam, reportedSpamAndBlocked, stickerPackInstallFailed, sqlError
-    case stickerPackHidden(packId: String), stickerPackUnhidden
+    case stickerPackHidden(packId: String), stickerPackUnhidden, stickerFavoritesHint
     case storyMuted, storyReact, storyReply, storyVideoError, storyVideoUnsupported
     case tapToViewExpiredIncoming, tapToViewExpiredOutgoing
     case tooManyMessagesToDeleteForEveryone(count: Int)
@@ -202,6 +202,7 @@ public struct ToastManager: View {
         case .stickerPackHidden(let packId):
             text("icu:stickers--Toast--StickerPackHidden", action: (i18n("icu:stickers--Toast--StickerPackHidden--Undo"), { actions.onUndoHideStickerPack(packId) }))
         case .stickerPackUnhidden: text("icu:stickers--Toast--StickerPackUnhidden")
+        case .stickerFavoritesHint: text("icu:stickers--Toast--StickerFavoritesHint")
         case .sqlError: text("icu:Toast--SQLError", autoDismissDisabled: true, action: submitLog())
         case .storyMuted: text("icu:Stories__toast--hasNoSound", timeout: Self.shortTimeout)
         case .storyReact: text("icu:Stories__toast--sending-reaction", timeout: Self.shortTimeout)

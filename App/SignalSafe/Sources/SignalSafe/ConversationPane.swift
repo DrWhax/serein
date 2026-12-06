@@ -840,7 +840,8 @@ struct ComposerFunPicker: View {
                isFavoriteStickersEnabled: session.favoriteStickersEnabled, showAddStickerPackButton: true,
                onSelectSticker: { s in session.sendSticker(packId: s.packId, stickerId: s.id); close() },
                onAddStickerPack: { close(); session.pushPanel("StickerManager") },
-               onMarkStickerAsFavorite: { s, favorite in session.setStickerFavorite(packId: s.packId, stickerId: s.id, favorite) })
+               onMarkStickerAsFavorite: { s, favorite in session.setStickerFavorite(packId: s.packId, stickerId: s.id, favorite) },
+               onShowFavoritesHint: { session.toast = .stickerFavoritesHint })
         } gifs: {
             FunPanelGifs(recentGifs: session.recentGifItems, source: session.gifSource, storedSearchInput: $gifSearch,
                          onSelectGif: { g in close(); session.selectGif(g.gif) }, onRemoveRecentGif: { session.removeRecentGif($0) }, onClose: { close() })

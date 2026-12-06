@@ -274,7 +274,7 @@ struct PinMessageRequest {
                          recents: stickerState?.recents.map(funSticker) ?? [], isFavoriteStickersEnabled: favoriteStickersEnabled,
                          onMarkStickerAsFavorite: { sticker, favorite in
                              self.setStickerFavorite(packId: sticker.packId, stickerId: sticker.id, favorite)
-                         })
+                         }, onShowFavoritesHint: { self.toast = .stickerFavoritesHint })
     }
 
     /// A picker item for a sticker (its first frame, loaded on demand).

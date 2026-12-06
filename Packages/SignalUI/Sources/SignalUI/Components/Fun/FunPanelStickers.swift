@@ -50,6 +50,9 @@ public struct FunPanelStickers: View {
     let onAddStickerPack: () -> Void
     /// `onMarkStickerAsFavorite` (the cell's context menu while favourites are enabled).
     let onMarkStickerAsFavorite: (FunStickerItem, Bool) -> Void
+    /// 8.37: the Favorites tab is offered while favourites are enabled; with none, it shows
+    /// the hint toast (`ToastType.StickerFavoritesHint`) instead of scrolling.
+    let onShowFavoritesHint: () -> Void
     /// The media editor's "Featured" section: the analog and digital time stickers.
     var showTimeStickers = false
     /// The grid centred in what is visible (upstream pads it 12px left, 1px right, which leaves
@@ -65,8 +68,10 @@ public struct FunPanelStickers: View {
 
     public init(packs: [FunStickerPack], favorites: [FunStickerItem], recents: [FunStickerItem], isFavoriteStickersEnabled: Bool = true,
                 showAddStickerPackButton: Bool = false, onSelectSticker: @escaping (FunStickerItem) -> Void = { _ in },
-                onAddStickerPack: @escaping () -> Void = {}, onMarkStickerAsFavorite: @escaping (FunStickerItem, Bool) -> Void = { _, _ in }) {
+                onAddStickerPack: @escaping () -> Void = {}, onMarkStickerAsFavorite: @escaping (FunStickerItem, Bool) -> Void = { _, _ in },
+                onShowFavoritesHint: @escaping () -> Void = {}) {
         self.onMarkStickerAsFavorite = onMarkStickerAsFavorite
+        self.onShowFavoritesHint = onShowFavoritesHint
         self.packs = packs
         self.favorites = favorites
         self.recents = recents
@@ -183,7 +188,7 @@ public struct FunPanelStickers: View {
 
     var subNav: some View {
         var items: [(FunStickersSection, String, AnyView)] = []
-        if isFavoriteStickersEnabled && !favorites.isEmpty {
+        if isFavoriteStickersEnabled {
             items.append((.favorites, i18n("icu:FunPanelStickers__SubNavCategoryLabel--Favorites"),
                           AnyView(SignalIcon("v3/star/star", size: 20, color: .labelSecondary, mask: true))))
         }
@@ -205,7 +210,10 @@ public struct FunPanelStickers: View {
             FunSubNavScroller {
                 HStack(spacing: 0) {
                     ForEach(items.indices, id: \.self) { i in
-                        FunSubNavContentButton(label: items[i].1, isSelected: items[i].0 == selected) { selected = items[i].0 } content: { items[i].2 }
+                        FunSubNavContentButton(label: items[i].1, isSelected: items[i].0 == selected) {
+                            if items[i].0 == .favorites && favorites.isEmpty { return onShowFavoritesHint() }
+                            selected = items[i].0
+                        } content: { items[i].2 }
                             .padding(.vertical, 1)
                             .padding(.leading, i == 0 ? 6 : 1)
                             .padding(.trailing, i == items.count - 1 ? 6 : 1)
