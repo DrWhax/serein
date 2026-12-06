@@ -127,7 +127,7 @@ actor BackupMediaTier {
         let credential: BackupAuthCredential
         do {
             credential = try context.receive(try BackupAuthCredentialResponse(contents: bytes), timestamp: Date(timeIntervalSince1970: TimeInterval(day)),
-                                             params: params)
+                                             type: .media, params: params)
         } catch { throw BackupMediaTierError.badCredentials("credential") }
         let made = BackupAuth(credential: credential, serverKeys: params, signingKey: signing)
         auth = (day, made)
