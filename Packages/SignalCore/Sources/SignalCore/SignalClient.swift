@@ -209,7 +209,8 @@ public actor SignalClient {
         // queueTypes), so dozens of packs queued after link-and-sync never stall outgoing messages.
         let stickerJobs = JobQueue(database: database)
         let jobs = JobQueue(database: database, onPoke: { Task { await stickerJobs.wake() } })
-        let http = HTTPClient(rootCertificatesDER: endpoints.rootCertificatesDER)
+        var http = HTTPClient(rootCertificatesDER: endpoints.rootCertificatesDER)
+        http.storageURL = endpoints.storageURL
         let store = try AttachmentStore(root: directory.appendingPathComponent("attachments"))
         let services = AttachmentServices(store: store, uploader: AttachmentUploader(http: http, forms: socket), media: media)
         let messenger = Messenger(account: account, database: database, socket: socket, trustRoots: trustRoots, jobs: jobs, attachments: services)

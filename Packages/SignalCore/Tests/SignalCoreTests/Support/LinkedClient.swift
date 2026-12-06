@@ -111,7 +111,8 @@ struct LinkedClient: Sendable {
 
         let jobs = JobQueue(database: database, policy: RetryPolicy(maxAttempts: 5, baseDelay: .milliseconds(100), maxDelay: .seconds(2)))
         let endpoints = ServiceEndpoints.mockServer(port: server.ready.port, rootCertificateDER: server.ready.certificateAuthorityDER)
-        let http = HTTPClient(rootCertificatesDER: endpoints.rootCertificatesDER)
+        var http = HTTPClient(rootCertificatesDER: endpoints.rootCertificatesDER)
+        http.storageURL = endpoints.storageURL
         let attachmentStore = try AttachmentStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("signalsafe-attachments-\(UUID())"))
         let services = AttachmentServices(store: attachmentStore, uploader: AttachmentUploader(http: http, forms: socket), media: MediaDecoder())
         let messenger = Messenger(account: account, database: database, socket: socket, trustRoots: server.ready.trustRoots, jobs: jobs,

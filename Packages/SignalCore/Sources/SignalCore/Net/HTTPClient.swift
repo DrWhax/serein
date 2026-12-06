@@ -40,6 +40,9 @@ public enum HTTPError: Error, Equatable {
     case tooLarge(Int)
     /// Only https:// is allowed (the app's ATS exceptions would otherwise permit http to Signal hosts).
     case insecureURL
+    /// A storage-service (or groups) answer below 500 without `x-signal-timestamp`: not from a
+    /// Signal server, so it is dropped (upstream promiseAjax).
+    case missingStorageTimestamp(Int)
 }
 
 #if canImport(Security)
@@ -88,6 +91,9 @@ public struct HTTPClient: Sendable {
     #endif
     /// Responses larger than this are rejected (storage manifests/items and contact blobs are small).
     public var maxResponseBytes = 64 << 20
+    /// The storage service (which also serves the groups API). Its answers must carry
+    /// `x-signal-timestamp` (`checkStorageServiceHeaders`).
+    public var storageURL: URL?
 
     public init(rootCertificatesDER: [Data]) {
         #if os(Linux)
@@ -133,6 +139,25 @@ public struct HTTPClient: Sendable {
         return data
     }
 
+    /// Upstream promiseAjax: the infrastructure in front of the storage service / groups server
+    /// has answered 403 itself before, and a 403 can lead to destructive action here (a group
+    /// left, a manifest rewritten). A Signal server always sends `x-signal-timestamp`; an answer
+    /// below 500 from that URL without it is dropped.
+    func checkStorageServiceHeaders(_ url: URL, _ http: HTTPURLResponse) throws {
+        guard http.statusCode < 500, let storageURL, Self.isUnder(url, storageURL) else { return }
+        if http.value(forHTTPHeaderField: "x-signal-timestamp") == nil { throw HTTPError.missingStorageTimestamp(http.statusCode) }
+    }
+
+    /// `url` is on `base`'s origin (scheme, host, port) and at or below its path. Upstream's
+    /// `startsWith(storageUrl)`, without matching a longer host ("storage.signal.org.example").
+    static func isUnder(_ url: URL, _ base: URL) -> Bool {
+        guard let u = URLComponents(url: url, resolvingAgainstBaseURL: false), let b = URLComponents(url: base, resolvingAgainstBaseURL: false),
+              u.scheme?.lowercased() == b.scheme?.lowercased(), u.host?.lowercased() == b.host?.lowercased(), u.port == b.port
+        else { return false }
+        let basePath = b.path.hasSuffix("/") ? String(b.path.dropLast()) : b.path
+        return basePath.isEmpty || u.path == basePath || u.path.hasPrefix(basePath + "/")
+    }
+
     /// `send`, also returning the response headers (lower-cased names).
     public func sendWithHeaders(_ method: String, _ url: URL, body: Data? = nil, headers: [String: String] = [:],
                                 accept: Set<Int> = []) async throws -> (status: Int, body: Data, headers: [String: String]) {
@@ -143,6 +168,7 @@ public struct HTTPClient: Sendable {
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
         let (data, response) = try await bounded(request)
         guard let http = response as? HTTPURLResponse else { throw HTTPError.invalidResponse }
+        try checkStorageServiceHeaders(url, http)
         guard (200..<300).contains(http.statusCode) || accept.contains(http.statusCode) else {
             throw HTTPError.status(http.statusCode, body: data)
         }
@@ -223,6 +249,7 @@ public struct HTTPClient: Sendable {
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
         let (data, response) = try await bounded(request)
         guard let http = response as? HTTPURLResponse else { throw HTTPError.invalidResponse }
+        try checkStorageServiceHeaders(url, http)
         guard (200..<300).contains(http.statusCode) || accept.contains(http.statusCode) else {
             throw HTTPError.status(http.statusCode, body: data)
         }
