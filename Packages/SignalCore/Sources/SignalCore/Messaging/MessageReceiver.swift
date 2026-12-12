@@ -722,10 +722,9 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             events.append(.sync(kind: "deleteForMe", senderDevice: d.senderDevice))
         }
         // StickerPackOperation (install / remove on another of our devices).
-        for op in s.stickerPackOperation where op.packID.count == 16 {
-            try JobQueue.insert(db, queueType: StickerPackOperationJob.queueType,
-                                payload: StickerPackOperationJob(packId: op.packID.hexString, packKey: op.packKey.base64EncodedString(),
-                                                                 install: op.type == .install))
+        for op in s.stickerPackOperation {
+            guard let job = StickerPackOperationJob(op) else { continue }
+            try JobQueue.insert(db, queueType: StickerPackOperationJob.queueType, payload: job)
             events.append(.sync(kind: "stickerPackOperation", senderDevice: d.senderDevice))
         }
         for r in s.read {
