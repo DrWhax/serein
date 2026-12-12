@@ -256,7 +256,8 @@ enum MessageModifiers {
     /// any device), to a message not deleted for everyone, erased, view-once, a contact share
     /// or a voice message.
     static func editable(_ db: Database, _ t: Target) throws -> Bool {
-        guard !t.deletedForEveryone, t.json["isErased"] as? Bool != true, t.json["isViewOnce"] as? Bool != true,
+        guard t.type == "incoming" || t.type == "outgoing",
+              !t.deletedForEveryone, t.json["isErased"] as? Bool != true, t.json["isViewOnce"] as? Bool != true,
               (t.json["contact"] as? [Any])?.isEmpty ?? true else { return false }
         return try Int.fetchOne(db, sql: """
             SELECT 1 FROM message_attachments WHERE messageId = ? AND attachmentType = 'attachment' AND flags IS NOT NULL AND (flags & 1) != 0 LIMIT 1

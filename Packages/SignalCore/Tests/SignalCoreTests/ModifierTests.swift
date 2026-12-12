@@ -179,6 +179,25 @@ extension LinkedClient {
         }
     }
 
+    @Test func storiesAndNoticesAreNotEditableOrDeletableAsChatMessages() async throws {
+        try await LinkedClient.with { c in
+            let us = c.account.aci
+            for type in ["story", "call-history"] {
+                let t = TestClock.next()
+                let id = try await c.database.pool.write { db in
+                    let chat = try MessageStore.privateConversation(db, serviceId: us)
+                    let id = try MessageStore.insert(db, .init(conversationId: chat, type: type, body: "", sentAt: t, source: us,
+                                                               sourceDevice: 1, serverGuid: nil, serverTimestamp: nil, unidentified: false))
+                    let target = try #require(try MessageModifiers.target(db, author: us, sentAt: t))
+                    #expect(try !MessageModifiers.editable(db, target))
+                    return id
+                }
+                #expect(try await c.messenger.canDeleteForEveryone([id]).canDeleteForEveryone == false)
+                await #expect(throws: ModifierError.self) { try await c.messenger.deleteForEveryone(id) }
+            }
+        }
+    }
+
     @Test func pendingRequestsCannotBePinnedOrUnpinned() async throws {
         try await LinkedClient.with { c in
             let t = try await c.send(["body": "request"])

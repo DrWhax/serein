@@ -109,6 +109,7 @@ extension Messenger {
     /// the allowed age.
     public func deleteForEveryone(_ messageId: String, timestamp: UInt64? = nil) async throws {
         let t = try await targetInfo(messageId)
+        guard t.type == "incoming" || t.type == "outgoing" else { throw ModifierError.notAllowed("not a chat message") }
         let ourAci = account.aci
         let admin = t.author != ourAci
         let ok = try await database.pool.read { db -> Bool in
@@ -137,6 +138,7 @@ extension Messenger {
     /// deleted here; only the send is retried).
     public func retryDeleteForEveryone(_ messageId: String) async throws {
         let t = try await targetInfo(messageId)
+        guard t.type == "incoming" || t.type == "outgoing" else { throw ModifierError.notAllowed("not a chat message") }
         let ourAci = account.aci
         let failed = try await database.pool.read { db -> Bool in
             let json = try MessageStore.jsonObject(try String.fetchOne(db, sql: "SELECT json FROM messages WHERE id = ?", arguments: [messageId]) ?? "{}")
@@ -168,7 +170,7 @@ extension Messenger {
         return try await database.pool.read { db in
             var can = !messageIds.isEmpty, admin = false, own = true
             for id in messageIds {
-                guard let row = try Row.fetchOne(db, sql: "SELECT conversationId, type, sent_at, sourceServiceId, json FROM messages WHERE id = ?",
+                guard let row = try Row.fetchOne(db, sql: "SELECT conversationId, type, sent_at, sourceServiceId, json FROM messages WHERE id = ? AND type IN ('incoming', 'outgoing')",
                                                  arguments: [id]) else { return (false, false, false) }
                 let json = (try? MessageStore.jsonObject(row["json"] ?? "{}")) ?? [:]
                 let outgoing = (row["type"] as String?) == "outgoing"
