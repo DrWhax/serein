@@ -78,6 +78,7 @@ import Testing
 
     @Test func syncTranscriptAndReceipts() async throws {
         try await withClient { c in
+            try await c.setReadReceipts(true)
             let alice = c.server.ready.alice.aci.lowercased()
             let t = TestClock.next()
             try await c.server.call("sendSyncSent", ["text": "sent from my phone", "timestamp": t, "destination": "alice"])

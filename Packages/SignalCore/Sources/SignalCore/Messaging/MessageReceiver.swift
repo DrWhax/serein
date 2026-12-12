@@ -489,7 +489,16 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             events += try handleSyncMessage(s, d, db)
         case .receiptMessage(let r):
             let kind: ReceiptKind = r.type == .read ? .read : r.type == .viewed ? .viewed : .delivery
-            let n = try MessageStore.applyReceipt(db, kind: kind, from: d.sender, timestamps: r.timestamp)
+            // Drop disabled receipts before looking up the sender or touching send state.
+            var includeMessages = true, includeStories = true
+            if kind != .delivery {
+                includeMessages = try Items.get(db, "read-receipt-setting", as: Bool.self) ?? false
+                includeStories = kind == .viewed
+                    ? (try Items.get(db, "storyViewReceiptsEnabled", as: Bool.self) ?? includeMessages) : false
+                guard includeMessages || includeStories else { return events }
+            }
+            let n = try MessageStore.applyReceipt(db, kind: kind, from: d.sender, timestamps: r.timestamp,
+                                                  includeMessages: includeMessages, includeStories: includeStories)
             events.append(.receipt(kind: kind, sender: d.sender, timestamps: r.timestamp, updatedMessages: n))
         case .typingMessage(let t):
             // `onTyping`: not in a group we or the sender are not members of, a terminated one,

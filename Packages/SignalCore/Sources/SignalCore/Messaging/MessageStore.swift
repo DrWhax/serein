@@ -141,13 +141,17 @@ enum MessageStore {
     }
 
     /// Marks our outgoing messages to `from` as delivered/read/viewed (upstream MessageReceipts).
-    static func applyReceipt(_ db: Database, kind: ReceiptKind, from: String, timestamps: [UInt64]) throws -> Int {
+    static func applyReceipt(_ db: Database, kind: ReceiptKind, from: String, timestamps: [UInt64],
+                             includeMessages: Bool, includeStories: Bool) throws -> Int {
         let conversationId = try privateConversation(db, serviceId: from)
         let status = ["delivery": "Delivered", "read": "Read", "viewed": "Viewed"][kind.rawValue]!
         let rank = ["Delivered": 1, "Read": 2, "Viewed": 3]
         var updated = 0
         for t in timestamps {
-            let rows = try Row.fetchAll(db, sql: "SELECT id, json FROM messages WHERE type IN ('outgoing', 'story') AND sent_at = ?", arguments: [Int64(t)])
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT id, json FROM messages WHERE sent_at = ?
+                  AND ((type = 'outgoing' AND ?) OR (type = 'story' AND ?))
+                """, arguments: [Int64(t), includeMessages, includeStories])
             for row in rows {
                 var json = try jsonObject(row["json"])
                 var states = json["sendStateByConversationId"] as? [String: [String: Any]] ?? [:]
