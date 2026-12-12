@@ -427,7 +427,10 @@ public final class Messenger: Sendable {
         if let poll = try await pollCreate(messageId: messageId) { data.pollCreate = poll }
         if let quote = try await quoteProto(messageId: messageId) { data.quote = quote }
         let viewOnce = try await isViewOnce(messageId)
-        if viewOnce { data.isViewOnce = true }
+        if viewOnce {
+            data.isViewOnce = true
+            data.requiredProtocolVersion = UInt32(Signalservice_DataMessage.ProtocolVersion.viewOnceVideo.rawValue)
+        }
         if let contact = try await contactProto(messageId: messageId) { data.contact = [contact] }
         try await stampTimer(&data, messageId: messageId)
         var content = Signalservice_Content()
@@ -473,6 +476,7 @@ public final class Messenger: Sendable {
         var sent = Signalservice_SyncMessage.Sent()
         sent.timestamp = timestamp
         sent.message = message
+        if message.isViewOnce { sent.message.attachments = [] }
         sent.expirationStartTimestamp = timestamp
         sent.unidentifiedStatus = try recipients.sorted().map { aci in
             var status = Signalservice_SyncMessage.Sent.UnidentifiedDeliveryStatus()
@@ -506,7 +510,10 @@ public final class Messenger: Sendable {
         if let poll = try await pollCreate(messageId: messageId) { data.pollCreate = poll }
         if let quote = try await quoteProto(messageId: messageId) { data.quote = quote }
         let viewOnce = try await isViewOnce(messageId)
-        if viewOnce { data.isViewOnce = true }
+        if viewOnce {
+            data.isViewOnce = true
+            data.requiredProtocolVersion = UInt32(Signalservice_DataMessage.ProtocolVersion.viewOnceVideo.rawValue)
+        }
         if let contact = try await contactProto(messageId: messageId) { data.contact = [contact] }
         try await stampTimer(&data, messageId: messageId)
         var content = Signalservice_Content()
@@ -699,6 +706,7 @@ public final class Messenger: Sendable {
         sent.destinationServiceIDBinary = try ServiceId.parseFrom(serviceIdString: destination).serviceIdBinary
         sent.timestamp = timestamp
         sent.message = message
+        if message.isViewOnce { sent.message.attachments = [] }
         sent.expirationStartTimestamp = timestamp
         var status = Signalservice_SyncMessage.Sent.UnidentifiedDeliveryStatus()
         status.destinationServiceIDBinary = sent.destinationServiceIDBinary

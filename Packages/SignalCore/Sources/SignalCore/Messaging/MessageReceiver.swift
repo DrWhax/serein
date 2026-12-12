@@ -851,7 +851,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                                                        unidentified: false,
                                                        extra: ["sendStateByConversationId": sendState,
                                                                "expirationStartTimestamp": sent.hasExpirationStartTimestamp ? sent.expirationStartTimestamp : sent.timestamp]
-                                                           .merging(m.isViewOnce ? ["isViewOnce": true] : [:]) { a, _ in a }
+                                                           .merging(m.isViewOnce ? ["isViewOnce": true, "isErased": true] : [:]) { a, _ in a }
                                                            .merging(sentRanges) { a, _ in a }
                                                            .merging(m.hasPollCreate ? ["poll": MessageModifiers.pollJSON(m.pollCreate) as Any] : [:]) { a, _ in a }
                                                            .merging(m.hasQuote ? Self.quoteJSON(m.quote).map { ["quote": $0] } ?? [:] : [:]) { a, _ in a }
@@ -862,7 +862,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             try MessageStore.storePreviews(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp), messageType: "outgoing",
                                            body: m.body, m.preview)
             try MessageStore.storeIncomingBodyAndAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp),
-                                                          attachments: m.attachments)
+                                                          attachments: m.isViewOnce ? [] : m.attachments)
             if let contact = m.contact.first, contact.hasAvatar, contact.avatar.hasAvatar {
                 try MessageStore.storeIncomingAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp),
                                                           attachments: [contact.avatar.avatar], type: .contact)

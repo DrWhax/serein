@@ -14,6 +14,11 @@ import Testing
             let (id, _) = try await c.messenger.sendMessage("not sent", attachments: [photo], to: c.aliceAci, viewOnce: true)
             let m = try await c.server.json("waitForMessage", ["account": "alice"])
             #expect(m["isViewOnce"] as? Bool == true)
+            #expect(m["requiredProtocolVersion"] as? Int == 3)
+            let sync = try await c.server.json("waitForSyncMessage", ["kind": "sent"])
+            let copy = try #require(sync["sent"] as? [String: Any])
+            #expect(copy["isViewOnce"] as? Bool == true)
+            #expect(copy["attachmentCount"] as? Int == 0)
             #expect((m["attachments"] as? [[String: Any]])?.count == 1)
             #expect((m["body"] as? String ?? "").isEmpty)
             var erased = false
