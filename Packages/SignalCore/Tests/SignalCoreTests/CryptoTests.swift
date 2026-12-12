@@ -59,6 +59,17 @@ extension Data {
         #expect(throws: ProvisioningError.self) { try ProvisioningCipher().decrypt(envelope: env) }
     }
 
+    @Test func libsignalOpensPrimaryProvisioningEnvelopes() throws {
+        let state = RecvProvisionCiphertextState.generate()
+        var message = Signalservice_ProvisionMessage()
+        message.provisioningCode = "123456"
+        let envelope = try ProvisioningCipher.encrypt(message, to: PublicKey(state.publicKey.serialize()))
+        #expect(try Signalservice_ProvisionMessage(serializedBytes: state.decryptEnvelope(envelope)) == message)
+        var tampered = envelope
+        tampered[tampered.endIndex - 1] ^= 1
+        #expect(throws: (any Error).self) { try state.decryptEnvelope(tampered) }
+    }
+
     @Test func linkURLEscapesBase64() throws {
         let url = ProvisioningCipher().linkURL(address: "a+b/c=")
         #expect(url.hasPrefix("sgnl://linkdevice?uuid=a%2Bb%2Fc%3D&pub_key="))

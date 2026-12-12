@@ -1,4 +1,5 @@
-// ProvisionEnvelope decryption (port of Desktop ts/textsecure/ProvisioningCipher.node.ts).
+// Legacy ProvisionEnvelope codec for deterministic interop vectors and existing callers.
+// Live device linking uses libsignal's RecvProvisionCiphertextState as of Desktop 8.38.
 //
 //   envelope := ProvisionEnvelope{ publicKey: ephemeral X25519 (33 bytes), body }
 //   body     := version:u8{1} iv:16 ciphertext mac:32
@@ -57,10 +58,14 @@ public struct ProvisioningCipher: Sendable {
     /// `sgnl://linkdevice?uuid=…&pub_key=…` shown as the QR code. Values are
     /// percent-encoded strictly (base64 '+' would otherwise decode as a space).
     public func linkURL(address: String, capabilities: [String] = ["nopni", "nopni2"]) -> String {
+        Self.linkURL(address: address, publicKey: publicKey.serialize(), capabilities: capabilities)
+    }
+
+    static func linkURL(address: String, publicKey: Data, capabilities: [String]) -> String {
         func enc(_ s: String) -> String {
             s.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? s
         }
-        return "sgnl://linkdevice?uuid=\(enc(address))&pub_key=\(enc(publicKey.serialize().base64EncodedString()))&capabilities=\(enc(capabilities.joined(separator: ",")))"
+        return "sgnl://linkdevice?uuid=\(enc(address))&pub_key=\(enc(publicKey.base64EncodedString()))&capabilities=\(enc(capabilities.joined(separator: ",")))"
     }
 }
 
