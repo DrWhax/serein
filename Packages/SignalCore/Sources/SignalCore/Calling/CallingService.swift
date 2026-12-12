@@ -758,7 +758,7 @@ public final class CallingService {
             if isAdhoc {
                 let prev = try CallHistoryStore.get(db, callId: event.details.callId, peerId: event.details.peerId)
                 guard let next = try? CallHistoryTransitions.transition(prev, event), next != prev else { return nil }
-                try CallHistoryStore.save(db, next)
+                guard try CallHistoryStore.save(db, next) else { return nil }
                 return next
             }
             return try CallHistoryStore.apply(db, event, activeCallConversationIds: active)

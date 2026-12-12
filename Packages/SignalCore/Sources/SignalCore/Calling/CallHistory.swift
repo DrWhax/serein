@@ -103,6 +103,8 @@ public enum CallHistoryTransitions {
         case .adhoc: adhoc(prev?.status, e.event)
         }
         var out = d
+        out.ringerId = d.ringerId ?? prev?.details.ringerId
+        out.startedById = d.startedById ?? prev?.details.startedById
         out.timestamp = timestamp(prev, e)
         out.endedTimestamp = nil
         return CallHistoryDetails(details: out, status: status)
@@ -370,16 +372,19 @@ public enum CallHistoryStore {
     }
 
     /// `saveCallHistory` (the row).
-    public static func save(_ db: Database, _ h: CallHistoryDetails) throws {
+    @discardableResult
+    public static func save(_ db: Database, _ h: CallHistoryDetails) throws -> Bool {
         let d = h.details
         try db.execute(sql: """
             INSERT INTO callsHistory (callId, peerId, ringerId, startedById, mode, type, direction, status, timestamp, endedTimestamp)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (callId) DO UPDATE SET peerId = excluded.peerId, ringerId = excluded.ringerId, startedById = excluded.startedById,
+            ON CONFLICT (callId) DO UPDATE SET ringerId = excluded.ringerId, startedById = excluded.startedById,
                 mode = excluded.mode, type = excluded.type, direction = excluded.direction, status = excluded.status,
                 timestamp = excluded.timestamp, endedTimestamp = excluded.endedTimestamp
+            WHERE callsHistory.peerId IS excluded.peerId
             """, arguments: [d.callId, d.peerId, d.ringerId, d.startedById, d.mode.rawValue, d.type.rawValue, d.direction.rawValue, h.status.rawValue,
                              d.timestamp, d.endedTimestamp])
+        return db.changesCount > 0
     }
 
     /// The conversation a direct or group call belongs to.
@@ -403,11 +408,9 @@ public enum CallHistoryStore {
     public static func apply(_ db: Database, _ event: CallEventDetails, activeCallConversationIds: Set<String> = []) throws -> CallHistoryDetails? {
         let prev = try get(db, callId: event.details.callId, peerId: event.details.peerId)
         guard let next = try? CallHistoryTransitions.transition(prev, event) else { return nil }
-        if event.details.mode == .adhoc {
-            if prev != next { try save(db, next) }
-            return next
-        }
-        try save(db, next)
+        if event.details.mode == .adhoc, prev == next { return next }
+        guard try save(db, next) else { return nil }
+        if event.details.mode == .adhoc { return next }
         guard let conversationId = try conversation(db, for: next.details) else { return next }
         try saveMessage(db, next, conversationId: conversationId, activeCall: activeCallConversationIds.contains(conversationId))
         return next
