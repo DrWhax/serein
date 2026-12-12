@@ -1,0 +1,102 @@
+# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- vim:fenc=utf-8:ft=tcl:et:sw=4:ts=4:sts=4
+
+PortSystem          1.0
+PortGroup           github 1.0
+
+github.setup        DrWhax serein 0.2.8 v
+revision            0
+categories          aqua net
+platforms           {darwin >= 27}
+supported_archs     arm64
+license             AGPL-3
+maintainers         nomaintainer
+
+description         Native Signal client for macOS
+long_description    Serein is an experimental SwiftUI Signal client for macOS, \
+                    with sandboxed media decoders and a Swift calling engine. \
+                    It links to the Signal app on your phone.
+
+# Keep Git metadata: the upstream build initializes and patches submodules.
+# Immutable commit corresponding to v0.2.8; Git fetches do not use distfile checksums.
+fetch.type          git
+git.branch          814473e96936e75810783545df158891996c05c7
+depends_fetch-append port:git
+
+depends_build       port:cmake \
+                    port:git \
+                    port:protobuf \
+                    port:python313 \
+                    port:rustup
+
+use_xcode           yes
+universal_variant   no
+
+pre-fetch {
+    if {${os.platform} ne "darwin" || ${os.major} < 27 || ${build_arch} ne "arm64"} {
+        return -code error "Serein requires macOS 27 or later on Apple silicon."
+    }
+    if {${xcodeversion} eq "none" || [vercmp ${xcodeversion} 27.0] < 0} {
+        return -code error "Serein requires Xcode 27 or later, selected with xcode-select."
+    }
+}
+
+post-fetch {
+    system -W ${worksrcpath} "${prefix}/bin/git submodule update --init -- vendor/libsignal vendor/GRDB.swift"
+    # Sounds are generated from Signal Desktop, which is not a Serein submodule.
+    # This is the release pinned by v0.2.8's Tools/upstream-desktop.txt.
+    system -W ${worksrcpath} "${prefix}/bin/git clone --depth 1 --branch v8.37.0 --filter=blob:none --sparse https://github.com/signalapp/Signal-Desktop.git Signal-Desktop"
+    system -W ${worksrcpath}/Signal-Desktop "${prefix}/bin/git sparse-checkout set sounds"
+}
+
+post-patch {
+    # MacPorts supplies the build sandbox; SwiftPM must not nest its plugin sandbox.
+    # This does not change the app's runtime sandbox or signing entitlements.
+    reinplace {s/swift build /swift build --disable-sandbox /g} ${worksrcpath}/Tools/build-app.sh
+}
+
+# Upstream resolves Cargo and SwiftPM dependencies during the build. Allow those
+# downloads, keeping toolchains and caches in MacPorts' disposable work directory.
+set sandbox_network no
+set build_home      ${workpath}/home
+set cargo_home      ${workpath}/cargo
+set rustup_home     ${workpath}/rustup
+set build_path      ${cargo_home}/bin:${prefix}/Library/Frameworks/Python.framework/Versions/3.13/bin:${prefix}/bin:${prefix}/sbin:/usr/bin:/bin:/usr/sbin:/sbin
+set build_env       [list HOME=${build_home} \
+                         CARGO_HOME=${cargo_home} \
+                         RUSTUP_HOME=${rustup_home} \
+                         PATH=${build_path} \
+                         DEVELOPER_DIR=${developer_dir}]
+
+compiler.cpath
+compiler.library_path
+
+# Match vendor/libsignal/rust-toolchain at the pinned submodule revision.
+configure.cmd       ${prefix}/bin/rustup-init
+configure.pre_args
+configure.args      -y --no-modify-path --profile minimal \
+                    --default-host aarch64-apple-darwin \
+                    --default-toolchain 1.98.1
+configure.env       {*}${build_env} RUSTUP_INIT_SKIP_PATH_CHECK=yes
+pre-configure {
+    xinstall -d ${build_home} ${cargo_home} ${rustup_home}
+}
+
+# Preserve upstream's bundle assembly, ad-hoc signing and shipping-code audits.
+build.cmd           /bin/sh
+build.pre_args
+build.target
+build.args          Tools/build-app.sh < /dev/null
+build.env           {*}${build_env} SIGNALSAFE_SIGN_IDENTITY=- SEREIN_QA_CALL_PEER=0
+use_parallel_build  no
+
+destroot {
+    xinstall -d ${destroot}${applications_dir}
+    copy ${worksrcpath}/App/SignalSafe/.build/Serein.app ${destroot}${applications_dir}
+}
+
+notes "
+Serein.app is installed in ${applications_dir}.
+This experimental client is not affiliated with Signal Messenger.
+The build downloads Rust and Cargo/SwiftPM dependencies and needs about 15 GB of free space.
+The app is ad-hoc signed, not notarized; XPC peer checks cannot enforce a shared Apple Team ID.
+"
