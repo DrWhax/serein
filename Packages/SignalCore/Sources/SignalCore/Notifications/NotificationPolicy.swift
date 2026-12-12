@@ -55,19 +55,33 @@ public struct NotificationSettings: Sendable, Hashable {
     }
 }
 
+/// Read each block list once when scanning conversations.
+private struct BlockedConversations {
+    let serviceIds, numbers, groups: Set<String>
+
+    init(_ db: Database) throws {
+        serviceIds = Set(try BlockedList.serviceIds.entries(db).map(\.id))
+        numbers = Set(try BlockedList.numbers.entries(db).map(\.id))
+        groups = Set(try BlockedList.groups.entries(db).map(\.id))
+    }
+
+    func contains(_ row: Row) -> Bool {
+        if let id: String = row["serviceId"], serviceIds.contains(id) { return true }
+        if let number: String = row["e164"], numbers.contains(number) { return true }
+        if let group: String = row["groupId"], groups.contains(group) { return true }
+        return false
+    }
+}
+
 extension SignalDatabase {
     public func notificationSettingsUpdates() -> AsyncThrowingStream<NotificationSettings, Error> { observe { try NotificationSettings.load($0) } }
 
     /// Blocked contacts and groups (Settings → Privacy → Blocked): their conversation ids.
     public func blockedUpdates() -> AsyncThrowingStream<[String], Error> {
         observe { db in
-            let ids = Set(try BlockedList.serviceIds.entries(db).map(\.id))
-            let groups = Set(try BlockedList.groups.entries(db).map(\.id))
-            return try Row.fetchAll(db, sql: "SELECT id, serviceId, groupId FROM conversations").compactMap { row -> String? in
-                if let s: String = row["serviceId"], ids.contains(s) { return row["id"] }
-                if let g: String = row["groupId"], groups.contains(g) { return row["id"] }
-                return nil
-            }
+            let blocked = try BlockedConversations(db)
+            return try Row.fetchAll(db, sql: "SELECT id, serviceId, e164, groupId FROM conversations")
+                .compactMap { blocked.contains($0) ? $0["id"] : nil }
         }
     }
 }
@@ -203,7 +217,9 @@ public enum NotificationPolicy {
         let settings = try NotificationSettings.load(db)
         let profile = try NotificationProfiles.active(db, time: now, calendar: calendar)
         var unread = 0, chats = 0, marked = 0
-        for row in try Row.fetchAll(db, sql: "SELECT id, json FROM conversations WHERE active_at > 0") {
+        let blocked = try BlockedConversations(db)
+        for row in try Row.fetchAll(db, sql: "SELECT id, json, serviceId, e164, groupId FROM conversations WHERE active_at > 0") {
+            if blocked.contains(row) { continue }
             let id: String = row["id"]
             let j = try MessageStore.jsonObject(row["json"])
             if j["isArchived"] as? Bool == true || j["left"] as? Bool == true { continue }

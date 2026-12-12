@@ -94,8 +94,15 @@ import Testing
             #expect(pending?.body == "ping" && pending?.groupTitle == nil && pending?.kind == .message)
             #expect(try await c.database.pool.read { db in try NotificationPolicy.badgeCount(db) } == 1)
 
-            // Muted 1:1 chats never notify (and drop out of the badge).
             let alice = c.aliceAci
+            try await c.database.pool.write { db in
+                try BlockedList.serviceIds.set(db, alice, blocked: true)
+                #expect(try NotificationPolicy.badgeCount(db) == 0)
+                try BlockedList.serviceIds.set(db, alice, blocked: false)
+                #expect(try NotificationPolicy.badgeCount(db) == 1)
+            }
+
+            // Muted 1:1 chats never notify (and drop out of the badge).
             try await c.database.pool.write { db in
                 let conv = try MessageStore.privateConversation(db, serviceId: alice)
                 try MessageStore.updateConversationJSON(db, conversationId: conv) { $0["muteExpiresAt"] = Int64.max }
