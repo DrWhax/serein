@@ -69,6 +69,11 @@ extension Messenger {
         let payload = try content.serializedBytes() as Data
         let ourAci = account.aci
         try await database.pool.write { db in
+            if data.hasPinMessage || data.hasUnpinMessage {
+                guard try ConversationState.isAccepted(db, conversationId: t.conversationId, ourAci: ourAci) else {
+                    throw ModifierError.notAllowed("cannot pin in a pending message request")
+                }
+            }
             let ctx = ModifierContext(sender: ourAci, timestamp: data.timestamp, serverTimestamp: UInt64(MessageStore.now()), conversationId: t.conversationId,
                                       source: .thisDevice)
             for (kind, p) in local {
@@ -400,8 +405,14 @@ extension Messenger {
         let content = try Signalservice_Content(serializedBytes: bytes)
         let ourAci = account.aci
         let target = try await database.pool.read { db -> (group: GroupStore.Stored?, serviceId: String?) in
-            (try GroupStore.load(db, conversationId: conversationId),
-             try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ?", arguments: [conversationId]))
+            // A queued pin can outlive the conversation's acceptance.
+            if content.dataMessage.hasPinMessage || content.dataMessage.hasUnpinMessage {
+                guard try ConversationState.isAccepted(db, conversationId: conversationId, ourAci: ourAci) else {
+                    throw JobError.permanent("cannot pin in a pending message request")
+                }
+            }
+            return (try GroupStore.load(db, conversationId: conversationId),
+                    try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ?", arguments: [conversationId]))
         }
         var sent = Signalservice_SyncMessage.Sent()
         sent.timestamp = timestamp

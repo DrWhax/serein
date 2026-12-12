@@ -150,14 +150,14 @@ import SignalUI
         run("notify while muted") { try await $0.messenger.setNotifyWhileMuted(id, calls: c, mentions: m, replies: r) }
     }
 
-    /// `canPinMessages`: direct chats; groups when we may edit the group's info (an admin, or
-    /// attributes open to members) and are still in it.
+    /// An accepted direct chat or an accepted group whose info we may still edit.
     var canPinMessages: Bool {
         guard let c = selectedConversation else { return false }
-        return Self.canPinMessages(isGroup: c.kind == .group, group: details?.group, me: ourAci)
+        return Self.canPinMessages(isAccepted: c.isAccepted, isGroup: c.kind == .group, group: details?.group, me: ourAci)
     }
 
-    nonisolated static func canPinMessages(isGroup: Bool, group: GroupV2State?, me: String?) -> Bool {
+    nonisolated static func canPinMessages(isAccepted: Bool, isGroup: Bool, group: GroupV2State?, me: String?) -> Bool {
+        guard isAccepted else { return false }
         if !isGroup { return true }
         guard let g = group, let me, g.member(me) != nil else { return false }
         return g.isAdmin(me) || g.accessControl.attributes == GroupAccess.member

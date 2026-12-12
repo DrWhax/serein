@@ -179,6 +179,17 @@ extension LinkedClient {
         }
     }
 
+    @Test func pendingRequestsCannotBePinnedOrUnpinned() async throws {
+        try await LinkedClient.with { c in
+            let t = try await c.send(["body": "request"])
+            let id = try await c.messageId(sentAt: t)
+            await #expect(throws: ModifierError.self) { try await c.messenger.pin(id) }
+            await #expect(throws: ModifierError.self) { try await c.messenger.unpin(id) }
+            let pins = try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM pinnedMessages") }
+            #expect(pins == 0)
+        }
+    }
+
     @Test func pins() async throws {
         try await LinkedClient.with { c in
             var ts: [UInt64] = []
@@ -193,6 +204,7 @@ extension LinkedClient {
             #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM messages WHERE type = 'pinned-message-notification'") } == 4)
             _ = try await c.send(["unpinMessage": ["targetAuthor": "alice", "targetSentTimestamp": ts[3]]], storesMessage: false)
             #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM pinnedMessages") } == 2)
+            try await c.acceptAlice()
             try await c.messenger.pin(try await c.messageId(sentAt: ts[0]), durationSeconds: 3600)
             let m = try await c.server.json("waitForMessage", ["account": "alice"])
             #expect((m["pinMessage"] as? [String: Any])?["targetSentTimestamp"] as? Int == Int(ts[0]))
