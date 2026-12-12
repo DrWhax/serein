@@ -125,6 +125,7 @@ struct BackupFixture {
             var m = text("  reply with a quote  ")
             var q = BackupProto_Quote(); q.targetSentTimestamp = base; q.authorID = 2; var qt = BackupProto_Text(); qt.body = "hello from history"; q.text = qt
             q.type = .normal
+            q.privateReplyGroupRecipientID = 4
             m.quote = q
             var r = BackupProto_Reaction(); r.emoji = "👍"; r.authorID = 2; r.sentTimestamp = base + 2000; m.reactions = [r]
             var a = BackupProto_MessageAttachment()
@@ -397,7 +398,7 @@ struct BackupFixture {
             #expect(try Items.get(d, "pinnedConversationIds", as: [String].self) == [aliceId])
             #expect(try Items.get(d, "read-receipt-setting", as: Bool.self) == true)
             #expect(try String.fetchOne(d, sql: "SELECT id FROM identityKeys WHERE id = ?", arguments: [fixture.aliceAci]) == fixture.aliceAci)
-            let group = try #require(try Row.fetchOne(d, sql: "SELECT json FROM conversations WHERE type = 'group'"))
+            let group = try #require(try Row.fetchOne(d, sql: "SELECT json, groupId FROM conversations WHERE type = 'group'"))
             let gj = try MessageStore.jsonObject(group["json"])
             #expect(gj["name"] as? String == "Weekend" && gj["isArchived"] as? Bool == true && (gj["membersV2"] as? [Any])?.count == 2)
 
@@ -407,7 +408,9 @@ struct BackupFixture {
             #expect(messages.first?["body"] as String? == "hello from history")
             let reply = try MessageStore.jsonObject(messages[1]["json"])
             #expect(reply["body"] as? String == "reply with a quote")
-            #expect((reply["quote"] as? [String: Any])?["id"] as? Int64 == Int64(fixture.base))
+            let quote = try #require(reply["quote"] as? [String: Any])
+            #expect(quote["id"] as? Int64 == Int64(fixture.base))
+            #expect(quote["groupId"] as? String == (group["groupId"] as String))
             #expect(((reply["sendStateByConversationId"] as? [String: [String: Any]])?[aliceId]?["status"] as? String) == "Delivered")
             #expect(try Int.fetchOne(d, sql: "SELECT COUNT(*) FROM reactions WHERE emoji = '👍' AND fromId = ?", arguments: [aliceId]) == 1)
             let attachment = try #require(try Row.fetchOne(d, sql: "SELECT transitCdnKey, transitCdnNumber, size, contentType FROM message_attachments"))

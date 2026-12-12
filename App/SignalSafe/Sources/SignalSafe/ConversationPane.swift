@@ -139,7 +139,10 @@ struct ConversationPane: View {
                 // AnnouncementsOnlyGroupBanner's admins: their 1:1 chat.
                 a.showConversation = { session.openDirect(serviceId: $0) }
                 // `onClickQuotedMessage`: the quoted message in the timeline.
-                a.onClickQuote = { if let id = session.quotedMessageId { session.goToMessage(id) } }
+                a.onClickQuote = {
+                    guard let id = session.quotedMessageId else { return }
+                    session.openSearchResult(conversationId: session.privateReply?.groupConversationId ?? conversation.id, messageId: id)
+                }
                 a.onCloseLinkPreview = { session.closeLinkPreview() }
                 a.onEditLastMessage = { [isNoteToSelf] in session.editLastMessage(noteToSelf: isNoteToSelf) }
                 a.discardEditMessage = { session.discardEdit() }
@@ -220,6 +223,12 @@ struct ConversationPane: View {
         if !m.isDeleted && conversation.isAccepted && (m.direction == .incoming || sent || isNoteToSelf) {
             a.react = { emoji, remove in session.react(id, emoji: emoji, remove: remove) }
             a.reply = { session.reply(to: id) }
+            if session.privateReplySendEnabled, conversation.kind == .group, conversation.masterKey != nil,
+               m.direction == .incoming, let aci = m.author, UUID(uuidString: aci) != nil,
+               let author = session.contacts[aci], !author.isUnregistered,
+               !session.blockedConversationIds.contains(conversation.id), !session.blockedConversationIds.contains(author.conversationId) {
+                a.replyDirectly = { session.replyDirectly(to: m, author: author, groupTitle: conversation.title) }
+            }
         }
         a.selectedReaction = m.reactions.first { $0.fromId == session.ourAci }?.emoji
         var seen = Set<String>()
@@ -260,6 +269,9 @@ struct ConversationPane: View {
         let fromMe = q.authorAci == session.ourAci
         var model = QuoteModel(authorTitle: fromMe ? i18n("icu:you") : session.contactTitle(q.authorAci), text: q.text)
         model.isFromMe = fromMe
+        model.isViewOnce = q.isViewOnce
+        model.groupTitle = q.groupTitle
+        model.isQuotedGroupMissing = q.isPrivateReplyGroupUnknown || (q.groupId != nil && q.groupConversationId == nil)
         if let type = q.attachmentContentType {
             model.rawAttachment = QuotedAttachment(contentType: type, fileName: q.attachmentFileName, thumbnail: quoteThumbnail(q))
         }
@@ -270,6 +282,7 @@ struct ConversationPane: View {
 
     /// A quote's picture: its own thumbnail, else the quoted message's (when it is here).
     func quoteThumbnail(_ q: TimelineQuote) -> RGBAImage? {
+        guard !q.isViewOnce else { return nil }
         if let t = q.thumbnail, let image = session.image(for: t) { return image }
         guard let id = q.messageId, let original = session.messages.first(where: { $0.id == id })?.attachments.first?.attachment else { return nil }
         return AttachmentPolicy.isVideo(original.contentType) ? session.posterImage(for: original) : session.image(for: original)
@@ -277,14 +290,10 @@ struct ConversationPane: View {
 
     /// The composer's quote: the message being replied to.
     var composerQuote: QuoteModel? {
+        if let quote = session.privateReply { return quoteModel(quote, in: nil) }
         guard let id = session.quotedMessageId, let m = session.messages.first(where: { $0.id == id }) else { return nil }
         let author = m.direction == .outgoing ? (session.ourAci ?? "") : (m.author ?? "")
-        var q = TimelineQuote(sentAt: m.sentAt, authorAci: author, text: m.body.isEmpty ? nil : m.body, isGiftBadge: false, messageId: m.id)
-        if let first = m.attachments.first {
-            q.attachmentContentType = first.attachment.contentType
-            q.attachmentFileName = first.attachment.fileName
-        }
-        return quoteModel(q, in: nil)
+        return quoteModel(TimelineQuote(composing: m, author: author), in: nil)
     }
 
     var isNoteToSelf: Bool { conversation.kind == .private && conversation.serviceId != nil && conversation.serviceId == session.ourAci }
@@ -759,7 +768,10 @@ struct ConversationPane: View {
         }
         if let q = m.quote {
             p.quote = quoteModel(q, in: m)
-            if let target = q.messageId { p.scrollToQuotedMessage = { [session] in session.goToMessage(target) } }
+            if let target = q.messageId {
+                let chat = q.groupConversationId ?? m.conversationId
+                p.scrollToQuotedMessage = { [session] in session.openSearchResult(conversationId: chat, messageId: target) }
+            }
         }
         if let selected = session.selectedMessageIds {
             p.isSelectMode = true

@@ -39,6 +39,26 @@ struct PinMessageRequest {
         quotedMessageId = messageId
     }
 
+    /// Open the author's chat only if we're still looking at the group when the read finishes.
+    func replyDirectly(to message: TimelineMessage, author: ContactInfo, groupTitle: String) {
+        guard author.supportsPrivateReplies else { toast = .privateReplyNotSupported; return }
+        guard let db = clientDatabase, let aci = message.author else { return }
+        Task {
+            guard let chat = try? await db.pool.read({ try ConversationQueries.conversation($0, id: author.conversationId) }),
+                  chat.kind == .private, chat.serviceId == aci, selectedConversationId == message.conversationId,
+                  messages.contains(where: { $0.id == message.id && !$0.isDeleted }) else { return }
+            var quote = TimelineQuote(composing: message, author: aci)
+            quote.groupTitle = groupTitle
+            quote.groupConversationId = message.conversationId
+            opened = chat
+            stopComposing()
+            selectedConversationId = chat.id
+            draftViewOnce = false
+            reply(to: message.id)
+            privateReply = quote
+        }
+    }
+
     /// `copyMessageText`
     func copyText(_ messageId: String) {
         guard let m = messages.first(where: { $0.id == messageId }), !m.body.isEmpty else { return }
@@ -238,6 +258,7 @@ struct PinMessageRequest {
                 for try await o in db.observe({ db in
                     StickerObservation(state: try Stickers.managerState(db),
                                        favorites: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.stickerFavorites.prod", version: version),
+                                       privateReply: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.privateReply.send.prod", version: version),
                                        hidePacks: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.stickerPackHiding.prod", version: version),
                                        shareContact: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.shareContact.prod", version: version),
                                        terminateGroup: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.groupTerminate.send.prod", version: version),
@@ -249,6 +270,7 @@ struct PinMessageRequest {
                     self?.stickerState = o.state
                     self?.favoriteStickersEnabled = o.favorites
                     self?.shareContactEnabled = o.shareContact
+                    self?.privateReplySendEnabled = o.privateReply
                     self?.hidingStickerPacksEnabled = o.hidePacks
                     self?.terminateGroupEnabled = o.terminateGroup
                     self?.remoteMuteSendEnabled = o.remoteMute
@@ -607,6 +629,7 @@ struct PinMessageRequest {
 struct StickerObservation: Equatable, Sendable {
     var state: StickerManagerState
     var favorites: Bool
+    var privateReply: Bool
     /// `desktop.stickerPackHiding` (isHidingStickerPacksEnabled).
     var hidePacks: Bool
     var shareContact: Bool
@@ -617,4 +640,19 @@ struct StickerObservation: Equatable, Sendable {
     /// `global.groupsv2.maxGroupSize` / `global.groupsv2.groupSizeHardLimit`
     var groupSizeRecommended: Int?
     var groupSizeHard: Int?
+}
+
+extension TimelineQuote {
+    init(composing message: TimelineMessage, author: String) {
+        self.init(sentAt: message.sentAt, authorAci: author, text: message.body.isEmpty ? nil : message.body,
+                  isGiftBadge: false, messageId: message.id)
+        isViewOnce = message.isViewOnce
+        if isViewOnce {
+            text = nil
+            attachmentContentType = "image/jpeg"
+        } else if let first = message.attachments.first {
+            attachmentContentType = first.attachment.contentType
+            attachmentFileName = first.attachment.fileName
+        }
+    }
 }

@@ -432,7 +432,15 @@ struct FrameBuilder {
                     quote.targetSentTimestamp = (q["id"] as? NSNumber)?.uint64Value ?? 0
                     quote.authorID = try String.fetchOne(db, sql: "SELECT id FROM conversations WHERE serviceId = ?", arguments: [author])
                         .flatMap { recipientIds[$0] } ?? (author == account.aci ? selfId : 0)
-                    if let text = q["text"] as? String {
+                    if let groupId = q["groupId"] as? String {
+                        let group = try String.fetchOne(db, sql: "SELECT id FROM conversations WHERE type = 'group' AND groupId = ?",
+                                                        arguments: [groupId])
+                        if let group, let recipientId = recipientIds[group] { quote.privateReplyGroupRecipientID = recipientId }
+                        else { quote.unknownPrivateReply = true }
+                    } else if q["isPrivateReplyGroupUnknown"] as? Bool == true {
+                        quote.unknownPrivateReply = true
+                    }
+                    if let text = q["text"] as? String, !text.isEmpty {
                         var t = BackupProto_Text()
                         t.body = text
                         t.bodyRanges = bodyRanges(q["bodyRanges"])

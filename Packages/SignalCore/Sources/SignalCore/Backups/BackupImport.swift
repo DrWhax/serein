@@ -775,6 +775,13 @@ struct BackupImporter {
                 quote["text"] = q.text.body
                 if !q.text.bodyRanges.isEmpty { quote["bodyRanges"] = bodyRanges(q.text.bodyRanges) }
             }
+            switch q.privateReplyDescriptor {
+            case .privateReplyGroupRecipientID(let id):
+                if let groupId = recipients[id]?.groupId { quote["groupId"] = groupId }
+                else { quote["isPrivateReplyGroupUnknown"] = true }
+            case .unknownPrivateReply(true): quote["isPrivateReplyGroupUnknown"] = true
+            default: break
+            }
             if q.type == .poll { quote["isPoll"] = true }
             b.json["quote"] = quote
         }

@@ -7,6 +7,58 @@ import Testing
 @testable import SignalCore
 
 @Suite(.serialized) struct MessageActionsTests {
+    @Test func directReplyMatchesOnlyTheRecipientInTheNamedGroup() async throws {
+        try await LinkedClient.with { c in
+            let alice = c.aliceAci
+            let us = c.account.aci
+            let sentAt = UInt64(MessageStore.now() - 1000)
+            let (chat, group, id, original, ours) = try await c.database.pool.write { db in
+                let chat = try MessageStore.privateConversation(db, serviceId: alice)
+                try MessageStore.updateConversationJSON(db, conversationId: chat) { $0["capabilities"] = ["replyPrivately": true] }
+                let group = try MessageStore.groupConversation(db, masterKey: Data(repeating: 7, count: 32))
+                try MessageStore.updateConversationJSON(db, conversationId: group.id) {
+                    $0["name"] = "Lunch"
+                    $0["messageRequestResponseType"] = MessageRequestResponse.accept.rawValue
+                }
+                func insert(_ conversation: String, _ source: String, _ timestamp: UInt64) throws -> String {
+                    try MessageStore.insert(db, .init(conversationId: conversation, type: source == us ? "outgoing" : "incoming",
+                                                      body: "noon", sentAt: timestamp, source: source, sourceDevice: 1,
+                                                      serverGuid: nil, serverTimestamp: nil, unidentified: false))
+                }
+                let original = try insert(group.id, alice, sentAt)
+                let ours = try insert(group.id, us, sentAt + 1)
+                // Even a matching timestamp and author in the direct chat must not win.
+                _ = try insert(chat, us, sentAt + 1)
+                return (chat, group.id, group.groupId.base64EncodedString(), original, ours)
+            }
+            let reply = try await c.messenger.sendMessage("yes", attachments: [], quoting: original, to: alice)
+            let wire = try await c.server.json("waitForMessage", ["account": "alice"])
+            let quote = try #require(wire["quote"] as? [String: Any])
+            #expect(quote["groupId"] as? String == id)
+            #expect(quote["author"] as? String == alice)
+            let incoming = try await c.send(["body": "ok", "quote": ["id": sentAt + 1, "author": us, "groupId": id, "text": "noon"]])
+            let forged = try await c.send(["body": "wrong author", "quote": ["id": sentAt, "author": alice, "groupId": id, "text": "noon"]])
+            let malformed = try await c.send(["body": "bad group", "quote": ["id": sentAt + 1, "author": us, "groupId": "YQ==", "text": "noon"]])
+            let timeline = try await c.database.pool.read { try ConversationQueries.messages($0, conversationId: chat) }
+            let outgoing = try #require(timeline.first { $0.id == reply.messageId }?.quote)
+            #expect(outgoing.messageId == original && outgoing.groupTitle == "Lunch")
+            let received = try #require(timeline.first { $0.sentAt == Int64(incoming) }?.quote)
+            #expect(received.messageId == ours && received.groupConversationId == group)
+            let invalid = try #require(timeline.first { $0.sentAt == Int64(forged) }?.quote)
+            #expect(invalid.messageId == nil && invalid.groupTitle == nil)
+            let unknown = try #require(timeline.first { $0.sentAt == Int64(malformed) }?.quote)
+            #expect(unknown.messageId == nil && unknown.isPrivateReplyGroupUnknown)
+            await #expect(throws: ModifierError.self) {
+                try await c.messenger.sendMessage("wrong destination", attachments: [], quoting: original, to: us)
+            }
+            try await c.database.pool.write { db in
+                try db.execute(sql: "UPDATE messages SET json = json_set(json, '$.deletedForEveryone', 1) WHERE id = ?", arguments: [original])
+            }
+            let updated = try await c.database.pool.read { try ConversationQueries.messages($0, conversationId: chat) }
+            #expect(updated.first { $0.id == reply.messageId }?.quote?.messageId == nil)
+        }
+    }
+
     @Test func repliesAndTimelineState() async throws {
         try await LinkedClient.with { c in
             let alice = c.aliceAci

@@ -261,7 +261,12 @@ import SignalUI
     @ObservationIgnored let audioWaveforms = ObservedCache<AudioWaveform>()
     @ObservationIgnored var audioWaveformLoading: Set<String> = []
     /// The reply being composed: the message the composer quotes.
-    var quotedMessageId: String?
+    var quotedMessageId: String? {
+        didSet { if quotedMessageId != privateReply?.messageId { privateReply = nil } }
+    }
+    /// The group message is outside the direct chat's loaded timeline.
+    var privateReply: TimelineQuote?
+    var privateReplySendEnabled = false
     /// The sent message being edited (the composer holds its new text).
     var editingMessageId: String?
     /// Select mode: the selected messages, in timeline order (nil: not selecting).
@@ -1842,6 +1847,7 @@ import SignalUI
         staged = []
         draftViewOnce = false
         let quoting = quotedMessageId
+        let previousPrivateReply = privateReply
         quotedMessageId = nil
         // Upstream blockSendUntilConversationsAreVerified: a changed safety number is put to
         // the user before anything is queued; cancelling leaves the draft as it was.
@@ -1875,6 +1881,7 @@ import SignalUI
             self.composer.load(body: body, ranges: bodyRanges)
             self.staged = stagedBefore
             self.quotedMessageId = quoting
+            self.privateReply = previousPrivateReply
             self.draftViewOnce = viewOnce
         })
     }

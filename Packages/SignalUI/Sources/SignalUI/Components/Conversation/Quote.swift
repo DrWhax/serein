@@ -34,6 +34,8 @@ public struct QuoteModel: Sendable, Hashable {
     public var rawAttachment: QuotedAttachment?
     public var isViewOnce = false
     public var isStoryReply = false
+    public var groupTitle: String?
+    public var isQuotedGroupMissing = false
     public var referencedMessageNotFound = false
     public var reactionEmoji: String?
     public var bubbleColor: BubbleColor?
@@ -209,6 +211,9 @@ public struct Quote: View {
                 }
             } else {
                 CSSText(title, style: style, wrap: .truncate, color: Self.gray)
+                if let group = model.isQuotedGroupMissing ? i18n("icu:Quote__unknown-group") : model.groupTitle {
+                    CSSText("· " + group, style: style, wrap: .truncate, color: Self.gray)
+                }
                 if let label = model.authorLabel {
                     GroupMemberLabel(contactLabel: label, contactNameColor: nil, context: .quote).padding(.top, 1)
                 }
@@ -278,7 +283,8 @@ public struct Quote: View {
     var referenceWarning: some View {
         HStack(spacing: 6) {
             SignalIcon("v3/link/link-slash", size: 16, color: Self.gray)
-            CSSText(i18n("icu:originalMessageNotFound"), style: LegacyType.caption(), wrap: .nowrap, color: Self.gray)
+            CSSText(i18n(model.isQuotedGroupMissing ? "icu:Quote__original-message-and-group-not-found" : "icu:originalMessageNotFound"),
+                    style: LegacyType.caption(), wrap: .nowrap, color: Self.gray)
         }
         .padding(.horizontal, 8)
         .frame(height: 26)

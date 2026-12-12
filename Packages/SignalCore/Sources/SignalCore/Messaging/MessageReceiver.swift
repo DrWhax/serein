@@ -928,6 +928,10 @@ extension MessageReceiver {
             return o
         }
         var out: [String: Any] = ["id": q.id, "authorAci": author, "attachments": attachments, "isGiftBadge": q.type == .giftBadge]
+        if q.hasGroupID {
+            if q.groupID.count == 32 { out["groupId"] = q.groupID.base64EncodedString() }
+            else { out["isPrivateReplyGroupUnknown"] = true }
+        }
         if q.hasText { out["text"] = q.text }
         let ranges = bodyRangesJSON(q.bodyRanges)
         if !ranges.isEmpty { out["bodyRanges"] = ranges }

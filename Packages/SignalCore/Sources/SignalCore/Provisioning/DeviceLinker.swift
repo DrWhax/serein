@@ -133,7 +133,7 @@ public final class DeviceLinker: Sendable {
     /// ts/util/getCapabilities.std.ts (no PIN on a linked device, so no `storage`). The server
     /// refuses (422) a new device that lacks capabilities the account's devices already have.
     static func capabilities(optionalPhoneNumber: Bool) -> [String: Bool] {
-        ["attachmentBackfill": false, "spqr": true, "usernameChangeSyncMessage": true, "optionalPhoneNumber": optionalPhoneNumber]
+        ["attachmentBackfill": false, "replyPrivately": true, "spqr": true, "usernameChangeSyncMessage": true, "optionalPhoneNumber": optionalPhoneNumber]
     }
 
     public func uploadOneTimePreKeys(for account: Account) async throws {

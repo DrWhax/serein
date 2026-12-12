@@ -128,7 +128,7 @@ public final class Messenger: Sendable {
                 sourceDevice: self.account.deviceId, serverGuid: nil, serverTimestamp: nil, unidentified: false,
                 extra: try Self.outgoingExtra(db, Self.withContact(contact, hasAvatar: avatar != nil, Self.withViewOnce(viewOnce, Self.withBodyRanges(
                     ["sendStateByConversationId": [conversationId: ["status": "Pending", "updatedAt": MessageStore.now()]]], bodyRanges, body: body))),
-                                              quoting: quoting, ourAci: self.account.aci)))
+                                              quoting: quoting, conversationId: conversationId, ourAci: self.account.aci)))
             try Self.storeContactAvatar(db, avatar, messageId: messageId, conversationId: conversationId, sentAt: Int64(sentAt))
             if !prepared.isEmpty {
                 let receivedAt = try Int64.fetchOne(db, sql: "SELECT received_at FROM messages WHERE id = ?", arguments: [messageId]) ?? MessageStore.now()
@@ -381,7 +381,7 @@ public final class Messenger: Sendable {
                 serverGuid: nil, serverTimestamp: nil, unidentified: false,
                 extra: try Self.outgoingExtra(db, Self.withContact(contact, hasAvatar: avatar != nil,
                                                                    Self.withViewOnce(viewOnce, Self.withBodyRanges(["sendStateByConversationId": states], bodyRanges, body: body))),
-                                              quoting: quoting, ourAci: ourAci)))
+                                              quoting: quoting, conversationId: group.conversationId, ourAci: ourAci)))
             try Self.storeContactAvatar(db, avatar, messageId: messageId, conversationId: group.conversationId, sentAt: Int64(sentAt))
             if !prepared.isEmpty {
                 let receivedAt = try Int64.fetchOne(db, sql: "SELECT received_at FROM messages WHERE id = ?", arguments: [messageId]) ?? MessageStore.now()

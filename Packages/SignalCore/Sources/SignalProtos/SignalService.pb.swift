@@ -1177,6 +1177,17 @@ public nonisolated struct Signalservice_DataMessage: @unchecked Sendable {
     /// Clears the value of `authorAciBinary`. Subsequent reads from it will return its default value.
     public mutating func clearAuthorAciBinary() {self._authorAciBinary = nil}
 
+    /// Set when you're quoting a message from a different group (i.e. private reply).
+    /// If unset, it is assumed that the message exists in the same thread that message was sent to.
+    public var groupID: Data {
+      get {_groupID ?? Data()}
+      set {_groupID = newValue}
+    }
+    /// Returns true if `groupID` has been explicitly set.
+    public var hasGroupID: Bool {self._groupID != nil}
+    /// Clears the value of `groupID`. Subsequent reads from it will return its default value.
+    public mutating func clearGroupID() {self._groupID = nil}
+
     public var unknownFields = SwiftProtobuf.UnknownStorage()
 
     public nonisolated enum TypeEnum: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
@@ -1238,6 +1249,7 @@ public nonisolated struct Signalservice_DataMessage: @unchecked Sendable {
     fileprivate var _text: String? = nil
     fileprivate var _type: Signalservice_DataMessage.Quote.TypeEnum? = nil
     fileprivate var _authorAciBinary: Data? = nil
+    fileprivate var _groupID: Data? = nil
   }
 
   public nonisolated struct Contact: Sendable {
@@ -6367,7 +6379,7 @@ nonisolated extension Signalservice_DataMessage.Payment.Activation.TypeEnum: Swi
 
 nonisolated extension Signalservice_DataMessage.Quote: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = Signalservice_DataMessage.protoMessageName + ".Quote"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{2}\u{2}text\0\u{1}attachments\0\u{1}authorAci\0\u{1}bodyRanges\0\u{1}type\0\u{1}authorAciBinary\0\u{c}\u{2}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{2}\u{2}text\0\u{1}attachments\0\u{1}authorAci\0\u{1}bodyRanges\0\u{1}type\0\u{1}authorAciBinary\0\u{1}groupId\0\u{c}\u{2}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6382,6 +6394,7 @@ nonisolated extension Signalservice_DataMessage.Quote: SwiftProtobuf.Message, Sw
       case 6: try { try decoder.decodeRepeatedMessageField(value: &self.bodyRanges) }()
       case 7: try { try decoder.decodeSingularEnumField(value: &self._type) }()
       case 8: try { try decoder.decodeSingularBytesField(value: &self._authorAciBinary) }()
+      case 9: try { try decoder.decodeSingularBytesField(value: &self._groupID) }()
       default: break
       }
     }
@@ -6413,6 +6426,9 @@ nonisolated extension Signalservice_DataMessage.Quote: SwiftProtobuf.Message, Sw
     try { if let v = self._authorAciBinary {
       try visitor.visitSingularBytesField(value: v, fieldNumber: 8)
     } }()
+    try { if let v = self._groupID {
+      try visitor.visitSingularBytesField(value: v, fieldNumber: 9)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -6424,6 +6440,7 @@ nonisolated extension Signalservice_DataMessage.Quote: SwiftProtobuf.Message, Sw
     if lhs.bodyRanges != rhs.bodyRanges {return false}
     if lhs._type != rhs._type {return false}
     if lhs._authorAciBinary != rhs._authorAciBinary {return false}
+    if lhs._groupID != rhs._groupID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
