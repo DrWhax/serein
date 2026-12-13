@@ -115,7 +115,11 @@ actor PhraseSpeaker: VoiceCallSpeaker {
             me.rtc.handleIncomingCall = { call in me.incoming = call; return true }
             me.rtc.handleStartCall = { call in
                 call.handleStateChanged = { me.states.append(call.state) }
-                me.rtc.proceed(callId: call.callId, settings: CallSettings(iceServers: servers, hideIp: relay, dataMode: .normal, dredDuration: model == nil ? 0 : 50, statsIntervalSecs: 1))
+                var settings = CallSettings(iceServers: servers, hideIp: relay, dataMode: .normal,
+                                            dredDuration: model == nil ? 0 : 50, statsIntervalSecs: 1)
+                // Exercise both native encoder modes across the two file-backed calls.
+                settings.enableAdaptation = me === native && swiftCalls
+                me.rtc.proceed(callId: call.callId, settings: settings)
                 return true
             }
         }

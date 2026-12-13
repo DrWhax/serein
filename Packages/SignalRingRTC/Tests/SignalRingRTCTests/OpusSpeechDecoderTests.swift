@@ -85,11 +85,32 @@ struct OpusSpeechDecoderTests {
         #expect(receiver.statistics.dredRecoveredSamples == 0 && receiver.statistics.fecRecoveredPackets == 0)
     }
 
-    @Test func preservesFirstLBRRBlockOfOtherwiseLostSixtyMilliseconds() throws {
+    private func nativeSixtyMillisecondPacket() throws -> Data {
         // Native Opus 1.6.1, 16 kHz mono, 18 kb/s, 25% expected loss. The 60 ms
         // SILK frame protects the first 20 ms of the preceding frame (LBRR mask 001).
-        let data = try #require(Data(base64Encoded: "OPI/PA1djPWqcsZ9zlfIqB210Gk/IDBF5hOQN6VaiU7i4v5j+novZQ1Kih/FsRQbF5gVVI79/PYPGvb56p2MiwrkYm9EoAF4YqvAWM3o2hs9U/jp43GcqMrt6XOKHDzxBVZqGoRO97TSLEHs1Ol1FPDtRAOHKXpAabMTSXmbfj4j7LQb+uSpPjkyHuGWk+C5niHJ"))
-        let packet = try OpusPacket(data)
+        try #require(Data(base64Encoded: "OPI/PA1djPWqcsZ9zlfIqB210Gk/IDBF5hOQN6VaiU7i4v5j+novZQ1Kih/FsRQbF5gVVI79/PYPGvb56p2MiwrkYm9EoAF4YqvAWM3o2hs9U/jp43GcqMrt6XOKHDzxBVZqGoRO97TSLEHs1Ol1FPDtRAOHKXpAabMTSXmbfj4j7LQb+uSpPjkyHuGWk+C5niHJ"))
+    }
+
+    @Test func decodesAdaptiveOpusPacketDurations() throws {
+        let data = try nativeSixtyMillisecondPacket()
+        let short = try OpusPacket(data)
+        // Opus code 1 packs two equal-length frames under a single TOC byte.
+        var pair = data
+        pair[0] |= 1
+        pair.append(contentsOf: data.dropFirst())
+        let long = try OpusPacket(pair)
+        #expect(short.sampleCount == 2880)
+        #expect(long.sampleCount == 5760)
+
+        // Switching from 60 to 120 ms and back must preserve both PCM and decoder state.
+        var fixed = OpusSpeechDecoder(), adaptive = OpusSpeechDecoder()
+        let expected = try [short, short, short, short].flatMap { try fixed.decode($0) }
+        let actual = try [short, long, short].flatMap { try adaptive.decode($0) }
+        #expect(actual == expected)
+    }
+
+    @Test func preservesFirstLBRRBlockOfOtherwiseLostSixtyMilliseconds() throws {
+        let packet = try OpusPacket(nativeSixtyMillisecondPacket())
         var decoder = OpusSpeechDecoder()
         _ = try decoder.recover(before: packet, samples: 2880)
         #expect(decoder.recoveredIntervals == [0..<960])

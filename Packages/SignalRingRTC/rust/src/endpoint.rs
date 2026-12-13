@@ -227,7 +227,6 @@ pub struct CallEndpoint {
     pub outgoing_video_source: VideoSource,
     pub outgoing_video_track: VideoTrack,
     pub incoming_video_sink: Box<LastFramesVideoSink>,
-    pub peer_connection_factory: PeerConnectionFactory,
     pub most_recent_overlarge_frame_dimensions: (u32, u32),
 }
 
@@ -252,13 +251,13 @@ impl CallEndpoint {
         log::info!("audio_device_module using cubeb backend {:?}", peer_connection_factory.audio_backend());
 
         let platform = NativePlatform::new(
-            peer_connection_factory.clone(),
             Box::new(event_reporter.clone()),
             false, // use the app's async "message sent" notifications
             Box::new(event_reporter.clone()),
             Box::new(event_reporter.clone()),
         );
-        let call_manager = CallManager::new(platform, http::DelegatingClient::new(event_reporter.clone()))?;
+        let http_client = http::DelegatingClient::new(event_reporter.clone());
+        let call_manager = CallManager::new(platform, http_client, peer_connection_factory, None)?;
         Ok((
             Self {
                 call_manager,
@@ -267,11 +266,14 @@ impl CallEndpoint {
                 outgoing_video_source,
                 outgoing_video_track,
                 incoming_video_sink,
-                peer_connection_factory,
                 most_recent_overlarge_frame_dimensions: (0, 0),
             },
             events_receiver,
         ))
+    }
+
+    pub fn peer_connection_factory(&mut self) -> &mut PeerConnectionFactory {
+        self.call_manager.endpoint().peer_connection_factory()
     }
 }
 

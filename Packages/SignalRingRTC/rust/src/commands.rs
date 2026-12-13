@@ -12,6 +12,7 @@ use ringrtc::{
     core::{
         assets::AssetHandle,
         call_manager::{CreateCallLinkCallParams, CreateGroupCallParams, SvcConfig},
+        endpoint::{IceConfig, LocalMedia},
         group_call, signaling,
     },
     lite::{
@@ -21,7 +22,7 @@ use ringrtc::{
     native::{GroupUpdate, NativeCallContext},
     webrtc::{
         media::{VideoFrame, VideoPixelFormat},
-        peer_connection_factory::{IceServer, SetAudioWarmup},
+        peer_connection_factory::{IceServer, IceServers, SetAudioWarmup},
     },
 };
 
@@ -51,6 +52,8 @@ pub struct IceServerArg {
 pub struct CallConfigArg {
     data_mode: i32,
     dred_duration: u8,
+    #[serde(default)]
+    enable_adaptation: bool,
     enable_vp9_encode: bool,
     enable_vp9_decode: bool,
     stats_interval_secs: Option<u16>,
@@ -268,25 +271,32 @@ pub fn run(ep: &mut CallEndpoint, cmd: Command) -> anyhow::Result<Value> {
         Command::Proceed { call_id, ice_servers, hide_ip, call_config, audio_levels_interval_millis } => {
             let call_id = CallId::new(call_id);
             let ice_servers = ice_servers.into_iter().map(|s| IceServer::new(s.username, s.password, s.hostname, s.urls)).collect();
-            let call_context = NativeCallContext::new(
-                hide_ip,
-                ice_servers,
-                ep.outgoing_audio_track.clone(),
-                ep.outgoing_video_track.clone(),
-                ep.incoming_video_sink.clone(),
-            );
+            let local_media = LocalMedia {
+                outgoing_audio_track: ep.outgoing_audio_track.clone(),
+                outgoing_video_track: Some(ep.outgoing_video_track.clone()),
+            };
+            let ice_config = IceConfig { hide_ip, ice_servers: IceServers::new(ice_servers) };
             ep.outgoing_video_track.set_content_hint(false);
             ep.incoming_video_sink.clear();
             ep.outgoing_video_source.adapt_output_format(MAX_VIDEO_WIDTH, MAX_VIDEO_HEIGHT, MAX_VIDEO_FPS);
             let mut config = CallConfig::default()
                 .with_data_mode(DataMode::from_i32(call_config.data_mode))
                 .with_dred_duration(call_config.dred_duration)
+                .with_enable_adaptation(call_config.enable_adaptation)
                 .with_enable_vp9_encode(call_config.enable_vp9_encode)
                 .with_enable_vp9_decode(call_config.enable_vp9_decode);
             if let Some(secs) = call_config.stats_interval_secs {
                 config = config.with_stats_interval_secs(secs);
             }
-            ep.call_manager.proceed(call_id, call_context, config, interval(audio_levels_interval_millis));
+            ep.call_manager.proceed(
+                call_id,
+                NativeCallContext,
+                config,
+                interval(audio_levels_interval_millis),
+                local_media,
+                ice_config,
+                Some(ep.incoming_video_sink.clone()),
+            );
             Value::Null
         }
         Command::Accept { call_id } => {
@@ -371,7 +381,7 @@ pub fn run(ep: &mut CallEndpoint, cmd: Command) -> anyhow::Result<Value> {
             Value::Null
         }
         Command::SetMicrophoneWarmupEnabled { enabled, request_id } => {
-            ep.peer_connection_factory.set_audio_warmup(if enabled { SetAudioWarmup::Enable(request_id) } else { SetAudioWarmup::Disable })?;
+            ep.peer_connection_factory().set_audio_warmup(if enabled { SetAudioWarmup::Enable(request_id) } else { SetAudioWarmup::Disable })?;
             Value::Null
         }
         Command::SetOutgoingVideoEnabled { enabled } => {
@@ -401,7 +411,6 @@ pub fn run(ep: &mut CallEndpoint, cmd: Command) -> anyhow::Result<Value> {
                     audio_levels_interval: interval(audio_levels_interval_millis),
                     dred_duration,
                     svc_config: svc_config.map(Into::into),
-                    peer_connection_factory: Some(ep.peer_connection_factory.clone()),
                     outgoing_audio_track: ep.outgoing_audio_track.clone(),
                     outgoing_video_track: ep.outgoing_video_track.clone(),
                     incoming_video_sink: Some(ep.incoming_video_sink.clone()),
@@ -423,7 +432,6 @@ pub fn run(ep: &mut CallEndpoint, cmd: Command) -> anyhow::Result<Value> {
                     audio_levels_interval: interval(audio_levels_interval_millis),
                     dred_duration,
                     svc_config: svc_config.map(Into::into),
-                    peer_connection_factory: Some(ep.peer_connection_factory.clone()),
                     outgoing_audio_track: ep.outgoing_audio_track.clone(),
                     outgoing_video_track: ep.outgoing_video_track.clone(),
                     incoming_video_sink: Some(ep.incoming_video_sink.clone()),
@@ -613,24 +621,24 @@ pub fn run(ep: &mut CallEndpoint, cmd: Command) -> anyhow::Result<Value> {
             );
             Value::Null
         }
-        Command::GetAudioInputs => match ep.peer_connection_factory.get_audio_recording_devices() {
+        Command::GetAudioInputs => match ep.peer_connection_factory().get_audio_recording_devices() {
             Ok(d) => events::device_list(&d),
             Err(_) => Value::Null,
         },
         Command::SetAudioInputById { id, request_id } => {
-            ep.peer_connection_factory.set_audio_recording_device_by_id(&id, request_id)?;
+            ep.peer_connection_factory().set_audio_recording_device_by_id(&id, request_id)?;
             Value::Null
         }
-        Command::GetAudioOutputs => match ep.peer_connection_factory.get_audio_playout_devices() {
+        Command::GetAudioOutputs => match ep.peer_connection_factory().get_audio_playout_devices() {
             Ok(d) => events::device_list(&d),
             Err(_) => Value::Null,
         },
         Command::SetAudioOutputById { id, request_id } => {
-            ep.peer_connection_factory.set_audio_playout_device_by_id(&id, request_id)?;
+            ep.peer_connection_factory().set_audio_playout_device_by_id(&id, request_id)?;
             Value::Null
         }
         Command::SetVoiceProcessingEnabled { enabled, request_id } => {
-            ep.peer_connection_factory.set_input_voice_processing_enabled(enabled, request_id)?;
+            ep.peer_connection_factory().set_input_voice_processing_enabled(enabled, request_id)?;
             Value::Null
         }
         Command::SetRtcStatsInterval { client_id, interval_millis } => {
