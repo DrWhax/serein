@@ -131,7 +131,7 @@ struct ConversationPane: View {
     var composer: some View {
             CompositionArea(text: $session.draft, model: composerModel, actions: {
                 var a = CompositionAreaActions()
-                a.onCloseQuote = { session.quotedMessageId = nil }
+                a.onCloseQuote = { session.setQuote(nil) }
                 a.onToggleViewOnce = { session.draftViewOnce.toggle() }
                 a.openShareContactDialog = { session.openShareContactDialog() }
                 // A join request still waiting for an admin, withdrawn (`cancelJoinRequest`).
@@ -141,7 +141,7 @@ struct ConversationPane: View {
                 // `onClickQuotedMessage`: the quoted message in the timeline.
                 a.onClickQuote = {
                     guard let id = session.quotedMessageId else { return }
-                    session.openSearchResult(conversationId: session.privateReply?.groupConversationId ?? conversation.id, messageId: id)
+                    session.openSearchResult(conversationId: session.detachedQuote?.groupConversationId ?? conversation.id, messageId: id)
                 }
                 a.onCloseLinkPreview = { session.closeLinkPreview() }
                 a.onEditLastMessage = { [isNoteToSelf] in session.editLastMessage(noteToSelf: isNoteToSelf) }
@@ -290,7 +290,7 @@ struct ConversationPane: View {
 
     /// The composer's quote: the message being replied to.
     var composerQuote: QuoteModel? {
-        if let quote = session.privateReply { return quoteModel(quote, in: nil) }
+        if let quote = session.detachedQuote { return quoteModel(quote, in: nil) }
         guard let id = session.quotedMessageId, let m = session.messages.first(where: { $0.id == id }) else { return nil }
         let author = m.direction == .outgoing ? (session.ourAci ?? "") : (m.author ?? "")
         return quoteModel(TimelineQuote(composing: m, author: author), in: nil)

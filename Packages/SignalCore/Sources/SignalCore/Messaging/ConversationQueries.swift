@@ -38,6 +38,8 @@ public struct ConversationSummary: Sendable, Equatable, Identifiable {
     public var draft: String?
     public var draftBodyRanges: [MessageBodyRange] = []
     public var draftTimestamp: Int64?
+    /// The message the draft quotes (`json.quotedMessageId`), checked again when the chat opens.
+    public var quotedMessageId: String?
     /// Groups: whether the group is in the story send list ("Always" / "Never" / nil: default).
     public var storySendMode: String?
 }
@@ -430,7 +432,8 @@ public enum ConversationQueries {
                                                 markedUnread: json["markedUnread"] as? Bool ?? false),
             draft: (json["draft"] as? String).flatMap { $0.isEmpty ? nil : $0 },
             draftBodyRanges: (json["draftBodyRanges"] as? [[String: Any]] ?? []).compactMap(MessageBodyRange.from),
-            draftTimestamp: (json["draftTimestamp"] as? NSNumber)?.int64Value, storySendMode: json["storySendMode"] as? String)
+            draftTimestamp: (json["draftTimestamp"] as? NSNumber)?.int64Value, quotedMessageId: json["quotedMessageId"] as? String,
+            storySendMode: json["storySendMode"] as? String)
     }
 
     /// The oldest unread incoming message and how many there are (nil: none).

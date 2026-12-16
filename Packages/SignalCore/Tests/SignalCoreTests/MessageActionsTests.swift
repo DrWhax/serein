@@ -51,11 +51,36 @@ import Testing
             await #expect(throws: ModifierError.self) {
                 try await c.messenger.sendMessage("wrong destination", attachments: [], quoting: original, to: us)
             }
+            // A direct reply's draft comes back with its group when the chat is opened again.
+            try await c.messenger.saveQuote(chat, messageId: original)
+            let restored = try #require(try await c.messenger.draftQuote(chat))
+            #expect(restored.messageId == original && restored.groupConversationId == group && restored.groupTitle == "Lunch")
             try await c.database.pool.write { db in
                 try db.execute(sql: "UPDATE messages SET json = json_set(json, '$.deletedForEveryone', 1) WHERE id = ?", arguments: [original])
             }
             let updated = try await c.database.pool.read { try ConversationQueries.messages($0, conversationId: chat) }
             #expect(updated.first { $0.id == reply.messageId }?.quote?.messageId == nil)
+            // Once the message is deleted, the saved quote no longer holds and is dropped.
+            #expect(try await c.messenger.draftQuote(chat) == nil)
+            #expect(try await c.database.pool.read { try ConversationQueries.conversation($0, id: chat)?.quotedMessageId } == nil)
+        }
+    }
+
+    @Test func savedQuotesAreClearedBySending() async throws {
+        try await LinkedClient.with { c in
+            try await c.acceptAlice()
+            let t = try await c.send(["body": "quote me"])
+            let id = try await c.messageId(sentAt: t)
+            let chat = try await c.database.pool.write { try MessageStore.privateConversation($0, serviceId: c.aliceAci) }
+            try await c.messenger.saveQuote(chat, messageId: id)
+            #expect(try await c.database.pool.read { try ConversationQueries.conversation($0, id: chat)?.quotedMessageId } == id)
+            #expect(try await c.messenger.draftQuote(chat)?.messageId == id)
+            _ = try await c.messenger.sendMessage("reply", attachments: [], quoting: id, to: c.aliceAci)
+            _ = try await c.waitForMessage(to: "alice")
+            #expect(try await c.messenger.draftQuote(chat) == nil)
+            try await c.messenger.saveQuote(chat, messageId: "gone")
+            #expect(try await c.messenger.draftQuote(chat) == nil)
+            #expect(try await c.database.pool.read { try ConversationQueries.conversation($0, id: chat)?.quotedMessageId } == nil)
         }
     }
 

@@ -15,6 +15,52 @@ extension Messenger {
         return out
     }
 
+    /// Sending clears the draft's saved quote (upstream enqueueMessageForSend's draft properties).
+    static func clearSavedQuote(_ db: Database, conversationId: String) throws {
+        try db.execute(sql: """
+            UPDATE conversations SET json = json_remove(json, '$.quotedMessageId')
+            WHERE id = ? AND json_extract(json, '$.quotedMessageId') IS NOT NULL
+            """, arguments: [conversationId])
+    }
+
+    /// The draft's saved quote, checked again as upstream's `setQuoteByMessageId` does when the
+    /// chat opens (by the rules of a send). One that no longer holds (the message is gone, or a
+    /// direct reply is no longer allowed) is dropped.
+    public func draftQuote(_ conversationId: String) async throws -> TimelineQuote? {
+        let ourAci = account.aci
+        let saved = try await database.pool.read { db -> (messageId: String, quote: TimelineQuote?)? in
+            guard let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE id = ?", arguments: [conversationId]),
+                  let messageId = try MessageStore.jsonObject(json)["quotedMessageId"] as? String else { return nil }
+            return (messageId, try? Self.composerQuote(db, quoting: messageId, conversationId: conversationId, ourAci: ourAci))
+        }
+        guard let saved else { return nil }
+        if let quote = saved.quote { return quote }
+        try await database.pool.write { db in
+            try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
+                if json["quotedMessageId"] as? String == saved.messageId { json["quotedMessageId"] = nil }
+            }
+        }
+        return nil
+    }
+
+    /// The composer's quote of `messageId` in `conversationId`, made as the sent one would be.
+    static func composerQuote(_ db: Database, quoting messageId: String, conversationId: String, ourAci: String) throws -> TimelineQuote? {
+        guard let q = try quoteJSON(db, quoting: messageId, conversationId: conversationId, ourAci: ourAci),
+              let author = q["authorAci"] as? String else { return nil }
+        let first = (q["attachments"] as? [[String: Any]])?.first
+        var quote = TimelineQuote(sentAt: q["id"] as? Int64 ?? 0, authorAci: author, text: q["text"] as? String,
+                                  attachmentContentType: first?["contentType"] as? String, attachmentFileName: first?["fileName"] as? String,
+                                  isGiftBadge: false, messageId: messageId)
+        quote.isViewOnce = q["isViewOnce"] as? Bool == true
+        if q["groupId"] != nil, let group = try Row.fetchOne(db, sql: """
+            SELECT c.id, c.json, c.name FROM messages m JOIN conversations c ON c.id = m.conversationId WHERE m.id = ?
+            """, arguments: [messageId]) {
+            quote.groupConversationId = group["id"]
+            quote.groupTitle = ConversationQueries.title(group, json: try MessageStore.jsonObject(group["json"]), kind: .group)
+        }
+        return quote
+    }
+
     /// `makeQuote`: the stored quote for a reply to `messageId` (nil when it is gone).
     static func quoteJSON(_ db: Database, quoting messageId: String, conversationId: String, ourAci: String) throws -> [String: Any]? {
         guard let row = try Row.fetchOne(db, sql: "SELECT conversationId, type, sent_at, sourceServiceId, body, json FROM messages WHERE id = ? AND isStory IS 0", arguments: [messageId])

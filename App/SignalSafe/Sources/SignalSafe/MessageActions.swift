@@ -36,7 +36,7 @@ struct PinMessageRequest {
     /// `setQuoteByMessageId`: the composer quotes the message (sent with the next message).
     func reply(to messageId: String) {
         selectedMessageIds = nil
-        quotedMessageId = messageId
+        setQuote(messageId)
     }
 
     /// Open the author's chat only if we're still looking at the group when the read finishes.
@@ -55,7 +55,7 @@ struct PinMessageRequest {
             selectedConversationId = chat.id
             draftViewOnce = false
             reply(to: message.id)
-            privateReply = quote
+            detachedQuote = quote
         }
     }
 

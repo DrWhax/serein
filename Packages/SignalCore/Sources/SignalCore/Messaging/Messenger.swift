@@ -129,6 +129,7 @@ public final class Messenger: Sendable {
                 extra: try Self.outgoingExtra(db, Self.withContact(contact, hasAvatar: avatar != nil, Self.withViewOnce(viewOnce, Self.withBodyRanges(
                     ["sendStateByConversationId": [conversationId: ["status": "Pending", "updatedAt": MessageStore.now()]]], bodyRanges, body: body))),
                                               quoting: quoting, conversationId: conversationId, ourAci: self.account.aci)))
+            try Self.clearSavedQuote(db, conversationId: conversationId)
             try Self.storeContactAvatar(db, avatar, messageId: messageId, conversationId: conversationId, sentAt: Int64(sentAt))
             if !prepared.isEmpty {
                 let receivedAt = try Int64.fetchOne(db, sql: "SELECT received_at FROM messages WHERE id = ?", arguments: [messageId]) ?? MessageStore.now()
@@ -382,6 +383,7 @@ public final class Messenger: Sendable {
                 extra: try Self.outgoingExtra(db, Self.withContact(contact, hasAvatar: avatar != nil,
                                                                    Self.withViewOnce(viewOnce, Self.withBodyRanges(["sendStateByConversationId": states], bodyRanges, body: body))),
                                               quoting: quoting, conversationId: group.conversationId, ourAci: ourAci)))
+            try Self.clearSavedQuote(db, conversationId: group.conversationId)
             try Self.storeContactAvatar(db, avatar, messageId: messageId, conversationId: group.conversationId, sentAt: Int64(sentAt))
             if !prepared.isEmpty {
                 let receivedAt = try Int64.fetchOne(db, sql: "SELECT received_at FROM messages WHERE id = ?", arguments: [messageId]) ?? MessageStore.now()

@@ -101,8 +101,10 @@ struct VoiceRecording {
         let task = stopRecorderPolling(), media = media
         let quoting = quotedMessageId
         quotedMessageId = nil
+        let pendingQuoteSave = quoteSaveTask
         Task {
             await task?.value
+            await pendingQuoteSave?.value
             do {
                 let note = try await media.finishVoiceNote(id)
                 let a = OutgoingAttachment(data: note.data, contentType: "audio/mpeg", flags: Self.voiceMessageFlag,
