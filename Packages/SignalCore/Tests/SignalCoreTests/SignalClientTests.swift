@@ -38,9 +38,19 @@ struct FixedKeyStore: DatabaseKeyStore {
 
         // A new process: same folder and key, no linking.
         await first.shutdown()
+        let (lines, lineSink) = AsyncStream<String>.makeStream()
+        SignalClient.diagnostics.withLock { $0 = { lineSink.yield($0) } }
+        defer { SignalClient.diagnostics.withLock { $0 = nil } }
         let second = try SignalClient(config: config(), directory: dir, keyStore: keys, media: MediaDecoder(), parser: InProcessMessageParser())
         let session = try #require(try await second.resume())
         #expect(session.account.aci == account.aci)
+        // Each start declares the device's capabilities again (afterEveryLinkedStartup).
+        try await SignalClient.withTimeout(.seconds(15)) {
+            for await line in lines where line.hasPrefix("capabilities") {
+                #expect(line == "capabilities registered")
+                return
+            }
+        }
         // The resumed session keeps house: expiring messages and pins on a timer, pre-keys on theirs.
         #expect(await session.maintenance.isRunning)
         let events = await second.events()

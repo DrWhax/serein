@@ -129,14 +129,14 @@ public final class DeviceLinker: Sendable {
         return account
     }
 
-    /// Uploads the one-time EC and Kyber pre-keys (`PUT /v2/keys?identity=aci|pni`).
-    /// Needs the authenticated socket (SocketManager.connect) to be up.
     /// ts/util/getCapabilities.std.ts (no PIN on a linked device, so no `storage`). The server
     /// refuses (422) a new device that lacks capabilities the account's devices already have.
     static func capabilities(optionalPhoneNumber: Bool) -> [String: Bool] {
         ["attachmentBackfill": false, "replyPrivately": true, "spqr": true, "usernameChangeSyncMessage": true, "optionalPhoneNumber": optionalPhoneNumber]
     }
 
+    /// Uploads the one-time EC and Kyber pre-keys (`PUT /v2/keys?identity=aci|pni`).
+    /// Needs the authenticated socket (SocketManager.connect) to be up.
     public func uploadOneTimePreKeys(for account: Account) async throws {
         for (identity, store) in [("aci", account.aciStore()), ("pni", account.pniStore())] {
             guard let store else { continue }
