@@ -222,6 +222,7 @@ public final class RingRTC {
             "callConfig": .object([
                 "dataMode": .int(Int64(settings.dataMode.rawValue)),
                 "dredDuration": .int(Int64(settings.dredDuration ?? 0)),
+                "enableAdaptation": .bool(settings.enableAdaptation),
                 "enableVp9Encode": .bool(settings.enableVp9Encode ?? true),
                 "enableVp9Decode": .bool(settings.enableVp9Decode ?? true),
                 "statsIntervalSecs": settings.statsIntervalSecs.map { .int(Int64($0)) } ?? .null,

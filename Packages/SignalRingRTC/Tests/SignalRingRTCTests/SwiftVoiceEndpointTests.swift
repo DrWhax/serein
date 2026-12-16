@@ -30,7 +30,9 @@ struct SwiftVoiceEndpointTests {
     }
 
     private func events(_ endpoint: any LocalCallEndpoint) throws -> [JSONValue] {
+        // ICE setup can log asynchronously between any two signaling events.
         try JSONDecoder().decode([JSONValue].self, from: Data(endpoint.waitEventsJSON(timeoutMs: 0)))
+            .filter { $0["type"].string != "onLogMessage" }
     }
 
     private let peer: [String: JSONValue] = ["peerId": .string("alice"), "senderDeviceId": .int(2)]

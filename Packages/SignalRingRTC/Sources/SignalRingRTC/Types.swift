@@ -284,6 +284,8 @@ public struct CallSettings: Sendable {
     public var dataMode: DataMode
     public var audioLevelsIntervalMillis: Int?
     public var dredDuration: Int?
+    /// Opt the native interoperability peer into RingRTC's adaptive Opus encoder.
+    package var enableAdaptation = false
     public var enableVp9Encode: Bool?
     public var enableVp9Decode: Bool?
     public var statsIntervalSecs: Int?
