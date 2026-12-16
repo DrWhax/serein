@@ -1,3 +1,20 @@
+diff --git a/backend/src/http_server.rs b/backend/src/http_server.rs
+index a4c0759..99fc04b 100644
+--- a/backend/src/http_server.rs
++++ b/backend/src/http_server.rs
+@@ -123,8 +123,11 @@ pub fn random_demux_id() -> DemuxId {
+     DemuxId::try_from(unmasked_id & !0b1111).expect("valid")
+ }
+
+-/// Synthesizes a conference ID from the call start timestamp.
++/// Match the era delivered in the in-call roster, as the production frontend does.
+ fn conference_id_from_signaling_info(signaling: &sfu::CallSignalingInfo) -> String {
++    if let Some(era) = &signaling.era_id {
++        return era.as_slice().encode_hex();
++    }
+     signaling
+         .created
+         .saturating_duration_since(SystemTime::UNIX_EPOCH)
 diff --git a/backend/src/sfu.rs b/backend/src/sfu.rs
 index a3a1bb9..cddc2ef 100644
 --- a/backend/src/sfu.rs
