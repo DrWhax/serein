@@ -59,7 +59,7 @@ public struct TimelineMessageActions {
             if let reply { out.append(Entry(title: i18n("icu:MessageContextMenu__reply"), symbol: "reply", action: reply)) }
             if react != nil { out.append(Entry(title: i18n("icu:MessageContextMenu__react"), symbol: "heart-plus", action: openReactionPicker)) }
         }
-        if let replyDirectly { out.append(Entry(title: i18n("icu:MessageContextMenu__reply-directly"), symbol: "reply", action: replyDirectly)) }
+        if let replyDirectly { out.append(Entry(title: i18n("icu:MessageContextMenu__reply-directly"), symbol: "person", action: replyDirectly)) }
         if let endPoll { out.append(Entry(title: i18n("icu:Poll__end-poll"), symbol: "stop-circle", action: endPoll)) }
         if let forward { out.append(Entry(title: i18n("icu:MessageContextMenu__forward"), symbol: "forward", action: forward)) }
         if let edit { out.append(Entry(title: i18n("icu:edit"), symbol: "pencil", action: edit)) }
