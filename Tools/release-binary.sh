@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the disk image for a release tag and attaches it, with its SHA-256, to the GitHub
-# release. Run by .github/workflows/release-binary.yml when a release is published, or by hand:
+# release. Run by hand, or by .github/workflows/release-binary.yml when started manually:
 #
 #   Tools/release-binary.sh v0.2.2              build dist/Serein-0.2.2.dmg and upload it
 #   Tools/release-binary.sh v0.2.2 --no-upload  build only

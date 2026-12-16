@@ -1,5 +1,7 @@
-# Attaches a disk image (dist/Serein-<version>.dmg, ad-hoc signed) and its SHA-256 to a
-# release when it is published, or for a given tag on demand. See Tools/release-binary.sh.
+# Attaches a disk image (dist/Serein-<version>.dmg, ad-hoc signed) and its SHA-256 to the
+# release for a given tag. It runs only when started by hand (Actions > Release binary >
+# Run workflow), not on publish, because there is no runner by default; releases are
+# usually built locally with Tools/release-binary.sh <tag>.
 #
 # The build needs the macOS 27 SDK with Xcode's Swift, and Rust (rustup) for the libsignal FFI.
 # GitHub-hosted images may not have the macOS 27 SDK yet, so the default runner is a
@@ -9,8 +11,6 @@
 name: Release binary
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -21,14 +21,14 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-binary-${{ github.event.release.tag_name || inputs.tag }}
+  group: release-binary-${{ inputs.tag }}
 
 jobs:
   build:
     runs-on: ${{ fromJSON(vars.RELEASE_RUNS_ON || '["self-hosted", "macOS", "ARM64"]') }}
     timeout-minutes: 180
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
