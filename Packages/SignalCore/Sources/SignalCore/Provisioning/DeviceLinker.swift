@@ -42,7 +42,7 @@ public final class DeviceLinker: Sendable {
     /// the provisioning message (the code was scanned and the link is being finished).
     public func link(_ options: LinkOptions, onURL: @Sendable (String) async -> Void,
                      onScanned: @Sendable () async -> Void = {}) async throws -> Account {
-        let cipher = ProvisioningCipher()
+        let cipher = RecvProvisionCiphertextState.generate()
         let events = ProvisioningEvents()
         let connection = try await net.connectProvisioning()
         connection.start(listener: events)
@@ -52,9 +52,10 @@ public final class DeviceLinker: Sendable {
         for try await event in events.stream {
             switch event {
             case .address(let address):
-                await onURL(cipher.linkURL(address: address, capabilities: ["nopni", "nopni2", LinkAndSync.capability]))
+                await onURL(ProvisioningCipher.linkURL(address: address, publicKey: cipher.publicKey.serialize(),
+                                                        capabilities: ["nopni", "nopni2", LinkAndSync.capability]))
             case .envelope(let data):
-                message = try cipher.decrypt(envelope: data)
+                message = try Signalservice_ProvisionMessage(serializedBytes: cipher.decryptEnvelope(data))
             }
             if message != nil { break }
         }
@@ -128,14 +129,14 @@ public final class DeviceLinker: Sendable {
         return account
     }
 
-    /// Uploads the one-time EC and Kyber pre-keys (`PUT /v2/keys?identity=aci|pni`).
-    /// Needs the authenticated socket (SocketManager.connect) to be up.
     /// ts/util/getCapabilities.std.ts (no PIN on a linked device, so no `storage`). The server
     /// refuses (422) a new device that lacks capabilities the account's devices already have.
     static func capabilities(optionalPhoneNumber: Bool) -> [String: Bool] {
-        ["attachmentBackfill": false, "spqr": true, "usernameChangeSyncMessage": true, "optionalPhoneNumber": optionalPhoneNumber]
+        ["attachmentBackfill": false, "replyPrivately": true, "spqr": true, "usernameChangeSyncMessage": true, "optionalPhoneNumber": optionalPhoneNumber]
     }
 
+    /// Uploads the one-time EC and Kyber pre-keys (`PUT /v2/keys?identity=aci|pni`).
+    /// Needs the authenticated socket (SocketManager.connect) to be up.
     public func uploadOneTimePreKeys(for account: Account) async throws {
         for (identity, store) in [("aci", account.aciStore()), ("pni", account.pniStore())] {
             guard let store else { continue }

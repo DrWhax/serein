@@ -179,6 +179,36 @@ extension LinkedClient {
         }
     }
 
+    @Test func storiesAndNoticesAreNotEditableOrDeletableAsChatMessages() async throws {
+        try await LinkedClient.with { c in
+            let us = c.account.aci
+            for type in ["story", "call-history"] {
+                let t = TestClock.next()
+                let id = try await c.database.pool.write { db in
+                    let chat = try MessageStore.privateConversation(db, serviceId: us)
+                    let id = try MessageStore.insert(db, .init(conversationId: chat, type: type, body: "", sentAt: t, source: us,
+                                                               sourceDevice: 1, serverGuid: nil, serverTimestamp: nil, unidentified: false))
+                    let target = try #require(try MessageModifiers.target(db, author: us, sentAt: t))
+                    #expect(try !MessageModifiers.editable(db, target))
+                    return id
+                }
+                #expect(try await c.messenger.canDeleteForEveryone([id]).canDeleteForEveryone == false)
+                await #expect(throws: ModifierError.self) { try await c.messenger.deleteForEveryone(id) }
+            }
+        }
+    }
+
+    @Test func pendingRequestsCannotBePinnedOrUnpinned() async throws {
+        try await LinkedClient.with { c in
+            let t = try await c.send(["body": "request"])
+            let id = try await c.messageId(sentAt: t)
+            await #expect(throws: ModifierError.self) { try await c.messenger.pin(id) }
+            await #expect(throws: ModifierError.self) { try await c.messenger.unpin(id) }
+            let pins = try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM pinnedMessages") }
+            #expect(pins == 0)
+        }
+    }
+
     @Test func pins() async throws {
         try await LinkedClient.with { c in
             var ts: [UInt64] = []
@@ -193,6 +223,7 @@ extension LinkedClient {
             #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM messages WHERE type = 'pinned-message-notification'") } == 4)
             _ = try await c.send(["unpinMessage": ["targetAuthor": "alice", "targetSentTimestamp": ts[3]]], storesMessage: false)
             #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM pinnedMessages") } == 2)
+            try await c.acceptAlice()
             try await c.messenger.pin(try await c.messageId(sentAt: ts[0]), durationSeconds: 3600)
             let m = try await c.server.json("waitForMessage", ["account": "alice"])
             #expect((m["pinMessage"] as? [String: Any])?["targetSentTimestamp"] as? Int == Int(ts[0]))

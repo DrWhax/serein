@@ -312,6 +312,19 @@ extension Messenger {
         }
     }
 
+    /// `setQuoteByMessageId`: the composer's quote is kept with the draft (`json.quotedMessageId`)
+    /// until a message is sent. A quote added to a chat that was never active makes it active,
+    /// as upstream (a direct reply may open a chat that was not in the list).
+    public func saveQuote(_ conversationId: String, messageId: String?) async throws {
+        let now = MessageStore.now()
+        try await database.pool.write { db in
+            try MessageStore.updateConversationJSON(db, conversationId: conversationId) { $0["quotedMessageId"] = messageId }
+            if messageId != nil {
+                try db.execute(sql: "UPDATE conversations SET active_at = ? WHERE id = ? AND ifnull(active_at, 0) = 0", arguments: [now, conversationId])
+            }
+        }
+    }
+
     public func setMarkedUnread(_ conversationId: String, _ unread: Bool) async throws {
         try await changeConversation(conversationId) { $0["markedUnread"] = unread }
     }

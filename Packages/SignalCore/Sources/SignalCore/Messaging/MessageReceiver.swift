@@ -489,7 +489,16 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             events += try handleSyncMessage(s, d, db)
         case .receiptMessage(let r):
             let kind: ReceiptKind = r.type == .read ? .read : r.type == .viewed ? .viewed : .delivery
-            let n = try MessageStore.applyReceipt(db, kind: kind, from: d.sender, timestamps: r.timestamp)
+            // Drop disabled receipts before looking up the sender or touching send state.
+            var includeMessages = true, includeStories = true
+            if kind != .delivery {
+                includeMessages = try Items.get(db, "read-receipt-setting", as: Bool.self) ?? false
+                includeStories = kind == .viewed
+                    ? (try Items.get(db, "storyViewReceiptsEnabled", as: Bool.self) ?? includeMessages) : false
+                guard includeMessages || includeStories else { return events }
+            }
+            let n = try MessageStore.applyReceipt(db, kind: kind, from: d.sender, timestamps: r.timestamp,
+                                                  includeMessages: includeMessages, includeStories: includeStories)
             events.append(.receipt(kind: kind, sender: d.sender, timestamps: r.timestamp, updatedMessages: n))
         case .typingMessage(let t):
             // `onTyping`: not in a group we or the sender are not members of, a terminated one,
@@ -713,10 +722,9 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             events.append(.sync(kind: "deleteForMe", senderDevice: d.senderDevice))
         }
         // StickerPackOperation (install / remove on another of our devices).
-        for op in s.stickerPackOperation where op.packID.count == 16 {
-            try JobQueue.insert(db, queueType: StickerPackOperationJob.queueType,
-                                payload: StickerPackOperationJob(packId: op.packID.hexString, packKey: op.packKey.base64EncodedString(),
-                                                                 install: op.type == .install))
+        for op in s.stickerPackOperation {
+            guard let job = StickerPackOperationJob(op) else { continue }
+            try JobQueue.insert(db, queueType: StickerPackOperationJob.queueType, payload: job)
             events.append(.sync(kind: "stickerPackOperation", senderDevice: d.senderDevice))
         }
         for r in s.read {
@@ -851,7 +859,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                                                        unidentified: false,
                                                        extra: ["sendStateByConversationId": sendState,
                                                                "expirationStartTimestamp": sent.hasExpirationStartTimestamp ? sent.expirationStartTimestamp : sent.timestamp]
-                                                           .merging(m.isViewOnce ? ["isViewOnce": true] : [:]) { a, _ in a }
+                                                           .merging(m.isViewOnce ? ["isViewOnce": true, "isErased": true] : [:]) { a, _ in a }
                                                            .merging(sentRanges) { a, _ in a }
                                                            .merging(m.hasPollCreate ? ["poll": MessageModifiers.pollJSON(m.pollCreate) as Any] : [:]) { a, _ in a }
                                                            .merging(m.hasQuote ? Self.quoteJSON(m.quote).map { ["quote": $0] } ?? [:] : [:]) { a, _ in a }
@@ -862,7 +870,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             try MessageStore.storePreviews(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp), messageType: "outgoing",
                                            body: m.body, m.preview)
             try MessageStore.storeIncomingBodyAndAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp),
-                                                          attachments: m.attachments)
+                                                          attachments: m.isViewOnce ? [] : m.attachments)
             if let contact = m.contact.first, contact.hasAvatar, contact.avatar.hasAvatar {
                 try MessageStore.storeIncomingAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp),
                                                           attachments: [contact.avatar.avatar], type: .contact)
@@ -928,6 +936,10 @@ extension MessageReceiver {
             return o
         }
         var out: [String: Any] = ["id": q.id, "authorAci": author, "attachments": attachments, "isGiftBadge": q.type == .giftBadge]
+        if q.hasGroupID {
+            if q.groupID.count == 32 { out["groupId"] = q.groupID.base64EncodedString() }
+            else { out["isPrivateReplyGroupUnknown"] = true }
+        }
         if q.hasText { out["text"] = q.text }
         let ranges = bodyRangesJSON(q.bodyRanges)
         if !ranges.isEmpty { out["bodyRanges"] = ranges }

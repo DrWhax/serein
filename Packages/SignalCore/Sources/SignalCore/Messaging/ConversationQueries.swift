@@ -38,6 +38,8 @@ public struct ConversationSummary: Sendable, Equatable, Identifiable {
     public var draft: String?
     public var draftBodyRanges: [MessageBodyRange] = []
     public var draftTimestamp: Int64?
+    /// The message the draft quotes (`json.quotedMessageId`), checked again when the chat opens.
+    public var quotedMessageId: String?
     /// Groups: whether the group is in the story send list ("Always" / "Never" / nil: default).
     public var storySendMode: String?
 }
@@ -270,6 +272,13 @@ public struct TimelineQuote: Sendable, Equatable {
     public var attachmentContentType: String?
     public var attachmentFileName: String?
     public var isGiftBadge: Bool
+    /// A direct reply names the original group on the wire. A backup can indicate
+    /// that it was a direct reply even after losing the group itself.
+    public var groupId: String?
+    public var isPrivateReplyGroupUnknown = false
+    public var groupConversationId: String?
+    public var groupTitle: String?
+    public var isViewOnce = false
     /// The quoted message here, when it is (tapping the quote scrolls to it).
     public var messageId: String?
     /// The quote's own thumbnail (sent with it), once downloaded or ours.
@@ -374,6 +383,9 @@ public struct ContactInfo: Sendable, Equatable {
     /// Their profile has a photo (`remoteAvatarUrl`), downloaded or not (a message request's is
     /// only downloaded on a click).
     public var hasRemoteAvatar = false
+    public var conversationId: String
+    public var isUnregistered: Bool
+    public var supportsPrivateReplies: Bool
 }
 
 public enum ConversationQueries {
@@ -420,7 +432,8 @@ public enum ConversationQueries {
                                                 markedUnread: json["markedUnread"] as? Bool ?? false),
             draft: (json["draft"] as? String).flatMap { $0.isEmpty ? nil : $0 },
             draftBodyRanges: (json["draftBodyRanges"] as? [[String: Any]] ?? []).compactMap(MessageBodyRange.from),
-            draftTimestamp: (json["draftTimestamp"] as? NSNumber)?.int64Value, storySendMode: json["storySendMode"] as? String)
+            draftTimestamp: (json["draftTimestamp"] as? NSNumber)?.int64Value, quotedMessageId: json["quotedMessageId"] as? String,
+            storySendMode: json["storySendMode"] as? String)
     }
 
     /// The oldest unread incoming message and how many there are (nil: none).
@@ -515,7 +528,7 @@ public enum ConversationQueries {
     /// Every known contact by service id (titles and colours for message authors).
     public static func contacts(_ db: Database) throws -> [String: ContactInfo] {
         let rows = try Row.fetchAll(db, sql: """
-            SELECT json, serviceId, e164, name, profileFullName, profileName, profileFamilyName FROM conversations WHERE type = 'private' AND serviceId IS NOT NULL
+            SELECT id, json, serviceId, e164, name, profileFullName, profileName, profileFamilyName FROM conversations WHERE type = 'private' AND serviceId IS NOT NULL
             """)
         var out: [String: ContactInfo] = [:]
         for row in rows {
@@ -523,7 +536,10 @@ public enum ConversationQueries {
             let serviceId: String = row["serviceId"]
             out[serviceId] = ContactInfo(title: title(row, json: json, kind: .private),
                                          color: json["color"] as? String ?? avatarColor(serviceId: serviceId, e164: row["e164"], groupId: nil),
-                                         avatar: LocalFile.from(json["profileAvatar"]), hasRemoteAvatar: json["remoteAvatarUrl"] is String)
+                                         avatar: LocalFile.from(json["profileAvatar"]), hasRemoteAvatar: json["remoteAvatarUrl"] is String,
+                                         conversationId: row["id"],
+                                         isUnregistered: SharedContacts.isUnregistered(serviceId: serviceId, json, now: MessageStore.now()),
+                                         supportsPrivateReplies: (json["capabilities"] as? [String: Any])?["replyPrivately"] as? Bool == true)
         }
         return out
     }
@@ -558,9 +574,10 @@ public enum ConversationQueries {
                     m.notice = .pollTerminate(source: source, question: question, poll: poll)
                 default: break
                 }
-                if let q = m.quote {
-                    m.quote?.messageId = try quotedMessageId(db, conversationId: conversationId, q)
-                    m.quote?.thumbnail = try MessageAttachments.fetch(db, .init(messageId: m.id, type: .quote, order: 0))
+                if var q = m.quote {
+                    try resolveQuote(db, in: m, quote: &q)
+                    q.thumbnail = try MessageAttachments.fetch(db, .init(messageId: m.id, type: .quote, order: 0))
+                    m.quote = q
                 }
                 if pinned.contains(m.id) { m.isPinned = true }
                 for k in m.reactions.indices { m.reactions[k].fromId = try serviceId(m.reactions[k].fromId) }
@@ -582,10 +599,35 @@ public enum ConversationQueries {
             }
     }
 
-    /// The local message a quote refers to (its timestamp and author), if present.
-    static func quotedMessageId(_ db: Database, conversationId: String, _ q: TimelineQuote) throws -> String? {
-        try String.fetchOne(db, sql: "SELECT id FROM messages WHERE conversationId = ? AND sent_at = ? AND sourceServiceId = ? LIMIT 1",
-                            arguments: [conversationId, q.sentAt, q.authorAci])
+    /// Desktop messages/quotes.dom.ts: a private reply may only point from a direct
+    /// chat to a group message authored by the recipient of the reply.
+    static func resolveQuote(_ db: Database, in message: TimelineMessage, quote: inout TimelineQuote) throws {
+        guard !quote.isPrivateReplyGroupUnknown else { return }
+        var target = message.conversationId
+        if let groupId = quote.groupId {
+            guard let peer = try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ? AND type = 'private'",
+                                                 arguments: [message.conversationId]) else { return }
+            let recipient = message.direction == .incoming
+                ? (try Items.get(db, "uuid_id", as: String.self))?.split(separator: ".").first.map(String.init)
+                : peer
+            guard quote.authorAci == recipient, let bytes = Data(base64Encoded: groupId), bytes.count == 32,
+                  let group = try Row.fetchOne(db, sql: """
+                      SELECT id, json, name FROM conversations
+                      WHERE type = 'group' AND groupId = ? AND json_extract(json, '$.groupVersion') = 2
+                      """, arguments: [groupId]) else { return }
+            target = group["id"]
+            quote.groupConversationId = target
+            quote.groupTitle = title(group, json: try MessageStore.jsonObject(group["json"]), kind: .group)
+        }
+        guard quote.sentAt > 0 else { return }
+        quote.messageId = try String.fetchOne(db, sql: """
+            SELECT id FROM messages WHERE id IN (
+                SELECT id FROM messages WHERE sent_at = ?
+                UNION ALL SELECT messageId FROM edited_messages WHERE sentAt = ?
+            ) AND conversationId = ? AND sourceServiceId = ?
+              AND type IN ('incoming', 'outgoing') AND isStory IS 0
+              AND coalesce(json_extract(json, '$.deletedForEveryone'), 0) = 0 LIMIT 1
+            """, arguments: [quote.sentAt, quote.sentAt, target, quote.authorAci])
     }
 
     /// Upstream getTitle (ts/util/getTitle.preload.ts).
@@ -655,10 +697,14 @@ public enum ConversationQueries {
             guard let emoji = r["emoji"] as? String, let from = r["fromId"] as? String else { return nil }
             return TimelineReaction(emoji: emoji, fromId: from, timestamp: int64(r["timestamp"]) ?? 0)
         }
-        if let q = json["quote"] as? [String: Any], let author = q["authorAci"] as? String, let id = int64(q["id"]) {
+        if let q = json["quote"] as? [String: Any], let author = q["authorAci"] as? String {
+            let id = int64(q["id"]) ?? 0
             let first = (q["attachments"] as? [[String: Any]])?.first
             m.quote = TimelineQuote(sentAt: id, authorAci: author, text: q["text"] as? String, attachmentContentType: first?["contentType"] as? String,
                                     attachmentFileName: first?["fileName"] as? String, isGiftBadge: q["isGiftBadge"] as? Bool ?? false)
+            m.quote?.groupId = q["groupId"] as? String
+            m.quote?.isPrivateReplyGroupUnknown = q["isPrivateReplyGroupUnknown"] as? Bool == true
+            m.quote?.isViewOnce = q["isViewOnce"] as? Bool == true
         }
         m.isEdited = json["editMessageTimestamp"] != nil || !((json["editHistory"] as? [Any])?.isEmpty ?? true)
         m.expireTimer = (json["expireTimer"] as? NSNumber)?.intValue

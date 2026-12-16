@@ -80,9 +80,10 @@ public actor SignalClient {
     }
 
     /// The Signal-Desktop version this port presents (its user agent; version-gated remote config).
-    public static let desktopVersion = "8.37.0"
+    public static let desktopVersion = "8.38.0"
 
     private var preKeyTask: Task<Void, Never>?
+    private var capabilitiesTask: Task<Void, Never>?
 
     public init(config: Config, directory: URL, keyStore: any DatabaseKeyStore = KeychainDatabaseKeyStore(), media: any MediaProcessing,
                 parser: any StructuredMessageParser) throws {
@@ -171,6 +172,8 @@ public actor SignalClient {
         let preKeys = preKeyTask
         preKeyTask = nil
         preKeys?.cancel()
+        capabilitiesTask?.cancel()
+        capabilitiesTask = nil
         if let session {
             await session.maintenance.stopAndWait()
             await session.jobs.stopAndWait()
@@ -283,6 +286,7 @@ public actor SignalClient {
         // key-transparency self check runs.
         await maintenance.start()
         if let linker { try await linker.uploadOneTimePreKeys(for: account) }
+        registerCapabilities(optionalPhoneNumber: account.number.isEmpty)
         // UpdateKeysListener: now if a run is due, then checked hourly (a run is due every two days).
         let preKeys = PreKeyMaintenance(account: account, database: database, socket: socket)
         preKeyTask?.cancel()
@@ -297,6 +301,34 @@ public actor SignalClient {
             }
         }
         try await downloads.start()
+    }
+
+    /// `afterEveryLinkedStartup` → `updateCapabilities`: the server keeps the capabilities a
+    /// device declared when it was linked, so each start declares the current set again (a
+    /// device linked before one was added would otherwise never gain it). Upstream sends it
+    /// after the first connection; until then, and on a network error, this retries.
+    func registerCapabilities(optionalPhoneNumber: Bool) {
+        let socket = socket
+        // libsignal's typed setCapabilities needs gRPC (`require_grpc`), which Serein does not
+        // open, so this is the REST route with the same map as at link time.
+        let body = try? JSONSerialization.data(withJSONObject: DeviceLinker.capabilities(optionalPhoneNumber: optionalPhoneNumber),
+                                               options: .sortedKeys)
+        capabilitiesTask?.cancel()
+        capabilitiesTask = Task.detached(priority: .utility) {
+            while !Task.isCancelled {
+                do {
+                    _ = try await socket.authenticatedRequest("PUT", "/v1/devices/capabilities", json: body)
+                    Self.diagnose("capabilities registered")
+                    return
+                } catch ChatRequestError.notConnected, SignalError.ioError, SignalError.connectionFailed,
+                        SignalError.connectionTimeoutError, SignalError.webSocketError {
+                    try? await Task.sleep(for: .seconds(10))
+                } catch {
+                    Self.diagnose("capabilities not registered: \(String(describing: error).prefix(120))")
+                    return
+                }
+            }
+        }
     }
 
     /// Fills in what an interrupted or partial first sync left out: every group with no stored

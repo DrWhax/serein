@@ -115,6 +115,8 @@ const summarizeSync = (sync) => {
       destination: aciFromBinary(c.sent.destinationServiceIdBinary) ?? c.sent.destinationServiceId,
       timestamp: Number(c.sent.timestamp),
       body: c.sent.message?.body ?? null,
+      isViewOnce: !!c.sent.message?.isViewOnce,
+      attachmentCount: c.sent.message?.attachments?.length ?? 0,
       sticker: c.sent.message?.sticker ? { packId: Buffer.from(c.sent.message.sticker.packId).toString('hex'), stickerId: c.sent.message.sticker.stickerId } : null,
       unidentified: (c.sent.unidentifiedStatus ?? []).map((u) => u.unidentified === true),
       storyText: c.sent.storyMessage?.attachment?.textAttachment?.text ?? null,
@@ -156,6 +158,7 @@ function buildDataMessage(spec, timestamp) {
     pinDuration: spec.pinMessage.seconds ? { pinDurationSeconds: spec.pinMessage.seconds } : { pinDurationForever: true } };
   if (spec.unpinMessage) m.unpinMessage = { targetAuthorAciBinary: aciBin(spec.unpinMessage.targetAuthor), targetSentTimestamp: T(spec.unpinMessage.targetSentTimestamp) };
   if (spec.quote) m.quote = { id: T(spec.quote.id), authorAci: null, authorAciBinary: aciBin(spec.quote.author), text: spec.quote.text ?? null,
+    groupId: spec.quote.groupId ? Buffer.from(spec.quote.groupId, 'base64') : null,
     attachments: (spec.quote.attachments ?? []).map((a) => ({ contentType: a.contentType ?? null, fileName: a.fileName ?? null, thumbnail: null })),
     bodyRanges: [], type: 0 };
   if (spec.isViewOnce) m.isViewOnce = true;
@@ -183,7 +186,9 @@ const summarizeData = (d) => ({
   pinMessage: d.pinMessage ? { targetSentTimestamp: Number(d.pinMessage.targetSentTimestamp) } : null,
   unpinMessage: d.unpinMessage ? { targetSentTimestamp: Number(d.unpinMessage.targetSentTimestamp) } : null,
   quote: d.quote ? { id: Number(d.quote.id), author: aciFromBinary(d.quote.authorAciBinary), text: d.quote.text ?? null,
+    groupId: d.quote.groupId ? b64(d.quote.groupId) : null,
     attachments: (d.quote.attachments ?? []).map((a) => ({ contentType: a.contentType ?? null, fileName: a.fileName ?? null, hasThumbnail: !!a.thumbnail })) } : null,
+  requiredProtocolVersion: d.requiredProtocolVersion ?? 0,
   isViewOnce: !!d.isViewOnce, expireTimer: d.expireTimer ?? null, expireTimerVersion: d.expireTimerVersion ?? null, flags: d.flags ?? null,
 });
 const account = (name) => {

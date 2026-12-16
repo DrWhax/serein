@@ -36,6 +36,7 @@ public enum ToastType: Sendable {
     case receiptSaveFailed
     case remoteConfigChanged(changes: [(name: String, from: String, to: String)])
     case reportedSpam, reportedSpamAndBlocked, stickerPackInstallFailed, sqlError
+    case privateReplyNotSupported
     case stickerPackHidden(packId: String), stickerPackUnhidden, stickerFavoritesHint
     case storyMuted, storyReact, storyReply, storyVideoError, storyVideoUnsupported
     case tapToViewExpiredIncoming, tapToViewExpiredOutgoing
@@ -199,6 +200,7 @@ public struct ToastManager: View {
         case .reportedSpam: text("icu:MessageRequests--report-spam-success-toast")
         case .reportedSpamAndBlocked: text("icu:MessageRequests--block-and-report-spam-success-toast")
         case .stickerPackInstallFailed: text("icu:stickers--toast--InstallFailed")
+        case .privateReplyNotSupported: text("icu:Toast--PrivateReplyNotSupported")
         case .stickerPackHidden(let packId):
             text("icu:stickers--Toast--StickerPackHidden", action: (i18n("icu:stickers--Toast--StickerPackHidden--Undo"), { actions.onUndoHideStickerPack(packId) }))
         case .stickerPackUnhidden: text("icu:stickers--Toast--StickerPackUnhidden")

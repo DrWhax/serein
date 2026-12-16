@@ -34,6 +34,7 @@ import XPC
         q.id = 42
         q.authorAci = "11111111-1111-4111-8111-111111111111"
         q.text = "quoted"
+        q.groupID = Data(repeating: 7, count: 32)
         q.type = .giftBadge
         d.quote = q
         var r = Signalservice_BodyRange()

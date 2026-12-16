@@ -45,7 +45,7 @@ extension CallHistoryStore {
             guard timestamp < prev.details.timestamp else { return false }
             var next = prev
             next.details.timestamp = timestamp
-            try save(db, next)
+            guard try save(db, next) else { return false }
             try saveMessage(db, next, conversationId: conversationId, activeCall: false)
             return true
         }
@@ -57,7 +57,7 @@ extension CallHistoryStore {
         let event = CallEventDetails(details: details, event: .local(.started), eventSource: "updateLocalHistoryFromGroupCallUpdateMessage",
                                      eventTimestamp: timestamp)
         guard let next = try? CallHistoryTransitions.transition(nil, event) else { return false }
-        try save(db, next)
+        guard try save(db, next) else { return false }
         try saveMessage(db, next, conversationId: conversationId, activeCall: false)
         return true
     }

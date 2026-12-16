@@ -45,6 +45,15 @@ import Testing
         #expect(TimelineMessageActions().entries(i18n, shouldShowAdditional: true, openReactionPicker: {}).isEmpty)
     }
 
+    @Test func directReplyIsAvailableEvenWhenReplyHasItsOwnButton() {
+        var actions = full()
+        var invoked = false
+        actions.replyDirectly = { invoked = true }
+        let entries = actions.entries(i18n, shouldShowAdditional: false, openReactionPicker: {})
+        entries.first { $0.title == "Reply directly" }?.action()
+        #expect(invoked)
+    }
+
     @Test func menuReactOpensPicker() {
         var opened = false
         let e = full().entries(i18n, shouldShowAdditional: true, openReactionPicker: { opened = true })

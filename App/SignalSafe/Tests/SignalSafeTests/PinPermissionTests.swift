@@ -1,4 +1,4 @@
-// `canPinMessages`: direct chats always; groups only for current members, and only for admins
+// `canPinMessages`: only in accepted chats. In groups we must still be members and be admins
 // when editing the group's info is restricted to admins.
 
 import Foundation
@@ -15,20 +15,22 @@ import Testing
         return g
     }
 
-    @Test func directChatsCanAlwaysPin() {
-        #expect(SignalSession.canPinMessages(isGroup: false, group: nil, me: nil))
+    @Test func directChatsRequireAcceptance() {
+        #expect(!SignalSession.canPinMessages(isAccepted: false, isGroup: false, group: nil, me: nil))
+        #expect(SignalSession.canPinMessages(isAccepted: true, isGroup: false, group: nil, me: nil))
     }
 
     @Test func adminOnlyGroups() throws {
         let g = try group(adminOnly: true, members: [("admin", GroupRole.administrator), ("me", GroupRole.default)])
-        #expect(!SignalSession.canPinMessages(isGroup: true, group: g, me: "me"))
-        #expect(SignalSession.canPinMessages(isGroup: true, group: g, me: "admin"))
+        #expect(!SignalSession.canPinMessages(isAccepted: false, isGroup: true, group: g, me: "admin"))
+        #expect(!SignalSession.canPinMessages(isAccepted: true, isGroup: true, group: g, me: "me"))
+        #expect(SignalSession.canPinMessages(isAccepted: true, isGroup: true, group: g, me: "admin"))
     }
 
     @Test func openGroupsAndNonMembers() throws {
         let g = try group(adminOnly: false, members: [("me", GroupRole.default)])
-        #expect(SignalSession.canPinMessages(isGroup: true, group: g, me: "me"))
-        #expect(!SignalSession.canPinMessages(isGroup: true, group: g, me: "left"))
-        #expect(!SignalSession.canPinMessages(isGroup: true, group: nil, me: "me"))
+        #expect(SignalSession.canPinMessages(isAccepted: true, isGroup: true, group: g, me: "me"))
+        #expect(!SignalSession.canPinMessages(isAccepted: true, isGroup: true, group: g, me: "left"))
+        #expect(!SignalSession.canPinMessages(isAccepted: true, isGroup: true, group: nil, me: "me"))
     }
 }

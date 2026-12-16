@@ -9,21 +9,92 @@ import SignalProtos
 
 extension Messenger {
     /// An outgoing message's extra JSON, with the quote of `quoting` (a message id) if any.
-    static func outgoingExtra(_ db: Database, _ extra: [String: Any], quoting: String?, ourAci: String) throws -> [String: Any] {
+    static func outgoingExtra(_ db: Database, _ extra: [String: Any], quoting: String?, conversationId: String, ourAci: String) throws -> [String: Any] {
         var out = extra
-        if let quoting, let q = try quoteJSON(db, quoting: quoting, ourAci: ourAci) { out["quote"] = q }
+        if let quoting, let q = try quoteJSON(db, quoting: quoting, conversationId: conversationId, ourAci: ourAci) { out["quote"] = q }
         return out
     }
 
+    /// Sending clears the draft's saved quote (upstream enqueueMessageForSend's draft properties).
+    static func clearSavedQuote(_ db: Database, conversationId: String) throws {
+        try db.execute(sql: """
+            UPDATE conversations SET json = json_remove(json, '$.quotedMessageId')
+            WHERE id = ? AND json_extract(json, '$.quotedMessageId') IS NOT NULL
+            """, arguments: [conversationId])
+    }
+
+    /// The draft's saved quote, checked again as upstream's `setQuoteByMessageId` does when the
+    /// chat opens (by the rules of a send). One that no longer holds (the message is gone, or a
+    /// direct reply is no longer allowed) is dropped.
+    public func draftQuote(_ conversationId: String) async throws -> TimelineQuote? {
+        let ourAci = account.aci
+        let saved = try await database.pool.read { db -> (messageId: String, quote: TimelineQuote?)? in
+            guard let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE id = ?", arguments: [conversationId]),
+                  let messageId = try MessageStore.jsonObject(json)["quotedMessageId"] as? String else { return nil }
+            return (messageId, try? Self.composerQuote(db, quoting: messageId, conversationId: conversationId, ourAci: ourAci))
+        }
+        guard let saved else { return nil }
+        if let quote = saved.quote { return quote }
+        try await database.pool.write { db in
+            try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
+                if json["quotedMessageId"] as? String == saved.messageId { json["quotedMessageId"] = nil }
+            }
+        }
+        return nil
+    }
+
+    /// The composer's quote of `messageId` in `conversationId`, made as the sent one would be.
+    static func composerQuote(_ db: Database, quoting messageId: String, conversationId: String, ourAci: String) throws -> TimelineQuote? {
+        guard let q = try quoteJSON(db, quoting: messageId, conversationId: conversationId, ourAci: ourAci),
+              let author = q["authorAci"] as? String else { return nil }
+        let first = (q["attachments"] as? [[String: Any]])?.first
+        var quote = TimelineQuote(sentAt: q["id"] as? Int64 ?? 0, authorAci: author, text: q["text"] as? String,
+                                  attachmentContentType: first?["contentType"] as? String, attachmentFileName: first?["fileName"] as? String,
+                                  isGiftBadge: false, messageId: messageId)
+        quote.isViewOnce = q["isViewOnce"] as? Bool == true
+        if q["groupId"] != nil, let group = try Row.fetchOne(db, sql: """
+            SELECT c.id, c.json, c.name FROM messages m JOIN conversations c ON c.id = m.conversationId WHERE m.id = ?
+            """, arguments: [messageId]) {
+            quote.groupConversationId = group["id"]
+            quote.groupTitle = ConversationQueries.title(group, json: try MessageStore.jsonObject(group["json"]), kind: .group)
+        }
+        return quote
+    }
+
     /// `makeQuote`: the stored quote for a reply to `messageId` (nil when it is gone).
-    static func quoteJSON(_ db: Database, quoting messageId: String, ourAci: String) throws -> [String: Any]? {
-        guard let row = try Row.fetchOne(db, sql: "SELECT type, sent_at, sourceServiceId, body, json FROM messages WHERE id = ?", arguments: [messageId])
+    static func quoteJSON(_ db: Database, quoting messageId: String, conversationId: String, ourAci: String) throws -> [String: Any]? {
+        guard let row = try Row.fetchOne(db, sql: "SELECT conversationId, type, sent_at, sourceServiceId, body, json FROM messages WHERE id = ? AND isStory IS 0", arguments: [messageId])
         else { return nil }
         let json = (try? MessageStore.jsonObject(row["json"] ?? "{}")) ?? [:]
         guard json["deletedForEveryone"] as? Bool != true else { return nil }
         let outgoing = (row["type"] as String?) == "outgoing"
         guard let author = outgoing ? ourAci : row["sourceServiceId"] as String? else { return nil }
         var quote: [String: Any] = ["id": row["sent_at"] as Int64? ?? 0, "authorAci": author, "isGiftBadge": false, "referencedMessageNotFound": false]
+        let sourceId: String = row["conversationId"]
+        if sourceId != conversationId {
+            // Never copy another chat's text or files into a reply. Only an incoming
+            // group message can be quoted directly to its own author.
+            guard row["type"] as String == "incoming",
+                  let groupId = try String.fetchOne(db, sql: """
+                      SELECT groupId FROM conversations WHERE id = ? AND type = 'group' AND json_extract(json, '$.groupVersion') = 2
+                      """, arguments: [sourceId]),
+                  Data(base64Encoded: groupId)?.count == 32,
+                  try ConversationState.isAccepted(db, conversationId: sourceId, ourAci: ourAci),
+                  try !BlockedList.groups.blockedAt(db, groupId).blocked,
+                  try !MessageSender.isBlocked(db, serviceId: author),
+                  let peer = try Row.fetchOne(db, sql: "SELECT json FROM conversations WHERE id = ? AND type = 'private' AND serviceId = ?",
+                                              arguments: [conversationId, author]),
+                  let profile = try? MessageStore.jsonObject(peer["json"]),
+                  !SharedContacts.isUnregistered(serviceId: author, profile, now: MessageStore.now()),
+                  (profile["capabilities"] as? [String: Any])?["replyPrivately"] as? Bool == true
+            else { throw ModifierError.notAllowed("invalid private reply") }
+            quote["groupId"] = groupId
+        }
+        if json["isViewOnce"] as? Bool == true || json["messageTimer"] != nil {
+            quote["isViewOnce"] = true
+            quote["attachments"] = [["contentType": "image/jpeg"]]
+            return quote
+        }
         if let body = row["body"] as String?, !body.isEmpty { quote["text"] = body }
         if let ranges = json["bodyRanges"] as? [[String: Any]], !ranges.isEmpty { quote["bodyRanges"] = ranges }
         let attachments = try MessageAttachments.fetch(db, messageId: messageId)
@@ -43,8 +114,12 @@ extension Messenger {
     /// `quote` attachment and uploaded with it.
     func prepareQuoteThumbnail(_ quoting: String?) async -> MessageAttachment? {
         guard let quoting, let services = attachments else { return nil }
-        let first = try? await database.pool.read { db in
-            try MessageAttachments.fetch(db, messageId: quoting).filter { $0.0.type == .attachment && $0.0.editHistoryIndex == -1 }.min { $0.0.order < $1.0.order }?.1
+        let first = try? await database.pool.read { db -> MessageAttachment? in
+            guard try Int.fetchOne(db, sql: """
+                SELECT 1 FROM messages WHERE id = ? AND coalesce(json_extract(json, '$.isViewOnce'), 0) = 0
+                AND json_extract(json, '$.messageTimer') IS NULL
+                """, arguments: [quoting]) != nil else { return nil }
+            return try MessageAttachments.fetch(db, messageId: quoting).filter { $0.0.type == .attachment && $0.0.editHistoryIndex == -1 }.min { $0.0.order < $1.0.order }?.1
         }
         guard let a = first ?? nil, AttachmentPolicy.isImage(a.contentType) || AttachmentPolicy.isVideo(a.contentType) else { return nil }
         var png = a.thumbnail.flatMap { t in try? services.store.plaintext(of: LocalFile(path: t.path, localKey: t.localKey, size: t.size)) }
@@ -72,6 +147,9 @@ extension Messenger {
         out.id = id
         out.authorAciBinary = StorageLocal.uuidBytes(author) ?? Data()
         out.type = .normal
+        if let groupId = q["groupId"] as? String, let bytes = Data(base64Encoded: groupId), bytes.count == 32 {
+            out.groupID = bytes
+        }
         if let text = q["text"] as? String { out.text = text }
         for a in q["attachments"] as? [[String: Any]] ?? [] {
             var qa = Signalservice_DataMessage.Quote.QuotedAttachment()

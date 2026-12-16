@@ -48,6 +48,22 @@ enum StickerFixtures {
 }
 
 struct StickerUnitTests {
+    @Test func syncedOperationsRequireAPackIdKeyAndType() {
+        var op = Signalservice_SyncMessage.StickerPackOperation()
+        op.packID = Data(repeating: 1, count: 16)
+        op.packKey = Data(repeating: 2, count: 32)
+        #expect(StickerPackOperationJob(op) == nil)
+        op.type = .install
+        #expect(StickerPackOperationJob(op)?.install == true)
+        op.type = .remove
+        #expect(StickerPackOperationJob(op)?.install == false)
+        op.packKey.removeLast()
+        #expect(StickerPackOperationJob(op) == nil)
+        op.packKey.append(2)
+        op.packID.append(1)
+        #expect(StickerPackOperationJob(op) == nil)
+    }
+
     @Test func packKeyDerivationMatchesRFC5869() throws {
         let packKey = Data((0..<32).map { UInt8($0) })
         // HKDF-SHA256, salt 0^32, info "Sticker Pack", 64 bytes, from CryptoKit's HMAC.

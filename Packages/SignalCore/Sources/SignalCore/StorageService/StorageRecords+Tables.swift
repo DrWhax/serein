@@ -70,6 +70,13 @@ struct StickerPackOperationJob: Codable, Sendable {
     var packId: String
     var packKey: String
     var install: Bool
+
+    init?(_ operation: Signalservice_SyncMessage.StickerPackOperation) {
+        guard operation.hasType, operation.packID.count == 16, operation.packKey.count == 32 else { return nil }
+        packId = operation.packID.hexString
+        packKey = operation.packKey.base64EncodedString()
+        install = operation.type == .install
+    }
 }
 
 extension StorageRecords {

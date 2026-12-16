@@ -221,6 +221,33 @@ private func SHA512Digest(_ d: Data) -> [UInt8] { Array(SHA512.hash(data: d))
                                                 direction: dir, timestamp: t), status: status)
     }
 
+    @Test func callIdsStayWithTheirOriginalPeer() async throws {
+        try await LinkedClient.with { c in
+            try await c.database.pool.write { db in
+                let original = Self.call("42", "a", 100, .missed)
+                try CallHistoryStore.save(db, original)
+                let collision = Self.call("42", "b", 200, .accepted)
+                #expect(try !CallHistoryStore.save(db, collision))
+                #expect(try CallHistoryStore.get(db, callId: "42") == original)
+                let applied = try CallHistoryStore.applyGroupCallUpdate(db, conversationId: "other", peerId: "group",
+                                                                        callId: "42", canCreate: true, timestamp: 300)
+                #expect(!applied)
+                #expect(try CallHistoryStore.get(db, callId: "42") == original)
+            }
+        }
+    }
+
+    @Test func groupSyncKeepsKnownRingerAndCreator() throws {
+        var details = CallDetails(callId: "1", peerId: "a", ringerId: "b", startedById: "c",
+                                  mode: .group, type: .group, direction: .incoming, timestamp: 100)
+        let previous = CallHistoryDetails(details: details, status: .genericGroupCall)
+        details.ringerId = nil
+        details.startedById = nil
+        let event = CallEventDetails(details: details, event: .local(.accepted), eventSource: "sync", eventTimestamp: 200)
+        let next = try CallHistoryTransitions.transition(previous, event)
+        #expect(next.details.ringerId == "b" && next.details.startedById == "c")
+    }
+
     @Test func callHistoryGroups() async throws {
         try await LinkedClient.with { c in
             let h: Int64 = 3_600_000

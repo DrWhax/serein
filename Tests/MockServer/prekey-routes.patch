@@ -1,0 +1,33 @@
+--- a/src/server/ws/connection.ts
++++ b/src/server/ws/connection.ts
+@@ -357,3 +357,29 @@
+     );
+-
++
++    // Serein uses the WebSocket API for the same key stores as grpc/keys.ts.
++    this.router.put('/v2/keys', requireAuth(async (_params, raw, _headers, query) => {
++      if (!raw) return [422, { error: 'Missing body' }];
++      const kind = query?.identity === 'pni' ? ServiceIdKind.PNI : ServiceIdKind.ACI;
++      const body = JSON.parse(raw.toString());
++      await server.updateDeviceKeys(this.getDevice(), kind, {
++        preKeys: body.preKeys?.map(({ keyId, publicKey }: { keyId: number; publicKey: string }) => ({
++          keyId,
++          publicKey: PublicKey.deserialize(Buffer.from(publicKey, 'base64')),
++        })),
++        kyberPreKeys: body.pqPreKeys?.map(decodeKyberPreKey),
++        lastResortKey: body.pqLastResortPreKey && decodeKyberPreKey(body.pqLastResortPreKey),
++        signedPreKey: body.signedPreKey && decodeSignedPreKey(body.signedPreKey),
++      });
++      return [200, { ok: true }];
++    }));
++
++    this.router.get('/v2/keys', requireAuth(async (_params, _body, _headers, query) => {
++      const kind = query?.identity === 'pni' ? ServiceIdKind.PNI : ServiceIdKind.ACI;
++      const device = this.getDevice();
++      return [200, {
++        count: await device.getPreKeyCount(kind),
++        pqCount: await device.getKyberPreKeyCount(kind),
++      }];
++    }));
++
+     this.router.get('/v2/keys/:serviceId/:deviceId', async (params) => {

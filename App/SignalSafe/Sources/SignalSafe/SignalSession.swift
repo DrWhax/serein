@@ -261,7 +261,15 @@ import SignalUI
     @ObservationIgnored let audioWaveforms = ObservedCache<AudioWaveform>()
     @ObservationIgnored var audioWaveformLoading: Set<String> = []
     /// The reply being composed: the message the composer quotes.
-    var quotedMessageId: String?
+    var quotedMessageId: String? {
+        didSet { if quotedMessageId != detachedQuote?.messageId { detachedQuote = nil } }
+    }
+    /// The quote when its message may not be in this chat's loaded timeline: a direct reply's
+    /// group message, or the saved draft's quote restored when the chat opened.
+    var detachedQuote: TimelineQuote?
+    /// Saves of the draft's quote, in order.
+    @ObservationIgnored var quoteSaveTask: Task<Void, Never>?
+    var privateReplySendEnabled = false
     /// The sent message being edited (the composer holds its new text).
     var editingMessageId: String?
     /// Select mode: the selected messages, in timeline order (nil: not selecting).
@@ -954,6 +962,7 @@ import SignalUI
         observeConversationColor()
         guard let id = selectedConversationId, let db = client?.database else { return }
         restoreDraft(id)
+        restoreQuote(id)
         observeTimelineRows(id)
         // A message we are waiting to be resent keeps its later place once the chat has been read.
         if let messenger = session?.messenger { Task { try? await messenger.conversationOpened(id) } }
@@ -1030,6 +1039,28 @@ import SignalUI
         let ranges = draftRanges(c)
         restoredDraftText = ComposerController.displayText(body: body, ranges: ranges)
         composer.load(body: body, ranges: ranges, intoNewView: true)
+    }
+
+    /// The draft's saved quote, checked again (upstream showConversation → setQuoteByMessageId).
+    private func restoreQuote(_ id: String) {
+        guard conversation(id)?.quotedMessageId != nil, let messenger = session?.messenger else { return }
+        Task { [weak self] in
+            let quote = try? await messenger.draftQuote(id)
+            guard let self, let quote, self.selectedConversationId == id, self.quotedMessageId == nil, self.editingMessageId == nil else { return }
+            self.quotedMessageId = quote.messageId
+            self.detachedQuote = quote
+        }
+    }
+
+    /// `setQuoteByMessageId`: the composer quotes `messageId` (nil: none), kept with the draft.
+    func setQuote(_ messageId: String?) {
+        quotedMessageId = messageId
+        guard let id = selectedConversationId, let messenger = session?.messenger else { return }
+        let previous = quoteSaveTask
+        quoteSaveTask = Task {
+            await previous?.value
+            do { try await messenger.saveQuote(id, messageId: messageId) } catch { Self.trace("quote not saved: \(error)") }
+        }
     }
 
     /// A saved draft's ranges for the composer (mentions titled with the contact's name).
@@ -1842,10 +1873,14 @@ import SignalUI
         staged = []
         draftViewOnce = false
         let quoting = quotedMessageId
+        let previousDetachedQuote = detachedQuote
         quotedMessageId = nil
+        // The send clears the saved quote, so a save still on its way goes first.
+        let pendingQuoteSave = quoteSaveTask
         // Upstream blockSendUntilConversationsAreVerified: a changed safety number is put to
         // the user before anything is queued; cancelling leaves the draft as it was.
         afterIdentityReview(conversationId: c.id, send: { Task {
+            await pendingQuoteSave?.value
             do {
                 if c.kind == .group {
                     guard let key = c.masterKey else { return Self.trace("send failed: group has no master key") }
@@ -1875,6 +1910,7 @@ import SignalUI
             self.composer.load(body: body, ranges: bodyRanges)
             self.staged = stagedBefore
             self.quotedMessageId = quoting
+            self.detachedQuote = previousDetachedQuote
             self.draftViewOnce = viewOnce
         })
     }

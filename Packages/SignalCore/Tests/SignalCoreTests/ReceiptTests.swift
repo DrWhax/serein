@@ -100,8 +100,24 @@ extension LinkedClient {
         }
     }
 
+    @Test func disabledReceiptsDoNotAdvanceSendState() async throws {
+        try await LinkedClient.with { c in
+            try await c.setReadReceipts(false)
+            let (_, t) = try await c.messenger.sendText("delivery only", to: c.aliceAci)
+            _ = try await c.waitForMessage(to: "alice")
+            try await c.jobs.waitUntilIdle()
+            // A following delivery receipt is a barrier and must still advance the state.
+            for type in ["read", "viewed", "delivery"] {
+                try await c.server.call("sendReceipt", ["from": "alice", "type": type, "timestamps": [t], "timestamp": TestClock.next()])
+            }
+            _ = try await c.log.waitFor("delivery receipt") { if case .receipt(.delivery, _, [t], _) = $0 { true } else { false } }
+            #expect(try await c.sendStatus(t, conversationWith: c.aliceAci) == "Delivered")
+        }
+    }
+
     @Test func receiptsForOurMessageAdvanceSendState() async throws {
         try await LinkedClient.with { c in
+            try await c.setReadReceipts(true)
             let (_, t) = try await c.messenger.sendText("tell me when you read it", to: c.aliceAci)
             _ = try await c.waitForMessage(to: "alice")
             try await c.jobs.waitUntilIdle()

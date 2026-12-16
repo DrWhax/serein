@@ -13,7 +13,14 @@ import Testing
             try await c.eventually("sent") { db in
                 try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM messages WHERE type = 'outgoing'") == 1
             }
-            try await c.database.pool.write { db in _ = try ChatFolderStore.ensureAllChats(db) }
+            let alice = c.aliceAci
+            try await c.database.pool.write { db in
+                _ = try ChatFolderStore.ensureAllChats(db)
+                let group = try MessageStore.groupConversation(db, masterKey: Data(repeating: 1, count: 32))
+                let quote: [String: Any] = ["authorAci": alice, "id": 1, "text": "hello", "groupId": group.groupId.base64EncodedString()]
+                try db.execute(sql: "UPDATE messages SET json = json_set(json, '$.quote', json(?)) WHERE type = 'outgoing'",
+                               arguments: [try MessageStore.jsonString(quote)])
+            }
             let target = FileManager.default.temporaryDirectory.appendingPathComponent("signalsafe-export-\(UUID())")
             try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: target) }
@@ -30,6 +37,7 @@ import Testing
             #expect(objects.contains { ($0["recipient"] as? [String: Any])?["contact"] != nil })
             #expect(objects.contains { $0["chat"] != nil })
             #expect(objects.contains { $0["chatFolder"] != nil })
+            #expect(lines.contains { $0.contains("privateReplyGroupRecipientId") })
             let texts = lines.filter { $0.contains("\"chatItem\"") }
             #expect(texts.contains { $0.contains("hello from alice") } && texts.contains { $0.contains("hello back") })
             let metadata = try String(contentsOf: result.exportDirectory.appendingPathComponent("metadata.json"), encoding: .utf8)

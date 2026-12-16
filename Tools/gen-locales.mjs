@@ -14,7 +14,7 @@
 //   Intl.NumberFormat / Intl.Locale of the same node, for number symbols and direction.
 //
 // Outputs (Packages/SignalI18n/Sources/SignalI18n/...)
-//   Resources/Locales/keys.json          sorted union of message keys (upstream's
+//   Resources/Locales/keys.json          sorted English message keys (upstream's
 //                                        build/compact-locales layout)
 //   Resources/Locales/<locale>.json      [string|null] aligned with keys.json; null = not
 //                                        translated (the runtime falls back to en)
@@ -62,8 +62,9 @@ for (const loc of locales) {
     else if (typeof v.message === 'string') messages[loc][k] = { messageformat: v.message.replace(/\$([A-Za-z0-9_]+)\$/g, '{$1}') };
   }
 }
-// Same key set and order as upstream's scripts/generate-compact-locales.mjs.
-const keys = Array.from(new Set(locales.flatMap((loc) => Object.entries(messages[loc]).filter(([, v]) => isMessage(v)).map(([k]) => k)))).sort();
+// Some translations include keys ahead of the release. Ship only keys with an English
+// fallback, matching the messages covered by gen-i18n-fixtures.mjs.
+const keys = Object.keys(messages.en).filter((key) => isMessage(messages.en[key])).sort();
 rmSync(resDir, { recursive: true, force: true });
 mkdirSync(resDir, { recursive: true });
 writeFileSync(join(resDir, 'keys.json'), JSON.stringify(keys));
@@ -73,8 +74,6 @@ for (const loc of locales) {
   totalStrings += values.filter((v) => v != null).length;
   writeFileSync(join(resDir, `${loc}.json`), JSON.stringify(values));
 }
-const enMissing = keys.filter((k) => !isMessage(messages.en[k]));
-if (enMissing.length) fail(`keys missing from en: ${enMissing.join(', ')}`);
 
 // ---------------------------------------------------------------------------
 // 2. ICU common data → plurals.res (CLDR plural rules)
