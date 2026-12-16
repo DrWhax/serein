@@ -13,6 +13,8 @@ DerivedData/
 .cache/
 Packages/SignalRingRTC/rust/target/
 App/SignalSafe/Resources/Sounds/
+# MacPorts creates a symlink to its local build directory.
+/macports/aqua/serein/work
 # installer output (Tools/make-installer.sh)
 /dist/
 # local working plan (not committed)

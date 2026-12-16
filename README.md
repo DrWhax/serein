@@ -93,6 +93,27 @@ open App/SignalSafe/.build/Serein.app
 
 `build-app.sh` initializes the libsignal and GRDB submodules, applies vendor patches and builds the libsignal FFI. Interactive builds check for new libsignal releases. The build verifies the signed bundle and checks the calling service’s linker map for native WebRTC and RingRTC.
 
+### MacPorts
+
+The [`Portfile`](macports/aqua/serein/Portfile) builds the pinned **v0.2.8** release.
+On Apple silicon with macOS 27 and Xcode 27 selected, run these commands from the
+repository root.
+
+```sh
+cd macports/aqua/serein
+sudo port -s install
+```
+
+It installs `Serein.app` in MacPorts' applications directory (normally
+`/Applications/MacPorts`). The port fetches the release's libsignal and GRDB
+submodules and Signal Desktop's sound assets, installs its pinned Rust toolchain
+in the build directory, and runs the upstream bundle builder. Cargo and SwiftPM
+download dependencies during the build; allow network access and about 15 GB of
+free space. No personal Rust installation or signing identity is used. The app is
+ad-hoc signed, so its XPC peer checks cannot enforce a shared Apple Team ID.
+
+### Build details
+
 After “Delete all data”, Serein launches a fresh instance and shuts down the old one. Quit requests allow asynchronous client cleanup to finish before terminating, including when the request comes from the delete-and-relaunch task.
 
 The submodules point at the upstream projects, unchanged. Serein's changes to them are patches in `Tools/vendor-patches`, which `apply-vendor-patches.sh` applies (`build-app.sh` runs this automatically):
