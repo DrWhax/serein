@@ -1,137 +1,313 @@
 // The glyph buffer and the GSUB / GPOS lookup engine.
+//
+// Follows HarfBuzz 15.2 (hb-ot-layout-gsubgpos.hh, hb-ot-layout.hh, hb-buffer.cc; MIT,
+// https://github.com/harfbuzz/harfbuzz): a lookup applies only to glyphs whose mask has a bit
+// of its feature; the skipping iterator's rules for marks, joiners and hidden glyphs;
+// per-syllable lookups stay in the syllable they start in; ligature ids and components
+// (lig_props) for mark attachment.
+
+struct GlyphInfo {
+    var glyph: UInt16 = 0
+    var codepoint: UInt32
+    var cluster: Int
+    var mask: UInt32 = 0
+
+    // Unicode properties (hb unicode_props).
+    var generalCategory: Unicode.GeneralCategory = .otherLetter
+    /// HarfBuzz's modified combining class (marks only; 0 otherwise).
+    var combiningClass: UInt8 = 0
+    var ignorable = false
+    var isZWNJ = false
+    var isZWJ = false
+    var isHidden = false
+    var continuation = false
+    /// A variation selector without a cmap-14 variant (hidden after positioning).
+    var isVariationSelector = false
+    /// The width rule for a space the font lacks, drawn with the ASCII space glyph.
+    var spaceFallback: SpaceFallback = .none
+
+    // Glyph properties (hb glyph_props).
+    var glyphClass: GlyphDefinitions.GlyphClass = .unclassified
+    var substituted = false
+    var ligated = false
+    var multiplied = false
+    /// hb lig_props: ligature id (3 bits), whether this is the ligature itself, component.
+    var ligatureID: UInt8 = 0
+    var isLigatureBase = false
+    var ligatureComponentRaw: UInt8 = 0
+
+    var syllable: UInt8 = 0
+    /// Shaper scratch: Indic/USE/Khmer/Myanmar category or Arabic action; Indic position.
+    var shaperCategory: UInt8 = 0
+    var shaperPosition: UInt8 = 0
+
+    init(codepoint: UInt32, cluster: Int) {
+        self.codepoint = codepoint
+        self.cluster = cluster
+        setUnicodeProperties()
+    }
+
+    var isUnicodeMark: Bool {
+        generalCategory == .nonspacingMark || generalCategory == .spacingMark || generalCategory == .enclosingMark
+    }
+    var isMark: Bool { glyphClass == .mark }
+    var isLigature: Bool { glyphClass == .ligature }
+    var isBaseGlyph: Bool { glyphClass == .base }
+    /// _hb_glyph_info_is_default_ignorable: ignorable and not substituted.
+    var isDefaultIgnorable: Bool { ignorable && !substituted }
+
+    var ligatureComponent: Int { isLigatureBase ? 0 : Int(ligatureComponentRaw) }
+    var ligatureComponentCount: Int { isLigature && isLigatureBase ? Int(ligatureComponentRaw) : 1 }
+    var componentsInLigation: Int { multiplied && ligatureComponent != 0 ? 0 : ligatureComponentCount }
+
+    mutating func setLigatureProperties(id: UInt8, components: Int) {
+        ligatureID = id
+        isLigatureBase = true
+        ligatureComponentRaw = UInt8(components & 0x0F)
+    }
+
+    mutating func setMarkLigatureProperties(id: UInt8, component: Int) {
+        ligatureID = id
+        isLigatureBase = false
+        ligatureComponentRaw = UInt8(component & 0x0F)
+    }
+
+    /// _hb_glyph_info_set_unicode_props.
+    mutating func setUnicodeProperties() {
+        let p = Unicode.Scalar(codepoint)?.properties
+        generalCategory = p?.generalCategory ?? .unassigned
+        ignorable = false
+        isZWNJ = false
+        isZWJ = false
+        isHidden = false
+        continuation = false
+        combiningClass = 0
+        guard codepoint >= 0x80 else { return }
+        if p?.isDefaultIgnorableCodePoint == true {
+            ignorable = true
+            switch codepoint {
+            case 0x200C: isZWNJ = true
+            case 0x200D: isZWJ = true
+            case 0x180B...0x180D, 0x180F, 0xE0020...0xE007F, 0x034F: isHidden = true
+            default: break
+            }
+        }
+        if isUnicodeMark {
+            continuation = true
+            combiningClass = Self.modifiedCombiningClass(codepoint)
+        }
+    }
+
+    /// hb_unicode_funcs_t::modified_combining_class: Hebrew, Arabic, Syriac, Telugu, Thai,
+    /// Lao and Tibetan classes renumbered so marks sort the way fonts expect.
+    static func modifiedCombiningClass(_ u: UInt32) -> UInt8 {
+        if u == 0x1A60 || u == 0x0FC6 { return 254 }
+        if u == 0x0F39 { return 127 }
+        let c = Unicode.Scalar(u)?.properties.canonicalCombiningClass.rawValue ?? 0
+        switch c {
+        case 10...36: return modifiedClasses10to36[Int(c) - 10]
+        case 84: return 4
+        case 91: return 5
+        case 103: return 3
+        case 130: return 132
+        case 132: return 131
+        default: return c
+        }
+    }
+
+    private static let modifiedClasses10to36: [UInt8] = [
+        22, 15, 16, 17, 23, 18, 19, 20, 21, 14, 24, 12, 25, 13, 10, 11, 26,  // Hebrew 10–26
+        28, 29, 30, 31, 32, 33, 27, 34, 35,  // Arabic 27–35
+        36,  // Syriac
+    ]
+
+    /// The layout class HarfBuzz derives from a GDEF class (component and unclassified: none).
+    static func layoutClass(_ c: GlyphDefinitions.GlyphClass) -> GlyphDefinitions.GlyphClass {
+        c == .component ? .unclassified : c
+    }
+}
+
+/// hb_unicode_funcs_t::space_t.
+enum SpaceFallback: Sendable, Equatable {
+    case none, space, em(Int), fourEm18, figure, punctuation, narrow
+
+    init(_ u: UInt32) {
+        switch u {
+        case 0x0020, 0x00A0: self = .space
+        case 0x2000, 0x2002: self = .em(2)
+        case 0x2001, 0x2003, 0x3000: self = .em(1)
+        case 0x2004: self = .em(3)
+        case 0x2005: self = .em(4)
+        case 0x2006: self = .em(6)
+        case 0x2007: self = .figure
+        case 0x2008: self = .punctuation
+        case 0x2009: self = .em(5)
+        case 0x200A: self = .em(16)
+        case 0x202F: self = .narrow
+        case 0x205F: self = .fourEm18
+        default: self = .none
+        }
+    }
+}
+
+struct GlyphPosition {
+    var xAdvance = 0, yAdvance = 0, xOffset = 0, yOffset = 0
+    /// Relative index of the glyph this one attaches to (0: none).
+    var attachChain = 0
+    var attachIsCursive = false
+}
+
+/// The lookup being applied and its feature's settings (hb_ot_apply_context_t).
+struct LookupContext {
+    let table: LayoutTable
+    var lookup: Lookup
+    let mask: UInt32
+    let autoZWNJ: Bool
+    let autoZWJ: Bool
+    let perSyllable: Bool
+    var random = false
+    let positioning: Bool
+
+    func with(_ lookup: Lookup) -> LookupContext {
+        var c = self
+        c.lookup = lookup
+        return c
+    }
+}
 
 struct ShapingBuffer {
-    struct Item {
-        var glyph: UInt16
-        var cluster: Int
-        var codepoint: UInt32
-        var glyphClass: GlyphDefinitions.GlyphClass
-        var defaultIgnorable: Bool
-        var isZWJ: Bool
-        var isZWNJ: Bool
-        var isHidden: Bool
-        /// Ligature bookkeeping for mark-to-ligature attachment (HarfBuzz lig_props).
-        var ligatureID: Int = 0
-        var ligatureComponent: Int = 0
-        var ligatureComponents: Int = 0
-        var multiplied: Bool = false
-    }
-
-    struct Position {
-        var xAdvance = 0, yAdvance = 0, xOffset = 0, yOffset = 0
-        /// Relative index of the glyph this one attaches to (0: none).
-        var attachChain = 0
-        var attachIsMark = false
-        var attachIsCursive = false
-    }
-
     let font: OpenTypeFont
-    let direction: TextDirection
-    var items: [Item] = []
-    var positions: [Position] = []
+    var direction: TextDirection
+    var items: [GlyphInfo] = []
+    var positions: [GlyphPosition] = []
     let maxLength: Int
     var opsLeft: Int
-    var nextLigatureID = 1
-    let scalars: [Unicode.Scalar]
-    let clusters: [Int]
-    static let maxNesting = 8
+    var serial = 0
+    var randomState: UInt32 = 1
+    static let maxNesting = 64
+    static let maxContextNesting = 8
 
-    init(font: OpenTypeFont, request: ShapingRequest) {
+    init(font: OpenTypeFont, direction: TextDirection, inputLength: Int) {
         self.font = font
-        direction = request.direction
-        scalars = request.scalars
-        clusters = request.clusters.count == request.scalars.count ? request.clusters : Array(0..<request.scalars.count)
-        maxLength = max(8192, request.scalars.count * 32)
-        opsLeft = max(16384, request.scalars.count * 1024)
+        self.direction = direction
+        maxLength = max(8192, inputLength * 32)
+        opsLeft = max(16384, inputLength * 1024)
     }
 
-    // MARK: 1. clusters and nominal glyphs
+    var count: Int { items.count }
 
-    mutating func mapGlyphs() {
-        // Grapheme clusters (HarfBuzz cluster level 0): continuation code points join the
-        // cluster before them.
-        var merged = clusters
-        var previousWasZWJ = false
-        var regionalRun = 0
-        for i in scalars.indices {
-            let s = scalars[i]
-            let regional = (0x1F1E6...0x1F1FF).contains(s.value)
-            regionalRun = regional ? regionalRun + 1 : 0
-            if i > 0, Self.isContinuation(s, afterZWJ: previousWasZWJ) || (regional && regionalRun % 2 == 0) {
-                merged[i] = min(merged[i - 1], merged[i])
+    mutating func allocateLigatureID() -> UInt8 {
+        while true {
+            serial += 1
+            let id = UInt8(serial & 0x07)
+            if id != 0 { return id }
+        }
+    }
+
+    // MARK: buffer operations (hb_buffer_t)
+
+    /// hb_buffer_t::merge_clusters: every cluster in `range`, extended over whole clusters at
+    /// both ends, becomes the minimum.
+    mutating func mergeClusters(_ range: Range<Int>) {
+        guard range.count > 1 else { return }
+        var start = range.lowerBound, end = range.upperBound
+        var cluster = items[start].cluster
+        for i in (start + 1)..<end { cluster = min(cluster, items[i].cluster) }
+        if cluster != items[end - 1].cluster {
+            while end < items.count && items[end - 1].cluster == items[end].cluster { end += 1 }
+        }
+        if cluster != items[start].cluster {
+            while start > 0 && items[start - 1].cluster == items[start].cluster { start -= 1 }
+        }
+        opsLeft -= end - start
+        for i in start..<end { items[i].cluster = cluster }
+    }
+
+    /// hb_buffer_t::delete_glyph: the glyph's cluster merges into a neighbour unless another
+    /// glyph keeps it.
+    mutating func deleteGlyph(at i: Int) {
+        let cluster = items[i].cluster
+        let survives = (i + 1 < items.count && items[i + 1].cluster == cluster) || (i > 0 && items[i - 1].cluster == cluster)
+        if !survives {
+            if i > 0 {
+                if cluster < items[i - 1].cluster {
+                    let old = items[i - 1].cluster
+                    var k = i
+                    while k > 0 && items[k - 1].cluster == old {
+                        items[k - 1].cluster = cluster
+                        k -= 1
+                    }
+                }
+            } else if i + 1 < items.count {
+                mergeClusters(i..<(i + 2))
             }
-            previousWasZWJ = s.value == 0x200D
         }
-        let font = self.font
-        let normalized = Normalizer.normalize(zip(scalars, merged).map { Normalizer.Char(scalar: $0.value, cluster: $1) },
-                                              has: { Unicode.Scalar($0).map(font.hasGlyph) ?? false })
-        let chars = normalized.compactMap { c in Unicode.Scalar(c.scalar).map { ($0, c.cluster) } }
-        var i = 0
-        while i < chars.count {
-            let (s, cluster) = chars[i]
-            var glyph = font.glyph(for: s)
-            var consumed = 1
-            // A variation selector with a cmap-14 variant is consumed by the base (HarfBuzz
-            // replace_glyphs(2, 1)); otherwise both pass on and the selector is hidden later.
-            if i + 1 < chars.count, Self.isVariationSelector(chars[i + 1].0), let v = font.glyph(for: s, variationSelector: chars[i + 1].0) {
-                glyph = v
-                consumed = 2
-            }
-            append(scalar: s, glyph: glyph, cluster: cluster)
-            i += consumed
+        items.remove(at: i)
+        if positions.count > items.count { positions.remove(at: i) }
+    }
+
+    /// hb_buffer_t::sort: stable insertion sort of `range` by `key`, merging the clusters of
+    /// every glyph that moved with the glyphs it passed.
+    mutating func sort(_ range: Range<Int>, by key: (GlyphInfo) -> Int) {
+        guard range.count > 1 else { return }
+        for i in (range.lowerBound + 1)..<range.upperBound {
+            var j = i
+            let k = key(items[i])
+            while j > range.lowerBound && key(items[j - 1]) > k { j -= 1 }
+            if i == j { continue }
+            mergeClusters(j..<(i + 1))
+            let t = items[i]
+            items.remove(at: i)
+            items.insert(t, at: j)
         }
     }
 
-    private mutating func append(scalar s: Unicode.Scalar, glyph: UInt16, cluster: Int) {
-        let p = s.properties
-        let gdef = font.gdef
-        let cls: GlyphDefinitions.GlyphClass
-        if gdef.hasGlyphClasses {
-            cls = gdef.glyphClass(glyph)
-        } else {
-            cls = Self.isMarkCategory(p.generalCategory) ? .mark : .base
+    mutating func reverse(_ range: Range<Int>) {
+        items[range].reverse()
+        if positions.count == items.count { positions[range].reverse() }
+    }
+
+    mutating func reverse() { reverse(0..<items.count) }
+
+    /// _hb_ot_layout_reverse_graphemes: reverse the buffer, keeping each grapheme's glyphs in
+    /// order.
+    mutating func reverseGraphemes() {
+        for g in graphemes() { reverse(g) }
+        reverse()
+    }
+
+    /// Grapheme ranges (foreach_grapheme: a glyph and its continuations).
+    func graphemes() -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var start = 0
+        while start < items.count {
+            var end = start + 1
+            while end < items.count && items[end].continuation { end += 1 }
+            out.append(start..<end)
+            start = end
         }
-        items.append(Item(glyph: glyph, cluster: cluster, codepoint: s.value, glyphClass: cls,
-                          defaultIgnorable: p.isDefaultIgnorableCodePoint, isZWJ: s.value == 0x200D, isZWNJ: s.value == 0x200C,
-                          isHidden: s.value == 0x034F || (0x180B...0x180D).contains(s.value) || s.value == 0x180F || (0xE0020...0xE007F).contains(s.value)))
+        return out
     }
 
-    static func isMarkCategory(_ c: Unicode.GeneralCategory) -> Bool {
-        c == .nonspacingMark || c == .spacingMark || c == .enclosingMark
-    }
-
-    static func isVariationSelector(_ s: Unicode.Scalar) -> Bool {
-        (0xFE00...0xFE0F).contains(s.value) || (0xE0100...0xE01EF).contains(s.value) || (0x180B...0x180D).contains(s.value) || s.value == 0x180F
-    }
-
-    static func isContinuation(_ s: Unicode.Scalar, afterZWJ: Bool) -> Bool {
-        let p = s.properties
-        if isMarkCategory(p.generalCategory) { return true }
-        if s.value == 0x200D || (0x1F3FB...0x1F3FF).contains(s.value) || (0xE0020...0xE007F).contains(s.value) || (0xFF9E...0xFF9F).contains(s.value) {
-            return true
+    /// Syllable ranges (foreach_syllable).
+    func syllables() -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var start = 0
+        while start < items.count {
+            var end = start + 1
+            while end < items.count && items[end].syllable == items[start].syllable { end += 1 }
+            out.append(start..<end)
+            start = end
         }
-        // Extended_Pictographic is not in the standard library: emoji above ASCII (a generated table replaces this).
-        return afterZWJ && p.isEmoji && s.value > 0x7F
+        return out
     }
 
-    // MARK: skipping (HarfBuzz skippy_iter)
+    // MARK: skipping (hb skipping_iterator_t)
 
     enum Skip { case no, maybe, yes }
 
-    func skip(_ item: Item, _ lookup: Lookup, positioning: Bool, context: Bool) -> Skip {
-        if !keeps(item, flag: lookup.flag, markFilteringSet: lookup.markFilteringSet) { return .yes }
-        if item.defaultIgnorable {
-            // HarfBuzz: ZWNJ is transparent in GPOS and in GSUB backtrack/lookahead, but blocks
-            // GSUB input; ZWJ is always transparent (auto-zwj); hidden glyphs (CGJ, FVS, tags)
-            // only in GPOS.
-            let ignoreZWNJ = positioning || context
-            if (ignoreZWNJ || !item.isZWNJ) && (positioning || !item.isHidden) { return .maybe }
-        }
-        return .no
-    }
-
-    /// GDEF/lookup-flag filtering (check_glyph_property).
-    func keeps(_ item: Item, flag: Lookup.Flag, markFilteringSet: Int) -> Bool {
+    /// check_glyph_property.
+    func keeps(_ item: GlyphInfo, flag: Lookup.Flag, markFilteringSet: Int) -> Bool {
         switch item.glyphClass {
         case .mark:
             if flag.contains(.ignoreMarks) { return false }
@@ -144,42 +320,89 @@ struct ShapingBuffer {
         }
     }
 
-    /// The next position after `from` that is not skipped, matching `matches` (nil if the
-    /// sequence cannot continue). A "maybe" glyph is used if it matches, else skipped.
-    /// `anyGlyph`: no match function (HarfBuzz's plain next()): the first glyph not skipped.
-    func next(after from: Int, _ lookup: Lookup, positioning: Bool, context: Bool = false, anyGlyph: Bool = false,
-              _ matches: (UInt16) -> Bool = { _ in false }) -> Int? {
+    struct Matcher {
+        var flag: Lookup.Flag
+        var markFilteringSet: Int
+        var ignoreZWNJ: Bool
+        var ignoreZWJ: Bool
+        var ignoreHidden: Bool
+        var mask: UInt32
+        var syllable: UInt8
+
+        init(_ c: LookupContext, context: Bool, syllable: UInt8) {
+            flag = c.lookup.flag
+            markFilteringSet = c.lookup.markFilteringSet
+            ignoreZWNJ = c.positioning || (context && c.autoZWNJ)
+            ignoreZWJ = context || c.autoZWJ
+            ignoreHidden = c.positioning
+            mask = context ? .max : c.mask
+            self.syllable = c.perSyllable && !c.positioning ? syllable : 0
+        }
+    }
+
+    enum MatchResult { case match, notMatch, skip }
+
+    func maySkip(_ it: GlyphInfo, _ m: Matcher) -> Skip {
+        if !keeps(it, flag: m.flag, markFilteringSet: m.markFilteringSet) { return .yes }
+        if it.isDefaultIgnorable && (m.ignoreZWNJ || !it.isZWNJ) && (m.ignoreZWJ || !it.isZWJ) && (m.ignoreHidden || !it.isHidden) {
+            return .maybe
+        }
+        return .no
+    }
+
+    /// skipping_iterator_t::match. `matches` nil: any glyph (MATCH_MAYBE).
+    func match(_ it: GlyphInfo, _ m: Matcher, _ matches: ((UInt16) -> Bool)?) -> MatchResult {
+        if m.syllable != 0 && m.syllable != it.syllable { return .notMatch }
+        let skip = maySkip(it, m)
+        if skip == .yes { return .skip }
+        var result: Bool?
+        if it.mask & m.mask == 0 {
+            result = false
+        } else if let matches {
+            result = matches(it.glyph)
+        }
+        if result == true || (result == nil && skip == .no) { return .match }
+        if skip == .no { return .notMatch }
+        return .skip
+    }
+
+    func next(after from: Int, _ c: LookupContext, start: Int, context: Bool = false, _ matches: ((UInt16) -> Bool)?) -> Int? {
+        let m = Matcher(c, context: context, syllable: items[start].syllable)
         var j = from + 1
         while j < items.count {
-            let s = skip(items[j], lookup, positioning: positioning, context: context)
-            if s == .yes { j += 1; continue }
-            if anyGlyph { if s == .no { return j } } else if matches(items[j].glyph) { return j }
-            if s == .maybe { j += 1; continue }
-            return nil
+            switch match(items[j], m, matches) {
+            case .match: return j
+            case .notMatch: return nil
+            case .skip: j += 1
+            }
         }
         return nil
     }
 
-    func previous(before from: Int, _ lookup: Lookup, positioning: Bool, _ matches: (UInt16) -> Bool) -> Int? {
+    func previous(before from: Int, _ c: LookupContext, start: Int, context: Bool = true, _ matches: ((UInt16) -> Bool)?) -> Int? {
+        let m = Matcher(c, context: context, syllable: items[start].syllable)
         var j = from - 1
         while j >= 0 {
-            let s = skip(items[j], lookup, positioning: positioning, context: true)
-            if s == .yes { j -= 1; continue }
-            if matches(items[j].glyph) { return j }
-            if s == .maybe { j -= 1; continue }
-            return nil
+            switch match(items[j], m, matches) {
+            case .match: return j
+            case .notMatch: return nil
+            case .skip: j -= 1
+            }
         }
         return nil
     }
 
-    // MARK: 3. GSUB
+    // MARK: GSUB
 
-    mutating func applySubstitution(_ table: LayoutTable, lookup index: Int, value: Int) {
-        let lookup = table.lookups[index]
+    mutating func applySubstitution(_ c: LookupContext) {
+        let lookup = c.lookup
         if lookup.type == 8 {
             var i = items.count - 1
-            while i >= 0 {
-                if keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet) { _ = substituteReverse(lookup, at: i) }
+            while i >= 0, opsLeft > 0 {
+                opsLeft -= 1
+                if items[i].mask & c.mask != 0, keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet) {
+                    _ = substituteReverse(c, at: i)
+                }
                 i -= 1
             }
             return
@@ -187,8 +410,8 @@ struct ShapingBuffer {
         var i = 0
         while i < items.count, opsLeft > 0 {
             opsLeft -= 1
-            if keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet),
-               let next = substitute(table, lookup, at: i, value: value, depth: 0) {
+            if items[i].mask & c.mask != 0, keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet),
+               let next = substitute(c, at: i, depth: 0) {
                 i = next
             } else {
                 i += 1
@@ -197,9 +420,9 @@ struct ShapingBuffer {
     }
 
     /// Applies the first subtable that matches at `i`; returns the position to continue at.
-    mutating func substitute(_ table: LayoutTable, _ lookup: Lookup, at i: Int, value: Int, depth: Int) -> Int? {
+    mutating func substitute(_ c: LookupContext, at i: Int, depth: Int) -> Int? {
         let g = items[i].glyph
-        for sub in lookup.subtables {
+        for sub in c.lookup.subtables {
             guard let cov = sub.firstCoverage, let ci = cov.index(g) else { continue }
             switch sub {
             case .singleDelta(_, let delta):
@@ -214,8 +437,14 @@ struct ShapingBuffer {
                 return expand(i, into: sequences[ci])
             case .alternate(_, let sets):
                 guard ci < sets.count, !sets[ci].isEmpty else { continue }
-                let alt = max(1, value)
-                guard alt <= sets[ci].count else { continue }
+                // The feature value (from the glyph's mask) selects the alternate, 1-based.
+                let shift = UInt32(c.mask.trailingZeroBitCount)
+                var alt = c.mask == 0 ? 1 : Int((items[i].mask & c.mask) >> shift)
+                if alt == 255 && c.random {
+                    randomState = (randomState &* 48271) % 2147483647  // uint32 arithmetic, as HarfBuzz
+                    alt = Int(randomState) % sets[ci].count + 1
+                }
+                guard alt >= 1, alt <= sets[ci].count else { continue }
                 replace(i, with: sets[ci][alt - 1])
                 return i + 1
             case .ligature(_, let sets):
@@ -224,7 +453,7 @@ struct ShapingBuffer {
                     var matched = [i]
                     var ok = true
                     for comp in lig.components {
-                        guard let j = next(after: matched[matched.count - 1], lookup, positioning: false, { $0 == comp }) else {
+                        guard let j = next(after: matched[matched.count - 1], c, start: i, { $0 == comp }) else {
                             ok = false
                             break
                         }
@@ -234,8 +463,8 @@ struct ShapingBuffer {
                 }
                 continue
             case .context(let ctx):
-                guard depth < Self.maxNesting, let match = matchContext(ctx, lookup, at: i, coverageIndex: ci, positioning: false) else { continue }
-                return applyRecords(match.positions, match.records, table, depth: depth, positioning: false)
+                guard depth < Self.maxContextNesting, let match = matchContext(ctx, c, at: i, coverageIndex: ci) else { continue }
+                return applyRecords(match.positions, match.records, c, depth: depth)
             default:
                 continue
             }
@@ -243,19 +472,20 @@ struct ShapingBuffer {
         return nil
     }
 
-    mutating func substituteReverse(_ lookup: Lookup, at i: Int) -> Bool {
-        for sub in lookup.subtables {
-            guard case .reverseChain(let back, let cov, let ahead, let substitutes) = sub, let ci = cov.index(items[i].glyph), ci < substitutes.count else { continue }
+    mutating func substituteReverse(_ c: LookupContext, at i: Int) -> Bool {
+        for sub in c.lookup.subtables {
+            guard case .reverseChain(let back, let cov, let ahead, let substitutes) = sub, let ci = cov.index(items[i].glyph),
+                  ci < substitutes.count else { continue }
             var j = i
             var ok = true
-            for c in back {
-                guard let p = previous(before: j, lookup, positioning: false, { c.contains($0) }) else { ok = false; break }
+            for set in back {
+                guard let p = previous(before: j, c, start: i, { set.contains($0) }) else { ok = false; break }
                 j = p
             }
             j = i
             if ok {
-                for c in ahead {
-                    guard let p = next(after: j, lookup, positioning: false, context: true, { c.contains($0) }) else { ok = false; break }
+                for set in ahead {
+                    guard let p = next(after: j, c, start: i, context: true, { set.contains($0) }) else { ok = false; break }
                     j = p
                 }
             }
@@ -267,59 +497,106 @@ struct ShapingBuffer {
         return false
     }
 
-    mutating func replace(_ i: Int, with glyph: UInt16) {
-        items[i].glyph = glyph
-        items[i].defaultIgnorable = false
-        if font.gdef.hasGlyphClasses { items[i].glyphClass = font.gdef.glyphClass(glyph) }
+    /// _set_glyph_class: marks the glyph substituted and takes its class from GDEF (or the
+    /// guess when the font has no glyph classes).
+    mutating func setGlyphClass(_ i: Int, guess: GlyphDefinitions.GlyphClass? = nil, ligature: Bool = false, component: Bool = false) {
+        items[i].substituted = true
+        if ligature {
+            items[i].ligated = true
+            items[i].multiplied = false
+        }
+        if component { items[i].multiplied = true }
+        if font.gdef.hasGlyphClasses {
+            items[i].glyphClass = GlyphInfo.layoutClass(font.gdef.glyphClass(items[i].glyph))
+        } else if let guess {
+            items[i].glyphClass = guess
+        }
     }
 
+    mutating func replace(_ i: Int, with glyph: UInt16) {
+        items[i].glyph = glyph
+        setGlyphClass(i)
+    }
+
+    /// MultipleSubst (Sequence::apply).
     mutating func expand(_ i: Int, into glyphs: [UInt16]) -> Int {
-        guard items.count - 1 + glyphs.count <= maxLength else { return i + 1 }
+        if glyphs.count == 1 {
+            replace(i, with: glyphs[0])
+            return i + 1
+        }
         if glyphs.isEmpty {
-            items.remove(at: i)
+            deleteGlyph(at: i)
             return i
         }
+        guard items.count - 1 + glyphs.count <= maxLength else { return i + 1 }
         let base = items[i]
-        var out: [Item] = []
+        let guess: GlyphDefinitions.GlyphClass? = base.isLigature ? .base : nil
+        var out: [GlyphInfo] = []
+        out.reserveCapacity(glyphs.count)
         for (k, g) in glyphs.enumerated() {
             var it = base
+            if base.ligatureID == 0 { it.setMarkLigatureProperties(id: 0, component: k) }
             it.glyph = g
-            it.defaultIgnorable = false
-            if font.gdef.hasGlyphClasses { it.glyphClass = font.gdef.glyphClass(g) }
-            it.multiplied = glyphs.count > 1
-            it.ligatureComponent = glyphs.count > 1 ? k + 1 : base.ligatureComponent
             out.append(it)
         }
         items.replaceSubrange(i...i, with: out)
+        for k in 0..<glyphs.count { setGlyphClass(i + k, guess: guess, component: true) }
         return i + glyphs.count
     }
 
-    /// Replaces the matched components with the ligature glyph; glyphs skipped between them
-    /// (marks) stay, tagged with the component they follow. Clusters merge across the range.
+    /// ligate_input: the matched glyphs become the ligature; marks skipped between them stay
+    /// and are tagged with the ligature id and the component they follow.
     mutating func ligate(_ matched: [Int], glyph: UInt16) -> Int {
         let first = matched[0], last = matched[matched.count - 1]
-        let cluster = items[first...last].map(\.cluster).min() ?? items[first].cluster
-        for k in first...last { items[k].cluster = cluster }
-        let allMarks = matched.allSatisfy { items[$0].glyphClass == .mark }
-        let id = allMarks ? 0 : nextLigatureID
-        if !allMarks { nextLigatureID = nextLigatureID % 255 + 1 }
-        var component = 0
-        var m = 0
-        for k in first...last {
-            if m < matched.count, matched[m] == k {
-                component += 1
-                m += 1
-            } else if items[k].glyphClass == .mark, id != 0 {
-                items[k].ligatureID = id
-                items[k].ligatureComponent = component
-            }
+        let totalComponents = matched.reduce(0) { $0 + items[$1].ligatureComponentCount }
+        mergeClusters(first..<(last + 1))
+        var isBaseLigature = items[first].isBaseGlyph
+        var isMarkLigature = items[first].isMark
+        for k in matched.dropFirst() where !items[k].isMark {
+            isBaseLigature = false
+            isMarkLigature = false
+            break
+        }
+        let isLigature = !isBaseLigature && !isMarkLigature
+        let guess: GlyphDefinitions.GlyphClass? = isLigature ? .ligature : nil
+        let id = isLigature ? allocateLigatureID() : 0
+        var lastLigatureID = items[first].ligatureID
+        var lastComponentCount = items[first].ligatureComponentCount
+        var componentsSoFar = lastComponentCount
+        if isLigature {
+            items[first].setLigatureProperties(id: id, components: totalComponents)
+            if items[first].generalCategory == .nonspacingMark { items[first].generalCategory = .otherLetter }
         }
         items[first].glyph = glyph
-        items[first].defaultIgnorable = false
-        items[first].glyphClass = font.gdef.hasGlyphClasses ? font.gdef.glyphClass(glyph) : (allMarks ? .mark : .ligature)
-        items[first].ligatureID = id
-        items[first].ligatureComponent = 0
-        items[first].ligatureComponents = matched.count
+        setGlyphClass(first, guess: guess, ligature: true)
+
+        var idx = first + 1
+        for m in matched.dropFirst() {
+            while idx < m {
+                if isLigature {
+                    var thisComponent = items[idx].ligatureComponent
+                    if thisComponent == 0 { thisComponent = lastComponentCount }
+                    let newComponent = componentsSoFar - lastComponentCount + min(thisComponent, lastComponentCount)
+                    items[idx].setMarkLigatureProperties(id: id, component: newComponent)
+                }
+                idx += 1
+            }
+            lastLigatureID = items[m].ligatureID
+            lastComponentCount = items[m].componentsInLigation
+            componentsSoFar += lastComponentCount
+            idx = m + 1
+        }
+        if !isMarkLigature && lastLigatureID != 0 {
+            // Marks after the ligature that belonged to its last component.
+            var k = idx
+            while k < items.count, items[k].ligatureID == lastLigatureID {
+                let thisComponent = items[k].ligatureComponent
+                if thisComponent == 0 { break }
+                let newComponent = componentsSoFar - lastComponentCount + min(thisComponent, lastComponentCount)
+                items[k].setMarkLigatureProperties(id: id, component: newComponent)
+                k += 1
+            }
+        }
         for k in matched.dropFirst().reversed() { items.remove(at: k) }
         return last - (matched.count - 1) + 1
     }
@@ -331,22 +608,23 @@ struct ShapingBuffer {
         var records: [LookupRecord]
     }
 
-    func matchContext(_ ctx: ContextSubtable, _ lookup: Lookup, at i: Int, coverageIndex ci: Int, positioning: Bool) -> ContextMatch? {
+    func matchContext(_ ctx: ContextSubtable, _ c: LookupContext, at i: Int, coverageIndex ci: Int) -> ContextMatch? {
         func run(_ input: [UInt16], _ back: [UInt16], _ ahead: [UInt16],
-                 inputMatch: (UInt16, UInt16) -> Bool, backMatch: (UInt16, UInt16) -> Bool, aheadMatch: (UInt16, UInt16) -> Bool) -> [Int]? {
+                 inputMatch: @escaping (UInt16, UInt16) -> Bool, backMatch: @escaping (UInt16, UInt16) -> Bool,
+                 aheadMatch: @escaping (UInt16, UInt16) -> Bool) -> [Int]? {
             var positions = [i]
             for v in input {
-                guard let j = next(after: positions[positions.count - 1], lookup, positioning: positioning, { inputMatch($0, v) }) else { return nil }
+                guard let j = next(after: positions[positions.count - 1], c, start: i, { inputMatch($0, v) }) else { return nil }
                 positions.append(j)
             }
             var j = i
             for v in back {
-                guard let p = previous(before: j, lookup, positioning: positioning, { backMatch($0, v) }) else { return nil }
+                guard let p = previous(before: j, c, start: i, { backMatch($0, v) }) else { return nil }
                 j = p
             }
             j = positions[positions.count - 1]
             for v in ahead {
-                guard let p = next(after: j, lookup, positioning: positioning, context: true, { aheadMatch($0, v) }) else { return nil }
+                guard let p = next(after: j, c, start: i, context: true, { aheadMatch($0, v) }) else { return nil }
                 j = p
             }
             return positions
@@ -370,18 +648,18 @@ struct ShapingBuffer {
             }
         case .coverages(let back, let input, let ahead, let records):
             var positions = [i]
-            for c in input {
-                guard let j = next(after: positions[positions.count - 1], lookup, positioning: positioning, { c.contains($0) }) else { return nil }
+            for set in input {
+                guard let j = next(after: positions[positions.count - 1], c, start: i, { set.contains($0) }) else { return nil }
                 positions.append(j)
             }
             var j = i
-            for c in back {
-                guard let p = previous(before: j, lookup, positioning: positioning, { c.contains($0) }) else { return nil }
+            for set in back {
+                guard let p = previous(before: j, c, start: i, { set.contains($0) }) else { return nil }
                 j = p
             }
             j = positions[positions.count - 1]
-            for c in ahead {
-                guard let p = next(after: j, lookup, positioning: positioning, context: true, { c.contains($0) }) else { return nil }
+            for set in ahead {
+                guard let p = next(after: j, c, start: i, context: true, { set.contains($0) }) else { return nil }
                 j = p
             }
             return ContextMatch(positions: positions, records: records)
@@ -391,22 +669,23 @@ struct ShapingBuffer {
 
     /// Applies a context's nested lookups at the matched positions, keeping later positions
     /// valid as nested substitutions grow or shrink the buffer. Returns the position after
-    /// the (adjusted) input match.
-    mutating func applyRecords(_ matched: [Int], _ records: [LookupRecord], _ table: LayoutTable, depth: Int, positioning: Bool) -> Int {
+    /// the (adjusted) input match. Nested lookups keep the outer lookup's mask and joiner
+    /// settings (hb recurse()).
+    mutating func applyRecords(_ matched: [Int], _ records: [LookupRecord], _ c: LookupContext, depth: Int) -> Int {
         var positions = matched
         var end = matched[matched.count - 1] + 1
         for r in records {
-            guard r.sequenceIndex < positions.count, r.lookupIndex < table.lookups.count, opsLeft > 0 else { continue }
+            guard r.sequenceIndex < positions.count, r.lookupIndex < c.table.lookups.count, opsLeft > 0 else { continue }
             opsLeft -= 1
             let at = positions[r.sequenceIndex]
             guard at < items.count else { continue }
-            let nested = table.lookups[r.lookupIndex]
-            guard keeps(items[at], flag: nested.flag, markFilteringSet: nested.markFilteringSet) else { continue }
+            let nested = c.with(c.table.lookups[r.lookupIndex])
+            guard keeps(items[at], flag: nested.lookup.flag, markFilteringSet: nested.lookup.markFilteringSet) else { continue }
             let before = items.count
-            if positioning {
-                _ = position(table, nested, at: at, value: 1, depth: depth + 1)
+            if c.positioning {
+                _ = position(nested, at: at, depth: depth + 1)
             } else {
-                _ = substitute(table, nested, at: at, value: 1, depth: depth + 1)
+                _ = substitute(nested, at: at, depth: depth + 1)
             }
             let delta = items.count - before
             guard delta != 0 else { continue }
@@ -422,19 +701,19 @@ struct ShapingBuffer {
         return max(end, matched[0] + 1)
     }
 
-    // MARK: 4. advances and GPOS
+    // MARK: GPOS
 
     mutating func setAdvances() {
-        positions = items.map { Position(xAdvance: font.advance($0.glyph)) }
+        positions = items.map { GlyphPosition(xAdvance: font.advance($0.glyph)) }
     }
 
-    mutating func applyPositioning(_ table: LayoutTable, lookup index: Int, value: Int) {
-        let lookup = table.lookups[index]
+    mutating func applyPositioning(_ c: LookupContext) {
+        let lookup = c.lookup
         var i = 0
         while i < items.count, opsLeft > 0 {
             opsLeft -= 1
-            if keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet),
-               let next = position(table, lookup, at: i, value: value, depth: 0) {
+            if items[i].mask & c.mask != 0, keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet),
+               let next = position(c, at: i, depth: 0) {
                 i = max(next, i + 1)
             } else {
                 i += 1
@@ -442,7 +721,39 @@ struct ShapingBuffer {
         }
     }
 
-    mutating func position(_ table: LayoutTable, _ lookup: Lookup, at i: Int, value: Int, depth: Int) -> Int? {
+    /// MarkBasePos accept(): attach only to the first glyph of a MultipleSubst sequence.
+    func acceptsMarks(_ k: Int) -> Bool {
+        let it = items[k]
+        if !it.multiplied || it.ligatureComponent == 0 || k == 0 { return true }
+        let p = items[k - 1]
+        return p.isMark || !p.multiplied || it.ligatureID != p.ligatureID || it.ligatureComponent != p.ligatureComponent + 1
+    }
+
+    /// MarkLigPos accept(): later pieces of a multiple substitution may have been ligated into
+    /// a preceding ligature; marks attach to that.
+    func acceptsLigatureMarks(_ k: Int) -> Bool {
+        !items[k].multiplied || items[k].ligatureComponent == 0
+    }
+
+    /// The glyph a mark at `i` attaches to: the previous non-mark (by the lookup's mask and
+    /// joiner rules), skipping later pieces of a multiple substitution not in `coverage`.
+    func markBase(_ c: LookupContext, before i: Int, coverage: Coverage, ligature: Bool = false) -> Int? {
+        var m = Matcher(c, context: false, syllable: 0)
+        m.flag = .ignoreMarks
+        m.markFilteringSet = 0
+        var j = i
+        while j > 0 {
+            var r = match(items[j - 1], m, nil)
+            if r == .match, !(ligature ? acceptsLigatureMarks(j - 1) : acceptsMarks(j - 1)),
+               coverage.index(items[j - 1].glyph) == nil { r = .skip }
+            if r != .skip { return r == .match ? j - 1 : nil }
+            j -= 1
+        }
+        return nil
+    }
+
+    mutating func position(_ c: LookupContext, at i: Int, depth: Int) -> Int? {
+        let lookup = c.lookup
         let g = items[i].glyph
         for sub in lookup.subtables {
             guard let cov = sub.firstCoverage, let ci = cov.index(g) else { continue }
@@ -455,13 +766,13 @@ struct ShapingBuffer {
                 add(list[ci], to: i)
                 return i + 1
             case .pairGlyphs(_, let sets, let secondHasValue):
-                guard ci < sets.count, let j = next(after: i, lookup, positioning: true, anyGlyph: true),
+                guard ci < sets.count, let j = next(after: i, c, start: i, nil),
                       let (v1, v2) = sets[ci][items[j].glyph] else { continue }
                 add(v1, to: i)
                 add(v2, to: j)
                 return secondHasValue ? j + 1 : j
             case .pairClasses(_, let cd1, let cd2, let values, let class2Count, let secondHasValue):
-                guard let j = next(after: i, lookup, positioning: true, anyGlyph: true) else { continue }
+                guard let j = next(after: i, c, start: i, nil) else { continue }
                 let c1 = Int(cd1(g)), c2 = Int(cd2(items[j].glyph))
                 guard c1 < values.count, c2 < class2Count else { continue }
                 let (v1, v2) = values[c1][c2]
@@ -469,30 +780,22 @@ struct ShapingBuffer {
                 add(v2, to: j)
                 return secondHasValue ? j + 1 : j
             case .cursive(_, let records):
-                guard ci < records.count, let exit = records[ci].exit,
-                      let j = next(after: i, lookup, positioning: true, anyGlyph: true),
-                      let cj = sub.firstCoverage?.index(items[j].glyph), cj < records.count, let entry = records[cj].entry else { continue }
-                attachCursive(from: i, exit: exit, to: j, entry: entry, rightToLeft: lookup.flag.contains(.rightToLeft))
-                return j
+                // At the glyph with the entry anchor, join the previous glyph's exit anchor.
+                guard ci < records.count, let entry = records[ci].entry,
+                      let j = previous(before: i, c, start: i, context: false, nil),
+                      let pj = cov.index(items[j].glyph), pj < records.count, let exit = records[pj].exit else { continue }
+                attachCursive(exit: exit, at: j, entry: entry, at: i, rightToLeft: lookup.flag.contains(.rightToLeft))
+                return i + 1
             case .markToBase(_, let bases, let marks, let anchors):
-                guard ci < marks.count else { continue }
-                // The base: the previous glyph that is not a mark (and not the tail of a multiple substitution).
-                var k = i - 1
-                while k >= 0 {
-                    let it = items[k]
-                    if it.glyphClass != .mark && !(it.multiplied && it.ligatureComponent > 1) && keeps(it, flag: lookup.flag, markFilteringSet: lookup.markFilteringSet) { break }
-                    k -= 1
-                }
-                guard k >= 0, let bi = bases.index(items[k].glyph), bi < anchors.count else { continue }
+                guard ci < marks.count, let k = markBase(c, before: i, coverage: bases),
+                      let bi = bases.index(items[k].glyph), bi < anchors.count else { continue }
                 let cls = marks[ci].markClass
                 guard cls < anchors[bi].count, let a = anchors[bi][cls] else { continue }
                 attachMark(i, to: k, base: a, mark: marks[ci].anchor)
                 return i + 1
             case .markToLigature(_, let ligatures, let marks, let anchors):
-                guard ci < marks.count else { continue }
-                var k = i - 1
-                while k >= 0, items[k].glyphClass == .mark || !keeps(items[k], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet) { k -= 1 }
-                guard k >= 0, let li = ligatures.index(items[k].glyph), li < anchors.count, !anchors[li].isEmpty else { continue }
+                guard ci < marks.count, let k = markBase(c, before: i, coverage: ligatures, ligature: true),
+                      let li = ligatures.index(items[k].glyph), li < anchors.count, !anchors[li].isEmpty else { continue }
                 let components = anchors[li].count
                 let mark = items[i], lig = items[k]
                 let comp = (lig.ligatureID != 0 && lig.ligatureID == mark.ligatureID && mark.ligatureComponent > 0)
@@ -503,23 +806,29 @@ struct ShapingBuffer {
                 return i + 1
             case .markToMark(_, let marks2, let marks, let anchors):
                 guard ci < marks.count else { continue }
+                var m = Matcher(c, context: false, syllable: 0)
+                m.flag = Lookup.Flag(rawValue: lookup.flag.rawValue & ~0x000E)
                 var k = i - 1
-                let filter = Lookup.Flag(rawValue: lookup.flag.rawValue & ~0x000E)
-                while k >= 0, !keeps(items[k], flag: filter, markFilteringSet: lookup.markFilteringSet) { k -= 1 }
-                guard k >= 0, items[k].glyphClass == .mark else { continue }
+                var found: Int?
+                while k >= 0 {
+                    let r = match(items[k], m, nil)
+                    if r == .skip { k -= 1; continue }
+                    if r == .match { found = k }
+                    break
+                }
+                guard let k = found, items[k].isMark else { continue }
                 let a1 = items[i], a2 = items[k]
                 // Marks on the same base, or the same ligature component; or one of them is itself a ligature.
                 let same = a1.ligatureID == a2.ligatureID ? (a1.ligatureID == 0 || a1.ligatureComponent == a2.ligatureComponent)
                     : ((a1.ligatureID > 0 && a1.ligatureComponent == 0) || (a2.ligatureID > 0 && a2.ligatureComponent == 0))
-                guard same else { continue }
-                guard let mi = marks2.index(items[k].glyph), mi < anchors.count else { continue }
+                guard same, let mi = marks2.index(items[k].glyph), mi < anchors.count else { continue }
                 let cls = marks[ci].markClass
                 guard cls < anchors[mi].count, let a = anchors[mi][cls] else { continue }
                 attachMark(i, to: k, base: a, mark: marks[ci].anchor)
                 return i + 1
             case .context(let ctx):
-                guard depth < Self.maxNesting, let match = matchContext(ctx, lookup, at: i, coverageIndex: ci, positioning: true) else { continue }
-                return applyRecords(match.positions, match.records, table, depth: depth, positioning: true)
+                guard depth < Self.maxContextNesting, let match = matchContext(ctx, c, at: i, coverageIndex: ci) else { continue }
+                return applyRecords(match.positions, match.records, c, depth: depth)
             default:
                 continue
             }
@@ -534,16 +843,30 @@ struct ShapingBuffer {
         positions[i].yAdvance += v.yAdvance
     }
 
+    /// resolve_cross_offset: the base's offset across the line, through its cursive chain.
+    func crossOffset(_ base: Int) -> Int {
+        var k = base
+        var offset = positions[k].yOffset
+        var steps = 1
+        while steps < positions.count, positions[k].attachIsCursive, positions[k].attachChain != 0 {
+            let parent = k + positions[k].attachChain
+            guard parent >= 0, parent < positions.count else { break }
+            k = parent
+            offset += positions[k].yOffset
+            steps += 1
+        }
+        return offset
+    }
+
     mutating func attachMark(_ i: Int, to base: Int, base a: Anchor, mark m: Anchor) {
         positions[i].xOffset = a.x - m.x
-        positions[i].yOffset = a.y - m.y
+        positions[i].yOffset = a.y - m.y + crossOffset(base)
         positions[i].attachChain = base - i
-        positions[i].attachIsMark = true
         positions[i].attachIsCursive = false
     }
 
-    mutating func attachCursive(from i: Int, exit: Anchor, to j: Int, entry: Anchor, rightToLeft: Bool) {
-        // Horizontal: the advance of the first glyph ends at its exit anchor (LTR).
+    /// apply_cursive_attachment: glyph `i` (exit anchor) joins glyph `j` (entry anchor).
+    mutating func attachCursive(exit: Anchor, at i: Int, entry: Anchor, at j: Int, rightToLeft: Bool) {
         if direction == .leftToRight {
             positions[i].xAdvance = exit.x + positions[i].xOffset
             let d = entry.x + positions[j].xOffset
@@ -555,66 +878,118 @@ struct ShapingBuffer {
             positions[i].xOffset -= d
             positions[j].xAdvance = entry.x + positions[j].xOffset
         }
-        // The child (by the lookup's RightToLeft flag) moves vertically to meet its parent.
-        let (child, parent, y) = rightToLeft ? (i, j, exit.y - entry.y) : (j, i, entry.y - exit.y)
+        // The child aligns itself to its parent across the line.
+        var child = i, parent = j
+        var y = entry.y - exit.y
+        if !rightToLeft {
+            swap(&child, &parent)
+            y = -y
+        }
+        reverseCursiveMinorOffset(child, newParent: parent, depth: 0)
         positions[child].attachChain = parent - child
         positions[child].attachIsCursive = true
-        positions[child].attachIsMark = false
-        positions[child].yOffset = -y
+        positions[child].yOffset = y
+        // If the parent was attached to the child, separate them (HarfBuzz #2469).
+        if positions[parent].attachChain == -positions[child].attachChain {
+            positions[parent].attachChain = 0
+            positions[parent].yOffset = 0
+        }
+    }
+
+    /// reverse_cursive_minor_offset: if `i` was already attached, reverse its old chain so
+    /// that tree hangs off the new parent.
+    mutating func reverseCursiveMinorOffset(_ i: Int, newParent: Int, depth: Int) {
+        guard depth <= Self.maxNesting else { return }
+        let chain = positions[i].attachChain
+        guard chain != 0, positions[i].attachIsCursive else { return }
+        positions[i].attachChain = 0
+        let j = i + chain
+        guard j >= 0, j < positions.count, j != newParent else { return }
+        reverseCursiveMinorOffset(j, newParent: newParent, depth: depth + 1)
+        positions[j].yOffset = -positions[i].yOffset
+        positions[j].attachChain = -chain
+        positions[j].attachIsCursive = true
     }
 
     // MARK: finishing
 
-    mutating func finishPositions() {
-        // Zero mark widths by GDEF (late), and default ignorables.
-        for i in items.indices {
-            if items[i].glyphClass == .mark {
-                positions[i].xAdvance = 0
-                positions[i].yAdvance = 0
+    mutating func zeroMarkWidths(adjustOffsets: Bool) {
+        for i in items.indices where items[i].isMark {
+            if adjustOffsets {
+                positions[i].xOffset -= positions[i].xAdvance
+                positions[i].yOffset -= positions[i].yAdvance
             }
-            if items[i].defaultIgnorable {
-                positions[i].xAdvance = 0
-                positions[i].yAdvance = 0
-                positions[i].xOffset = 0
-                positions[i].yOffset = 0
-            }
-        }
-        // Propagate attachment offsets (parents first).
-        var done = [Bool](repeating: false, count: items.count)
-        for i in items.indices { propagate(i, &done, depth: 0) }
-        // Hide default ignorables: the space glyph with zero advance (or removed when the font has none).
-        let invisible = font.glyph(for: " ")
-        if invisible != 0 {
-            for i in items.indices where items[i].defaultIgnorable { items[i].glyph = invisible }
-        } else {
-            var k = 0
-            for i in items.indices where !items[i].defaultIgnorable {
-                items[k] = items[i]
-                positions[k] = positions[i]
-                k += 1
-            }
-            items.removeSubrange(k...)
-            positions.removeSubrange(k...)
+            positions[i].xAdvance = 0
+            positions[i].yAdvance = 0
         }
     }
 
-    mutating func propagate(_ i: Int, _ done: inout [Bool], depth: Int) {
-        guard !done[i] else { return }
-        done[i] = true
+    mutating func zeroDefaultIgnorableWidths() {
+        for i in items.indices where items[i].isDefaultIgnorable {
+            positions[i].xAdvance = 0
+            positions[i].yAdvance = 0
+            positions[i].xOffset = 0
+            positions[i].yOffset = 0
+        }
+    }
+
+    /// position_finish_offsets: attached glyphs take the offsets of their parents.
+    mutating func propagateAttachments() {
+        for i in items.indices where positions[i].attachChain != 0 { propagate(i, depth: Self.maxNesting) }
+    }
+
+    mutating func propagate(_ i: Int, depth: Int) {
         let chain = positions[i].attachChain
+        let cursive = positions[i].attachIsCursive
+        positions[i].attachChain = 0
         let j = i + chain
-        guard chain != 0, j >= 0, j < positions.count, depth < 64 else { return }
-        propagate(j, &done, depth: depth + 1)
-        if positions[i].attachIsCursive {
+        guard j >= 0, j < positions.count, depth > 0 else { return }
+        if positions[j].attachChain != 0 { propagate(j, depth: depth - 1) }
+        if cursive {
             positions[i].yOffset += positions[j].yOffset
             return
         }
-        positions[i].xOffset += positions[j].xOffset
-        positions[i].yOffset += positions[j].yOffset
-        if direction == .leftToRight {
-            if j < i { for k in j..<i { positions[i].xOffset -= positions[k].xAdvance; positions[i].yOffset -= positions[k].yAdvance } }
+        positions[i].xOffset += positions[j].xOffset  // y was resolved when the mark attached
+        opsLeft -= abs(i - j)
+        if j < i {
+            if direction == .leftToRight {
+                for k in j..<i {
+                    positions[i].xOffset -= positions[k].xAdvance
+                    positions[i].yOffset -= positions[k].yAdvance
+                }
+            } else {
+                for k in (j + 1)...i {
+                    positions[i].xOffset += positions[k].xAdvance
+                    positions[i].yOffset += positions[k].yAdvance
+                }
+            }
         } else {
-            if j < i { for k in (j + 1)...i { positions[i].xOffset += positions[k].xAdvance; positions[i].yOffset += positions[k].yAdvance } }
+            if direction == .leftToRight {
+                for k in i..<j {
+                    positions[i].xOffset += positions[k].xAdvance
+                    positions[i].yOffset += positions[k].yAdvance
+                }
+            } else {
+                for k in (i + 1)...j {
+                    positions[i].xOffset -= positions[k].xAdvance
+                    positions[i].yOffset -= positions[k].yAdvance
+                }
+            }
+        }
+    }
+
+    /// hb_ot_hide_default_ignorables: the space glyph with zero advance, or removed when the
+    /// font has no space.
+    mutating func hideDefaultIgnorables() {
+        guard items.contains(where: \.isDefaultIgnorable) else { return }
+        let invisible = font.glyph(for: " ")
+        if invisible != 0 {
+            for i in items.indices where items[i].isDefaultIgnorable { items[i].glyph = invisible }
+            return
+        }
+        var i = 0
+        while i < items.count {
+            if items[i].isDefaultIgnorable { deleteGlyph(at: i) } else { i += 1 }
         }
     }
 
@@ -622,8 +997,9 @@ struct ShapingBuffer {
         var out: [ShapedGlyph] = []
         out.reserveCapacity(items.count)
         for (it, p) in zip(items, positions) {
-            out.append(ShapedGlyph(glyph: it.glyph, cluster: it.cluster, xAdvance: p.xAdvance, yAdvance: p.yAdvance, xOffset: p.xOffset, yOffset: p.yOffset))
+            out.append(ShapedGlyph(glyph: it.glyph, cluster: it.cluster, xAdvance: p.xAdvance, yAdvance: p.yAdvance,
+                                   xOffset: p.xOffset, yOffset: p.yOffset))
         }
-        return direction == .rightToLeft ? out.reversed() : out
+        return out
     }
 }

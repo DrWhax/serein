@@ -1,0 +1,62 @@
+// Complex-script shaping on macOS system fonts against HarfBuzz
+// (Tools/gen-system-shaping-fixtures.py). Fonts the machine lacks are skipped; scripts in
+// `required` must match exactly. A per-script report goes to .cache/system-shaping-report.txt.
+
+import Foundation
+import Testing
+@testable import Typography
+
+struct SystemShapingFixtures: Decodable {
+    struct Case: Decodable {
+        let font: String
+        let index: Int
+        let script: String
+        let direction: String
+        let text: String
+        let glyphs: [[Int]]
+    }
+    let cases: [Case]
+
+    static let all: [Case] = {
+        let url = Bundle.module.url(forResource: "shaping-system", withExtension: "json", subdirectory: "Resources")!
+        return try! JSONDecoder().decode(SystemShapingFixtures.self, from: Data(contentsOf: url)).cases
+    }()
+}
+
+@Suite struct SystemFontShapingTests {
+    static let required: Set<String> = ["arab", "hebr", "ethi"]
+
+    @Test func matchesHarfBuzz() throws {
+        var fonts: [String: OpenTypeFont?] = [:]
+        var stats: [String: (pass: Int, fail: Int)] = [:]
+        var failures: [String: [String]] = [:]
+        for c in SystemShapingFixtures.all {
+            let key = "\(c.font)#\(c.index)"
+            if fonts[key] == nil {
+                let bytes = (try? Data(contentsOf: URL(fileURLWithPath: c.font))).map { [UInt8]($0) }
+                fonts[key] = bytes.flatMap { try? OpenTypeFont(bytes: $0, index: c.index) }
+            }
+            guard let font = fonts[key] ?? nil,
+                  let script = Script.allCases.first(where: { "\($0)" == c.script }) else { continue }
+            let request = ShapingRequest(c.text, clusterUnit: .scalars, script: script,
+                                         direction: c.direction == "rtl" ? .rightToLeft : .leftToRight)
+            let actual = Shaper.shape(font, request).map { [Int($0.glyph), $0.cluster, $0.xAdvance, $0.yAdvance, $0.xOffset, $0.yOffset] }
+            let name = "\(c.script) \((c.font as NSString).lastPathComponent)"
+            var s = stats[name] ?? (0, 0)
+            if actual == c.glyphs {
+                s.pass += 1
+            } else {
+                s.fail += 1
+                let first = (0..<min(actual.count, c.glyphs.count)).first(where: { actual[$0] != c.glyphs[$0] }) ?? min(actual.count, c.glyphs.count)
+                let line = "\(c.text.debugDescription) first difference at #\(first)\n  expected \(c.glyphs)\n  got      \(actual)"
+                failures[name, default: []].append(line)
+                if Self.required.contains(c.script) { Issue.record("\(name): \(line)") }
+            }
+            stats[name] = s
+        }
+        var report = stats.sorted(by: { $0.key < $1.key }).map { "\($0.key): \($0.value.pass) pass, \($0.value.fail) fail" }
+        for (name, lines) in failures.sorted(by: { $0.key < $1.key }) { report.append("== \(name)\n" + lines.prefix(3).joined(separator: "\n")) }
+        let out = InHouseFixtures.root.appendingPathComponent(".cache/system-shaping-report.txt")
+        try? report.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+    }
+}

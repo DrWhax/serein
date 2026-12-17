@@ -1,11 +1,12 @@
-// OpenType shaping: code points → positioned glyphs, following HarfBuzz's default shaper
-// (Chromium shapes with HarfBuzz on every platform, so its output is the oracle).
+// OpenType shaping: code points → positioned glyphs, following HarfBuzz 15.2's OpenType
+// shaper (Chromium shapes with HarfBuzz on every platform, so its output is the oracle).
 //
-// Pipeline (hb-ot-shape.cc):
-//   1. form clusters (grapheme clusters), map code points to nominal glyphs (cmap, cmap 14);
-//   2. GDEF glyph classes (or classes synthesised from Unicode general categories);
-//   3. GSUB: the lookups of every enabled feature, in lookup-list order;
-//   4. advances from hmtx; GPOS lookups in order; mark widths zeroed (GDEF, late);
+// Pipeline (hb_ot_shape_internal in hb-ot-shape.cc):
+//   1. Unicode properties, grapheme clusters, native direction, shaper preprocessing;
+//   2. mirroring (RTL), normalisation and nominal glyphs (cmap, cmap 14), masks;
+//   3. GDEF glyph classes (or classes synthesised from Unicode general categories);
+//   4. GSUB lookups stage by stage, with the shaper's pauses (ShapePlan);
+//   5. advances from hmtx; GPOS lookups; mark widths zeroed as the shaper asks;
 //      default ignorables zeroed and hidden; attachment offsets propagated.
 //
 // The text is the untrusted input. Work is bounded: the buffer may grow to 32× the input
@@ -31,13 +32,15 @@ public struct ShapingRequest: Sendable {
     /// One cluster value per scalar (for example its UTF-16 offset); clusters are merged to the
     /// smallest value across each grapheme cluster and each ligature.
     public var clusters: [Int]
-    public var script: FontTag
+    public var script: Script
     public var language: FontTag?
     public var direction: TextDirection
     /// Feature overrides: 0 disables a default feature, n ≥ 1 enables one (alternate n).
     public var features: [FontTag: Int]
+    /// The text starts a paragraph: a leading combining mark gets a dotted circle (hb BOT).
+    public var beginningOfText = false
 
-    public init(scalars: [Unicode.Scalar], clusters: [Int], script: FontTag = FontTag("latn"), language: FontTag? = nil,
+    public init(scalars: [Unicode.Scalar], clusters: [Int], script: Script = .latn, language: FontTag? = nil,
                 direction: TextDirection = .leftToRight, features: [FontTag: Int] = [:]) {
         self.scalars = scalars
         self.clusters = clusters
@@ -50,7 +53,7 @@ public struct ShapingRequest: Sendable {
     /// Clusters are UTF-16 offsets (`.utf16`) or UTF-8 offsets (`.utf8`, as hb-shape reports).
     public enum ClusterUnit: Sendable { case utf16, utf8, scalars }
 
-    public init(_ text: String, clusterUnit: ClusterUnit = .utf16, script: FontTag = FontTag("latn"), language: FontTag? = nil,
+    public init(_ text: String, clusterUnit: ClusterUnit = .utf16, script: Script = .latn, language: FontTag? = nil,
                 direction: TextDirection = .leftToRight, features: [FontTag: Int] = [:]) {
         var scalars: [Unicode.Scalar] = []
         var clusters: [Int] = []
@@ -69,51 +72,177 @@ public struct ShapingRequest: Sendable {
 }
 
 public enum Shaper {
-    /// Features HarfBuzz turns on for horizontal text with the default shaper.
-    static let defaultSubstitutionFeatures = ["rvrn", "ltra", "ltrm", "ccmp", "locl", "rlig", "rclt", "calt", "clig", "liga"].map(FontTag.init)
-    static let rtlSubstitutionFeatures = ["rtla", "rtlm"].map(FontTag.init)
-    static let defaultPositioningFeatures = ["kern", "mark", "mkmk", "curs", "dist", "abvm", "blwm"].map(FontTag.init)
-
     public static func shape(_ font: OpenTypeFont, _ request: ShapingRequest) -> [ShapedGlyph] {
-        var buffer = ShapingBuffer(font: font, request: request)
-        buffer.mapGlyphs()
-        if let gsub = font.gsub {
-            let defaults = defaultSubstitutionFeatures.filter { request.direction == .leftToRight || ($0 != FontTag("ltra") && $0 != FontTag("ltrm")) }
-                + (request.direction == .rightToLeft ? rtlSubstitutionFeatures : [])
-            for (index, value) in gsub.plan(script: request.script, language: request.language, defaults: defaults, overrides: request.features) {
-                buffer.applySubstitution(gsub, lookup: index, value: value)
+        let plan = ShapePlan(font: font, script: request.script, direction: request.direction,
+                             language: request.language, features: request.features)
+        return shape(plan, request)
+    }
+
+    static func shape(_ plan: ShapePlan, _ request: ShapingRequest) -> [ShapedGlyph] {
+        let font = plan.font
+        let target = request.direction
+        var buffer = ShapingBuffer(font: font, direction: target, inputLength: request.scalars.count)
+        let clusters = request.clusters.count == request.scalars.count ? request.clusters : Array(0..<request.scalars.count)
+        buffer.items = zip(request.scalars, clusters).map { GlyphInfo(codepoint: $0.value, cluster: $1) }
+        setUnicodeProperties(&buffer, globalMask: plan.map.globalMask)
+        if request.beginningOfText { insertDottedCircle(&buffer) }
+        for g in buffer.graphemes() { buffer.mergeClusters(g) }
+        ensureNativeDirection(&buffer, script: request.script)
+        plan.shaper.preprocessText(plan, &buffer)
+
+        // Substitution.
+        if target == .rightToLeft {
+            for i in buffer.items.indices {
+                let u = buffer.items[i].codepoint
+                if let m = Unicode.Scalar(u)?.mirrored, m != u, buffer.nominalGlyph(m) != nil {
+                    buffer.items[i].codepoint = m
+                } else {
+                    buffer.items[i].mask |= plan.rtlmMask
+                }
             }
         }
+        buffer.normalize(plan)
+        setupMasks(plan, &buffer)
+        for i in buffer.items.indices {
+            buffer.items[i].glyphClass = GlyphInfo.layoutClass(font.gdef.glyphClass(buffer.items[i].glyph))
+            buffer.items[i].ligatureID = 0
+            buffer.items[i].isLigatureBase = false
+            buffer.items[i].ligatureComponentRaw = 0
+        }
+        if plan.fallbackGlyphClasses {
+            for i in buffer.items.indices {
+                let it = buffer.items[i]
+                buffer.items[i].glyphClass = it.generalCategory != .nonspacingMark || it.isDefaultIgnorable ? .base : .mark
+            }
+        }
+        plan.substitute(&buffer)
+
+        // Positioning (hb_ot_position).
         buffer.setAdvances()
-        if let gpos = font.gpos {
-            for (index, value) in gpos.plan(script: request.script, language: request.language, defaults: defaultPositioningFeatures, overrides: request.features) {
-                buffer.applyPositioning(gpos, lookup: index, value: value)
-            }
-        }
-        buffer.finishPositions()
+        fallbackSpaces(&buffer)
+        let adjustOffsets = plan.adjustMarkPositioningWhenZeroing && buffer.direction == .leftToRight
+        if plan.zeroMarks && plan.shaper.zeroWidthMarks == .byGDEFEarly { buffer.zeroMarkWidths(adjustOffsets: adjustOffsets) }
+        if plan.applyGPOS { plan.position(&buffer) }
+        if plan.zeroMarks && plan.shaper.zeroWidthMarks == .byGDEFLate { buffer.zeroMarkWidths(adjustOffsets: adjustOffsets) }
+        buffer.zeroDefaultIgnorableWidths()
+        buffer.propagateAttachments()
+        if buffer.direction == .rightToLeft { buffer.reverse() }
+
+        // hb_ot_substitute_post.
+        buffer.hideDefaultIgnorables()
+        plan.shaper.postprocessGlyphs(plan, &buffer)
         return buffer.output()
     }
-}
 
-extension LayoutTable {
-    /// The lookups to apply, in lookup-list order, with the feature value that enabled each.
-    func plan(script: FontTag, language: FontTag?, defaults: [FontTag], overrides: [FontTag: Int]) -> [(Int, Int)] {
-        let s = scripts[script] ?? scripts[FontTag("DFLT")] ?? scripts[FontTag("dflt")] ?? scripts[FontTag("latn")]
-        guard let s, let langSys = language.flatMap({ s.languages[$0] }) ?? s.defaultLangSys else { return [] }
-        var wanted: [FontTag: Int] = [:]
-        for tag in defaults { wanted[tag] = 1 }
-        for (tag, value) in overrides { wanted[tag] = value }
-        var values: [Int: Int] = [:]
-        func add(_ featureIndex: Int, required: Bool) {
-            guard featureIndex >= 0, featureIndex < features.count else { return }
-            let f = features[featureIndex]
-            let value = required ? 1 : (wanted[f.tag] ?? 0)
-            guard value > 0 else { return }
-            for l in f.lookups where l < lookups.count { values[l] = max(values[l] ?? 0, value) }
+    /// hb_set_unicode_props: continuations (marks, emoji modifiers, regional-indicator pairs,
+    /// ZWJ and the pictograph after it, tags, half-width voicing marks).
+    static func setUnicodeProperties(_ buffer: inout ShapingBuffer, globalMask: UInt32) {
+        var i = 0
+        let count = buffer.items.count
+        while i < count {
+            buffer.items[i].mask = globalMask
+            let it = buffer.items[i]
+            defer { i += 1 }
+            guard it.codepoint >= 0x80 else { continue }
+            switch it.generalCategory {
+            case .lowercaseLetter, .uppercaseLetter, .titlecaseLetter, .otherLetter, .spaceSeparator: continue
+            default: break
+            }
+            let u = it.codepoint
+            if it.generalCategory == .modifierSymbol && (0x1F3FB...0x1F3FF).contains(u) {
+                buffer.items[i].continuation = true
+            } else if i > 0 && (0x1F1E6...0x1F1FF).contains(u) {
+                let p = buffer.items[i - 1]
+                if (0x1F1E6...0x1F1FF).contains(p.codepoint) && !p.continuation { buffer.items[i].continuation = true }
+            } else if it.isZWJ {
+                buffer.items[i].continuation = true
+                if i + 1 < count, CharacterProperties(buffer.items[i + 1].codepoint).isExtendedPictographic {
+                    i += 1
+                    buffer.items[i].mask = globalMask
+                    buffer.items[i].continuation = true
+                }
+            } else if (0xFF9E...0xFF9F).contains(u) || (0xE0020...0xE007F).contains(u) {
+                buffer.items[i].continuation = true
+            }
         }
-        if let r = langSys.requiredFeature { add(r, required: true) }
-        for f in langSys.features { add(f, required: false) }
-        return values.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
+
+    static func insertDottedCircle(_ buffer: inout ShapingBuffer) {
+        guard let first = buffer.items.first, first.isUnicodeMark, buffer.nominalGlyph(0x25CC) != nil else { return }
+        var dc = GlyphInfo(codepoint: 0x25CC, cluster: first.cluster)
+        dc.mask = first.mask
+        buffer.items.insert(dc, at: 0)
+    }
+
+    /// hb_ensure_native_direction: shape right-to-left scripts in their own direction (and
+    /// reverse back after positioning); digits-only runs of those scripts stay left to right.
+    static func ensureNativeDirection(_ buffer: inout ShapingBuffer, script: Script) {
+        // hb_script_get_horizontal_direction: Old Hungarian, Old Italic, Runic and Tifinagh go
+        // either way.
+        var native: TextDirection? = script.isRightToLeft ? .rightToLeft : .leftToRight
+        if [.hung, .ital, .runr, .tfng].contains(script) { native = nil }
+        if native == .rightToLeft && buffer.direction == .leftToRight {
+            var number = false, letter = false, regional = false
+            for it in buffer.items {
+                switch it.generalCategory {
+                case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: letter = true
+                case .decimalNumber: number = true
+                default: if (0x1F1E6...0x1F1FF).contains(it.codepoint) { regional = true }
+                }
+                if letter { break }
+            }
+            if (number || regional) && !letter { native = .leftToRight }
+        }
+        if let native, native != buffer.direction {
+            buffer.reverseGraphemes()
+            buffer.direction = native
+        }
+    }
+
+    /// hb_ot_shape_setup_masks: automatic fractions, then the shaper's masks.
+    static func setupMasks(_ plan: ShapePlan, _ buffer: inout ShapingBuffer) {
+        if plan.hasFrac && buffer.items.contains(where: { $0.codepoint == 0x2044 }) {
+            let forward = buffer.direction == .leftToRight
+            let pre = forward ? plan.numrMask | plan.fracMask : plan.fracMask | plan.dnomMask
+            let post = forward ? plan.fracMask | plan.dnomMask : plan.numrMask | plan.fracMask
+            var i = 0
+            while i < buffer.items.count {
+                if buffer.items[i].codepoint == 0x2044 {
+                    var start = i, end = i + 1
+                    while start > 0 && buffer.items[start - 1].generalCategory == .decimalNumber { start -= 1 }
+                    while end < buffer.items.count && buffer.items[end].generalCategory == .decimalNumber { end += 1 }
+                    if start != i && end != i + 1 {
+                        for j in start..<i { buffer.items[j].mask |= pre }
+                        buffer.items[i].mask |= plan.fracMask
+                        for j in (i + 1)..<end { buffer.items[j].mask |= post }
+                        i = end - 1
+                    }
+                }
+                i += 1
+            }
+        }
+        plan.shaper.setupMasks(plan, &buffer)
+    }
+
+    /// _hb_ot_shape_fallback_spaces: widths for spaces drawn with the ASCII space glyph.
+    static func fallbackSpaces(_ buffer: inout ShapingBuffer) {
+        let em = buffer.font.unitsPerEm
+        for i in buffer.items.indices where buffer.items[i].generalCategory == .spaceSeparator && !buffer.items[i].ligated {
+            switch buffer.items[i].spaceFallback {
+            case .none, .space: break
+            case .em(let n): buffer.positions[i].xAdvance = (em + n / 2) / n
+            case .fourEm18: buffer.positions[i].xAdvance = em * 4 / 18
+            case .figure:
+                if let g = (UInt32(0x30)...0x39).compactMap({ u in buffer.nominalGlyph(u) }).first {
+                    buffer.positions[i].xAdvance = buffer.font.advance(g)
+                }
+            case .punctuation:
+                if let g = buffer.nominalGlyph(0x2E) ?? buffer.nominalGlyph(0x2C) {
+                    buffer.positions[i].xAdvance = buffer.font.advance(g)
+                }
+            case .narrow: buffer.positions[i].xAdvance /= 2
+            }
+        }
     }
 }
 
