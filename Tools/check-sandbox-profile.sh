@@ -34,7 +34,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/App/SignalSafe/.build/Serein.app"
-services="SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalCalling SignalMessageParser"
+services="SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalCalling SignalMessageParser SignalUpdateChecker"
 for s in $services; do
   [ -d "$app/Contents/XPCServices/$s.xpc" ] || { echo "error: build the app first (Tools/build-app.sh)" >&2; exit 1; }
 done
@@ -77,7 +77,7 @@ PLIST
 host="$work/ProbeHost.app"
 makehost "$host" org.signalsafe.SignalSafe
 probes=""
-for profile in SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalCalling SignalMessageParser Serein; do
+for profile in SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalCalling SignalMessageParser SignalUpdateChecker Serein; do
   id="org.signalsafe.sandbox-probe.$profile"
   xpc="$host/Contents/XPCServices/Probe$profile.xpc"
   mkdir -p "$xpc/Contents/MacOS"
@@ -212,6 +212,7 @@ audio, hear = "start the audio input", "hear the microphone"
 udp = {"send udp", "bind a udp port"}
 must = {"SignalMediaDecoder": {offline}, "SignalLinkPreviewParser": {offline}, "SignalMessageParser": {offline}, "SignalVoiceNoteEncoder": {online, audio},
         "SignalLinkPreviewFetcher": {"https to the web", online}, "SignalGifSearch": {"https to the web", online},
+        "SignalUpdateChecker": {"https to the web", online},
         "SignalCalling": {"https to the web", online, audio} | udp,
         "Serein": {"https to the web", "write its container"}}
 system = {"read a system file", "read /etc/hosts"}
@@ -223,6 +224,7 @@ mach = "look up a Mach service"
 # calling service uses trustd to authenticate TURN over TLS.
 may = {"SignalMediaDecoder": {online}, "SignalLinkPreviewParser": {online}, "SignalMessageParser": {online}, "SignalVoiceNoteEncoder": system | {hear},
        "SignalLinkPreviewFetcher": system | {"send udp", audio}, "SignalGifSearch": system | {"send udp", audio},
+       "SignalUpdateChecker": system | {"send udp", audio},
        "SignalCalling": system | {hear},
        "Serein": system | udp | {mach, audio, "open an IOKit device", "tcp to 127.0.0.1", "send udp to 127.0.0.1", "list /Users", "write preferences"}}
 

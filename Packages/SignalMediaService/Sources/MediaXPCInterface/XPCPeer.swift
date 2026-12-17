@@ -28,6 +28,8 @@ public enum XPCPeer: String, Sendable, CaseIterable {
     case calling
     /// SignalMessageParser.xpc.
     case messageParser = "messages"
+    /// SignalUpdateChecker.xpc.
+    case updates
 
     public static let infoKey = "SereinXPCPeers"
     public static let sameTeamKey = "SereinXPCSameTeam"

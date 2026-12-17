@@ -8,6 +8,8 @@
 # Signing follows Tools/make-installer.sh: ad-hoc unless SEREIN_SIGN_IDENTITY is set (an
 # ad-hoc build opens on other Macs only after `xattr -dr com.apple.quarantine Serein.app`);
 # NOTARY_PROFILE also notarises. Uploading needs gh authenticated (GH_TOKEN in Actions).
+# SEREIN_UPDATE_REPOSITORY and SEREIN_UPDATE_ROOT (Tools/build-app.sh) turn on the update check;
+# then Tools/update-manifest.sh <tag> writes the release's manifest for the TUF repository.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 tag=${1:?usage: Tools/release-binary.sh <tag> [--no-upload]}

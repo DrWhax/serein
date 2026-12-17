@@ -419,6 +419,17 @@ struct RootView: View {
         // The idle-primary-device banners (`getServerAlertToShow`).
         var dialogs = LeftPaneDialogs()
         dialogs.serverAlert = session.serverAlertBanner(model.navTabsCollapsed ? .narrow : .wide)
+        #if os(macOS)
+        let updates = model.updates
+        if let type = updates.dialogType, let m = updates.manifest {
+            dialogs.hasUpdateDialog = true
+            dialogs.renderUpdateDialog = { breakpoint in
+                AnyView(DialogUpdate(containerWidthBreakpoint: breakpoint, dialogType: type, downloadSize: m.length, version: m.version,
+                                     currentVersion: updates.current?.description ?? "", dismissDialog: { updates.snooze() },
+                                     snoozeUpdate: { updates.snooze() }, startUpdate: { updates.startUpdate() }))
+            }
+        }
+        #endif
         return LeftPane(helper: helper, context: context, dialogs: dialogs,
                         preferredLeftPaneWidth: model.preferredLeftPaneWidth,
                         savePreferredLeftPaneWidth: { model.preferredLeftPaneWidth = $0 },

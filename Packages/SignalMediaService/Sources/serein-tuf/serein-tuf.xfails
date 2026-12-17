@@ -1,0 +1,5 @@
+# tuf-conformance expected failures for serein-tuf (Tools/tuf-conformance.sh).
+# Serein's repository uses ECDSA (P-384, or P-256) keys; RSA and ML-DSA are not implemented.
+test_keytype_and_scheme[rsa/rsassa-pss-sha256]
+test_rsa_keytype_and_scheme
+test_mldsa_keytype_and_scheme

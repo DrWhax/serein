@@ -73,6 +73,7 @@ install_name_tool -add_rpath "@executable_path/../Frameworks" "$bin"
 #   SignalCalling.xpc            Swift calling engine (outgoing network, microphone, no files)
 #   SignalMessageParser.xpc      decrypted messages, contact-sync records, sticker manifests, backups (no keys,
 #                                network, files), parsed by a SignalMessageParserChild process per session
+#   SignalUpdateChecker.xpc      the TUF update check and release download (outgoing network only)
 svcpkg="$root/Packages/SignalMediaService"
 sign="${SEREIN_SIGN_IDENTITY:--}"
 # Who may talk to whom (MediaXPCInterface/XPCPeer.swift): every bundle gets every component's
@@ -101,8 +102,9 @@ peers="  <key>SereinXPCPeers</key>
     <key>voice</key><string>org.signalsafe.SignalVoiceNoteEncoder</string>
     <key>calling</key><string>org.signalsafe.SignalCalling</string>
     <key>messages</key><string>org.signalsafe.SignalMessageParser</string>
+    <key>updates</key><string>org.signalsafe.SignalUpdateChecker</string>
   </dict>$sameteam"
-services="SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalCalling SignalMessageParser"
+services="SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalCalling SignalMessageParser SignalUpdateChecker"
 service() {   # name product [extra Info.plist lines] [package directory] [Swift build options ...]
   name=$1 product=$2 extra=${3:-} spkg=${4:-$svcpkg}
   if [ "$#" -ge 4 ]; then shift 4; else shift "$#"; fi
@@ -152,6 +154,7 @@ service SignalGifSearch SignalGifSearchService '  <key>NSAppTransportSecurity</k
       </dict>
     </dict>
   </dict>'
+service SignalUpdateChecker SignalUpdateCheckerService
 # The keyless message parser (SignalCore's package: it reads Signal's protobufs), and the child
 # it starts for each session, next to it. The child has no entitlements: the kernel gives it the
 # service's sandbox as it starts, and it checks that before reading anything. (App Sandbox's
@@ -203,16 +206,18 @@ done
 # Each process holds only its own parsers. Swift symbols name their module ($s<length><name>).
 general_decoders='8ImagePNG|9ImageJPEG|8ImageGIF|9ImageWebP|8ImageBMP|9ImageTIFF|12ContainerMP4|9VideoH264|9VideoHEVC|8VideoAV1|9ImageHEIF|8AudioAAC|8AudioMP3|18SignalMediaDecoder'
 decoders="$general_decoders|8VideoVP8|8VideoVP9"
-web='8WebFetch|18LinkPreviewFetcher|9GifSearch'
+web='8WebFetch|18LinkPreviewFetcher|9GifSearch|11UpdateCheck|9TUFClient'
 links() {   # binary pattern message
   if nm "$1" | grep -E "\\\$s($2)" >/dev/null; then echo "error: $3" >&2; exit 1; fi
 }
 links "$xpc/Contents/MacOS/SignalMediaDecoder" "8HTMLMeta|17LinkPreviewParser|$web|16VoiceNoteService" "HTML parser, web client or recorder linked into the media decoder"
 links "$lpxpc/Contents/MacOS/SignalLinkPreviewParser" "$decoders|$web" "media decoders or web client linked into the link-preview parser"
-links "$app/Contents/XPCServices/SignalLinkPreviewFetcher.xpc/Contents/MacOS/SignalLinkPreviewFetcher" "$decoders|8HTMLMeta|9GifSearch" \
+links "$app/Contents/XPCServices/SignalLinkPreviewFetcher.xpc/Contents/MacOS/SignalLinkPreviewFetcher" "$decoders|8HTMLMeta|9GifSearch|11UpdateCheck|9TUFClient" \
   "decoders, HTML parser or GIF search linked into the link-preview fetcher"
-links "$app/Contents/XPCServices/SignalGifSearch.xpc/Contents/MacOS/SignalGifSearch" "$decoders|8HTMLMeta|18LinkPreviewFetcher" \
-  "decoders, HTML parser or link-preview fetcher linked into the GIF service"
+links "$app/Contents/XPCServices/SignalGifSearch.xpc/Contents/MacOS/SignalGifSearch" "$decoders|8HTMLMeta|18LinkPreviewFetcher|11UpdateCheck|9TUFClient" \
+  "decoders, HTML parser, link-preview fetcher or update check linked into the GIF service"
+links "$app/Contents/XPCServices/SignalUpdateChecker.xpc/Contents/MacOS/SignalUpdateChecker" "$decoders|8HTMLMeta|18LinkPreviewFetcher|9GifSearch|16VoiceNoteService|10SignalCore|15LibSignalClient" \
+  "decoders, HTML parser, other web clients, recorder or SignalCore linked into the update checker"
 # The voice-note encoder links the MP3 module (its encoder) and nothing else that reads media.
 links "$app/Contents/XPCServices/SignalVoiceNoteEncoder.xpc/Contents/MacOS/SignalVoiceNoteEncoder" \
   "8VideoVP9|8VideoVP8|8ImagePNG|9ImageJPEG|8ImageGIF|9ImageWebP|8ImageBMP|9ImageTIFF|12ContainerMP4|9VideoH264|9VideoHEVC|8VideoAV1|9ImageHEIF|8AudioAAC|18SignalMediaDecoder|8HTMLMeta|$web" \
@@ -236,7 +241,7 @@ if codesign -d --entitlements - "$parserxpc/Contents/MacOS/SignalMessageParserCh
   echo "error: the parser child has entitlements" >&2; exit 1
 fi
 # The calling backend belongs in the calling service.
-for name in SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalMessageParser; do
+for name in SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalMessageParser SignalUpdateChecker; do
   links "$app/Contents/XPCServices/$name.xpc/Contents/MacOS/$name" "13RingRTCNative|11CallService|12SwiftCalling|26SwiftCallingServiceAdapter" "calling backend linked into $name"
 done
 # The app neither decodes nor fetches or parses web content, nor runs ringrtc or the recorder:
@@ -260,6 +265,27 @@ fi
 [ -f "$pkg/Resources/Sounds/pop.wav" ] || "$root/Tools/gen-sounds.sh" >/dev/null
 mkdir -p "$app/Contents/Library/Sounds"
 cp "$pkg"/Resources/Sounds/*.wav "$app/Contents/Library/Sounds/"
+# The update check (docs/updates.md), only in builds for the dmg channel: SEREIN_UPDATE_REPOSITORY
+# (the TUF repository's base URL: https, ending in /, with metadata/ and targets/ under it) and
+# SEREIN_UPDATE_ROOT (its trusted root.json, bundled as Resources/update-root.json). Optional:
+# SEREIN_UPDATE_TARGET (the release manifest's target path) and SEREIN_UPDATE_DOWNLOAD_PREFIX
+# (where disk images may come from). Without them the app never checks (MacPorts, local builds).
+updates_plist=""
+if [ -n "${SEREIN_UPDATE_REPOSITORY:-}" ]; then
+  case "$SEREIN_UPDATE_REPOSITORY" in
+    https://*/) ;;
+    *) echo "error: SEREIN_UPDATE_REPOSITORY must be an https URL ending in /" >&2; exit 1 ;;
+  esac
+  update_root=${SEREIN_UPDATE_ROOT:-}
+  [ -f "$update_root" ] || { echo "error: SEREIN_UPDATE_ROOT must name the repository's trusted root.json" >&2; exit 1; }
+  cp "$update_root" "$app/Contents/Resources/update-root.json"
+  updates_plist="  <key>SereinUpdates</key>
+  <dict>
+    <key>repository</key><string>$SEREIN_UPDATE_REPOSITORY</string>
+    <key>target</key><string>${SEREIN_UPDATE_TARGET:-macos-arm64/stable.json}</string>
+    <key>downloadPrefix</key><string>${SEREIN_UPDATE_DOWNLOAD_PREFIX:-https://github.com/DrWhax/serein/releases/download/}</string>
+  </dict>"
+fi
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -278,6 +304,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 $peers
+$updates_plist
   <key>NSSupportsAutomaticTermination</key><false/>
   <!-- Upstream's usage strings (package.json mac.extendInfo), with the app's name. -->
   <key>NSCameraUsageDescription</key><string>Serein uses your camera for video calling.</string>

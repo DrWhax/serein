@@ -33,6 +33,8 @@ import SignalUI
     // macOS integration (SignalSafeSystem): settings drive the services directly.
     let displaySleep = PreventDisplaySleepService()
     #if os(macOS)
+    /// The update check (docs/updates.md); off in builds without `SereinUpdates`.
+    let updates = UpdateController()
     let contentProtection = ContentProtectionController(enabled: UserDefaults.standard.bool(forKey: "hasContentProtection"))
     /// Privacy → Screen security (`setContentProtection` on every window).
     var hasContentProtection = UserDefaults.standard.bool(forKey: "hasContentProtection") {

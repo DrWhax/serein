@@ -251,12 +251,19 @@ struct SettingsTab: View {
             s.deviceName = Host.current().localizedName ?? ""
             s.isAutoLaunchSupported = model.openAtLogin != nil
             s.hasAutoLaunch = model.openAtLogin
-            s.isAutoDownloadUpdatesSupported = false    // no auto-updater (user decision)
+            #if os(macOS)
+            // The TUF update check (docs/updates.md): only in builds for the dmg channel.
+            s.isAutoDownloadUpdatesSupported = model.updates.isSupported
+            s.hasAutoDownloadUpdate = model.updates.autoDownload
+            #else
+            s.isAutoDownloadUpdatesSupported = false
+            #endif
             return s
         } set: { s in
             #if os(macOS)
             #if os(macOS)
             if let on = s.hasAutoLaunch, on != model.openAtLogin { model.setOpenAtLogin(on) }
+            if model.updates.isSupported, s.hasAutoDownloadUpdate != model.updates.autoDownload { model.updates.autoDownload = s.hasAutoDownloadUpdate }
             #endif
             #endif
         }

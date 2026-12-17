@@ -34,6 +34,7 @@ import SwiftUI
         model.applyTheme()
         createWindow()
         session.start()
+        model.updates.start()
         installKeyboardShortcuts()
         wireNotifications()
         model.contentProtection.setEnabled(model.hasContentProtection)

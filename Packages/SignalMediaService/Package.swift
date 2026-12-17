@@ -33,6 +33,10 @@ let package = Package(
         .library(name: "VoiceNoteEncoder", targets: ["VoiceNoteEncoder"]),
         .library(name: "VoiceNoteService", targets: ["VoiceNoteService"]),
         .executable(name: "SignalVoiceNoteEncoderService", targets: ["SignalVoiceNoteEncoderService"]),
+        .library(name: "TUFClient", targets: ["TUFClient"]),
+        .executable(name: "serein-tuf", targets: ["serein-tuf"]),
+        .library(name: "UpdateCheck", targets: ["UpdateCheck"]),
+        .executable(name: "SignalUpdateCheckerService", targets: ["SignalUpdateCheckerService"]),
     ],
     dependencies: [.package(path: "../SignalCodecs"), .package(path: "../SignalText")],
     targets: [
@@ -92,6 +96,14 @@ let package = Package(
         // SignalGifSearch.xpc: Giphy through Signal's content proxy (JSON decoded there).
         .target(name: "GifSearch", dependencies: ["MediaXPCInterface", "WebFetch"], swiftSettings: strict),
         .executableTarget(name: "SignalGifSearchService", dependencies: ["GifSearch", "MediaXPCInterface", "WebFetch"], swiftSettings: strict),
+        // The update check (docs/updates.md): TUF metadata and its signatures, parsed and
+        // checked without Foundation's JSON. serein-tuf runs it for tuf-conformance.
+        .target(name: "TUFClient", swiftSettings: strict),
+        .executableTarget(name: "serein-tuf", dependencies: ["TUFClient"], exclude: ["serein-tuf.xfails"], swiftSettings: strict),
+        // SignalUpdateChecker.xpc: TUF refresh, release manifest and download; no other parsers.
+        .target(name: "UpdateCheck", dependencies: ["TUFClient", "MediaXPCInterface", "WebFetch"], swiftSettings: strict),
+        .executableTarget(name: "SignalUpdateCheckerService", dependencies: ["UpdateCheck", "MediaXPCInterface", "WebFetch"], swiftSettings: strict),
+        .testTarget(name: "TUFClientTests", dependencies: ["TUFClient", "UpdateCheck", "MediaXPCInterface", "WebFetch"], swiftSettings: memorySafety),
         .testTarget(name: "SignalMediaDecoderTests",
                     dependencies: ["SignalMediaDecoder", "MediaXPCInterface", "VoiceNoteEncoder", "VoiceNoteService", "LinkPreviewParser", "LinkPreviewFetcher", "GifSearch", "WebFetch",
                                    .product(name: "EncodePNG", package: "SignalCodecs"),
@@ -105,7 +117,7 @@ let package = Package(
 #if os(Linux)
 // Map imports in these consumers only. Crypto itself builds its normal Linux implementation.
 package.dependencies.append(.package(url: "https://github.com/apple/swift-crypto.git", exact: "5.1.1"))
-let cryptoConsumers: Set<String> = ["MediaXPCInterface", "SignalMediaDecoderTests"]
+let cryptoConsumers: Set<String> = ["MediaXPCInterface", "SignalMediaDecoderTests", "TUFClient", "TUFClientTests"]
 for target in package.targets where cryptoConsumers.contains(target.name) {
     target.dependencies.append(.product(name: "Crypto", package: "swift-crypto"))
     target.swiftSettings?.append(.unsafeFlags(["-module-alias", "CryptoKit=Crypto"]))

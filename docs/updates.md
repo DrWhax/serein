@@ -4,8 +4,10 @@ How Serein finds, verifies and installs new versions. One TUF repository, run by
 truth for every platform. Each platform keeps its own installer, and a second check that does not
 depend on TUF stands behind it.
 
-Status: design only. Nothing here is built yet. `update-check.serein.example` is a placeholder; we
-do not have the domain.
+Status: the TUF client, the macOS update checker service and stage 1 in the app (check and
+notify) are built (branch `macos-updates`). The TUF repository, its keys and hosting are not set
+up yet (see "GitHub setup"). `update-check.serein.example` is a placeholder; we do not have the
+domain.
 
 ## Where we are now
 
@@ -14,9 +16,9 @@ do not have the domain.
 - MacPorts builds from source with `macports/aqua/serein/Portfile`, pinned to the release commit.
 - Linux builds from source (`Tools/linux/build-desktop.sh`). There is no package yet.
 - Windows is being ported (QtSwiftUI first).
-- The app has no updater. `SettingsTab.swift` sets `isAutoDownloadUpdatesSupported = false`.
-  `SignalUI/Components/DialogUpdate.swift` is ported with all of upstream's states but is not used,
-  and its download links still point at signal.org.
+- Before this work the app had no updater. `SignalUI/Components/DialogUpdate.swift` was ported
+  with all of upstream's states but unused; its "cannot update" links still point at signal.org
+  (stage 1 never shows those states).
 - `Tools/make-installer.sh` already signs with a Developer ID (`SEREIN_SIGN_IDENTITY`) and notarises
   (`NOTARY_PROFILE`), but we have no Developer ID.
 
@@ -47,10 +49,12 @@ machine. Reproducible builds are a separate project.
 | MacPorts | Portfile | `port upgrade` | Portfile checksums |
 | Flathub (maybe later) | Flatpak | Flathub | Flathub's key |
 
-The in-app updater runs only in builds made for a TUF channel. MacPorts and Flathub builds have it
-compiled out or switched off: `release-binary.sh` writes `SereinUpdateChannel = dmg` into Info.plist,
-the Flatpak manifest and the MSIX build set their own value, and a build without the key never
-checks.
+The in-app updater runs only in builds made for a TUF channel. On macOS, `Tools/build-app.sh`
+writes a `SereinUpdates` dictionary into Info.plist (repository URL, target path, download prefix)
+and bundles the trusted root as `Resources/update-root.json`, but only when
+`SEREIN_UPDATE_REPOSITORY` and `SEREIN_UPDATE_ROOT` are set. A build without them (MacPorts, local
+builds) never checks and hides the setting. The Flatpak manifest and the MSIX build will set their
+own configuration.
 
 ## The TUF repository
 
@@ -78,43 +82,46 @@ under `update-check.serein.example`.
 
 ### Algorithm: P-384
 
-Plan: ECDSA P-384 with SHA-384 (`ecdsa-sha2-nistp384`) for every key.
+ECDSA P-384 with SHA-384 (`ecdsa-sha2-nistp384`) for the YubiKeys: tuf-on-ci's YubiKey guide
+generates `eccp384` keys in a PIV slot, and its signer supports them.
 
 - macOS: CryptoKit `P384.Signing`.
 - Linux and Windows: swift-crypto `P384.Signing`. We already use swift-crypto 5.1.1 on Linux.
-- YubiKey PIV supports P-384 keys.
+- The client also accepts P-256 and Ed25519, so the online key can be whatever the chosen KMS
+  offers (cloud KMSs offer P-256 and P-384 signing keys).
 
-To check before we commit to it: that tuf-on-ci's YubiKey signer and its KMS signer both accept
-`ecdsa-sha2-nistp384`, and that the KMS we choose offers P-384. If either does not, fall back to
-P-256 (`ecdsa-sha2-nistp256`); the client code is the same apart from the curve.
+### Targets: release manifests
 
-### Targets
-
-One entry per build, with custom fields the client reads after the signature checks pass:
+tuf-on-ci computes target hashes from files committed to its repository, and GitHub Pages limits
+a site to 1 GB. A 60 MB disk image per release does not fit there. So each TUF target is a small
+JSON manifest per platform and channel, and the manifest names the build:
 
 ```json
-"Serein-0.3.0-macos-arm64.dmg": {
-  "length": 98765432,
-  "hashes": { "sha256": "…", "sha384": "…" },
-  "custom": { "version": "0.3.0", "platform": "macos", "arch": "arm64", "minOS": "27.0", "channel": "stable" }
-},
-"Serein-0.3.0-windows-x64.msix": { … "custom": { "platform": "windows", "arch": "x64", … } },
-"flatpak/x86_64/stable": {
-  "length": 0, "hashes": { "sha256": "<ostree commit checksum>" },
-  "custom": { "version": "0.3.0", "platform": "linux", "arch": "x86_64", "ostreeRef": "app/<app-id>/x86_64/stable" }
+// targets/macos-arm64/stable.json
+{
+  "version": "0.3.0",
+  "minimumSystemVersion": "27.0",
+  "url": "https://github.com/DrWhax/serein/releases/download/v0.3.0/Serein-0.3.0.dmg",
+  "length": 62903977,
+  "sha256": "…",
+  "releaseNotes": "https://github.com/DrWhax/serein/releases/tag/v0.3.0"
 }
 ```
 
-For Flatpak the target is not a file to download. It names the OSTree commit, and that commit's
-checksum covers every file in the build.
+TUF verifies the manifest (signature chain, length, hash). The manifest's length and SHA-256 then
+pin the disk image, which stays on GitHub releases. This is as strong as listing the image itself.
+`Tools/update-manifest.sh <tag>` writes it from `dist/`.
+
+The same pattern works for the other platforms: `windows-x64/stable.json` names an MSIX, and
+`linux-x86_64/stable.json` names an OSTree commit (whose checksum covers every file in the build).
 
 A beta channel can later be a delegated targets role, with its own key.
 
 ## The client
 
-A new Swift package module (working name `UpdateCheck`). It is a parser of untrusted input, so it
-follows the project rules: a strict grammar-style parser, no `unsafe`, no C dependencies beyond
-swift-crypto off Apple platforms.
+`TUFClient` in `Packages/SignalMediaService`, used by the `UpdateCheck` module of the update
+checker service. It is a parser of untrusted input, so it follows the project rules: a strict
+grammar-style parser, no `unsafe`, no C dependencies beyond swift-crypto off Apple platforms.
 
 ### Parts
 
@@ -123,8 +130,9 @@ swift-crypto off Apple platforms.
    signs the canonical bytes of `signed`, not the bytes we received.
 2. **Metadata types.** Root, timestamp, snapshot and targets, with unknown fields kept for canonical
    encoding and unknown key types rejected.
-3. **Signatures.** P-384 (or P-256) through CryptoKit / swift-crypto. Key IDs are recomputed from the
-   key, never trusted from the file.
+3. **Signatures.** ECDSA P-384 and P-256, and Ed25519, through CryptoKit / swift-crypto. Key IDs are
+   opaque labels (as in python-tuf); a threshold counts distinct keys, so one key listed under
+   several key IDs counts once, and repeated signature key IDs refuse the document.
 4. **The update workflow** from section 5 of the TUF specification:
    - start from the root bundled in the app, or the newer trusted root saved from the last check;
    - fetch `N+1.root.json` one version at a time; each new root must be signed by the threshold of
@@ -146,10 +154,13 @@ swift-crypto off Apple platforms.
 - Unit tests for the parser and canonical encoder, including the spec's tricky cases (duplicate keys,
   non-canonical numbers, invalid UTF-8, deep nesting).
 - [tuf-conformance](https://github.com/theupdateframework/tuf-conformance): the official
-  client test suite. It drives a client CLI, so we add a small `serein-tuf` command-line target and
-  run the suite in CI. Its rollback, freeze, key rotation and mix-and-match cases are the main
-  evidence that the workflow is right.
-- Fixture repositories made with tuf-on-ci or python-tuf, committed with their expected verdicts.
+  client test suite, run by `Tools/tuf-conformance.sh` through the `serein-tuf` command-line
+  target. Result: 122 passed; the 6 expected failures are RSA and ML-DSA keys, which Serein does
+  not use (`serein-tuf.xfails`). Its rollback, freeze, key rotation, delegation and mix-and-match
+  cases are the main evidence that the workflow is right.
+- `TUFClientTests`: the strict JSON parser and canonical form, and the service's handler against
+  a P-384-signed repository built in the test (manifest, rollback, expiry, a swapped manifest,
+  the download's redirect and hash).
 
 ### Where it runs
 
@@ -158,7 +169,7 @@ sandboxed worker, like the link-preview fetcher:
 
 | Platform | Worker | Allowed |
 |---|---|---|
-| macOS | `SignalUpdateChecker.xpc` (Seatbelt profile) | Network to the update host only, port 443; no keys, no user data; its own state directory |
+| macOS | `SignalUpdateChecker.xpc` (`Sandbox/SignalUpdateChecker.sb`) | Outgoing HTTPS to public addresses only; no keys, no user data, no writes: the app stores the trusted metadata and passes it in |
 | Linux | A worker under the supervisor, with Landlock and seccomp | Same |
 | Windows | An AppContainer worker | Same |
 
@@ -178,13 +189,17 @@ An update check tells our host the user's IP address and when they checked.
 
 ## macOS
 
-### Stage 1: check and notify (no Developer ID needed)
+### Stage 1: check and notify (no Developer ID needed; built)
 
-- The checker finds a newer version and the app shows the `DialogUpdate` banner, with links changed
-  to our release page.
-- The user downloads and installs by hand, as today.
-- This already gives rollback and freeze protection on the "is there an update" question, and the
-  release page can show the TUF-verified hash.
+- `UpdateController` (App/SignalSafe/Sources/SignalSafe/Updates.swift) checks a few minutes after
+  launch, then about once a day at a random time.
+- When the signed manifest offers a newer version than this build (and not older than the newest
+  seen before, and for this macOS), the app shows `DialogUpdate`'s "Update available, click to
+  download" banner.
+- The service downloads the disk image (following GitHub's redirect to its asset host); the app
+  checks length and SHA-256 against the manifest and saves it where the user picks. With
+  "Automatically download updates" on, the download happens before the banner appears.
+- The user installs by hand, as today.
 
 ### Stage 2: install in place (needs a Developer ID)
 
@@ -314,14 +329,62 @@ Manager for the database key, and Windows Hello (`UserConsentVerifier`) for the 
 
 ## Release process
 
-`Tools/release-binary.sh` and friends gain these steps:
+1. Build with the update configuration and upload, as today:
+   `SEREIN_UPDATE_REPOSITORY=https://drwhax.github.io/serein-tuf/ SEREIN_UPDATE_ROOT=<root.json> Tools/release-binary.sh v0.3.0`.
+2. Write the manifest into the TUF repository checkout:
+   `SEREIN_TUF_REPO=../serein-tuf Tools/update-manifest.sh v0.3.0`.
+3. In the TUF repository: commit on a signing-event branch (`sign/v0.3.0`) and push. tuf-on-ci
+   opens a pull request with the targets change.
+4. Sign the targets role with the YubiKey: `tuf-on-ci-sign sign/v0.3.0`.
+5. Merge. CI signs snapshot and timestamp with the online key and publishes to GitHub Pages.
+6. The existing follow-up still applies: pin the MacPorts Portfile to the tag's commit.
 
-1. Build and sign the dmg, MSIX and Flatpak commit as today, per platform.
-2. Open a pull request on the TUF repository adding the targets (file names, lengths, hashes,
-   custom fields; the OSTree commit for Flatpak).
-3. Sign the targets role with the YubiKey (`tuf-on-ci-sign`).
-4. Merge. CI re-signs snapshot and timestamp and publishes metadata, files and the OSTree repository.
-5. The existing follow-up still applies: pin the MacPorts Portfile to the tag's commit.
+## GitHub setup
+
+What has to happen on GitHub (and around it) before the first release with updates. Steps 1–6
+are one-time.
+
+1. **TUF repository.** Create a public repository from the
+   [tuf-on-ci template](https://github.com/new?template_name=tuf-on-ci-template&template_owner=theupdateframework),
+   e.g. `DrWhax/serein-tuf`. It holds only metadata and manifests, never code.
+2. **Repository settings** (in `serein-tuf`):
+   - Settings → Pages → Source: **GitHub Actions**.
+   - Settings → Environments → `github-pages`: deployment branch `publish` instead of `main`.
+   - Settings → Actions → General: allow GitHub Actions to create and approve pull requests (or
+     set up the GitHub App tuf-on-ci describes, which allows branch protection on `main`).
+   - Optional: a custom domain for Pages (the `update-check` host), with HTTPS enforced.
+3. **Online key** (snapshot and timestamp). Create an ECDSA signing key in a cloud KMS that
+   tuf-on-ci supports (Google Cloud KMS, AWS KMS or Azure Key Vault), let `serein-tuf`'s GitHub
+   OIDC identity sign with it, and set the repository variables tuf-on-ci names (for GCP:
+   `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`; for AWS: `AWS_ROLE_TO_ASSUME`,
+   `AWS_REGION`). Not Sigstore: tuf-on-ci marks it experimental and our client does not verify
+   Sigstore keys.
+4. **YubiKeys.** On each (A, then the spare B), with `ykman`: reset PIV, set PIN, PUK and an AES-256
+   management key, then
+   `ykman piv keys generate --algorithm eccp384 --pin-policy always --touch-policy always 9c pub.pem`
+   and `ykman piv certificates generate 9c --subject DrWhax pub.pem`.
+   Install `tuf-on-ci-sign` and the YubiKey PKCS#11 module (`yubico-piv-tool`), and point the
+   signer's config at it (tuf-on-ci's SIGNER-SETUP.md).
+5. **Initialise.** In a clone of `serein-tuf`: `tuf-on-ci-delegate sign/init`. Root: signer
+   @DrWhax (YubiKey A), threshold 1, expiry 365 days. Targets: @DrWhax, expiry about 90 days.
+   Online roles: the KMS key, timestamp expiry 2 days, snapshot 7 days. Sign, push, merge: the
+   publish workflow puts `metadata/1.root.json` on Pages.
+   - The spare root key: tuf-on-ci ties each key to a signer name (a GitHub account). Adding B may
+     need a second account (e.g. a `DrWhax-backup` account). To check when doing this.
+6. **Trust anchor.** Copy the published `1.root.json` into this repository (for example
+   `App/SignalSafe/Updates/root.json`) and build releases with `SEREIN_UPDATE_ROOT` pointing at it
+   and `SEREIN_UPDATE_REPOSITORY` at the Pages URL (ending in `/`).
+7. **Every release:** the steps under "Release process".
+8. **Optional CI in `serein`:** a workflow running `Tools/tuf-conformance.sh` (or the
+   tuf-conformance action) on pull requests that touch `TUFClient`. Changing
+   `.github/workflows/` needs the `workflow` scope on the gh token.
+
+Watch-outs:
+- If the timestamp workflow stops (KMS permissions, Actions disabled, an expired GitHub App key),
+  timestamp metadata expires within two days and every client reports that it cannot check.
+  tuf-on-ci opens an issue when a workflow fails; keep notifications on for `serein-tuf`.
+- Targets and root expire too: tuf-on-ci opens signing events ahead of expiry, and they need the
+  YubiKey.
 
 ## Key ceremony and recovery
 
@@ -337,12 +400,11 @@ Manager for the database key, and Windows Hello (`UserConsentVerifier`) for the 
 
 ## Work, in order
 
-1. Decide on P-384 vs P-256 after testing tuf-on-ci's signers and the KMS.
-2. Swift client: JSON parser, canonical encoder, metadata types, workflow, saved state; unit tests;
-   `serein-tuf` CLI and tuf-conformance in CI.
-3. TUF repository with tuf-on-ci, the YubiKey ceremony, publishing to static hosting.
-4. macOS stage 1: `SignalUpdateChecker.xpc`, banner, settings, `SereinUpdateChannel` in
-   `release-binary.sh`.
+1. ~~P-384 vs P-256~~: P-384 for the YubiKeys (tuf-on-ci supports `eccp384`).
+2. ~~Swift client~~ (`TUFClient`, `serein-tuf`, `Tools/tuf-conformance.sh`). CI for it is open.
+3. TUF repository with tuf-on-ci, the YubiKey ceremony, publishing to GitHub Pages ("GitHub setup").
+4. ~~macOS stage 1~~: `SignalUpdateChecker.xpc`, banner, setting, `SereinUpdates` in
+   `build-app.sh`, `Tools/update-manifest.sh`.
 5. Apple Developer Program, Developer ID signing and notarisation in `release-binary.sh`.
 6. macOS stage 2: installer helper.
 7. Flatpak: app ID, manifest, supervisor, secrets and polkit replacement, OSTree repository, portal
@@ -352,8 +414,8 @@ Manager for the database key, and Windows Hello (`UserConsentVerifier`) for the 
 
 ## Open questions
 
-- Does tuf-on-ci's YubiKey signer accept P-384? Does its KMS signer?
 - Which KMS will hold the online key?
+- How tuf-on-ci takes a spare root key held by the same person.
 - What is the domain for `update-check`, and which host serves it?
 - Does Flatpak refuse a remote commit older than the installed one when updating through the portal?
 - Do we also publish to Flathub later, as a separate channel?
