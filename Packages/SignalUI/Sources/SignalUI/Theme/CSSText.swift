@@ -135,6 +135,8 @@ struct CSSTextLayout {
     var lineHeight: CGFloat
 
     var width: CGFloat { widths.max() ?? 0 }
+    /// The laid-out string's UTF-16 code units (for SwiftGlyphPainter).
+    var text: [UInt16] = []
     /// Per line: the line box height (an inline box taller than line-height grows it; with
     /// `vertical-align: bottom` the extra space goes above the text).
     var lineHeights: [CGFloat] = []
@@ -701,7 +703,9 @@ struct CSSTextLayout {
         // Trailing whitespace hangs (does not count toward the line box width), as in CSS.
         let all = Array(string.utf16)
         let widths = lines.map { l in CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) - hangingWidth(l, all) }
-        return CSSTextLayout(lines: lines, widths: widths, ascent: ascent, descent: descent, lineHeight: style.lineHeight, isEmpty: string.isEmpty)
+        var layout = CSSTextLayout(lines: lines, widths: widths, ascent: ascent, descent: descent, lineHeight: style.lineHeight, isEmpty: string.isEmpty)
+        layout.text = all
+        return layout
     }
 
     /// A typesetter for the whole paragraph. CoreText's default typesetter bounds its layout:
@@ -721,7 +725,7 @@ struct CSSTextLayout {
     /// - Colour glyphs in plain text take the text colour's alpha, as Skia modulates them by
     ///   the paint's (CoreText draws them opaque).
     /// `canvasOrigin`: the drawing canvas's top-left on the page (points), for the snapping.
-    static func drawLine(_ line: CTLine, context: CGContext, color: CGColor, canvasOrigin: CGPoint = .zero) {
+    static func drawLine(_ line: CTLine, context: CGContext, color: CGColor, canvasOrigin: CGPoint = .zero, text: [UInt16]? = nil) {
         context.interpolationQuality = .low
         for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
             let attributes = CTRunGetAttributes(run) as NSDictionary
@@ -747,6 +751,8 @@ struct CSSTextLayout {
                 context.setAlpha(runColor.alpha)
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
                 context.restoreGState()
+            } else if SwiftGlyphPainter.enabled, let text, SwiftGlyphPainter.paint(run, line: line, text: text, font: font, color: runColor, context: context) {
+                continue
             } else {
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
             }
@@ -862,7 +868,7 @@ struct CSSTextLayout {
             context.translateBy(x: x, y: baseline)
             context.scaleBy(x: 1, y: -1)
             context.textPosition = .zero
-            Self.drawLine(line, context: context, color: color, canvasOrigin: canvasOrigin)
+            Self.drawLine(line, context: context, color: color, canvasOrigin: canvasOrigin, text: text)
             context.restoreGState()
             let underlines = decorations.filter(\.underline)
             if !underlines.isEmpty {

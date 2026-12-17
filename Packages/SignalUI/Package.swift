@@ -37,6 +37,7 @@ let package = Package(
                 // the sandboxed SignalMediaDecoder service.
                 .product(name: "ImagePNG", package: "SignalCodecs"),
                 .product(name: "CodecCore", package: "SignalCodecs"),
+                .product(name: "Typography", package: "SignalCodecs"),
                 // Trusted constant blurhashes only (Attachment defaultBlurHash); a message's own
                 // blurhash arrives decoded from the media service.
                 .product(name: "Blurhash", package: "SignalCodecs"),

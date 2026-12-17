@@ -1,0 +1,200 @@
+// glyf / loca: TrueType quadratic outlines.
+//
+//   loca        := Offset16/2 {numGlyphs+1} | Offset32 {numGlyphs+1}
+//   glyph       := numberOfContours:i16 xMin yMin xMax yMax:i16 (simple | composite)
+//   simple      := endPtsOfContours:u16{n} instructionLength:u16 instructions:u8{len}
+//                  flags (repeat-compressed) xCoordinates yCoordinates
+//   composite   := (flags:u16 glyphIndex:u16 args (u8|u16 ×2) [scale | xy-scale | 2×2])+
+//
+// Glyphs are decoded on demand (system fallback fonts have tens of thousands). Composite
+// nesting is bounded; instructions (hinting) are skipped.
+
+public import CodecCore
+
+public struct GlyphPoint: Sendable, Equatable {
+    public var x: Double
+    public var y: Double
+    public var onCurve: Bool
+    /// An off-curve point of a cubic Bézier (CFF): two of them sit between on-curve points.
+    /// Off-curve points without it are TrueType quadratic controls.
+    public var cubic: Bool
+
+    public init(x: Double, y: Double, onCurve: Bool, cubic: Bool = false) {
+        self.x = x
+        self.y = y
+        self.onCurve = onCurve
+        self.cubic = cubic
+    }
+}
+
+/// A glyph outline in font units, y up: closed contours of on/off-curve points (quadratic
+/// TrueType controls, or pairs of cubic CFF controls).
+public struct GlyphOutline: Sendable {
+    public var contours: [[GlyphPoint]]
+    public static let empty = GlyphOutline(contours: [])
+
+    /// Bounding box of the points (control points included), or nil when empty.
+    public var bounds: (minX: Double, minY: Double, maxX: Double, maxY: Double)? {
+        var b: (Double, Double, Double, Double)?
+        for c in contours {
+            for p in c {
+                if let o = b { b = (min(o.0, p.x), min(o.1, p.y), max(o.2, p.x), max(o.3, p.y)) } else { b = (p.x, p.y, p.x, p.y) }
+            }
+        }
+        return b.map { (minX: $0.0, minY: $0.1, maxX: $0.2, maxY: $0.3) }
+    }
+}
+
+struct GlyphOutlines: Sendable {
+    let offsets: [Int]
+    let glyf: FontData
+    static let maxDepth = 8
+    static let maxPoints = 1 << 16
+
+    init(loca: FontData, glyf: FontData, longOffsets: Bool, numGlyphs: Int) throws(ParseFailure) {
+        var offsets: [Int] = []
+        offsets.reserveCapacity(numGlyphs + 1)
+        var c = try loca.cursor(at: 0, "loca")
+        for _ in 0...numGlyphs {
+            offsets.append(longOffsets ? Int(try c.u32be("loca.offset")) : Int(try c.u16be("loca.offset")) * 2)
+        }
+        self.offsets = offsets
+        self.glyf = glyf
+    }
+
+    func outline(_ glyph: UInt16) throws(ParseFailure) -> GlyphOutline {
+        var contours: [[GlyphPoint]] = []
+        var points = 0
+        try append(glyph, transform: .identity, depth: 0, into: &contours, points: &points)
+        return GlyphOutline(contours: contours)
+    }
+
+    struct Transform {
+        var a = 1.0, b = 0.0, c = 0.0, d = 1.0, dx = 0.0, dy = 0.0
+        static let identity = Transform()
+        func apply(_ x: Double, _ y: Double) -> (Double, Double) { (a * x + c * y + dx, b * x + d * y + dy) }
+        func then(_ o: Transform) -> Transform {
+            // self applied first, then o.
+            Transform(a: o.a * a + o.c * b, b: o.b * a + o.d * b, c: o.a * c + o.c * d, d: o.b * c + o.d * d,
+                      dx: o.a * dx + o.c * dy + o.dx, dy: o.b * dx + o.d * dy + o.dy)
+        }
+    }
+
+    private func append(_ glyph: UInt16, transform: Transform, depth: Int, into contours: inout [[GlyphPoint]], points: inout Int) throws(ParseFailure) {
+        let i = Int(glyph)
+        guard i + 1 < offsets.count else { return }
+        let start = offsets[i], end = offsets[i + 1]
+        guard end > start else { return }  // empty glyph (space)
+        let g = try glyf.sub(start, length: end - start, "glyf.glyph")
+        let n = Int(try g.i16(0, "glyf.numberOfContours"))
+        if n >= 0 {
+            try simple(g, contourCount: n, transform: transform, into: &contours, points: &points)
+        } else {
+            guard depth < Self.maxDepth else { throw g.fail(0, "glyf.composite", .limitExceeded("nesting deeper than \(Self.maxDepth)")) }
+            try composite(g, transform: transform, depth: depth, into: &contours, points: &points)
+        }
+    }
+
+    private func simple(_ g: FontData, contourCount n: Int, transform: Transform, into contours: inout [[GlyphPoint]], points: inout Int) throws(ParseFailure) {
+        guard n > 0 else { return }
+        let ends = try g.u16Array(10, count: n, "glyf.endPtsOfContours").map(Int.init)
+        var last = -1
+        for e in ends {
+            guard e > last else { throw g.fail(10, "glyf.endPtsOfContours", .invalid("not increasing")) }
+            last = e
+        }
+        let count = last + 1
+        points += count
+        guard points <= Self.maxPoints else { throw g.fail(10, "glyf.points", .limitExceeded("\(points) points")) }
+        let instructionLength = Int(try g.u16(10 + 2 * n, "glyf.instructionLength"))
+        var c = try g.cursor(at: 12 + 2 * n + instructionLength, "glyf.flags")
+        var flags: [UInt8] = []
+        flags.reserveCapacity(count)
+        while flags.count < count {
+            let f = try c.u8("glyf.flag")
+            flags.append(f)
+            if f & 0x08 != 0 {
+                let repeats = Int(try c.u8("glyf.flagRepeat"))
+                for _ in 0..<repeats where flags.count < count { flags.append(f) }
+            }
+        }
+        var xs: [Int] = [], ys: [Int] = []
+        xs.reserveCapacity(count)
+        ys.reserveCapacity(count)
+        var v = 0
+        for f in flags {
+            if f & 0x02 != 0 {
+                let d = Int(try c.u8("glyf.xByte"))
+                v += f & 0x10 != 0 ? d : -d
+            } else if f & 0x10 == 0 {
+                v += Int(Int16(bitPattern: try c.u16be("glyf.xShort")))
+            }
+            xs.append(v)
+        }
+        v = 0
+        for f in flags {
+            if f & 0x04 != 0 {
+                let d = Int(try c.u8("glyf.yByte"))
+                v += f & 0x20 != 0 ? d : -d
+            } else if f & 0x20 == 0 {
+                v += Int(Int16(bitPattern: try c.u16be("glyf.yShort")))
+            }
+            ys.append(v)
+        }
+        var first = 0
+        for e in ends {
+            var contour: [GlyphPoint] = []
+            contour.reserveCapacity(e - first + 1)
+            for k in first...e {
+                let (x, y) = transform.apply(Double(xs[k]), Double(ys[k]))
+                contour.append(GlyphPoint(x: x, y: y, onCurve: flags[k] & 0x01 != 0))
+            }
+            contours.append(contour)
+            first = e + 1
+        }
+    }
+
+    private func composite(_ g: FontData, transform: Transform, depth: Int, into contours: inout [[GlyphPoint]], points: inout Int) throws(ParseFailure) {
+        var c = try g.cursor(at: 10, "glyf.composite")
+        while true {
+            let flags = try c.u16be("glyf.component.flags")
+            let component = try c.u16be("glyf.component.glyphIndex")
+            var dx = 0.0, dy = 0.0
+            if flags & 0x0001 != 0 {
+                dx = Double(Int16(bitPattern: try c.u16be("glyf.component.arg1")))
+                dy = Double(Int16(bitPattern: try c.u16be("glyf.component.arg2")))
+            } else {
+                dx = Double(Int8(bitPattern: try c.u8("glyf.component.arg1")))
+                dy = Double(Int8(bitPattern: try c.u8("glyf.component.arg2")))
+            }
+            // ARGS_ARE_XY_VALUES unset: point matching, which Serein's fonts do not use.
+            if flags & 0x0002 == 0 { dx = 0; dy = 0 }
+            var t = Transform(dx: dx, dy: dy)
+            func f2dot14() throws(ParseFailure) -> Double { Double(Int16(bitPattern: try c.u16be("glyf.component.F2Dot14"))) / 16384 }
+            if flags & 0x0008 != 0 {
+                let s = try f2dot14()
+                t.a = s
+                t.d = s
+            } else if flags & 0x0040 != 0 {
+                t.a = try f2dot14()
+                t.d = try f2dot14()
+            } else if flags & 0x0080 != 0 {
+                t.a = try f2dot14()
+                t.b = try f2dot14()
+                t.c = try f2dot14()
+                t.d = try f2dot14()
+            }
+            try append(component, transform: t.then(transform), depth: depth + 1, into: &contours, points: &points)
+            if flags & 0x0020 == 0 { break }  // MORE_COMPONENTS
+        }
+    }
+}
+
+extension OpenTypeFont {
+    /// The glyph's outline in font units (empty for bitmap-only or missing glyphs).
+    public func outline(_ glyph: UInt16) throws(ParseFailure) -> GlyphOutline {
+        if let glyphs { return try glyphs.outline(glyph) }
+        if let cff { return try cff.outline(glyph) }
+        return .empty
+    }
+}

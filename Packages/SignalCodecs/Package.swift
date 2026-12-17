@@ -56,6 +56,7 @@ let package = Package(
         .library(name: "VideoAV1", targets: ["VideoAV1"]),
         .library(name: "ImageHEIF", targets: ["ImageHEIF"]),
         .library(name: "MetadataStrip", targets: ["MetadataStrip"]),
+        .library(name: "Typography", targets: ["Typography"]),
     ],
     targets: [
         .target(name: "CodecCore", swiftSettings: strict),
@@ -83,6 +84,10 @@ let package = Package(
         .target(name: "VideoAV1", dependencies: ["CodecCore"], swiftSettings: strict),
         .target(name: "ImageHEIF", dependencies: ["CodecCore", "ContainerMP4", "VideoHEVC", "VideoAV1"], swiftSettings: strict),
         .target(name: "MetadataStrip", dependencies: ["CodecCore", "ImageJPEG"], swiftSettings: strict),
+        // Font parsing, shaping and glyph rasterisation for displayed text (replaces CoreText /
+        // Qt+HarfBuzz+FreeType on the attacker-string path). Fixtures: Tools/gen-shaping-fixtures.py.
+        .target(name: "Typography", dependencies: ["CodecCore", "ImagePNG"], swiftSettings: strict),
+        .testTarget(name: "TypographyTests", dependencies: ["Typography", "CodecCore"], resources: [.copy("Resources")], swiftSettings: memorySafety),
         .executableTarget(name: "codec-fuzz", dependencies: ["CodecCore", "ImagePNG", "ContainerMP4", "VideoH264", "VideoHEVC", "VideoAV1", "AudioAAC", "AudioMP3"],
                           swiftSettings: memorySafety),
 
