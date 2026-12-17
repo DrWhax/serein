@@ -103,6 +103,7 @@ public enum Shaper {
         }
         buffer.normalize(plan)
         setupMasks(plan, &buffer)
+        if plan.fallbackMarkPositioning { buffer.recategorizeMarks() }
         for i in buffer.items.indices {
             buffer.items[i].glyphClass = GlyphInfo.layoutClass(font.gdef.glyphClass(buffer.items[i].glyph))
             buffer.items[i].ligatureID = 0
@@ -126,6 +127,7 @@ public enum Shaper {
         if plan.zeroMarks && plan.shaper.zeroWidthMarks == .byGDEFLate { buffer.zeroMarkWidths(adjustOffsets: adjustOffsets) }
         buffer.zeroDefaultIgnorableWidths()
         buffer.propagateAttachments()
+        if plan.fallbackMarkPositioning { buffer.fallbackMarkPosition(plan, adjustOffsets: adjustOffsets) }
         if buffer.direction == .rightToLeft { buffer.reverse() }
 
         // hb_ot_substitute_post.

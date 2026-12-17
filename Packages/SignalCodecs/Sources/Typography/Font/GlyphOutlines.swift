@@ -62,6 +62,17 @@ struct GlyphOutlines: Sendable {
         self.glyf = glyf
     }
 
+    /// The glyph header's bounding box (xMin, yMin, xMax, yMax), or nil for an empty glyph.
+    func headerBounds(_ glyph: UInt16) throws(ParseFailure) -> (Int, Int, Int, Int)? {
+        let g = Int(glyph)
+        guard g + 1 < offsets.count, offsets[g] < offsets[g + 1] else { return nil }
+        var c = try glyf.cursor(at: offsets[g], "glyf.header")
+        _ = try c.u16be("glyf.numberOfContours")
+        let xMin = Int(Int16(bitPattern: try c.u16be("glyf.xMin"))), yMin = Int(Int16(bitPattern: try c.u16be("glyf.yMin")))
+        let xMax = Int(Int16(bitPattern: try c.u16be("glyf.xMax"))), yMax = Int(Int16(bitPattern: try c.u16be("glyf.yMax")))
+        return (xMin, yMin, xMax, yMax)
+    }
+
     func outline(_ glyph: UInt16) throws(ParseFailure) -> GlyphOutline {
         var contours: [[GlyphPoint]] = []
         var points = 0
@@ -190,7 +201,36 @@ struct GlyphOutlines: Sendable {
     }
 }
 
+/// hb_glyph_extents_t: y up, so height is negative for a glyph with ink.
+public struct GlyphExtents: Sendable, Equatable {
+    public var xBearing: Int
+    public var yBearing: Int
+    public var width: Int
+    public var height: Int
+}
+
 extension OpenTypeFont {
+    /// HarfBuzz's get_glyph_extents for the ot font functions: for glyf, the header box with
+    /// the hmtx left side bearing; for CFF, the bounds of the charstring's points. Nil when the
+    /// glyph cannot be read.
+    public func extents(_ glyph: UInt16) -> GlyphExtents? {
+        if let glyphs {
+            let box: (Int, Int, Int, Int)?
+            do { box = try glyphs.headerBounds(glyph) } catch { return nil }
+            guard let (xMin, yMin, xMax, yMax) = box else { return GlyphExtents(xBearing: 0, yBearing: 0, width: 0, height: 0) }
+            let lsb = Int(glyph) < leftSideBearings.count ? Int(leftSideBearings[Int(glyph)]) : min(xMin, xMax)
+            return GlyphExtents(xBearing: lsb, yBearing: max(yMin, yMax), width: max(xMin, xMax) - min(xMin, xMax),
+                                height: min(yMin, yMax) - max(yMin, yMax))
+        }
+        if let cff {
+            guard let outline = try? cff.outline(glyph) else { return nil }
+            guard let b = outline.bounds else { return GlyphExtents(xBearing: 0, yBearing: 0, width: 0, height: 0) }
+            let x = Int(b.minX.rounded(.down)), y = Int(b.maxY.rounded(.up))
+            return GlyphExtents(xBearing: x, yBearing: y, width: Int(b.maxX.rounded(.up)) - x, height: Int(b.minY.rounded(.down)) - y)
+        }
+        return nil
+    }
+
     /// The glyph's outline in font units (empty for bitmap-only or missing glyphs).
     public func outline(_ glyph: UInt16) throws(ParseFailure) -> GlyphOutline {
         if let glyphs { return try glyphs.outline(glyph) }
