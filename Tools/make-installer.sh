@@ -2,10 +2,10 @@
 # Builds the Serein installer: a disk image holding Serein.app next to an Applications link,
 # so installing is a drag. Output: dist/Serein-<version>.dmg
 #
-#   SIGNALSAFE_SIGN_IDENTITY=<identity> Tools/make-installer.sh
+#   SEREIN_SIGN_IDENTITY=<identity> Tools/make-installer.sh
 #
 # Environment:
-#   SIGNALSAFE_SIGN_IDENTITY  codesign identity (name or SHA-1) for the app and the disk image;
+#   SEREIN_SIGN_IDENTITY  codesign identity (name or SHA-1) for the app and the disk image;
 #                             unset: ad-hoc, which runs only on this Mac.
 #   NOTARY_PROFILE            a `xcrun notarytool store-credentials` keychain profile: the image
 #                             is notarised and stapled. Needs a "Developer ID Application"
@@ -14,7 +14,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/App/SignalSafe/.build/Serein.app"
-sign="${SIGNALSAFE_SIGN_IDENTITY:--}"
+sign="${SEREIN_SIGN_IDENTITY:--}"
 
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
   "$root/Tools/build-app.sh"
@@ -47,7 +47,7 @@ fi
 
 if [ -n "${NOTARY_PROFILE:-}" ]; then
   if ! security find-identity -v -p codesigning | grep -F -- "$sign" | grep -q '"Developer ID Application'; then
-    echo "error: notarisation needs a Developer ID Application identity (SIGNALSAFE_SIGN_IDENTITY)" >&2
+    echo "error: notarisation needs a Developer ID Application identity (SEREIN_SIGN_IDENTITY)" >&2
     exit 1
   fi
   codesign --force --sign "$sign" --timestamp "$dmg"

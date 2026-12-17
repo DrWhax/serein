@@ -37,10 +37,10 @@ import SignalUI
         case deletingData
     }
 
-    /// `SIGNALSAFE_ENV=staging` (or the `signalEnvironment` default) selects staging; each
+    /// `SEREIN_ENV=staging` (or the `signalEnvironment` default) selects staging; each
     /// environment has its own folder and database key.
     static var environment: SignalEnvironment {
-        let raw = ProcessInfo.processInfo.environment["SIGNALSAFE_ENV"] ?? UserDefaults.standard.string(forKey: "signalEnvironment")
+        let raw = ProcessInfo.processInfo.environment["SEREIN_ENV"] ?? UserDefaults.standard.string(forKey: "signalEnvironment")
         return raw == "staging" ? .staging : .production
     }
 
@@ -513,10 +513,10 @@ import SignalUI
 
     var isStaging: Bool { environment == .staging }
 
-    /// Development only: `SIGNALSAFE_MOCK_READY=<file>` runs against a local
+    /// Development only: `SEREIN_MOCK_READY=<file>` runs against a local
     /// @signalapp/mock-server (Tools/run-app-mock.py), in a throwaway folder with an in-memory
     /// database key; the provisioning URL is written to `<file>.url` for the driver to scan.
-    nonisolated static let mockReadyPath = ProcessInfo.processInfo.environment["SIGNALSAFE_MOCK_READY"]
+    nonisolated static let mockReadyPath = ProcessInfo.processInfo.environment["SEREIN_MOCK_READY"]
 
     struct MockReady: Decodable {
         var port: UInt16
@@ -747,11 +747,11 @@ import SignalUI
 
     struct InstallError: Error {}
 
-    /// Mock-server runs only (`SIGNALSAFE_MOCK_REPLY=<text>`): open the first chat that has a
+    /// Mock-server runs only (`SEREIN_MOCK_REPLY=<text>`): open the first chat that has a
     /// message and send the text through the composer path, once.
     private var mockReplied = false
     private func mockAutoReply() {
-        guard Self.mockReadyPath != nil, !mockReplied, let text = ProcessInfo.processInfo.environment["SIGNALSAFE_MOCK_REPLY"],
+        guard Self.mockReadyPath != nil, !mockReplied, let text = ProcessInfo.processInfo.environment["SEREIN_MOCK_REPLY"],
               phase == .ready, let first = conversations.first(where: { $0.lastMessage?.direction == .incoming }) else { return }
         mockReplied = true
         selectedConversationId = first.id
@@ -761,10 +761,10 @@ import SignalUI
             try? await Task.sleep(for: .seconds(1))
             draft = text
             sendDraft()
-            // SIGNALSAFE_MOCK_KEYCHANGE_REPLY=<text>: once the chat shows a safety-number
+            // SEREIN_MOCK_KEYCHANGE_REPLY=<text>: once the chat shows a safety-number
             // notice, send this through the composer (the review dialog comes up), and
             // confirm the dialog a few seconds later.
-            if let second = ProcessInfo.processInfo.environment["SIGNALSAFE_MOCK_KEYCHANGE_REPLY"] {
+            if let second = ProcessInfo.processInfo.environment["SEREIN_MOCK_KEYCHANGE_REPLY"] {
                 for _ in 0..<240 {
                     try? await Task.sleep(for: .milliseconds(250))
                     guard messages.contains(where: { if case .keyChange = $0.notice { true } else { false } }) else { continue }
@@ -777,9 +777,9 @@ import SignalUI
                     break
                 }
             }
-            // SIGNALSAFE_MOCK_LIGHTBOX=1: open the newest downloaded video in the Lightbox; =photos:
+            // SEREIN_MOCK_LIGHTBOX=1: open the newest downloaded video in the Lightbox; =photos:
             // the first of the newest message with two or more downloaded photos.
-            let mockLightbox = ProcessInfo.processInfo.environment["SIGNALSAFE_MOCK_LIGHTBOX"]
+            let mockLightbox = ProcessInfo.processInfo.environment["SEREIN_MOCK_LIGHTBOX"]
             if mockLightbox == "photos" {
                 for _ in 0..<40 {
                     try? await Task.sleep(for: .milliseconds(250))
@@ -804,9 +804,9 @@ import SignalUI
         }
     }
 
-    /// A line on stderr: mock-server runs (full detail, fake data), or `SIGNALSAFE_TRACE=1`
+    /// A line on stderr: mock-server runs (full detail, fake data), or `SEREIN_TRACE=1`
     /// (event kinds and counts only — never message text, names or numbers).
-    nonisolated static let tracing = mockReadyPath != nil || ProcessInfo.processInfo.environment["SIGNALSAFE_TRACE"] == "1"
+    nonisolated static let tracing = mockReadyPath != nil || ProcessInfo.processInfo.environment["SEREIN_TRACE"] == "1"
     nonisolated static func kind(_ e: ReceiveEvent) -> String { String(String(describing: e).prefix { $0 != "(" }) }
     nonisolated static func trace(_ s: some StringProtocol) {
         guard tracing else { return }

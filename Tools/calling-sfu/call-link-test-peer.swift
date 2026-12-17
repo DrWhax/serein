@@ -150,7 +150,7 @@ import SignalRingRTC
                 try await wait("unrelated account kept the guest in its lobby", seconds: 30) {
                     session.waitingForTestRoom && session.activeCall?.stage == .lobby && session.localCallTestPeerState == .idle
                 }
-                guard let config = ProcessInfo.processInfo.environment["SIGNALSAFE_MOCK_READY"] else { throw Failure("Missing mock configuration") }
+                guard let config = ProcessInfo.processInfo.environment["SEREIN_MOCK_READY"] else { throw Failure("Missing mock configuration") }
                 try Data().write(to: URL(fileURLWithPath: config).appendingPathExtension("waiting"), options: .atomic)
             }
             try await wait("automatically joined the unrestricted link from stdin", seconds: 45) {
@@ -206,7 +206,7 @@ import SignalRingRTC
             session.activeCall == nil && session.localCallTestPeerState == .idle
         }
         // Hold a new room while the linked device and the independent guest each attempt entry.
-        guard let calling = session.calling, let config = ProcessInfo.processInfo.environment["SIGNALSAFE_MOCK_READY"] else {
+        guard let calling = session.calling, let config = ProcessInfo.processInfo.environment["SEREIN_MOCK_READY"] else {
             throw Failure("Missing fixture configuration for the guest room")
         }
         await session.createCallLink()
@@ -234,7 +234,7 @@ import SignalRingRTC
     }
 
     @MainActor static func main() async {
-        guard ProcessInfo.processInfo.environment["SIGNALSAFE_MOCK_READY"] != nil,
+        guard ProcessInfo.processInfo.environment["SEREIN_MOCK_READY"] != nil,
               Bundle.main.bundleIdentifier == "org.signalsafe.LocalPeerFixture" else { exit(2) }
         do { try await run(SignalSession()); report("PASS"); exit(0) }
         catch { report("FAIL " + String(describing: error)); exit(1) }

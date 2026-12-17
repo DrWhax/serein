@@ -27,7 +27,7 @@ def smoke(bundle):
     peers = app_info['SereinXPCPeers']
     if peers != info['SereinXPCPeers'] or peers['app'] != app_info['CFBundleIdentifier'] or peers['calling'] != info['CFBundleIdentifier']:
         raise ValueError('The signed app and calling service disagree on XPC identities')
-    identity = os.environ.get('SIGNALSAFE_SIGN_IDENTITY', '-')
+    identity = os.environ.get('SEREIN_SIGN_IDENTITY', '-')
     build = ['swift', 'build', '--package-path', PACKAGE, '-c', 'release']
     run(*build, '--product', 'CallServiceCheck')
     products = Path(run(*build, '--show-bin-path', stdout=subprocess.PIPE, text=True).stdout.strip())

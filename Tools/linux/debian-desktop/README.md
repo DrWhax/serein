@@ -34,7 +34,7 @@ Open **Serein** from the desktop menu or run `~/.local/bin/serein`. Both start t
 To diagnose a problem, turn on tracing. It logs event kinds, counts and error kinds, never message content, names or numbers. The launcher clears the environment, so set the variable on the service, which `run-session` passes to the app:
 
 ```sh
-systemctl --user edit serein.service     # add: [Service] Environment=SIGNALSAFE_TRACE=1
+systemctl --user edit serein.service     # add: [Service] Environment=SEREIN_TRACE=1
 systemctl --user restart serein.service
 journalctl --user -u serein.service -f
 ```

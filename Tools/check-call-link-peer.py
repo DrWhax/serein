@@ -162,7 +162,7 @@ def device(host, work, container, account_info, role, link=None, present_device=
         path = work / (role + ".log")
         log = stack.enter_context(path.open("w"))
         args = [host]
-        env = {**os.environ, "SIGNALSAFE_MOCK_READY": str(config)}
+        env = {**os.environ, "SEREIN_MOCK_READY": str(config)}
         if link is not None:
             args.append("--test-call-link-stdin")
         if present_device is not None:
@@ -200,7 +200,7 @@ def exercise(host, work):
     container = Path.home() / "Library/Containers" / IDENTIFIER / "Data/tmp"
     if not container.is_dir():
         bootstrap = subprocess.Popen([host],
-                                     env={**os.environ, "SIGNALSAFE_MOCK_READY": str(work / "absent")},
+                                     env={**os.environ, "SEREIN_MOCK_READY": str(work / "absent")},
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_for(container.is_dir, 15)

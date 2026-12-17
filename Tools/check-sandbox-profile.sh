@@ -30,7 +30,7 @@
 #     host carrying the app's identifier (no Team ID); the probe services check theirs the same
 #     way, so a profile that breaks the check leaves its probes missing.
 # The host is compiled with MediaXPCInterface's sources, so it calls them as the app does.
-# Usage: Tools/check-sandbox-profile.sh   (after Tools/build-app.sh; same SIGNALSAFE_SIGN_IDENTITY)
+# Usage: Tools/check-sandbox-profile.sh   (after Tools/build-app.sh; same SEREIN_SIGN_IDENTITY)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/App/SignalSafe/.build/Serein.app"
@@ -38,7 +38,7 @@ services="SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher Si
 for s in $services; do
   [ -d "$app/Contents/XPCServices/$s.xpc" ] || { echo "error: build the app first (Tools/build-app.sh)" >&2; exit 1; }
 done
-sign="${SIGNALSAFE_SIGN_IDENTITY:--}"
+sign="${SEREIN_SIGN_IDENTITY:--}"
 # A new directory for every run: launchd remembers which XPC services a host bundle path holds,
 # so hosts rebuilt at a path used before get the earlier run's services (or none). Only the
 # previous run is kept.

@@ -86,7 +86,7 @@ build.cmd           /bin/sh
 build.pre_args
 build.target
 build.args          Tools/build-app.sh < /dev/null
-build.env           {*}${build_env} SIGNALSAFE_SIGN_IDENTITY=- SEREIN_QA_CALL_PEER=0
+build.env           {*}${build_env} SEREIN_SIGN_IDENTITY=- SEREIN_QA_CALL_PEER=0
 use_parallel_build  no
 
 destroot {

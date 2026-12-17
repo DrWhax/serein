@@ -74,7 +74,7 @@ install_name_tool -add_rpath "@executable_path/../Frameworks" "$bin"
 #   SignalMessageParser.xpc      decrypted messages, contact-sync records, sticker manifests, backups (no keys,
 #                                network, files), parsed by a SignalMessageParserChild process per session
 svcpkg="$root/Packages/SignalMediaService"
-sign="${SIGNALSAFE_SIGN_IDENTITY:--}"
+sign="${SEREIN_SIGN_IDENTITY:--}"
 # Who may talk to whom (MediaXPCInterface/XPCPeer.swift): every bundle gets every component's
 # signing identifier. With a signing identity a peer must also share this build's Team ID under
 # an Apple-issued certificate (SereinXPCSameTeam); ad-hoc signatures have no Team ID, so only
@@ -179,7 +179,7 @@ lpxpc="$app/Contents/XPCServices/SignalLinkPreviewParser.xpc"
 # so library validation would refuse the bundled SQLCipher: the ad-hoc app adds the
 # disable-library-validation entitlement (the rest of the hardened runtime stays: no DYLD_*
 # injection, no unsigned executable memory, no debugger attach). With
-# SIGNALSAFE_SIGN_IDENTITY set to an "Apple Development: …" (free Personal Team from Xcode →
+# SEREIN_SIGN_IDENTITY set to an "Apple Development: …" (free Personal Team from Xcode →
 # Settings → Accounts) or "Developer ID Application: …" identity, all code shares one Team ID
 # and the exception is left out (`security find-identity -v -p codesigning` lists them).
 # The XPC services use library validation with either signature.

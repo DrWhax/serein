@@ -5,7 +5,7 @@
 #   Tools/release-binary.sh v0.2.2              build dist/Serein-0.2.2.dmg and upload it
 #   Tools/release-binary.sh v0.2.2 --no-upload  build only
 #
-# Signing follows Tools/make-installer.sh: ad-hoc unless SIGNALSAFE_SIGN_IDENTITY is set (an
+# Signing follows Tools/make-installer.sh: ad-hoc unless SEREIN_SIGN_IDENTITY is set (an
 # ad-hoc build opens on other Macs only after `xattr -dr com.apple.quarantine Serein.app`);
 # NOTARY_PROFILE also notarises. Uploading needs gh authenticated (GH_TOKEN in Actions).
 set -eu

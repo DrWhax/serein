@@ -87,7 +87,7 @@ Pages are fetched directly from the site, as Signal Desktop does. Unlike Signal 
 ## Building
 
 ```sh
-SIGNALSAFE_SIGN_IDENTITY=<codesign identity> Tools/build-app.sh
+SEREIN_SIGN_IDENTITY=<codesign identity> Tools/build-app.sh
 open App/SignalSafe/.build/Serein.app
 ```
 

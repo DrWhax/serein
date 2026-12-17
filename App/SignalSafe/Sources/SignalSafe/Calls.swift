@@ -165,7 +165,7 @@ extension CallingService: CallControl {
                 }
                 #endif
                 // Debugging the call UI: open a voice-call lobby (no call is placed).
-                if ProcessInfo.processInfo.environment["SIGNALSAFE_DEBUG_LOBBY"] == "1" {
+                if ProcessInfo.processInfo.environment["SEREIN_DEBUG_LOBBY"] == "1" {
                     try? await Task.sleep(for: .seconds(3))
                     if let c = conversations.first(where: { $0.kind == .private && $0.isAccepted && $0.serviceId != ourAci }) {
                         openCallLobby(c.id, video: false)
@@ -684,7 +684,7 @@ extension CallingService: CallControl {
 }
 
 @MainActor extension SignalSession {
-    /// Diagnostics (SIGNALSAFE_TRACE): failed jobs (queue, final or retrying, the error's kind),
+    /// Diagnostics (SEREIN_TRACE): failed jobs (queue, final or retrying, the error's kind),
     /// and at start the outgoing messages still pending after a minute and the queued jobs — so
     /// a send stuck on "sending" can be explained. Kinds and counts only, no content.
     func traceSendHealth(_ session: SignalClient.Session) {

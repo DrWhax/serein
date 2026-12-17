@@ -1,7 +1,7 @@
 #!/usr/bin/env python3 -I
 """Runs the built SignalSafe.app against the local @signalapp/mock-server (no Signal servers).
 
-Starts Tests/MockServer/harness.mjs, launches the app with SIGNALSAFE_MOCK_READY, links it as
+Starts Tests/MockServer/harness.mjs, launches the app with SEREIN_MOCK_READY, links it as
 the mock primary's new device by "scanning" the QR URL the app writes, then has Alice send a
 text and a PNG. Leaves the app running for --seconds, takes a screenshot, and quits.
 
@@ -62,10 +62,10 @@ def capture(path):
 app_bin = os.path.join(root, "App/SignalSafe/.build/Serein.app/Contents/MacOS/Serein")
 log = open(os.path.join(work, "app.log"), "w")
 reply = "Reply from SignalSafe ✅"
-extra = {"SIGNALSAFE_MOCK_LIGHTBOX": "photos" if args.photos else "1"} if args.video or args.photos else {}
+extra = {"SEREIN_MOCK_LIGHTBOX": "photos" if args.photos else "1"} if args.video or args.photos else {}
 second = "Is this really you?"
-if args.key_change: extra["SIGNALSAFE_MOCK_KEYCHANGE_REPLY"] = second
-app = subprocess.Popen([app_bin], env={**os.environ, "SIGNALSAFE_MOCK_READY": ready_path, "SIGNALSAFE_MOCK_REPLY": reply, **extra},
+if args.key_change: extra["SEREIN_MOCK_KEYCHANGE_REPLY"] = second
+app = subprocess.Popen([app_bin], env={**os.environ, "SEREIN_MOCK_READY": ready_path, "SEREIN_MOCK_REPLY": reply, **extra},
                        stdout=log, stderr=log)
 try:
     url_path = ready_path + ".url"

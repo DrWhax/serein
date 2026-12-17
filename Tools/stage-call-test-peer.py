@@ -33,9 +33,9 @@ def stage(app, udp_port, tcp_port):
     symbols = run("nm", contents / "MacOS" / info["CFBundleExecutable"], capture_output=True, text=True).stdout
     if "testPeerFactory" not in symbols:
         raise ValueError("This app was built without the test peer: rebuild it with SEREIN_QA_CALL_PEER=1 Tools/build-app.sh")
-    identity = os.environ.get("SIGNALSAFE_SIGN_IDENTITY", "-")
+    identity = os.environ.get("SEREIN_SIGN_IDENTITY", "-")
     if info.get("SereinXPCSameTeam") and identity == "-":
-        raise ValueError("Set SIGNALSAFE_SIGN_IDENTITY to this QA app's signing identity")
+        raise ValueError("Set SEREIN_SIGN_IDENTITY to this QA app's signing identity")
     sign = ["codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp=none"]
     profile = ROOT / "Packages/SignalMediaService/Sandbox/SignalCalling.sb"
     base = plistlib.loads(run(ROOT / "Tools/sbpl-entitlements.sh", profile, capture_output=True).stdout)

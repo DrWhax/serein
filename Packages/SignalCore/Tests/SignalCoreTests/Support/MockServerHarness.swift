@@ -61,7 +61,7 @@ actor MockServerHarness {
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         p.arguments = ["node", "harness.mjs"]
         p.currentDirectoryURL = harnessDir
-        if ProcessInfo.processInfo.environment["SIGNALSAFE_TRACE"] != nil {
+        if ProcessInfo.processInfo.environment["SEREIN_TRACE"] != nil {
             var env = ProcessInfo.processInfo.environment
             env["DEBUG"] = "mock:*"
             p.environment = env

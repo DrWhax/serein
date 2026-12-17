@@ -25,7 +25,7 @@ def run_supervisor(ready):
     def environment(name):
         env = normal_environment(name)
         if name == launcher.APP:
-            env.update(SIGNALSAFE_MOCK_READY=str(ready), SIGNALSAFE_MOCK_REPLY=REPLY)
+            env.update(SEREIN_MOCK_READY=str(ready), SEREIN_MOCK_REPLY=REPLY)
         return env
 
     # Only the test desktop uses the existing mock-client switch. Worker environments,

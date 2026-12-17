@@ -27,7 +27,7 @@ import SwiftUI
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AxoFonts.register()
-        if ProcessInfo.processInfo.environment["SIGNALSAFE_RINGRTC_SMOKE"] == "1" { _ = CallingLink.checkService() }
+        if ProcessInfo.processInfo.environment["SEREIN_RINGRTC_SMOKE"] == "1" { _ = CallingLink.checkService() }
         let options = MainMenu.Options(platform: "darwin", isProduction: true, includeSetup: model.appView == .installer,
                                           includeSignalLinks: false)
         NSApp.mainMenu = MainMenu.build(MainMenu.template(options, i18n: i18n)) { [weak self] in self?.perform($0) }

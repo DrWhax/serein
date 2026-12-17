@@ -11,9 +11,9 @@ import GRDB
 import SignalMediaDecoder
 @testable import SignalCore
 
-/// Step trace on stderr when SIGNALSAFE_TRACE is set (also enables mock-server debug logs).
+/// Step trace on stderr when SEREIN_TRACE is set (also enables mock-server debug logs).
 func trace(_ s: @autoclosure () -> String) {
-    guard ProcessInfo.processInfo.environment["SIGNALSAFE_TRACE"] != nil else { return }
+    guard ProcessInfo.processInfo.environment["SEREIN_TRACE"] != nil else { return }
     try? FileHandle.standardError.write(contentsOf: Data("[trace] \(s())\n".utf8))
 }
 
