@@ -153,5 +153,17 @@ import Testing
             #expect(ourCount == ctCount)
         }
     }
+
+    @Test func emptyAndSeparatorOnlyText() throws {
+        let inter = try Fonts.load("Inter-Regular.ttf")
+        for text in ["", "\n", " ", "\u{2029}\n"] {
+            let n = text.utf16.count
+            let t = Typesetter(text: text, spans: [TextSpan(range: 0..<n, fonts: [inter], size: 13)])
+            let line = t.line(0..<n)
+            #expect(line.range == 0..<n)
+            let lineEnd = t.suggestLineBreak(0, width: 100)
+            #expect(n == 0 ? lineEnd == 0 : (1...n).contains(lineEnd))
+        }
+    }
 }
 #endif

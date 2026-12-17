@@ -265,6 +265,23 @@ extension CSSTextLayout {
         }
     }
 
+    /// CTLineGetBoundsWithOptions(.useGlyphPathBounds): the outlines' box, with a colour
+    /// bitmap glyph's image rectangle standing in for its outline as CoreText does.
+    static func inkBounds(_ line: TypesetLine) -> CGRect {
+        var box = outlinePath(line).boundingBoxOfPath
+        for run in line.runs where run.font.hasColorBitmaps {
+            for (g, p) in zip(run.glyphs, run.positions) {
+                guard let bitmap = try? run.font.bitmap(g, pixelsPerEm: run.size), bitmap.ppem > 0,
+                      let image = SwiftGlyphPainter.image(bitmap) else { continue }
+                let k = run.size / Double(bitmap.ppem)
+                let rect = CGRect(x: p.x + Double(bitmap.originX) * k, y: p.y + Double(bitmap.originY) * k,
+                                  width: Double(image.width) * k, height: Double(image.height) * k)
+                box = box.isNull ? rect : box.union(rect)
+            }
+        }
+        return box.isNull ? .zero : box
+    }
+
     /// The line's glyph outlines as one path (line space, y up): underline skip-ink.
     static func outlinePath(_ line: TypesetLine) -> CGPath {
         let path = CGMutablePath()

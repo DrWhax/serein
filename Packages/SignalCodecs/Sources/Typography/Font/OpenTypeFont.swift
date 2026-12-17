@@ -34,6 +34,7 @@ public final class OpenTypeFont: Sendable {
     let cff: CFFTable?
     let bitmaps: SbixTable?
     let variations: FontVariations?
+    let trak: TrackingTable?
     /// Normalised variation coordinates, one per fvar axis (empty: the default instance).
     public let coordinates: [Double]
 
@@ -153,6 +154,7 @@ public final class OpenTypeFont: Sendable {
         cff = glyphs != nil ? nil : try tables[FontTag("CFF ")].map { (t) throws(ParseFailure) in try CFFTable(t, numGlyphs: glyphCount) }
         bitmaps = try tables[FontTag("sbix")].map { (t) throws(ParseFailure) in try SbixTable(t, numGlyphs: glyphCount) }
         variations = FontVariations(tables: tables)
+        trak = tables[FontTag("trak")].flatMap(TrackingTable.init)
         coordinates = []
         self.tables = tables
     }
@@ -177,6 +179,7 @@ public final class OpenTypeFont: Sendable {
         cff = b.cff
         bitmaps = b.bitmaps
         variations = b.variations
+        trak = b.trak
         self.coordinates = coordinates
     }
 
@@ -216,6 +219,26 @@ public final class OpenTypeFont: Sendable {
     }
 
     public var hasColorBitmaps: Bool { bitmaps != nil }
+
+    /// CoreText draws Apple Color Emoji larger at text sizes (CTFont's own metrics, so Chromium
+    /// on macOS too): 1.25× up to 16 pt, easing back to 1× at 24 pt.
+    var isAppleColorEmoji: Bool { postScriptName == "AppleColorEmoji" && bitmaps != nil }
+
+    /// The size glyphs are drawn and measured at for a requested size.
+    public func renderedSize(_ size: Double) -> Double {
+        guard isAppleColorEmoji else { return size }
+        if size <= 16 { return size * 1.25 }
+        if size < 24 { return 20 + (size - 16) / 2 }
+        return size
+    }
+
+    /// A shaped advance (font units) at `size`, in points. Apple Color Emoji, as CTFont: at the
+    /// rendered size, with its `trak` tracking for the requested size, rounded to a whole point.
+    public func scaledAdvance(_ units: Int, size: Double) -> Double {
+        guard isAppleColorEmoji else { return Double(units) * size / Double(unitsPerEm) }
+        let tracking = trak?.value(atSize: size) ?? 0
+        return ((Double(units) + tracking) * renderedSize(size) / Double(unitsPerEm)).rounded()
+    }
 
     public func hasTable(_ tag: String) -> Bool { tables[FontTag(tag)] != nil }
 }

@@ -25,9 +25,15 @@ enum AvatarTextMetrics {
             }
             #else
             let font = CTFontCreateWithName(family as CFString, size, nil)
-            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
-            bounds = ink ? CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).size
-                         : CGSize(width: CTLineGetTypographicBounds(line, nil, nil, nil), height: 20)
+            let styled = StyledString(text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+            if SwiftParagraph.enabled, let paragraph = SwiftParagraph.make(styled) {
+                let line = paragraph.typesetter.line(0..<styled.length)
+                bounds = ink ? CSSTextLayout.inkBounds(line).size : CGSize(width: line.width, height: 20)
+            } else {
+                let line = CTLineCreateWithAttributedString(styled.ns)
+                bounds = ink ? CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).size
+                             : CGSize(width: CTLineGetTypographicBounds(line, nil, nil, nil), height: 20)
+            }
             #endif
             if bounds.width < diameter && bounds.height < diameter { break }
             size -= 1

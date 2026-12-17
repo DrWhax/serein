@@ -203,7 +203,7 @@ public final class Typesetter {
             spanOf[a] == spanOf[b] && fontOf[a] === fontOf[b] && scriptOf[a] == scriptOf[b] && levels.levels[a] == levels.levels[b]
         }
         var plans: [PlanKey: ShapePlan] = [:]
-        for i in 1...max(scalars.count, 1) where i == scalars.count || !same(start, i) {
+        for i in 1...max(scalars.count, 1) where i >= scalars.count || !same(start, i) {
             if start < scalars.count, spanOf[start] >= 0, let font = fontOf[start] {
                 let span = spans[spanOf[start]]
                 let rtl = levels.levels[start] & 1 == 1
@@ -214,17 +214,18 @@ public final class Typesetter {
                 let plan = plans[key] ?? ShapePlan(font: font, script: request.script, direction: request.direction,
                                                    language: nil, features: span.features)
                 plans[key] = plan
-                let scale = span.size / Double(font.unitsPerEm)
+                let size = font.renderedSize(span.size)
+                let scale = size / Double(font.unitsPerEm)
                 let shaped = Shaper.shape(plan, request)
                 let unitEnd = i < offsets.count ? offsets[i] : n
                 let glyphs = shaped.map { g -> Glyph in
                     // Line and paragraph separators take no space (CoreText, Blink).
                     let u = g.cluster < n ? units[g.cluster] : 0
                     let separator = u == 0x0A || u == 0x0D || u == 0x2028 || u == 0x2029 || u == 0x85
-                    return Glyph(glyph: separator ? 0 : g.glyph, cluster: g.cluster, advance: separator ? 0 : Double(g.xAdvance) * scale,
+                    return Glyph(glyph: separator ? 0 : g.glyph, cluster: g.cluster, advance: separator ? 0 : font.scaledAdvance(g.xAdvance, size: span.size),
                                  dx: Double(g.xOffset) * scale, dy: Double(g.yOffset) * scale + span.baselineOffset)
                 }
-                items.append(Item(range: offsets[start]..<unitEnd, font: font, size: span.size, span: spanOf[start],
+                items.append(Item(range: offsets[start]..<unitEnd, font: font, size: size, span: spanOf[start],
                                   level: levels.levels[start], glyphs: glyphs))
             }
             start = i
