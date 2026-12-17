@@ -442,6 +442,11 @@ final class ShapePlan {
             if gsub == FontTag("DFLT") || gsub == FontTag("latn") { return DefaultShaper() }
             if let g = gsub, g.value & 0xFF == 0x33 { return USEShaper() }
             return IndicShaper()
+        case .khmr:
+            return KhmerShaper()
+        case .mymr:
+            if gsub == FontTag("DFLT") || gsub == FontTag("latn") || gsub == FontTag("mymr") { return DefaultShaper() }
+            return MyanmarShaper()
         default:
             guard Self.useScripts.contains("\(p.script)") else { return DefaultShaper() }
             if gsub == FontTag("DFLT") || gsub == FontTag("latn") { return DefaultShaper() }

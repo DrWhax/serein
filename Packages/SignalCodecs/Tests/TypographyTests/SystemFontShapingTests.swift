@@ -26,7 +26,7 @@ struct SystemShapingFixtures: Decodable {
 @Suite struct SystemFontShapingTests {
     static let required: Set<String> = [
         "arab", "hebr", "syrc", "thaa", "ethi", "deva", "beng", "guru", "gujr", "orya", "taml", "telu", "knda",
-        "lana", "cakm", "batk", "bali", "sund", "newa", "tfng", "adlm", "rohg", "java", "mong", "nkoo",
+        "lana", "cakm", "batk", "bali", "sund", "newa", "tfng", "adlm", "rohg", "java", "mong", "nkoo", "mymr",
     ]
 
     @Test func matchesHarfBuzz() throws {
