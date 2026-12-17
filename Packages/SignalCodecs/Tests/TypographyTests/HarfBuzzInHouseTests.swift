@@ -40,7 +40,48 @@ struct InHouseFixtures: Decodable {
 
 @Suite struct HarfBuzzInHouseTests {
     /// Test files every supported case of which must match HarfBuzz.
-    static let required: Set<String> = []
+    static let required: Set<String> = [
+        "anchor-variations.tests",
+        "arabic-mark-order.tests",
+        "arabic-normalization.tests",
+        "arabic-stch.tests",
+        "automatic-fractions.tests",
+        "cluster.tests",
+        "cursive-positioning.tests",
+        "default-ignorables.tests",
+        "digits.tests",
+        "emoji.tests",
+        "hebrew-diacritics.tests",
+        "hyphens.tests",
+        "indic-consonant-with-stacker.tests",
+        "indic-decompose.tests",
+        "indic-feature-order.tests",
+        "indic-init.tests",
+        "indic-joiner-candrabindu.tests",
+        "indic-malayalam-dot-reph.tests",
+        "indic-misc.tests",
+        "indic-old-spec.tests",
+        "indic-pref-blocking.tests",
+        "indic-script-extensions.tests",
+        "indic-special-cases.tests",
+        "indic-syllable.tests",
+        "indic-vowel-letter-spoofing.tests",
+        "indic-zero-context.tests",
+        "item-context.tests",
+        "mark-filtering-sets.tests",
+        "nested-mark-filtering-sets.tests",
+        "none-directional.tests",
+        "positioning-features.tests",
+        "rand.tests",
+        "reverse-sub.tests",
+        "rotation.tests",
+        "simple.tests",
+        "spaces.tests",
+        "uniscribe.tests",
+        "unsafe-to-concat.tests",
+        "variation-selectors.tests",
+        "zero-width-marks.tests",
+    ]
 
     static let supportedOptions: Set<String> = ["direction", "script", "features", "bot", "eot"]
 

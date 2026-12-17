@@ -438,6 +438,10 @@ final class ShapePlan {
             return gsub != FontTag("DFLT") || p.script == .arab ? ArabicShaper() : DefaultShaper()
         case .hebr:
             return HebrewShaper()
+        case .deva, .beng, .guru, .gujr, .orya, .taml, .telu, .knda, .mlym:
+            if gsub == FontTag("DFLT") || gsub == FontTag("latn") { return DefaultShaper() }
+            if let g = gsub, g.value & 0xFF == 0x33 { return DefaultShaper() }  // TODO: USE
+            return IndicShaper()
         default:
             return DefaultShaper()
         }

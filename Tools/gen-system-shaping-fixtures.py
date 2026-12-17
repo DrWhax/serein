@@ -6,7 +6,9 @@ Indic scripts, Thai, Lao, Khmer, Myanmar, Hangul and other scripts, with the mac
 fonts that have OpenType layout for them, and writes glyph ids, clusters (code point
 indices), advances and offsets to
 Packages/SignalCodecs/Tests/TypographyTests/Resources/shaping-system.json.
-Only the shaped output is written, never font data; the Swift test skips fonts the machine
+Fonts with an AAT morx table are left out: HarfBuzz shapes those with morx, which this stack
+does not implement (most macOS Sinhala, Lao, Khmer, Malayalam and Tibetan fonts). Only the
+shaped output is written, never font data; the Swift test skips fonts the machine
 does not have.
 
 Usage: Tools/gen-system-shaping-fixtures.py   (macOS, hb-shape on PATH)
@@ -78,6 +80,15 @@ THAANA = ["ދިވެހި ބަސް", "މާލެ ސިޓީ"]
 MONGOLIAN = ["ᠮᠣᠩᠭᠣᠯ ᠬᠡᠯᠡ", "ᠠ᠋ ᠡ᠌"]
 NKO = ["ߒߞߏ ߞߊ߲ߜߍ", "ߊ߬ ߌ߬"]
 JAVANESE = ["ꦲꦏ꧀ꦱꦫꦗꦮ", "ꦧꦱꦗꦮ"]
+TAI_THAM = ["ᨧᩮᩢ᩠ᨿᨦᩉ᩠ᨾᩲ᩵", "ᨣᩴ᩠ᨾᩮᩥᨦ"]
+CHAKMA = ["𑄌𑄋𑄴𑄟𑄳𑄦", "𑄃𑄧𑄏𑄛𑄖𑄴"]
+BATAK = ["ᯘᯮᯒᯖ᯲ ᯅᯖᯂ᯲"]
+BALINESE = ["ᬅᬓ᭄ᬱᬭᬩᬮᬶ", "ᬲ᭄ᬯᬲ᭄ᬢ᭄ᬬᬲ᭄ᬢᬸ"]
+SUNDANESE = ["ᮃᮊ᮪ᮞᮛ ᮞᮥᮔ᮪ᮓ"]
+NEWA = ["𑐣𑐾𑐥𑐵𑐮𑐶 𑐮𑐶𑐥𑐶"]
+TIFINAGH = ["ⵜⴰⵎⴰⵣⵉⵖⵜ"]
+ADLAM = ["𞤀𞤣𞤤𞤢𞤥 𞤆𞤵𞤤𞤢𞤪"]
+ROHINGYA = ["𐴌𐴟𐴇𐴥𐴝𐴚𐴒𐴙𐴝"]
 
 FONTS = [
     (F + "SFArabic.ttf", 0, "arab", "rtl", ARABIC),
@@ -86,19 +97,15 @@ FONTS = [
     (F + "SFHebrew.ttf", 0, "hebr", "rtl", HEBREW),
     (S + "Arial.ttf", 0, "hebr", "rtl", HEBREW),
     (F + "Kohinoor.ttc", 0, "deva", "ltr", DEVANAGARI),
-    (S + "Devanagari Sangam MN.ttc", 0, "deva", "ltr", DEVANAGARI),
+    (S + "ITFDevanagari.ttc", 0, "deva", "ltr", DEVANAGARI),
     (F + "KohinoorBangla.ttc", 0, "beng", "ltr", BENGALI),
-    (S + "Bangla Sangam MN.ttc", 0, "beng", "ltr", BENGALI),
     (F + "KohinoorGujarati.ttc", 0, "gujr", "ltr", GUJARATI),
     (F + "KohinoorTelugu.ttc", 0, "telu", "ltr", TELUGU),
     (F + "MuktaMahee.ttc", 0, "guru", "ltr", GURMUKHI),
     (F + "NotoSansKannada.ttc", 0, "knda", "ltr", KANNADA),
     (F + "NotoSansOriya.ttc", 0, "orya", "ltr", ORIYA),
     (S + "Tamil Sangam MN.ttc", 0, "taml", "ltr", TAMIL),
-    (S + "Sinhala Sangam MN.ttc", 0, "sinh", "ltr", SINHALA),
     (F + "ThonburiUI.ttc", 0, "thai", "ltr", THAI),
-    (S + "Lao Sangam MN.ttf", 0, "laoo", "ltr", LAO),
-    (S + "Khmer Sangam MN.ttf", 0, "khmr", "ltr", KHMER),
     (F + "NotoSansMyanmar.ttc", 0, "mymr", "ltr", MYANMAR),
     (F + "AppleSDGothicNeo.ttc", 0, "hang", "ltr", HANGUL),
     (S + "KefaIII.ttf", 0, "ethi", "ltr", ETHIOPIC),
@@ -107,6 +114,15 @@ FONTS = [
     (S + "NotoSansMongolian-Regular.ttf", 0, "mong", "ltr", MONGOLIAN),
     (S + "NotoSansNKo-Regular.ttf", 0, "nkoo", "rtl", NKO),
     (S + "NotoSansJavanese-Regular.otf", 0, "java", "ltr", JAVANESE),
+    (S + "NotoSansTaiTham-Regular.ttf", 0, "lana", "ltr", TAI_THAM),
+    (S + "NotoSansChakma-Regular.ttf", 0, "cakm", "ltr", CHAKMA),
+    (S + "NotoSansBatak-Regular.ttf", 0, "batk", "ltr", BATAK),
+    (S + "NotoSerifBalinese-Regular.ttf", 0, "bali", "ltr", BALINESE),
+    (S + "NotoSansSundanese-Regular.ttf", 0, "sund", "ltr", SUNDANESE),
+    (S + "NotoSansNewa-Regular.ttf", 0, "newa", "ltr", NEWA),
+    (S + "NotoSansTifinagh-Regular.otf", 0, "tfng", "ltr", TIFINAGH),
+    (S + "NotoSansAdlam-Regular.ttf", 0, "adlm", "rtl", ADLAM),
+    (S + "NotoSansHanifiRohingya-Regular.ttf", 0, "rohg", "rtl", ROHINGYA),
 ]
 
 
