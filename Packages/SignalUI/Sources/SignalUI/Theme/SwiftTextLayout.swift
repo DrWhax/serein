@@ -76,7 +76,10 @@ final class SwiftParagraph {
         self.attributes = attributes
     }
 
-    static let enabled = ProcessInfo.processInfo.environment["SEREIN_SWIFT_TEXT"] == "1"
+    static let enabledByEnvironment = ProcessInfo.processInfo.environment["SEREIN_SWIFT_TEXT"] == "1"
+    /// Overrides the environment for the current task (benchmarks and tests that compare paths).
+    @TaskLocal static var override: Bool?
+    static var enabled: Bool { override ?? enabledByEnvironment }
 
     static func number(_ value: Any?) -> Double? {
         if let v = value as? CGFloat { return Double(v) }
