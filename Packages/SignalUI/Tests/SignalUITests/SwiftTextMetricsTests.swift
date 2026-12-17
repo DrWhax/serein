@@ -2,8 +2,10 @@
 // advances (AvatarTextMetrics) and the clamp layout's line widths (LineClampText).
 
 #if canImport(CoreText)
+import CodecCore
 import CoreText
 import Foundation
+import SwiftUI
 import Testing
 @testable import SignalUI
 
@@ -71,6 +73,44 @@ import Testing
                 }
             }
         }
+    }
+
+    @MainActor @Test func emojiDrawingMatchesCoreText() throws {
+        AxoFonts.register()
+        func render(_ swift: Bool) throws -> PixelBuffer {
+            let view = Canvas { context, _ in
+                context.withCGContext { cg in
+                    let font = CTFontCreateWithName("SignalEmojiLarge" as CFString, 20, nil)
+                    cg.translateBy(x: 4, y: 28)
+                    cg.scaleBy(x: 1, y: -1)
+                    CSSTextLayout.drawEmoji("😹", left: 0, shift: 0, font: font, snap: .cssPixel, canvasOrigin: .zero, context: cg, swift: swift)
+                }
+            }.frame(width: 40, height: 40)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            return try Snapshot.rgba(try #require(renderer.cgImage))
+        }
+        let a = try render(false), b = try render(true)
+        func box(_ p: PixelBuffer) -> [Int] {
+            var r = [999, -1, 999, -1]
+            for y in 0..<p.height { for x in 0..<p.width where p.rgba[(y * p.width + x) * 4 + 3] > 40 {
+                r = [min(r[0], x), max(r[1], x), min(r[2], y), max(r[3], y)]
+            } }
+            return r
+        }
+        #expect(box(a) == box(b), "ink box: CoreText \(box(a)), Typography \(box(b))")
+        // Premultiplied (rgba() un-premultiplies, which magnifies faint edge pixels).
+        func pre(_ p: PixelBuffer) -> [Int] {
+            stride(from: 0, to: p.rgba.count, by: 4).flatMap { i in
+                let alpha = Int(p.rgba[i + 3])
+                return [0, 1, 2].map { Int(p.rgba[i + $0]) * alpha / 255 } + [alpha]
+            }
+        }
+        let deltas = zip(pre(a), pre(b)).map { abs($0 - $1) }
+        // Same strike, same placement; edge pixels differ slightly (CoreText's own PNG decode
+        // and compositing against Serein's PNGDecoder, measured at most 29 of 255).
+        let differing = deltas.filter { $0 > 32 }.count
+        #expect(differing == 0, "\(differing) channels differ by more than 32 (max \(deltas.max() ?? 0)) of \(deltas.count)")
     }
 }
 #endif

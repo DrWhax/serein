@@ -259,6 +259,9 @@ public final class Typesetter {
         let needed = cluster.filter { !isIgnorable($0) && $0.value != 0x0A && $0.value != 0x0D && $0.value != 0x09 }
         func covers(_ f: OpenTypeFont) -> Bool { needed.allSatisfy { f.hasGlyph(for: $0) } }
         let emoji = wantsEmoji(cluster)
+        // Emoji presentation goes to the system emoji font, unless the span's own fonts include
+        // a colour emoji font that has it (CoreText keeps a requested emoji font).
+        if emoji, let f = fonts.first(where: { $0.hasColorBitmaps && covers($0) }) { return f }
         if emoji, let f = fallback?.resolve(cluster, script, true), covers(f) { return f }
         if needed.isEmpty { return fonts.first }
         if let f = fonts.first(where: covers) { return f }

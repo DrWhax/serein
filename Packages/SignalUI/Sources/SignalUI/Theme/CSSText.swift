@@ -252,8 +252,7 @@ struct CSSTextLayout {
         var attributes = textAttributes
         attributes[NSAttributedString.Key(kCTFontAttributeName as String)] = font
         attributes[NSAttributedString.Key(kCTTrackingAttributeName as String)] = nil
-        let probe = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
-        let advance = CGFloat(CTLineGetTypographicBounds(probe, nil, nil, nil))
+        let advance = TextLine.single(StyledString(text, attributes: attributes), swift: SwiftParagraph.enabled).typographicWidth
         let shift = emojiBaselineShift(style, size: size, staticBlot: staticBlot, topMargin: topMargin)
         attributes[NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)] = shift
         // Its own object per box: each box is its own CTRun, drawn as an image (drawLine).
@@ -302,9 +301,9 @@ struct CSSTextLayout {
 
     /// The kern on an inline-block's end spaces: it makes each one padding + border wide.
     static func inlineBlockKern(_ box: CSSInlineBlock, _ style: CSSTextStyle) -> CGFloat {
-        let space = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{00A0}", attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): style.ctFont]))
-        return box.paddingInline + box.border - CGFloat(CTLineGetTypographicBounds(space, nil, nil, nil))
+        let space = TextLine.single(StyledString("\u{00A0}", attributes: [NSAttributedString.Key(kCTFontAttributeName as String): style.ctFont]),
+                                    swift: SwiftParagraph.enabled)
+        return box.paddingInline + box.border - space.typographicWidth
     }
 
     /// The width of a line's hanging trailing white space: CSS spaces and newlines (a no-break
@@ -796,7 +795,8 @@ struct CSSTextLayout {
     /// An emoji rendered 1:1 from its sbix strike into a layer of that many device pixels,
     /// then drawn into its 1em square (bottom 8/64 em below its baseline, raised by `shift`)
     /// with low (bilinear) interpolation, which matches Skia's sampling pixel for pixel.
-    static func drawEmoji(_ text: String, left: CGFloat, shift: CGFloat, font: CTFont, snap: EmojiSnap, canvasOrigin: CGPoint, context: CGContext) {
+    static func drawEmoji(_ text: String, left: CGFloat, shift: CGFloat, font: CTFont, snap: EmojiSnap, canvasOrigin: CGPoint, context: CGContext,
+                          swift: Bool = SwiftParagraph.enabled) {
         let size = CTFontGetSize(font)
         let toDevice = context.userSpaceToDeviceSpaceTransform
         let scale = max(1, abs(toDevice.a))
@@ -804,10 +804,16 @@ struct CSSTextLayout {
         let side = (size * scale <= 32 ? 32 : 64) / scale
         guard let layer = CGLayer(context, size: CGSize(width: side, height: side), auxiliaryInfo: nil), let lc = layer.context else { return }
         let strike = CTFontCreateCopyWithAttributes(font, side, nil, nil)
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): strike]))
-        lc.textMatrix = .identity
-        lc.textPosition = CGPoint(x: 0, y: side * 0.125)
-        CTLineDraw(line, lc)
+        let styled = StyledString(text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): strike])
+        switch TextLine.single(styled, swift: swift) {
+        case .swift(let line, _):
+            lc.translateBy(x: 0, y: side * 0.125)
+            for run in line.runs where run.font.hasColorBitmaps { SwiftGlyphPainter.paintBitmaps(run, context: lc) }
+        case .coreText(let line):
+            lc.textMatrix = .identity
+            lc.textPosition = CGPoint(x: 0, y: side * 0.125)
+            CTLineDraw(line, lc)
+        }
         let origin = CGPoint(x: left, y: shift).applying(toDevice)
         var dx: CGFloat = 0, dy: CGFloat = 0
         switch snap {
