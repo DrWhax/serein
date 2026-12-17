@@ -49,5 +49,28 @@ import Testing
             }
         }
     }
+
+    @Test func inlineFlowMatchesCoreText() throws {
+        AxoFonts.register()
+        let style = CSSTextStyle(fontName: AxoFonts.interName(weight: 400), size: 13, lineHeight: 18)
+        let pieces: [AxoInlinePiece] = [.text("Alice changed the group name to "), .styled("Weekend plans", weight: 600, color: nil),
+                                        .text(" and "), .action("Learn more", id: 7), .text(" afterwards")]
+        for width in [120.0, 200.0, 400.0] {
+            for maxLines in [nil, 2] as [Int?] {
+                let ct = AxoInlineFlowLayout.make(pieces, style, maxWidth: width, maxLines: maxLines, rtl: false, swift: false)
+                let ours = AxoInlineFlowLayout.make(pieces, style, maxWidth: width, maxLines: maxLines, rtl: false, swift: true)
+                #expect(ours.ranges.map(\.location) == ct.ranges.map(\.location), "@\(width) clamp \(maxLines as Any)")
+                for (a, b) in zip(ours.widths, ct.widths) { #expect(abs(a - b) < 0.05, "@\(width): \(ours.widths) vs \(ct.widths)") }
+                // The action is found at the same points on both paths.
+                for (i, _) in ct.lines.enumerated() {
+                    for x in stride(from: 1.0, to: width, by: 7) {
+                        let point = CGPoint(x: x, y: (CGFloat(i) + 0.5) * style.lineHeight)
+                        #expect(ours.action(at: point, width: width, alignment: .start, rtl: false)
+                                == ct.action(at: point, width: width, alignment: .start, rtl: false), "@\(width) line \(i) x \(x)")
+                    }
+                }
+            }
+        }
+    }
 }
 #endif

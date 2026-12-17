@@ -35,6 +35,22 @@ enum TextLine {
         }
     }
 
+    /// The width without trailing white space (CTLineGetTrailingWhitespaceWidth subtracted).
+    var trimmedWidth: CGFloat {
+        switch self {
+        case .coreText(let l):
+            CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(l))
+        case .swift(let l, let paragraph):
+            CGFloat(l.width) - CSSTextLayout.hangingWidth(self, paragraph.typesetter.units)
+        }
+    }
+
+    /// One unbroken line of `styled`, on Typography when `swift` and its fonts allow.
+    static func single(_ styled: StyledString, swift: Bool) -> TextLine {
+        if swift, let paragraph = SwiftParagraph.make(styled) { return paragraph.line(0..<styled.length) }
+        return .coreText(CTLineCreateWithAttributedString(styled.ns))
+    }
+
     func offset(_ index: Int) -> CGFloat {
         switch self {
         case .coreText(let l): CTLineGetOffsetForStringIndex(l, index, nil)

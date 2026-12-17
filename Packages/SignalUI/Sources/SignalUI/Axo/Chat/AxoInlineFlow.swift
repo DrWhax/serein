@@ -1,7 +1,8 @@
 // Mixed inline content laid out as one CSS paragraph: text runs, inline symbol glyphs and
 // inline buttons (atomic, `dir="auto"` → a bidi isolate) share line boxes, wrap together,
-// are aligned per line and clamped to N lines with an ellipsis (`line-clamp`). Drawn with
-// CoreText like CSSText; inline buttons are hit-tested by string index.
+// are aligned per line and clamped to N lines with an ellipsis (`line-clamp`). Laid out and
+// drawn like CSSText (Typography with SEREIN_SWIFT_TEXT=1, else CoreText); inline buttons are
+// hit-tested by string index.
 
 import SwiftUI
 
@@ -47,22 +48,25 @@ struct AxoInlineAccessibility: ViewModifier {
 import CoreText
 
 struct AxoInlineFlowLayout {
-    var lines: [CTLine]
+    var lines: [TextLine]
     var widths: [CGFloat]
     var ranges: [CFRange]
+    /// Added to a line's string indices to reach the paragraph's (the clamped last line is
+    /// laid out from its own substring).
+    var indexBases: [Int]
     var lineHeight: CGFloat
     var baseline: CGFloat
     var actionRanges: [(id: Int, range: NSRange)]
     /// With line-clamp, the next line as wrapped: Chromium lays it out under the clamp, and
     /// overflow is clipped at the padding box, so a little of it shows in the padding.
-    var overflow: (line: CTLine, width: CGFloat)?
+    var overflow: (line: TextLine, width: CGFloat)?
 
     var width: CGFloat { widths.max() ?? 0 }
     var height: CGFloat { CGFloat(lines.count) * lineHeight }
 
     /// Font + CSS letter-spacing as CoreText tracking (keeps the font's kerning), like CSSText.
-    static func attributes(_ font: CTFont, _ style: CSSTextStyle) -> [NSAttributedString.Key: Any] {
-        var a: [NSAttributedString.Key: Any] = [
+    static func attributes(_ font: CTFont, _ style: CSSTextStyle) -> StyledString.Attributes {
+        var a: StyledString.Attributes = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
         ]
@@ -70,14 +74,14 @@ struct AxoInlineFlowLayout {
         return a
     }
 
-    static func attributed(_ pieces: [AxoInlinePiece], _ style: CSSTextStyle, rtl: Bool) -> (NSAttributedString, [(Int, NSRange)]) {
+    static func attributed(_ pieces: [AxoInlinePiece], _ style: CSSTextStyle, rtl: Bool) -> (StyledString, [(Int, NSRange)]) {
         let textFont = style.ctFont
         let glyphFont = CSSTextStyle(fontName: "SignalSymbols-Thin", size: style.size, lineHeight: style.size, letterSpacing: style.letterSpacing,
                                      variationWeight: 400).ctFont
-        let out = NSMutableAttributedString()
+        var out = StyledString()
         var actions: [(Int, NSRange)] = []
         func append(_ s: String, _ font: CTFont) {
-            out.append(NSAttributedString(string: s, attributes: attributes(font, style)))
+            out.append(s, attributes(font, style))
         }
         // The paragraph's base direction (UBA P2: its first strong character): RLM / LRM.
         append(rtl ? "\u{200F}" : "\u{200E}", textFont)
@@ -89,7 +93,7 @@ struct AxoInlineFlowLayout {
                 for ch in s {
                     if CSSTextLayout.isEmoji(ch) {
                         if !plain.isEmpty { append(plain, textFont); plain = "" }
-                        out.append(CSSTextLayout.emojiPiece(String(ch), style, attributes(textFont, style)).ns)
+                        out.append(CSSTextLayout.emojiPiece(String(ch), style, attributes(textFont, style)))
                     } else {
                         plain.append(ch)
                     }
@@ -103,7 +107,7 @@ struct AxoInlineFlowLayout {
                     a[NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String)] = nil
                     a[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = CGColor(srgbRed: color.r, green: color.g, blue: color.b, alpha: color.a)
                 }
-                out.append(NSAttributedString(string: s, attributes: a))
+                out.append(s, a)
             case .glyph(let g): append(String(g), glyphFont)
             case .action(let s, let id):
                 // An atomic inline (no breaks inside), its own bidi isolate (dir="auto": FSI … PDI).
@@ -115,54 +119,61 @@ struct AxoInlineFlowLayout {
         return (out, actions)
     }
 
-    static func make(_ pieces: [AxoInlinePiece], _ style: CSSTextStyle, maxWidth: CGFloat?, maxLines: Int?, rtl: Bool) -> AxoInlineFlowLayout {
+    static func make(_ pieces: [AxoInlinePiece], _ style: CSSTextStyle, maxWidth: CGFloat?, maxLines: Int?, rtl: Bool,
+                     swift useSwift: Bool = SwiftParagraph.enabled) -> AxoInlineFlowLayout {
         let (text, actions) = attributed(pieces, style, rtl: rtl)
-        let typesetter = CTTypesetterCreateWithAttributedString(text)
+        let paragraph = useSwift ? SwiftParagraph.make(text) : nil
+        let swift = paragraph != nil
+        let typesetter = paragraph == nil ? CTTypesetterCreateWithAttributedString(text.ns) : nil
+        func suggestBreak(_ start: Int, _ width: CGFloat) -> Int {
+            if let paragraph { return paragraph.typesetter.suggestLineBreak(start, width: Double(width) + 0.6) }
+            return CTTypesetterSuggestLineBreak(typesetter!, start, Double(width) + 0.6)
+        }
+        func line(_ start: Int, _ count: Int) -> TextLine {
+            if let paragraph { return paragraph.line(start..<(start + count)) }
+            return .coreText(CTTypesetterCreateLine(typesetter!, CFRange(location: start, length: count)))
+        }
         let length = text.length
-        var lines: [CTLine] = [], ranges: [CFRange] = []
+        var lines: [TextLine] = [], ranges: [CFRange] = [], bases: [Int] = []
         var alignWidths: [Int: CGFloat] = [:]
         var start = 0
-        var overflow: (line: CTLine, width: CGFloat)?
+        var overflow: (line: TextLine, width: CGFloat)?
         while start < length {
-            let count = maxWidth.map { CTTypesetterSuggestLineBreak(typesetter, start, Double($0) + 0.6) } ?? (length - start)
+            let count = maxWidth.map { suggestBreak(start, $0) } ?? (length - start)
             let n = max(1, count)
             if let maxLines, lines.count == maxLines - 1, start + n < length, let maxWidth {
                 // line-clamp: the last allowed line as wrapped, with an ellipsis after it
                 // (cutting the line further only if the ellipsis does not fit).
-                let range = NSRange(location: start, length: n)
-                let clamped = NSMutableAttributedString(attributedString: text.attributedSubstring(from: range))
-                let token = NSAttributedString(string: "\u{2026}", attributes: attributes(style.ctFont, style))
+                var clamped = text.substring(start..<(start + n))
+                let token = StyledString("\u{2026}", attributes: attributes(style.ctFont, style))
                 // Trailing spaces collapse before the ellipsis.
-                while clamped.length > 0, clamped.string.last == " " { clamped.deleteCharacters(in: NSRange(location: clamped.length - 1, length: 1)) }
-                let plain = CTLineCreateWithAttributedString(clamped)
+                while clamped.string.last == " " { clamped.removeLast(1) }
                 // Chromium aligns the line as wrapped; the ellipsis hangs after it, replacing
                 // trailing graphemes until it fits.
-                alignWidths[lines.count] = CGFloat(CTLineGetTypographicBounds(plain, nil, nil, nil))
-                var withEllipsis: CTLine
+                alignWidths[lines.count] = TextLine.single(clamped, swift: swift).typographicWidth
+                var withEllipsis: TextLine
                 while true {
-                    let candidate = NSMutableAttributedString(attributedString: clamped)
+                    var candidate = clamped
                     candidate.append(token)
-                    withEllipsis = CTLineCreateWithAttributedString(candidate)
-                    if CGFloat(CTLineGetTypographicBounds(withEllipsis, nil, nil, nil)) <= maxWidth + 0.6 || clamped.length == 0 { break }
-                    let last = (clamped.string as NSString).rangeOfComposedCharacterSequence(at: clamped.length - 1)
-                    clamped.deleteCharacters(in: last)
+                    withEllipsis = TextLine.single(candidate, swift: swift)
+                    if withEllipsis.typographicWidth <= maxWidth + 0.6 || clamped.length == 0 { break }
+                    clamped.removeLast(clamped.string.last.map { String($0).utf16.count } ?? 1)
                 }
                 lines.append(withEllipsis)
                 ranges.append(CFRange(location: start, length: length - start))
+                bases.append(start)
                 let next = start + n
-                let nextCount = max(1, CTTypesetterSuggestLineBreak(typesetter, next, Double(maxWidth) + 0.6))
-                let line = CTTypesetterCreateLine(typesetter, CFRange(location: next, length: nextCount))
-                overflow = (line, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(line)))
+                let nextLine = line(next, max(1, suggestBreak(next, maxWidth)))
+                overflow = (nextLine, nextLine.trimmedWidth)
                 break
             }
-            lines.append(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: n)))
+            lines.append(line(start, n))
             ranges.append(CFRange(location: start, length: n))
+            bases.append(0)
             start += n
         }
-        let widths = lines.enumerated().map { i, l in
-            alignWidths[i] ?? (CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(l)))
-        }
-        return AxoInlineFlowLayout(lines: lines, widths: widths, ranges: ranges, lineHeight: style.lineHeight,
+        let widths = lines.enumerated().map { i, l in alignWidths[i] ?? l.trimmedWidth }
+        return AxoInlineFlowLayout(lines: lines, widths: widths, ranges: ranges, indexBases: bases, lineHeight: style.lineHeight,
                                    baseline: AxoInlineText.baseline(style), actionRanges: actions, overflow: overflow)
     }
 
@@ -188,7 +199,7 @@ struct AxoInlineFlowLayout {
             context.translateBy(x: x, y: CGFloat(i) * lineHeight + baseline)
             context.scaleBy(x: 1, y: -1)
             context.textPosition = .zero
-            CSSTextLayout.drawLine(.coreText(line), context: context, color: color)
+            CSSTextLayout.drawLine(line, context: context, color: color)
             context.restoreGState()
         }
     }
@@ -199,7 +210,7 @@ struct AxoInlineFlowLayout {
         guard i >= 0, i < lines.count else { return nil }
         let x = point.x - lineOrigin(i, width: width, alignment: alignment, rtl: rtl)
         guard x >= 0, x <= widths[i] else { return nil }
-        let index = CTLineGetStringIndexForPosition(lines[i], CGPoint(x: x, y: 0))
+        let index = indexBases[i] + lines[i].index(at: x)
         return actionRanges.first { NSLocationInRange(index, $0.range) || index == NSMaxRange($0.range) - 1 }?.id
     }
 }

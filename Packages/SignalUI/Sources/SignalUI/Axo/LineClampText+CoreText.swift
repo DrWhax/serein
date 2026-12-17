@@ -51,17 +51,9 @@ struct LineClampLayout {
         ]
     }
 
-    /// The width without trailing white space.
-    static func width(_ line: TextLine, _ units: [UInt16]) -> CGFloat {
-        if case .coreText(let l) = line { return CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(l)) }
-        return line.typographicWidth - CSSTextLayout.hangingWidth(line, units)
-    }
-
     /// One unbroken line of `text`.
     static func single(_ text: String, _ attrs: StyledString.Attributes, swift: Bool) -> TextLine {
-        let styled = StyledString(text, attributes: attrs)
-        if swift, let paragraph = SwiftParagraph.make(styled) { return paragraph.line(0..<styled.length) }
-        return .coreText(CTLineCreateWithAttributedString(styled.ns))
+        TextLine.single(StyledString(text, attributes: attrs), swift: swift)
     }
 
     static func make(_ string: String, _ style: CSSTextStyle, maxLines: Int, width: CGFloat?,
@@ -91,16 +83,14 @@ struct LineClampLayout {
             let isLast = lines.count == maxLines - 1 && start + n < length
             if isLast, let width {
                 let text = String(decoding: units[start..<(start + n)], as: UTF16.self).trimmingCharacters(in: .whitespaces)
-                let textUnits = Array(text.utf16)
                 let withEllipsis = single(text + "\u{2026}", attrs, swift: swift)
                 let plain = single(text, attrs, swift: swift)
-                if Self.width(withEllipsis, textUnits + [0x2026]) <= width + 0.01 {
+                if withEllipsis.trimmedWidth <= width + 0.01 {
                     lines.append(withEllipsis)
-                    widths.append(Self.width(plain, textUnits))
+                    widths.append(plain.trimmedWidth)
                 } else {
                     // No room for "…" after the line: cut the rest of the text where "…" fits.
                     let rest = styled.substring(start..<length)
-                    let restUnits = Array(units[start..<length])
                     let truncated: TextLine
                     if let restParagraph = swift ? SwiftParagraph.make(rest) : nil,
                        case .swift(let ellipsis, _) = single("\u{2026}", attrs, swift: true) {
@@ -110,12 +100,12 @@ struct LineClampLayout {
                         truncated = CTLineCreateTruncatedLine(CTLineCreateWithAttributedString(rest.ns), Double(width), .end, ellipsis).map { .coreText($0) } ?? plain
                     }
                     lines.append(truncated)
-                    widths.append(Self.width(truncated, restUnits))
+                    widths.append(truncated.trimmedWidth)
                 }
             } else {
                 let l = line(start..<(start + n))
                 lines.append(l)
-                widths.append(Self.width(l, units))
+                widths.append(l.trimmedWidth)
             }
             start += n
         }
