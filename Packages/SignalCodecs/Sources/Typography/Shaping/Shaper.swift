@@ -116,3 +116,13 @@ extension LayoutTable {
         return values.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
 }
+
+extension OpenTypeFont {
+    /// The OpenType script tag to shape `script` with in this font: the first of
+    /// `script.openTypeTags` its GSUB or GPOS lists, else the most generic one.
+    public func scriptTag(for script: Script) -> FontTag {
+        let tags = script.openTypeTags
+        for tag in tags where gsub?.scripts[tag] != nil || gpos?.scripts[tag] != nil { return tag }
+        return tags[tags.count - 1]
+    }
+}
