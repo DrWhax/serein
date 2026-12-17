@@ -269,6 +269,11 @@ struct ShapingBuffer {
 
     mutating func reverse() { reverse(0..<items.count) }
 
+    /// _hb_clear_substitution_flags (a GSUB pause).
+    mutating func clearSubstitutionFlags() {
+        for i in items.indices { items[i].substituted = false }
+    }
+
     /// _hb_ot_layout_reverse_graphemes: reverse the buffer, keeping each grapheme's glyphs in
     /// order.
     mutating func reverseGraphemes() {

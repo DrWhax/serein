@@ -440,12 +440,25 @@ final class ShapePlan {
             return HebrewShaper()
         case .deva, .beng, .guru, .gujr, .orya, .taml, .telu, .knda, .mlym:
             if gsub == FontTag("DFLT") || gsub == FontTag("latn") { return DefaultShaper() }
-            if let g = gsub, g.value & 0xFF == 0x33 { return DefaultShaper() }  // TODO: USE
+            if let g = gsub, g.value & 0xFF == 0x33 { return USEShaper() }
             return IndicShaper()
         default:
-            return DefaultShaper()
+            guard Self.useScripts.contains("\(p.script)") else { return DefaultShaper() }
+            if gsub == FontTag("DFLT") || gsub == FontTag("latn") { return DefaultShaper() }
+            return USEShaper()
         }
     }
+
+    /// Scripts HarfBuzz shapes with the Universal Shaping Engine.
+    static let useScripts: Set<String> = [
+        "tibt", "mong", "sinh", "buhd", "hano", "tglg", "tagb", "limb", "tale", "bugi", "khar", "sylo", "tfng", "bali",
+        "nkoo", "phag", "cham", "kali", "lepc", "rjng", "saur", "sund", "egyp", "java", "kthi", "mtei", "lana", "tavt",
+        "batk", "brah", "mand", "cakm", "plrd", "shrd", "takr", "dupl", "gran", "khoj", "sind", "mahj", "mani", "modi",
+        "hmng", "phlp", "sidd", "tirh", "ahom", "mult", "adlm", "bhks", "marc", "newa", "gonm", "soyo", "zanb", "dogr",
+        "gong", "rohg", "maka", "medf", "sogo", "sogd", "elym", "nand", "hmnp", "wcho", "chrs", "diak", "kits", "yezi",
+        "cpmn", "ougr", "tnsa", "toto", "vith", "kawi", "nagm", "gara", "gukh", "krai", "onao", "sunu", "todr", "tutg",
+        "berf", "sidt", "tayo", "tols", "jurc", "pcun", "seal",
+    ]
 
     func lookupContext(table: LayoutTable, _ entry: ShapeMap.LookupEntry, positioning: Bool) -> LookupContext? {
         guard entry.index < table.lookups.count else { return nil }

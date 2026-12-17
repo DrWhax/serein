@@ -126,31 +126,32 @@ struct SyllableMachine: Sendable {
     }
 
     /// Splits the buffer into syllables by category: each glyph's `syllable` becomes
-    /// serial << 4 | type, serials cycling through 1…15. Returns the types found.
-    func find(_ buffer: inout ShapingBuffer) -> Set<UInt8> {
+    /// serial << 4 | type, serials cycling through 1…15. With `included`, only those glyph
+    /// indices (ascending) are scanned, and each syllable also covers the glyphs skipped up to
+    /// the next syllable's start (HarfBuzz's USE machine_index). Returns the types found.
+    @discardableResult
+    func find(_ buffer: inout ShapingBuffer, included: [Int]? = nil) -> Set<UInt8> {
+        let n = buffer.items.count
+        let index = included ?? Array(0..<n)
+        let m = index.count
         var found: Set<UInt8> = []
         var serial: UInt8 = 1
         var p = 0
-        let n = buffer.items.count
-        while p < n {
+        while p < m {
             var state = 0
             var best = (length: 1, type: types.last ?? 0)
-            var matched = false
             var q = p
-            while q < n {
-                let c = Int(buffer.items[q].shaperCategory & 63)
+            while q < m {
+                let c = Int(buffer.items[index[q]].shaperCategory & 63)
                 let t = transitions[state * 64 + c]
                 if t < 0 { break }
                 state = Int(t)
                 q += 1
                 let rule = accepting[state]
-                if rule >= 0 {
-                    best = (q - p, types[Int(rule)])
-                    matched = true
-                }
+                if rule >= 0 { best = (q - p, types[Int(rule)]) }
             }
-            if !matched { best.length = 1 }
-            for i in p..<(p + best.length) { buffer.items[i].syllable = serial << 4 | best.type }
+            let end = p + best.length < m ? index[p + best.length] : n
+            for i in index[p]..<end { buffer.items[i].syllable = serial << 4 | best.type }
             found.insert(best.type)
             serial = serial == 15 ? 1 : serial + 1
             p += best.length
