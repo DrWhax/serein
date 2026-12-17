@@ -5,8 +5,8 @@
 //
 // Fonts: bundled ones from Resources/Fonts; the style's cascade and Blink-like system fallback
 // from fixed files in /System/Library/Fonts (a script → file table, preferring fonts with
-// OpenType layout over AAT-only ones). A paragraph whose fonts cannot all be loaded (variable
-// font settings, for now) falls back to CoreText as a whole.
+// OpenType layout over AAT-only ones). Variation settings (SignalSymbols' wght) select a gvar
+// instance. A paragraph whose fonts cannot all be loaded falls back to CoreText as a whole.
 
 #if canImport(CoreText)
 import CoreText
@@ -145,7 +145,9 @@ enum SwiftFonts {
     static func face(_ ct: CTFont) -> Face? {
         let name = CTFontCopyPostScriptName(ct) as String
         let size = Double(CTFontGetSize(ct))
-        guard (CTFontCopyVariation(ct) as? [AnyHashable: Any])?.isEmpty ?? true else { return nil }
+        // Variation settings (e.g. SignalSymbols' wght): axis identifier (the tag) → value.
+        var variation: [FontTag: Double] = [:]
+        for (k, v) in (CTFontCopyVariation(ct) as? [NSNumber: NSNumber]) ?? [:] { variation[FontTag(k.uint32Value)] = v.doubleValue }
         var features: [FontTag: Int] = [:]
         for setting in (CTFontCopyFeatureSettings(ct) as? [[String: Any]]) ?? [] {
             if let tag = setting[kCTFontOpenTypeFeatureTag as String] as? String, let value = setting[kCTFontOpenTypeFeatureValue as String] as? NSNumber {
@@ -155,9 +157,9 @@ enum SwiftFonts {
         let cascade = ((CTFontCopyAttribute(ct, kCTFontCascadeListAttribute) as? [CTFontDescriptor]) ?? []).compactMap {
             CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String
         }
-        let key = ([name] + cascade).joined(separator: ",")
+        let key = ([name] + cascade).joined(separator: ",") + variation.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined()
         let fonts: [OpenTypeFont]? = faces.withLock { $0[key] }.map { $0?.fonts } ?? {
-            guard let primary = font(named: name) else {
+            guard let primary = font(named: name)?.instance(variation) else {
                 faces.withLock { $0[key] = .some(nil) }
                 return nil
             }
@@ -256,7 +258,8 @@ extension CSSTextLayout {
                 SwiftGlyphPainter.paintBitmaps(run, context: context)
                 context.restoreGState()
             } else {
-                SwiftGlyphPainter.paintGlyphs(run.font, name: run.font.postScriptName ?? "", size: run.size, glyphs: run.glyphs,
+                let key = (run.font.postScriptName ?? "") + run.font.coordinates.map { "@\($0)" }.joined()
+                SwiftGlyphPainter.paintGlyphs(run.font, name: key, size: run.size, glyphs: run.glyphs,
                                               positions: run.positions, color: runColor, context: context)
             }
         }

@@ -33,6 +33,9 @@ public final class OpenTypeFont: Sendable {
     let glyphs: GlyphOutlines?
     let cff: CFFTable?
     let bitmaps: SbixTable?
+    let variations: FontVariations?
+    /// Normalised variation coordinates, one per fvar axis (empty: the default instance).
+    public let coordinates: [Double]
 
     public struct OS2: Sendable {
         public let typoAscender: Int
@@ -149,7 +152,50 @@ public final class OpenTypeFont: Sendable {
         let glyphCount = numGlyphs
         cff = glyphs != nil ? nil : try tables[FontTag("CFF ")].map { (t) throws(ParseFailure) in try CFFTable(t, numGlyphs: glyphCount) }
         bitmaps = try tables[FontTag("sbix")].map { (t) throws(ParseFailure) in try SbixTable(t, numGlyphs: glyphCount) }
+        variations = FontVariations(tables: tables)
+        coordinates = []
         self.tables = tables
+    }
+
+    private init(_ b: OpenTypeFont, coordinates: [Double]) {
+        unitsPerEm = b.unitsPerEm
+        numGlyphs = b.numGlyphs
+        ascender = b.ascender
+        descender = b.descender
+        lineGap = b.lineGap
+        os2 = b.os2
+        postScriptName = b.postScriptName
+        tables = b.tables
+        advances = b.advances
+        leftSideBearings = b.leftSideBearings
+        cmap = b.cmap
+        gdef = b.gdef
+        gsub = b.gsub
+        kern = b.kern
+        gpos = b.gpos
+        glyphs = b.glyphs
+        cff = b.cff
+        bitmaps = b.bitmaps
+        variations = b.variations
+        self.coordinates = coordinates
+    }
+
+    /// Variation axes (fvar): tag, minimum, default, maximum.
+    public var axes: [(tag: FontTag, min: Double, defaultValue: Double, max: Double)] {
+        (variations?.axes ?? []).map { ($0.tag, $0.min, $0.defaultValue, $0.max) }
+    }
+
+    /// The instance at user coordinates (e.g. ["wght": 600]); self when nothing varies.
+    public func instance(_ user: [FontTag: Double]) -> OpenTypeFont {
+        guard let variations else { return self }
+        let coords = variations.normalize(user)
+        guard coords.contains(where: { $0 != 0 }) else { return variations.axes.isEmpty || coordinates.isEmpty ? self : OpenTypeFont(self, coordinates: []) }
+        return OpenTypeFont(self, coordinates: coords)
+    }
+
+    var vary: GlyphOutlines.Vary? {
+        guard coordinates.contains(where: { $0 != 0 }), let gvar = variations?.gvar else { return nil }
+        return GlyphOutlines.Vary(gvar: gvar, coords: coordinates)
     }
 
     /// The nominal glyph for a code point (0, .notdef, when the font lacks it).
@@ -164,7 +210,9 @@ public final class OpenTypeFont: Sendable {
 
     /// Horizontal advance, font units.
     public func advance(_ glyph: UInt16) -> Int {
-        Int(glyph) < advances.count ? Int(advances[Int(glyph)]) : 0
+        let base = Int(glyph) < advances.count ? Int(advances[Int(glyph)]) : 0
+        guard let vary, let glyphs else { return base }
+        return base + Int(glyphs.advanceDelta(glyph, vary: vary).rounded())
     }
 
     public var hasColorBitmaps: Bool { bitmaps != nil }
