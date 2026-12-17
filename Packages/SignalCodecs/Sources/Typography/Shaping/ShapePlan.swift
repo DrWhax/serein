@@ -358,6 +358,8 @@ final class ShapePlan {
     let dnomMask: UInt32
     let hasFrac: Bool
     let applyGPOS: Bool
+    let applyKern: Bool
+    let kernMask: UInt32
     let zeroMarks: Bool
     let hasGPOSMark: Bool
     let adjustMarkPositioningWhenZeroing: Bool
@@ -423,9 +425,13 @@ final class ShapePlan {
         hasFrac = fracMask != 0 || (numrMask != 0 && dnomMask != 0)
         fallbackGlyphClasses = !font.gdef.hasGlyphClasses
         applyGPOS = font.gpos != nil && (shaper.gposTag == nil || shaper.gposTag == map.chosenScript[1])
-        zeroMarks = shaper.zeroWidthMarks != .none
+        kernMask = map.mask("kern")
+        let hasGPOSKern = map.feature(FontTag("kern"))?.index[1] != nil
+        let kern = font.kern
+        applyKern = (!hasGPOSKern || !applyGPOS) && kern != nil && shaper.fallbackPosition
+        zeroMarks = shaper.zeroWidthMarks != .none && (!applyKern || kern?.hasStateMachine != true)
         hasGPOSMark = applyGPOS && map.oneMask("mark") != 0
-        adjustMarkPositioningWhenZeroing = !applyGPOS
+        adjustMarkPositioningWhenZeroing = !applyGPOS && (!applyKern || kern?.hasCrossStream != true)
         fallbackMarkPositioning = adjustMarkPositioningWhenZeroing && shaper.fallbackPosition
         shaper.planCompiled(self)
     }

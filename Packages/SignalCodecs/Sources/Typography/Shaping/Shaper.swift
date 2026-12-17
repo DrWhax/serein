@@ -124,6 +124,7 @@ public enum Shaper {
         let adjustOffsets = plan.adjustMarkPositioningWhenZeroing && buffer.direction == .leftToRight
         if plan.zeroMarks && plan.shaper.zeroWidthMarks == .byGDEFEarly { buffer.zeroMarkWidths(adjustOffsets: adjustOffsets) }
         if plan.applyGPOS { plan.position(&buffer) }
+        if plan.applyKern, let kern = font.kern { buffer.applyKern(kern, kernMask: plan.kernMask, applyGPOS: plan.applyGPOS) }
         if plan.zeroMarks && plan.shaper.zeroWidthMarks == .byGDEFLate { buffer.zeroMarkWidths(adjustOffsets: adjustOffsets) }
         buffer.zeroDefaultIgnorableWidths()
         buffer.propagateAttachments()

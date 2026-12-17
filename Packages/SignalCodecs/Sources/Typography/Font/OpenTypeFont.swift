@@ -28,6 +28,7 @@ public final class OpenTypeFont: Sendable {
     let cmap: CharacterMap
     public let gdef: GlyphDefinitions
     let gsub: LayoutTable?
+    let kern: KernTable?
     let gpos: LayoutTable?
     let glyphs: GlyphOutlines?
     let cff: CFFTable?
@@ -132,6 +133,7 @@ public final class OpenTypeFont: Sendable {
         gdef = try tables[FontTag("GDEF")].map { (t) throws(ParseFailure) in try GlyphDefinitions(t) } ?? GlyphDefinitions()
         gsub = try tables[FontTag("GSUB")].map { (t) throws(ParseFailure) in try LayoutTable(t, kind: .substitution) }
         gpos = try tables[FontTag("GPOS")].map { (t) throws(ParseFailure) in try LayoutTable(t, kind: .positioning) }
+        kern = tables[FontTag("kern")].flatMap { KernTable($0) }
         if let loca = tables[FontTag("loca")], let glyf = tables[FontTag("glyf")] {
             glyphs = try GlyphOutlines(loca: loca, glyf: glyf, longOffsets: indexToLocFormat == 1, numGlyphs: numGlyphs)
         } else {
