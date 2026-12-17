@@ -9,8 +9,11 @@
   },
   "overrides": {
     "@signalapp/types": {
+      "semver": "7.8.6",
       "uuid": "13.0.1",
       "zod": "4.6.6"
-    }
+    },
+    "semver": "7.8.6",
+    "ws": "8.23.0"
   }
 }
