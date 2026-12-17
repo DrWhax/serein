@@ -1,0 +1,442 @@
+// Paragraph layout: itemization (bidi levels, scripts, spans, per-cluster font fallback),
+// shaping and line slicing, in the shape of CoreText's CTTypesetter / CTLine so the UI can
+// move over one call at a time.
+//
+// The paragraph is shaped once; lines are slices of it, reordered per line (UAX #9 L1–L2).
+// Font fallback is Blink's: per grapheme cluster, the first font of the span's cascade that
+// covers every (non-ignorable) scalar, else the caller's resolver, else one covering the base.
+// Positions are in points, y up, relative to the line's origin.
+
+/// One attributed range of the text (CoreText's attributes, reduced to what layout needs).
+public struct TextSpan: Sendable {
+    /// UTF-16 offsets into the typesetter's text.
+    public var range: Range<Int>
+    /// Font cascade: the span's font first, then its fallbacks.
+    public var fonts: [OpenTypeFont]
+    /// Points per em.
+    public var size: Double
+    public var features: [FontTag: Int]
+    /// Added after every grapheme cluster (CoreText tracking, CSS letter-spacing).
+    public var tracking: Double
+    /// Added after each character of the span instead of the tracking (CoreText kern).
+    public var kern: Double?
+    /// Raises the span's glyphs (CoreText baseline offset).
+    public var baselineOffset: Double
+    /// The caller's attribute: runs never merge across spans.
+    public var tag: Int
+
+    public init(range: Range<Int>, fonts: [OpenTypeFont], size: Double, features: [FontTag: Int] = [:], tracking: Double = 0,
+                kern: Double? = nil, baselineOffset: Double = 0, tag: Int = 0) {
+        self.range = range
+        self.fonts = fonts
+        self.size = size
+        self.features = features
+        self.tracking = tracking
+        self.kern = kern
+        self.baselineOffset = baselineOffset
+        self.tag = tag
+    }
+}
+
+/// System font fallback: a font for a cluster none of the span's fonts covers.
+public struct FontFallback: Sendable {
+    /// (cluster scalars, its script, whether it should be a colour emoji) → a font, or nil.
+    public let resolve: @Sendable ([Unicode.Scalar], Script, Bool) -> OpenTypeFont?
+    public init(_ resolve: @escaping @Sendable ([Unicode.Scalar], Script, Bool) -> OpenTypeFont?) { self.resolve = resolve }
+}
+
+/// A run of one line: one font, one span, one direction, glyphs in visual order.
+public struct TypesetRun: Sendable {
+    public let font: OpenTypeFont
+    public let size: Double
+    public let tag: Int
+    public let isRightToLeft: Bool
+    /// UTF-16 range of the characters the run covers.
+    public let range: Range<Int>
+    public let glyphs: [UInt16]
+    /// Glyph origins (points; x from the line's origin, y up, baseline offset included).
+    public let positions: [(x: Double, y: Double)]
+    /// UTF-16 offset of each glyph's cluster.
+    public let clusters: [Int]
+    /// The run's left edge and advance width.
+    public let x: Double
+    public let width: Double
+}
+
+/// One line: a slice of the paragraph, in visual order (CTLine).
+public struct TypesetLine: Sendable {
+    public let range: Range<Int>
+    public let runs: [TypesetRun]
+    /// Typographic width, trailing white space included (CTLineGetTypographicBounds).
+    public let width: Double
+    public let ascent: Double
+    public let descent: Double
+    /// Per cluster in the line: (UTF-16 range, left edge, right edge, right-to-left).
+    let carets: [(range: Range<Int>, left: Double, right: Double, rtl: Bool)]
+    let paragraphRTL: Bool
+
+    /// The x of the caret before UTF-16 offset `index` (CTLineGetOffsetForStringIndex, primary).
+    public func offset(for index: Int) -> Double {
+        guard !carets.isEmpty else { return 0 }
+        for c in carets where c.range.contains(index) {
+            let w = c.right - c.left
+            let f = Double(index - c.range.lowerBound) / Double(c.range.count)
+            return c.rtl ? c.right - f * w : c.left + f * w
+        }
+        if index < range.lowerBound { return paragraphRTL ? width : 0 }
+        // Past the end: the trailing edge of the logically last cluster.
+        guard let last = carets.max(by: { $0.range.lowerBound < $1.range.lowerBound }) else { return 0 }
+        return last.rtl ? last.left : last.right
+    }
+
+    /// The UTF-16 offset whose caret is nearest `x` (CTLineGetStringIndexForPosition).
+    public func index(at x: Double) -> Int {
+        guard let first = carets.min(by: { $0.left < $1.left }), let last = carets.max(by: { $0.right < $1.right }) else {
+            return range.lowerBound
+        }
+        if x < first.left { return first.rtl ? first.range.upperBound : first.range.lowerBound }
+        if x >= last.right { return last.rtl ? last.range.lowerBound : last.range.upperBound }
+        for c in carets where x >= c.left && x < c.right {
+            let before = x < (c.left + c.right) / 2
+            return before != c.rtl ? c.range.lowerBound : c.range.upperBound
+        }
+        return range.upperBound
+    }
+}
+
+public final class Typesetter {
+    public let units: [UInt16]
+    let spans: [TextSpan]
+    let levels: BidiLevels
+    /// Per UTF-16 offset: the advance of the cluster starting there (0 elsewhere), and
+    /// prefix sums of it.
+    private(set) var unitAdvance: [Double]
+    private var prefix: [Double]
+    /// Per UTF-16 offset: a grapheme boundary before it, and the line-break opportunity before it.
+    private var graphemeStart: [Bool]
+    private var breaks: [LineBreakOpportunity]
+    private var items: [Item] = []
+    private let baseRTL: Bool
+    /// Per UTF-16 offset: the index of the scalar it belongs to.
+    private var scalarOfUnit: [Int]
+
+    struct Glyph {
+        var glyph: UInt16
+        var cluster: Int
+        var advance: Double
+        var dx: Double
+        var dy: Double
+    }
+
+    struct Item {
+        let range: Range<Int>
+        let font: OpenTypeFont
+        let size: Double
+        let span: Int
+        let level: UInt8
+        /// Visual order within the item.
+        var glyphs: [Glyph]
+    }
+
+    public init(text: String, spans: [TextSpan], direction: BaseDirection = .auto, fallback: FontFallback? = nil) {
+        let units = Array(text.utf16)
+        self.units = units
+        self.spans = spans
+        let n = units.count
+        var scalars: [Unicode.Scalar] = []
+        var offsets: [Int] = []
+        scalars.reserveCapacity(n)
+        var at = 0
+        for s in text.unicodeScalars {
+            scalars.append(s)
+            offsets.append(at)
+            at += UTF16.width(s)
+        }
+        let codes = scalars.map(\.value)
+        levels = Bidi.resolve(codes, direction: direction)
+        baseRTL = (levels.paragraphs.first?.level ?? 0) & 1 == 1
+
+        // Unit-indexed tables.
+        graphemeStart = Array(repeating: false, count: n + 1)
+        breaks = Array(repeating: .prohibited, count: n + 1)
+        let gb = GraphemeClusters.boundaries(codes)
+        let lb = LineBreaker.opportunities(codes)
+        for (k, o) in offsets.enumerated() {
+            graphemeStart[o] = gb.indices.contains(k) ? gb[k] : true
+            breaks[o] = lb[k]
+        }
+        graphemeStart[n] = true
+        breaks[n] = lb.last ?? .mandatory
+        if n > 0 { graphemeStart[0] = true }
+        scalarOfUnit = Array(repeating: 0, count: n)
+        for (k, o) in offsets.enumerated() {
+            scalarOfUnit[o] = k
+            if o + 1 < n && UTF16.isTrailSurrogate(units[o + 1]) { scalarOfUnit[o + 1] = k }
+        }
+        unitAdvance = Array(repeating: 0, count: n)
+        prefix = Array(repeating: 0, count: n + 1)
+
+        // Per scalar: span index, script, level.
+        var spanOf = Array(repeating: -1, count: scalars.count)
+        for (si, span) in spans.enumerated() {
+            for k in scalars.indices where span.range.contains(offsets[k]) { spanOf[k] = si }
+        }
+        var scriptOf = Array(repeating: Script.zyyy, count: scalars.count)
+        for run in ScriptItemizer.runs(codes) { for k in run.range { scriptOf[k] = run.script } }
+
+        // Per scalar: font, chosen per grapheme cluster.
+        var fontOf: [OpenTypeFont?] = Array(repeating: nil, count: scalars.count)
+        var k = 0
+        while k < scalars.count {
+            var e = k + 1
+            while e < scalars.count && !(gb.indices.contains(e) ? gb[e] : true) { e += 1 }
+            if spanOf[k] >= 0 {
+                let f = Self.chooseFont(Array(scalars[k..<e]), spans[spanOf[k]].fonts, scriptOf[k], fallback)
+                for j in k..<e { fontOf[j] = f }
+            }
+            k = e
+        }
+
+        // Items: maximal scalar ranges with one span, font, script and level.
+        var start = 0
+        func same(_ a: Int, _ b: Int) -> Bool {
+            spanOf[a] == spanOf[b] && fontOf[a] === fontOf[b] && scriptOf[a] == scriptOf[b] && levels.levels[a] == levels.levels[b]
+        }
+        var plans: [PlanKey: ShapePlan] = [:]
+        for i in 1...max(scalars.count, 1) where i == scalars.count || !same(start, i) {
+            if start < scalars.count, spanOf[start] >= 0, let font = fontOf[start] {
+                let span = spans[spanOf[start]]
+                let rtl = levels.levels[start] & 1 == 1
+                let request = ShapingRequest(scalars: Array(scalars[start..<i]), clusters: Array(offsets[start..<i]),
+                                             script: scriptOf[start], direction: rtl ? .rightToLeft : .leftToRight,
+                                             features: span.features)
+                let key = PlanKey(font: ObjectIdentifier(font), script: scriptOf[start], rtl: rtl, features: span.features)
+                let plan = plans[key] ?? ShapePlan(font: font, script: request.script, direction: request.direction,
+                                                   language: nil, features: span.features)
+                plans[key] = plan
+                let scale = span.size / Double(font.unitsPerEm)
+                let shaped = Shaper.shape(plan, request)
+                let unitEnd = i < offsets.count ? offsets[i] : n
+                let glyphs = shaped.map { g -> Glyph in
+                    // Line and paragraph separators take no space (CoreText, Blink).
+                    let u = g.cluster < n ? units[g.cluster] : 0
+                    let separator = u == 0x0A || u == 0x0D || u == 0x2028 || u == 0x2029 || u == 0x85
+                    return Glyph(glyph: separator ? 0 : g.glyph, cluster: g.cluster, advance: separator ? 0 : Double(g.xAdvance) * scale,
+                                 dx: Double(g.xOffset) * scale, dy: Double(g.yOffset) * scale + span.baselineOffset)
+                }
+                items.append(Item(range: offsets[start]..<unitEnd, font: font, size: span.size, span: spanOf[start],
+                                  level: levels.levels[start], glyphs: glyphs))
+            }
+            start = i
+        }
+        applySpacing()
+        for i in 0..<n { prefix[i + 1] = prefix[i] + unitAdvance[i] }
+    }
+
+    struct PlanKey: Hashable {
+        let font: ObjectIdentifier
+        let script: Script
+        let rtl: Bool
+        let features: [FontTag: Int]
+    }
+
+    static func isIgnorable(_ s: Unicode.Scalar) -> Bool {
+        s.properties.isDefaultIgnorableCodePoint || s.value == 0x20E3 || (0xFE00...0xFE0F).contains(s.value)
+            || (0xE0100...0xE01EF).contains(s.value)
+    }
+
+    static func wantsEmoji(_ cluster: [Unicode.Scalar]) -> Bool {
+        if cluster.contains(where: { $0.value == 0xFE0F || $0.value == 0x20E3 || $0.value == 0x200D }) {
+            return cluster.contains { CharacterProperties($0).isExtendedPictographic || $0.value == 0x20E3 }
+        }
+        guard let first = cluster.first else { return false }
+        if (0x1F1E6...0x1F1FF).contains(first.value) { return true }  // regional indicators
+        return first.value >= 0x1F000 && CharacterProperties(first).isExtendedPictographic
+    }
+
+    static func chooseFont(_ cluster: [Unicode.Scalar], _ fonts: [OpenTypeFont], _ script: Script, _ fallback: FontFallback?) -> OpenTypeFont? {
+        let needed = cluster.filter { !isIgnorable($0) && $0.value != 0x0A && $0.value != 0x0D && $0.value != 0x09 }
+        func covers(_ f: OpenTypeFont) -> Bool { needed.allSatisfy { f.hasGlyph(for: $0) } }
+        let emoji = wantsEmoji(cluster)
+        if emoji, let f = fallback?.resolve(cluster, script, true), covers(f) { return f }
+        if needed.isEmpty { return fonts.first }
+        if let f = fonts.first(where: covers) { return f }
+        if let f = fallback?.resolve(cluster, script, emoji), covers(f) { return f }
+        if let base = needed.first {
+            if let f = fonts.first(where: { $0.hasGlyph(for: base) }) { return f }
+            if let f = fallback?.resolve([base], script, false), f.hasGlyph(for: base) { return f }
+        }
+        return fonts.first
+    }
+
+    /// Tracking after each grapheme cluster, or the span's kern after each character.
+    private func applySpacing() {
+        for ii in items.indices {
+            let span = spans[items[ii].span]
+            // Each cluster's total advance (logical start offset).
+            var clusterAdvance: [Int: Double] = [:]
+            for g in items[ii].glyphs { clusterAdvance[g.cluster, default: 0] += g.advance }
+            let starts = clusterAdvance.keys.sorted()
+            var extra: [Int: Double] = [:]
+            for (ci, c) in starts.enumerated() {
+                let end = ci + 1 < starts.count ? starts[ci + 1] : items[ii].range.upperBound
+                if let kern = span.kern {
+                    extra[c] = kern * Double((c..<end).filter { !UTF16.isTrailSurrogate(units[$0]) }.count)
+                } else if span.tracking != 0 {
+                    // Only at grapheme cluster ends.
+                    let ends = (c + 1...end).filter { $0 == end || graphemeStart[$0] }.count
+                    extra[c] = span.tracking * Double(max(ends, 1))
+                }
+            }
+            if !extra.isEmpty {
+                // Onto the cluster's visually last glyph.
+                var lastIndex: [Int: Int] = [:]
+                for (gi, g) in items[ii].glyphs.enumerated() { lastIndex[g.cluster] = gi }
+                for (c, e) in extra { if let gi = lastIndex[c] { items[ii].glyphs[gi].advance += e } }
+            }
+            for g in items[ii].glyphs where g.cluster < unitAdvance.count { unitAdvance[g.cluster] += g.advance }
+        }
+    }
+
+    /// Width of the logical range (no reordering, no hanging).
+    public func width(_ r: Range<Int>) -> Double { prefix[r.upperBound] - prefix[r.lowerBound] }
+
+    func isHanging(_ u: UInt16) -> Bool { u == 0x20 || u == 0x09 || u == 0x3000 || u == 0x0A || u == 0x0D || u == 0x2028 || u == 0x2029 }
+
+    /// Width without trailing white space (which may overflow the line).
+    func fittingWidth(_ start: Int, _ end: Int) -> Double {
+        var e = end
+        while e > start && isHanging(units[e - 1]) { e -= 1 }
+        return width(start..<e)
+    }
+
+    /// UTF-16 units that fit in `width` from `start`, ending at a line-break opportunity, or
+    /// at a grapheme boundary when no opportunity fits (CTTypesetterSuggestLineBreak).
+    public func suggestLineBreak(_ start: Int, width limit: Double) -> Int {
+        let n = units.count
+        guard start < n else { return 0 }
+        var best: Int?
+        var b = start + 1
+        while b <= n {
+            if breaks[b] != .prohibited && graphemeStart[b] {
+                if fittingWidth(start, b) > limit { break }
+                best = b
+                if breaks[b] == .mandatory { break }
+            }
+            b += 1
+        }
+        if let best { return best - start }
+        return suggestClusterBreak(start, width: limit)
+    }
+
+    /// UTF-16 units of whole grapheme clusters that fit in `width` (at least one cluster).
+    public func suggestClusterBreak(_ start: Int, width limit: Double) -> Int {
+        let n = units.count
+        guard start < n else { return 0 }
+        var best = start + 1
+        while best < n && !graphemeStart[best] { best += 1 }
+        var b = best + 1
+        while b <= n {
+            if graphemeStart[b] {
+                if width(start..<b) > limit { break }
+                best = b
+                if b < n && (units[b - 1] == 0x0A || units[b - 1] == 0x2029) { break }
+            }
+            b += 1
+        }
+        return best - start
+    }
+
+    /// The line for a UTF-16 range (CTTypesetterCreateLine).
+    public func line(_ r: Range<Int>) -> TypesetLine {
+        let r = max(0, r.lowerBound)..<min(units.count, r.upperBound)
+        // Line levels per UTF-16 unit (L1).
+        let scalarStarts = r.filter { !UTF16.isTrailSurrogate(units[$0]) }
+        var levelAt: [Int: UInt8] = [:]
+        if let first = scalarStarts.first, let last = scalarStarts.last {
+            let lo = scalarOfUnit[first], hi = scalarOfUnit[last]
+            let ll = levels.lineLevels(lo..<(hi + 1))
+            for u in scalarStarts { levelAt[u] = ll[scalarOfUnit[u] - lo] }
+        }
+        // Pieces: items clipped to the line, split where the line level changes.
+        struct Piece {
+            let item: Int
+            let range: Range<Int>
+            let level: UInt8
+        }
+        var pieces: [Piece] = []
+        for (ii, item) in items.enumerated() where item.range.overlaps(r) {
+            let lo = max(item.range.lowerBound, r.lowerBound), hi = min(item.range.upperBound, r.upperBound)
+            var s = lo
+            var u = lo
+            while u <= hi {
+                let level = u < hi ? levelAt[u] : nil
+                if u == hi || (level != nil && level != levelAt[s]) {
+                    if s < u { pieces.append(Piece(item: ii, range: s..<u, level: levelAt[s] ?? item.level)) }
+                    s = u
+                }
+                u += 1
+            }
+        }
+        let order = BidiLevels.visualOrder(pieces.map(\.level))
+        var runs: [TypesetRun] = []
+        var carets: [(range: Range<Int>, left: Double, right: Double, rtl: Bool)] = []
+        var x = 0.0
+        var ascent = 0.0, descent = 0.0
+        for pi in order {
+            let p = pieces[pi]
+            let item = items[p.item]
+            let glyphs = item.glyphs.filter { p.range.contains($0.cluster) }
+            let rtl = item.level & 1 == 1
+            let runX = x
+            var positions: [(x: Double, y: Double)] = []
+            var clusterEdges: [Int: (Double, Double)] = [:]
+            for g in glyphs {
+                positions.append((x + g.dx, g.dy))
+                let e = clusterEdges[g.cluster] ?? (x, x)
+                clusterEdges[g.cluster] = (min(e.0, x), max(e.1, x + g.advance))
+                x += g.advance
+            }
+            let starts = clusterEdges.keys.sorted()
+            for (ci, c) in starts.enumerated() {
+                let end = ci + 1 < starts.count ? starts[ci + 1] : p.range.upperBound
+                if let e = clusterEdges[c] { carets.append((c..<end, e.0, e.1, rtl)) }
+            }
+            let scale = item.size / Double(item.font.unitsPerEm)
+            ascent = max(ascent, Double(item.font.ascender) * scale)
+            descent = max(descent, -Double(item.font.descender) * scale)
+            runs.append(TypesetRun(font: item.font, size: item.size, tag: spans[item.span].tag, isRightToLeft: rtl, range: p.range,
+                                   glyphs: glyphs.map(\.glyph), positions: positions, clusters: glyphs.map(\.cluster),
+                                   x: runX, width: x - runX))
+        }
+        return TypesetLine(range: r, runs: runs, width: x, ascent: ascent, descent: descent, carets: carets, paragraphRTL: baseRTL)
+    }
+
+    /// The line cut at a grapheme boundary so that it and `ellipsis` fit in `width`, with the
+    /// ellipsis's runs appended (CTLineCreateTruncatedLine, end truncation).
+    public func truncatedLine(_ r: Range<Int>, width limit: Double, ellipsis: TypesetLine) -> TypesetLine {
+        let full = line(r)
+        guard full.width > limit else { return full }
+        var end = r.lowerBound
+        var b = r.lowerBound + 1
+        while b <= r.upperBound {
+            if graphemeStart[b] {
+                if width(r.lowerBound..<b) + ellipsis.width > limit { break }
+                end = b
+            }
+            b += 1
+        }
+        // White space before the ellipsis goes (CoreText: "fox…", not "fox …").
+        while end > r.lowerBound && isHanging(units[end - 1]) { end -= 1 }
+        let head = line(r.lowerBound..<end)
+        let shift = head.width
+        var runs = head.runs
+        for run in ellipsis.runs {
+            runs.append(TypesetRun(font: run.font, size: run.size, tag: run.tag, isRightToLeft: run.isRightToLeft, range: end..<end,
+                                   glyphs: run.glyphs, positions: run.positions.map { ($0.x + shift, $0.y) }, clusters: run.clusters.map { _ in end },
+                                   x: run.x + shift, width: run.width))
+        }
+        return TypesetLine(range: r, runs: runs, width: shift + ellipsis.width, ascent: max(head.ascent, ellipsis.ascent),
+                           descent: max(head.descent, ellipsis.descent), carets: head.carets, paragraphRTL: baseRTL)
+    }
+}
