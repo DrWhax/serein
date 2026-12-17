@@ -45,6 +45,13 @@ public final class OpenTypeFont: Sendable {
         public let capHeight: Int?
     }
 
+    /// Faces in a font file: numFonts of a collection, else 1.
+    public static func faceCount(bytes: [UInt8]) -> Int {
+        let file = FontData(ByteSlice(bytes))
+        guard (try? file.tag(0, "sfntVersion")) == FontTag("ttcf"), let n = try? file.u32(8, "ttc.numFonts") else { return 1 }
+        return Int(min(n, 4096))
+    }
+
     public convenience init(bytes: [UInt8], index: Int = 0) throws(ParseFailure) {
         try self.init(data: FontData(ByteSlice(bytes)), index: index)
     }

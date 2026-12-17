@@ -240,7 +240,7 @@ public final class Typesetter {
         let features: [FontTag: Int]
     }
 
-    static func isIgnorable(_ s: Unicode.Scalar) -> Bool {
+    public static func isIgnorable(_ s: Unicode.Scalar) -> Bool {
         s.properties.isDefaultIgnorableCodePoint || s.value == 0x20E3 || (0xFE00...0xFE0F).contains(s.value)
             || (0xE0100...0xE01EF).contains(s.value)
     }

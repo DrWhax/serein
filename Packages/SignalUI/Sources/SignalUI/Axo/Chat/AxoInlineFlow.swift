@@ -89,7 +89,7 @@ struct AxoInlineFlowLayout {
                 for ch in s {
                     if CSSTextLayout.isEmoji(ch) {
                         if !plain.isEmpty { append(plain, textFont); plain = "" }
-                        out.append(CSSTextLayout.emojiPiece(String(ch), style, attributes(textFont, style)))
+                        out.append(CSSTextLayout.emojiPiece(String(ch), style, attributes(textFont, style)).ns)
                     } else {
                         plain.append(ch)
                     }
@@ -188,7 +188,7 @@ struct AxoInlineFlowLayout {
             context.translateBy(x: x, y: CGFloat(i) * lineHeight + baseline)
             context.scaleBy(x: 1, y: -1)
             context.textPosition = .zero
-            CSSTextLayout.drawLine(line, context: context, color: color)
+            CSSTextLayout.drawLine(.coreText(line), context: context, color: color)
             context.restoreGState()
         }
     }

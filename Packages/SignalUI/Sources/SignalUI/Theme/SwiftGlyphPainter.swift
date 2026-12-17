@@ -1,58 +1,18 @@
-// Stage 0 spike of the pure-Swift text stack (SignalCodecs/Typography): paints CoreText-laid-out
-// runs in bundled fonts with Serein's own shaper and rasteriser instead of CTRunDraw.
-//
-// Enabled with SEREIN_SWIFT_TEXT=1 (off by default). A run is painted by Typography only when
-// its font is a bundled glyf font and the Swift shaper reproduces CoreText's glyph count and
-// run width; otherwise it falls back to CTRunDraw (counted, so the spike can report coverage).
-// Glyph placement follows Skia on macOS: x on quarter device pixels, the baseline on whole
-// device pixels.
+// Glyph painting for Serein's own text stack (SignalCodecs/Typography): outline glyphs as
+// coverage masks from Typography's rasteriser, sbix glyphs from their PNG strikes, and glyph
+// outlines as paths (underline skip-ink). Glyph placement follows Skia on macOS: x on quarter
+// device pixels, the baseline on whole device pixels.
 
 #if canImport(CoreText)
 import CoreText
 import CoreGraphics
 import CoreImage
 import Foundation
+import ImagePNG
 import Synchronization
 import Typography
 
 enum SwiftGlyphPainter {
-    static let enabled = ProcessInfo.processInfo.environment["SEREIN_SWIFT_TEXT"] == "1"
-    static let reportStats = ProcessInfo.processInfo.environment["SEREIN_SWIFT_TEXT_STATS"] == "1"
-
-    static func count(_ update: (inout Stats) -> Void) {
-        let s = stats.withLock { s in
-            update(&s)
-            return s
-        }
-        let total = s.painted + s.fallbackFont + s.fallbackMismatch
-        if reportStats, total % 200 == 0 {
-            print("SWIFTTEXT painted=\(s.painted) fallbackFont=\(s.fallbackFont) fallbackMismatch=\(s.fallbackMismatch)")
-        }
-    }
-
-    struct Stats: Sendable {
-        var painted = 0
-        var fallbackFont = 0
-        var fallbackMismatch = 0
-    }
-    static let stats = Mutex(Stats())
-
-    private static let fonts = Mutex<[String: OpenTypeFont?]>([:])
-
-    static func font(postScriptName name: String) -> OpenTypeFont? {
-        fonts.withLock { cache in
-            if let f = cache[name] { return f }
-            var loaded: OpenTypeFont?
-            if let url = Bundle.module.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts"),
-               let data = try? Data(contentsOf: url) {
-                loaded = try? OpenTypeFont(bytes: [UInt8](data))
-                if loaded?.hasColorBitmaps == true || loaded?.hasTable("glyf") != true { loaded = nil }
-            }
-            cache[name] = loaded
-            return loaded
-        }
-    }
-
     struct MaskKey: Hashable {
         let font: String
         let glyph: UInt16
@@ -83,46 +43,10 @@ enum SwiftGlyphPainter {
         return (m, image)
     }
 
-    /// Paints `run` (in a context at the line's origin, y up) and returns true, or returns false
-    /// when the caller should draw it with CoreText.
-    static func paint(_ run: CTRun, line: CTLine, text: [UInt16], font ctFont: CTFont, color: CGColor, context: CGContext) -> Bool {
-        let name = CTFontCopyPostScriptName(ctFont) as String
-        guard let font = font(postScriptName: name), (CTFontCopyVariation(ctFont) as? [AnyHashable: Any])?.isEmpty ?? true else {
-            count { $0.fallbackFont += 1 }
-            return false
-        }
-        let range = CTRunGetStringRange(run)
-        guard range.location >= 0, range.location + range.length <= text.count else { return false }
-        let string = String(decoding: text[range.location..<(range.location + range.length)], as: UTF16.self)
-        let attributes = CTRunGetAttributes(run) as NSDictionary
-        let tracking = (attributes[kCTTrackingAttributeName] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
-        let kern = (attributes[kCTKernAttributeName] as? NSNumber).map { CGFloat($0.doubleValue) }
-        var features: [FontTag: Int] = [:]
-        for setting in (CTFontCopyFeatureSettings(ctFont) as? [[String: Any]]) ?? [] {
-            if let tag = setting[kCTFontOpenTypeFeatureTag as String] as? String, let value = setting[kCTFontOpenTypeFeatureValue as String] as? NSNumber {
-                features[FontTag(tag)] = value.intValue
-            }
-        }
-        let shaped = Shaper.shape(font, ShapingRequest(string, features: features))
-        let size = Double(CTFontGetSize(ctFont))
-        let scale = size / Double(font.unitsPerEm)
-
-        // Positions in line space (points, y up), letter-spacing after each cluster.
-        var x = Double(CTLineGetOffsetForStringIndex(line, range.location, nil))
-        let runStart = x
-        var placed: [(glyph: UInt16, x: Double, y: Double)] = []
-        for (i, g) in shaped.enumerated() {
-            placed.append((g.glyph, x + Double(g.xOffset) * scale, Double(g.yOffset) * scale))
-            x += Double(g.xAdvance) * scale
-            let clusterEnds = i + 1 == shaped.count || shaped[i + 1].cluster != g.cluster
-            if clusterEnds { x += Double(kern ?? tracking) }
-        }
-        let width = Double(CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), nil, nil, nil))
-        guard CTRunGetGlyphCount(run) == shaped.count, abs((x - runStart) - width) < 0.05 else {
-            count { $0.fallbackMismatch += 1 }
-            return false
-        }
-
+    /// Paints glyphs at line-space positions (points, y up, in a context at the line's origin).
+    static func paintGlyphs(_ font: OpenTypeFont, name: String, size: Double, glyphs: [UInt16], positions: [(x: Double, y: Double)],
+                            color: CGColor, context: CGContext) {
+        let placed = zip(glyphs, positions).map { (glyph: $0, x: $1.x, y: $1.y) }
         let ctm = context.userSpaceToDeviceSpaceTransform
         let pixelScale = max(abs(ctm.a), abs(ctm.d))
         let yUp = ctm.d > 0
@@ -158,8 +82,76 @@ enum SwiftGlyphPainter {
             }
         }
         context.restoreGState()
-        count { $0.painted += 1 }
-        return true
+    }
+
+    /// sbix glyphs: the PNG of the strike nearest the device size, drawn into the glyph's em box.
+    static func paintBitmaps(_ run: TypesetRun, context: CGContext) {
+        let ctm = context.userSpaceToDeviceSpaceTransform
+        let pixelScale = max(1, abs(ctm.a))
+        context.interpolationQuality = .low
+        for (g, p) in zip(run.glyphs, run.positions) {
+            guard let bitmap = try? run.font.bitmap(g, pixelsPerEm: run.size * Double(pixelScale)), bitmap.ppem > 0,
+                  let image = image(bitmap) else { continue }
+            let k = run.size / Double(bitmap.ppem)
+            let rect = CGRect(x: p.x + Double(bitmap.originX) * k, y: p.y + Double(bitmap.originY) * k,
+                              width: Double(image.width) * k, height: Double(image.height) * k)
+            context.draw(image, in: rect)
+        }
+    }
+
+    private static let images = Mutex<[[UInt8]: CGImage]>([:])
+
+    /// A strike's PNG (font data, not text) as an image.
+    static func image(_ bitmap: GlyphBitmap) -> CGImage? {
+        guard bitmap.graphicType == FontTag("png ") else { return nil }
+        if let cached = images.withLock({ $0[bitmap.data] }) { return cached }
+        // Serein's own PNG decoder (no Apple media decoders in shipping code), then premultiplied
+        // through CoreImage like the media editor's bitmaps.
+        guard let decoded = try? PNGDecoder.decode(bitmap.data),
+              let image = MediaEditorBitmap.makeCGImage(RGBAImage(decoded.stillImage, scale: 1)) else { return nil }
+        images.withLock { cache in
+            if cache.count > 2000 { cache.removeAll(keepingCapacity: true) }
+            cache[bitmap.data] = image
+        }
+        return image
+    }
+
+    /// An outline as a path in font units (y up).
+    static func path(_ outline: GlyphOutline) -> CGPath {
+        let path = CGMutablePath()
+        for contour in outline.contours where !contour.isEmpty {
+            // Start on an on-curve point (or the midpoint of two quadratic controls).
+            let n = contour.count
+            guard let s = contour.firstIndex(where: \.onCurve) else {
+                // All off-curve (TrueType): implied on-curve midpoints between each pair.
+                let mid = { (a: GlyphPoint, b: GlyphPoint) in CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
+                path.move(to: mid(contour[n - 1], contour[0]))
+                for i in 0..<n { path.addQuadCurve(to: mid(contour[i], contour[(i + 1) % n]), control: CGPoint(x: contour[i].x, y: contour[i].y)) }
+                path.closeSubpath()
+                continue
+            }
+            path.move(to: CGPoint(x: contour[s].x, y: contour[s].y))
+            var i = 1
+            while i <= n {
+                let p = contour[(s + i) % n]
+                let pt = CGPoint(x: p.x, y: p.y)
+                if p.onCurve {
+                    path.addLine(to: pt)
+                    i += 1
+                } else if p.cubic {
+                    let c2 = contour[(s + i + 1) % n], e = contour[(s + i + 2) % n]
+                    path.addCurve(to: CGPoint(x: e.x, y: e.y), control1: pt, control2: CGPoint(x: c2.x, y: c2.y))
+                    i += 3
+                } else {
+                    let q = contour[(s + i + 1) % n]
+                    let end = q.onCurve ? CGPoint(x: q.x, y: q.y) : CGPoint(x: (p.x + q.x) / 2, y: (p.y + q.y) / 2)
+                    path.addQuadCurve(to: end, control: pt)
+                    i += q.onCurve ? 2 : 1
+                }
+            }
+            path.closeSubpath()
+        }
+        return path
     }
 }
 #endif

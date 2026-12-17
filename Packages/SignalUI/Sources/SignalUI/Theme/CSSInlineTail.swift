@@ -38,7 +38,7 @@ struct InlineTailLayout: Layout {
         #if os(Linux)
         let last = layout.lines.last?.advance ?? 0
         #else
-        let last = layout.lines.last.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) } ?? 0
+        let last = layout.lines.last?.typographicWidth ?? 0
         #endif
         let lines = CGFloat(max(layout.lines.count, 1))
         let textWidth = layout.width

@@ -128,7 +128,7 @@ struct CSSTextLayout {
     static let widthTolerance: CGFloat = 0.6
     static let exactWidthTolerance: CGFloat = 1.0 / 64
 
-    var lines: [CTLine]
+    var lines: [TextLine]
     var widths: [CGFloat]
     var ascent: CGFloat
     var descent: CGFloat
@@ -233,20 +233,20 @@ struct CSSTextLayout {
     }
 
     /// Text with each emoji in it tagged `PlainEmoji`.
-    static func plainText(_ text: String, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
-        let out = NSMutableAttributedString(string: text, attributes: attributes)
+    static func plainText(_ text: String, attributes: [NSAttributedString.Key: Any]) -> StyledString {
+        var out = StyledString(text, attributes: attributes)
         guard text.unicodeScalars.contains(where: { $0.value > 0x7F }) else { return out }
         var location = 0
         for ch in text {
             let n = ch.utf16.count
-            if isEmoji(ch) { out.addAttribute(PlainEmoji.key, value: PlainEmoji(text: String(ch)), range: NSRange(location: location, length: n)) }
+            if isEmoji(ch) { out.set(PlainEmoji.key, PlainEmoji(text: String(ch)), location..<(location + n)) }
             location += n
         }
         return out
     }
 
     static func emojiPiece(_ text: String, _ style: CSSTextStyle, _ textAttributes: [NSAttributedString.Key: Any], size override: CGFloat? = nil,
-                           staticBlot: Bool = false, topMargin: CGFloat? = nil) -> NSAttributedString {
+                           staticBlot: Bool = false, topMargin: CGFloat? = nil) -> StyledString {
         let size = emojiBoxSize(style, override)
         let font = CTFontCreateWithName("SignalEmojiLarge" as CFString, size, nil)
         var attributes = textAttributes
@@ -258,11 +258,11 @@ struct CSSTextLayout {
         attributes[NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)] = shift
         // Its own object per box: each box is its own CTRun, drawn as an image (drawLine).
         attributes[EmojiBox.key] = EmojiBox(text: text, shift: shift)
-        let out = NSMutableAttributedString(string: text, attributes: attributes)
-        if out.length > 0 {
+        var out = StyledString(text, attributes: attributes)
+        if out.length > 0, let last = text.last {
             // Kern after the cluster's last character so its advance is the box width.
-            let last = (text as NSString).rangeOfComposedCharacterSequence(at: out.length - 1)
-            out.addAttribute(NSAttributedString.Key(kCTKernAttributeName as String), value: size - advance, range: last)
+            let n = last.utf16.count
+            out.set(NSAttributedString.Key(kCTKernAttributeName as String), size - advance, (out.length - n)..<out.length)
         }
         return out
     }
@@ -309,13 +309,13 @@ struct CSSTextLayout {
 
     /// The width of a line's hanging trailing white space: CSS spaces and newlines (a no-break
     /// space does not hang, unlike in CTLineGetTrailingWhitespaceWidth).
-    static func hangingWidth(_ line: CTLine, _ units: [UInt16]) -> CGFloat {
-        let r = CTLineGetStringRange(line)
+    static func hangingWidth(_ line: TextLine, _ units: [UInt16]) -> CGFloat {
+        let r = line.stringRange
         let end = min(r.location + r.length, units.count)
         var start = end
         while start > r.location, CSSLineBreak.isSpace(units[start - 1]) || CSSLineBreak.isNewline(units[start - 1]) { start -= 1 }
         guard start < end else { return 0 }
-        return abs(CTLineGetOffsetForStringIndex(line, end, nil) - CTLineGetOffsetForStringIndex(line, start, nil))
+        return abs(line.offset(end) - line.offset(start))
     }
 
     /// The inline emoji boxes in UTF-16 offsets of the runs' attributed string: (offset, size).
@@ -343,8 +343,8 @@ struct CSSTextLayout {
 
     /// The runs as one attributed string: each run's font (the style's, or its override) and,
     /// when `colors` resolves them, its own colour (else the context's fill colour).
-    static func attributedString(_ runs: [CSSTextRun], _ style: CSSTextStyle, colors: ((AxoColor) -> CGColor)?) -> NSAttributedString {
-        let out = NSMutableAttributedString()
+    static func styledString(_ runs: [CSSTextRun], _ style: CSSTextStyle, colors: ((AxoColor) -> CGColor)?) -> StyledString {
+        var out = StyledString()
         let cursive = style.letterSpacing != 0 ? cursiveScriptMask(runs.map(\.text).joined()) : []
         var at = 0
         for run in runs {
@@ -359,7 +359,7 @@ struct CSSTextLayout {
                 attributes[NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String)] = true
             }
             if style.letterSpacing != 0 { attributes[NSAttributedString.Key(kCTTrackingAttributeName as String)] = style.letterSpacing }
-            let piece = NSMutableAttributedString()
+            var piece = StyledString()
             if run.emojify {
                 var plain = ""
                 var count = 0
@@ -385,27 +385,27 @@ struct CSSTextLayout {
                     guard mask[i] else { i += 1; continue }
                     var j = i
                     while j < mask.count, mask[j] { j += 1 }
-                    piece.removeAttribute(NSAttributedString.Key(kCTTrackingAttributeName as String), range: NSRange(location: i, length: j - i))
+                    piece.set(NSAttributedString.Key(kCTTrackingAttributeName as String), nil, i..<j)
                     i = j
                 }
             }
             at += run.text.utf16.count
             if let box = run.inlineBlock, piece.length > 1 {
                 let side = inlineBlockKern(box, runStyle)
-                let first = NSRange(location: 0, length: 1), last = NSRange(location: piece.length - 1, length: 1)
-                piece.removeAttribute(NSAttributedString.Key(kCTTrackingAttributeName as String), range: first)
-                piece.addAttribute(NSAttributedString.Key(kCTKernAttributeName as String), value: side, range: first)
-                piece.removeAttribute(NSAttributedString.Key(kCTTrackingAttributeName as String), range: last)
-                piece.addAttribute(NSAttributedString.Key(kCTKernAttributeName as String), value: side, range: last)
+                let first = 0..<1, last = (piece.length - 1)..<piece.length
+                piece.set(NSAttributedString.Key(kCTTrackingAttributeName as String), nil, first)
+                piece.set(NSAttributedString.Key(kCTKernAttributeName as String), side, first)
+                piece.set(NSAttributedString.Key(kCTTrackingAttributeName as String), nil, last)
+                piece.set(NSAttributedString.Key(kCTKernAttributeName as String), side, last)
             }
             if run.marginEnd != 0, piece.length > 0 {
                 // Kern after the run's last character. CoreText ignores kern where tracking is
                 // set, so that character carries its letter-spacing in the kern instead.
-                let last = NSRange(location: piece.length - 1, length: 1)
-                piece.removeAttribute(NSAttributedString.Key(kCTTrackingAttributeName as String), range: last)
-                piece.addAttribute(NSAttributedString.Key(kCTKernAttributeName as String), value: run.marginEnd + style.letterSpacing, range: last)
+                let last = (piece.length - 1)..<piece.length
+                piece.set(NSAttributedString.Key(kCTTrackingAttributeName as String), nil, last)
+                piece.set(NSAttributedString.Key(kCTKernAttributeName as String), run.marginEnd + style.letterSpacing, last)
             }
-            clusterFallback(piece, font: runStyle.ctFont)
+            clusterFallback(&piece, font: runStyle.ctFont)
             out.append(piece)
         }
         return out
@@ -416,7 +416,7 @@ struct CSSTextLayout {
     /// it (CoreText would take only the missing marks from its cascade). After Inter that is
     /// Helvetica Neue / Helvetica / Arial (Chromium skips -apple-system here); after Menlo,
     /// the `monospace` generic, Courier.
-    static func clusterFallback(_ piece: NSMutableAttributedString, font: CTFont) {
+    static func clusterFallback(_ piece: inout StyledString, font: CTFont) {
         let string = piece.string
         guard string.unicodeScalars.contains(where: { isMark($0) }) else { return }
         let covered = characterSet(font)
@@ -427,7 +427,7 @@ struct CSSTextLayout {
             guard ch.unicodeScalars.contains(where: { isMark($0) }), !isEmoji(ch),
                   !ch.unicodeScalars.allSatisfy({ covered.contains($0) }) else { continue }
             guard let replacement = fallbackFonts(for: font).first(where: { f in ch.unicodeScalars.allSatisfy { characterSet(f).contains($0) } }) else { continue }
-            piece.addAttribute(NSAttributedString.Key(kCTFontAttributeName as String), value: replacement, range: NSRange(location: location, length: n))
+            piece.set(NSAttributedString.Key(kCTFontAttributeName as String), replacement, location..<(location + n))
         }
     }
 
@@ -482,7 +482,7 @@ struct CSSTextLayout {
         if !boxes.isEmpty || !blocks.isEmpty {
             var heights: [CGFloat] = [], above: [CGFloat] = []
             for line in layout.lines {
-                let r = CTLineGetStringRange(line)
+                let r = line.stringRange
                 let tallest = boxes.filter { $0.0 >= r.location && $0.0 < r.location + r.length }.map(\.1).max() ?? 0
                 let border = blocks.filter { $0.0 < r.location + r.length && $0.0 + $0.1 > r.location }.map(\.2).max() ?? 0
                 // A bottom-aligned emoji box adds its excess above; a bordered inline-block adds
@@ -536,24 +536,40 @@ struct CSSTextLayout {
     static func makeLines(runs: [CSSTextRun], _ style: CSSTextStyle, wrap: CSSTextWrap, maxWidth: CGFloat?,
                           colors: ((AxoColor) -> CGColor)?, tolerance: CGFloat) -> CSSTextLayout {
         let font = style.ctFont
-        let attributed = attributedString(runs, style, colors: colors)
-        let string = attributed.string
+        let styled = styledString(runs, style, colors: colors)
+        let string = styled.string
+        let length = styled.length
+        // Serein's own text stack (SEREIN_SWIFT_TEXT=1), else CoreText.
+        let swift = SwiftParagraph.enabled ? SwiftParagraph.make(styled) : nil
+        let attributed = swift == nil ? styled.ns : NSAttributedString()
         let ascent = CTFontGetAscent(font), descent = CTFontGetDescent(font)
-        func lineWidth(_ l: CTLine) -> CGFloat { CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) }
-        var lines: [CTLine] = []
+        func lineWidth(_ l: TextLine) -> CGFloat { l.typographicWidth }
+        /// A whole styled string as one line.
+        func singleLine(_ s: StyledString) -> TextLine {
+            if swift != nil, let p = SwiftParagraph.make(s) { return p.line(0..<s.length) }
+            return .coreText(CTLineCreateWithAttributedString(s.ns))
+        }
+        var lines: [TextLine] = []
         switch wrap {
         case .nowrap:
-            lines = [CTLineCreateWithAttributedString(attributed)]
+            lines = [swift?.line(0..<length) ?? .coreText(CTLineCreateWithAttributedString(attributed))]
         case .truncate:
-            let line = CTLineCreateWithAttributedString(attributed)
+            let line = swift?.line(0..<length) ?? .coreText(CTLineCreateWithAttributedString(attributed))
             // SwiftUI hands the frame its size rounded to the pixel grid, which can be a
             // fraction of a point under the measured width: only truncate real overflow.
             if let maxWidth, lineWidth(line) > maxWidth + tolerance {
-                let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{2026}", attributes: [
+                let ellipsisText = StyledString("\u{2026}", attributes: [
                     NSAttributedString.Key(kCTFontAttributeName as String): font,
                     NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-                ]))
-                lines = [CTLineCreateTruncatedLine(line, Double(maxWidth), .end, ellipsis) ?? line]
+                ])
+                if let swift, case .swift(let ellipsis, _) = singleLine(ellipsisText) {
+                    lines = [.swift(swift.typesetter.truncatedLine(0..<length, width: Double(maxWidth), ellipsis: ellipsis), swift)]
+                } else if case .coreText(let ct) = line {
+                    let ellipsis = CTLineCreateWithAttributedString(ellipsisText.ns)
+                    lines = [.coreText(CTLineCreateTruncatedLine(ct, Double(maxWidth), .end, ellipsis) ?? ct)]
+                } else {
+                    lines = [line]
+                }
             } else {
                 lines = [line]
             }
@@ -579,13 +595,17 @@ struct CSSTextLayout {
             func words(_ r: Range<Int>) -> Int {
                 String(decoding: units[r], as: UTF16.self).split(whereSeparator: { $0.isWhitespace }).count
             }
-            let ranges = greedy.lines.map { l -> Range<Int> in let r = CTLineGetStringRange(l); return r.location..<(r.location + r.length) }
+            let ranges = greedy.lines.map { l -> Range<Int> in let r = l.stringRange; return r.location..<(r.location + r.length) }
             guard let maxWidth, ranges.count > 1, ranges.count <= 4, let last = ranges.last, words(last) < 2 else { return greedy }
-            let typesetter = CSSTextLayout.typesetter(attributed)
+            let typesetter = swift == nil ? CSSTextLayout.typesetter(attributed) : nil
+            func makeLine(_ i: Int, _ j: Int) -> TextLine {
+                if let swift { return swift.line(i..<j) }
+                return .coreText(CTTypesetterCreateLine(typesetter!, CFRange(location: i, length: j - i)))
+            }
             var cache: [Int: CGFloat] = [:]
             func width(_ i: Int, _ j: Int) -> CGFloat {
                 if let w = cache[i * 100_000 + j] { return w }
-                let line = CTTypesetterCreateLine(typesetter, CFRange(location: i, length: j - i))
+                let line = makeLine(i, j)
                 let w = lineWidth(line) - hangingWidth(line, all)
                 cache[i * 100_000 + j] = w
                 return w
@@ -620,17 +640,16 @@ struct CSSTextLayout {
                 breaks.insert(stops[b]..<stops[e], at: 0)
                 e = b
             }
-            lines = breaks.map { CTTypesetterCreateLine(typesetter, CFRange(location: $0.lowerBound, length: $0.count)) }
+            lines = breaks.map { makeLine($0.lowerBound, $0.upperBound) }
         case .clamp(let n):
             var layout = make(runs: runs, style, wrap: .wrap, maxWidth: maxWidth, colors: colors)
             guard layout.lines.count > n, n > 0, let maxWidth else { return layout }
             // Blink: the last visible line keeps its own (word-wrapped) content, then "…"; if
             // that overflows, characters come off its end until the ellipsis fits.
-            let lastRange = CTLineGetStringRange(layout.lines[n - 1])
-            let ns = attributed.attributedSubstring(from: NSRange(location: lastRange.location, length: lastRange.length)).mutableCopy()
-            guard let tail = ns as? NSMutableAttributedString else { return layout }
-            while tail.length > 0, CSSLineBreak.isSpace(UInt16(truncatingIfNeeded: (tail.string as NSString).character(at: tail.length - 1))) {
-                tail.deleteCharacters(in: NSRange(location: tail.length - 1, length: 1))
+            let lastRange = layout.lines[n - 1].stringRange
+            var tail = styled.substring(lastRange.location..<(lastRange.location + lastRange.length))
+            while tail.length > 0, let u = tail.string.utf16.last, CSSLineBreak.isSpace(u) {
+                tail.removeLast(1)
             }
             // The ellipsis takes the style of the run that holds the last visible character.
             var owner = runs.first ?? CSSTextRun("")
@@ -643,24 +662,23 @@ struct CSSTextLayout {
             }
             var ellipsisRun = owner
             ellipsisRun.text = "\u{2026}"
-            let ellipsis = attributedString([ellipsisRun], style, colors: colors)
-            func candidate() -> CTLine {
-                let c = NSMutableAttributedString(attributedString: tail)
+            let ellipsis = styledString([ellipsisRun], style, colors: colors)
+            func candidate() -> TextLine {
+                var c = tail
                 c.append(ellipsis)
-                return CTLineCreateWithAttributedString(c)
+                return singleLine(c)
             }
             var line = candidate()
-            while tail.length > 0, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) > maxWidth + tolerance {
-                let r = (tail.string as NSString).rangeOfComposedCharacterSequence(at: tail.length - 1)
-                tail.deleteCharacters(in: r)
+            while tail.length > 0, line.typographicWidth > maxWidth + tolerance, let last = tail.string.last {
+                tail.removeLast(last.utf16.count)
                 line = candidate()
             }
             layout.lines = Array(layout.lines.prefix(n - 1)) + [line]
             // The clamped line ends in its ellipsis: nothing hangs.
-            layout.widths = Array(layout.widths.prefix(n - 1)) + [CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))]
+            layout.widths = Array(layout.widths.prefix(n - 1)) + [line.typographicWidth]
             return layout
         case .wrap:
-            let typesetter = CSSTextLayout.typesetter(attributed)
+            let typesetter = swift == nil ? CSSTextLayout.typesetter(attributed) : nil
             let units = Array(string.utf16)
             let length = units.count
             let emojiBreaks = CSSLineBreak.emojiBreaks(string)
@@ -679,11 +697,14 @@ struct CSSTextLayout {
             while start < length {
                 // Same sub-point tolerance as truncation: SwiftUI may propose a frame a fraction
                 // under the measured width, which must not push the last word to a new line.
-                let count = maxWidth.map { CTTypesetterSuggestLineBreak(typesetter, start, Double($0 + tolerance)) } ?? (length - start)
+                let count = maxWidth.map { w in
+                    swift?.typesetter.suggestLineBreak(start, width: Double(w + tolerance)) ?? CTTypesetterSuggestLineBreak(typesetter!, start, Double(w + tolerance))
+                } ?? (length - start)
                 var n = CSSLineBreak.adjust(units, start: start, suggested: max(1, count), emojiBreaks: emojiBreaks, breakWord: style.breakWord)
                 // A break-all run fills the line up to the last character that fits.
                 if !breakAll.isEmpty, let maxWidth {
-                    let fit = CTTypesetterSuggestClusterBreak(typesetter, start, Double(maxWidth + tolerance))
+                    let fit = swift?.typesetter.suggestClusterBreak(start, width: Double(maxWidth + tolerance))
+                        ?? CTTypesetterSuggestClusterBreak(typesetter!, start, Double(maxWidth + tolerance))
                     let forced = (start..<min(start + n, length)).contains { CSSLineBreak.isNewline(units[$0]) }
                     if !forced {
                         // Before the suggested break when that overflows (no ordinary break
@@ -696,13 +717,13 @@ struct CSSTextLayout {
                         }
                     }
                 }
-                lines.append(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: n)))
+                lines.append(swift?.line(start..<(start + n)) ?? .coreText(CTTypesetterCreateLine(typesetter!, CFRange(location: start, length: n))))
                 start += n
             }
         }
         // Trailing whitespace hangs (does not count toward the line box width), as in CSS.
         let all = Array(string.utf16)
-        let widths = lines.map { l in CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) - hangingWidth(l, all) }
+        let widths = lines.map { l in l.typographicWidth - hangingWidth(l, all) }
         var layout = CSSTextLayout(lines: lines, widths: widths, ascent: ascent, descent: descent, lineHeight: style.lineHeight, isEmpty: string.isEmpty)
         layout.text = all
         return layout
@@ -725,8 +746,15 @@ struct CSSTextLayout {
     /// - Colour glyphs in plain text take the text colour's alpha, as Skia modulates them by
     ///   the paint's (CoreText draws them opaque).
     /// `canvasOrigin`: the drawing canvas's top-left on the page (points), for the snapping.
-    static func drawLine(_ line: CTLine, context: CGContext, color: CGColor, canvasOrigin: CGPoint = .zero, text: [UInt16]? = nil) {
+    static func drawLine(_ line: TextLine, context: CGContext, color: CGColor, canvasOrigin: CGPoint = .zero) {
         context.interpolationQuality = .low
+        switch line {
+        case .swift(let l, let paragraph): drawSwiftLine(l, paragraph, context: context, color: color, canvasOrigin: canvasOrigin)
+        case .coreText(let l): drawCoreTextLine(l, context: context, color: color, canvasOrigin: canvasOrigin)
+        }
+    }
+
+    static func drawCoreTextLine(_ line: CTLine, context: CGContext, color: CGColor, canvasOrigin: CGPoint) {
         for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
             let attributes = CTRunGetAttributes(run) as NSDictionary
             let font = attributes[kCTFontAttributeName] as! CTFont
@@ -751,8 +779,6 @@ struct CSSTextLayout {
                 context.setAlpha(runColor.alpha)
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
                 context.restoreGState()
-            } else if SwiftGlyphPainter.enabled, let text, SwiftGlyphPainter.paint(run, line: line, text: text, font: font, color: runColor, context: context) {
-                continue
             } else {
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
             }
@@ -825,23 +851,23 @@ struct CSSTextLayout {
             // Canvas coordinates are flipped (y down); CoreText draws y up.
             let extraAbove = lineExtraAbove.indices.contains(i) ? lineExtraAbove[i] : (lineHeight(i) - lineHeight)
             let baseline = lineTop(i) + extraAbove + halfLeading + a
-            let lineRange = CTLineGetStringRange(line)
+            let lineRange = line.stringRange
             func span(_ d: Decoration) -> (CGFloat, CGFloat)? {
                 let lo = max(d.range.location, lineRange.location), hi = min(d.range.location + d.range.length, lineRange.location + lineRange.length)
                 guard hi > lo else { return nil }
                 // RTL runs come back with the offsets reversed.
-                let a = CTLineGetOffsetForStringIndex(line, lo, nil), b = CTLineGetOffsetForStringIndex(line, hi, nil)
+                let a = line.offset(lo), b = line.offset(hi)
                 let end = hi == d.range.location + d.range.length ? d.endKern : 0
                 return (x + min(a, b), x + max(a, b) + end)
             }
             /// [x0, x1] minus the line's emoji boxes: text decorations do not cross atomic inlines
             /// (FunInlineEmoji is an inline-block).
-            func skippingEmoji(_ x0: CGFloat, _ x1: CGFloat, line: CTLine, x: CGFloat) -> [(CGFloat, CGFloat)] {
+            func skippingEmoji(_ x0: CGFloat, _ x1: CGFloat, line: TextLine, x: CGFloat) -> [(CGFloat, CGFloat)] {
                 var out: [(CGFloat, CGFloat)] = []
                 var start = x0
-                let r = CTLineGetStringRange(line)
+                let r = line.stringRange
                 for e in emojiRanges where e.location >= r.location && e.location < r.location + r.length {
-                    let a = x + CTLineGetOffsetForStringIndex(line, e.location, nil), b = x + CTLineGetOffsetForStringIndex(line, e.location + e.length, nil)
+                    let a = x + line.offset(e.location), b = x + line.offset(e.location + e.length)
                     let lo = min(a, b), hi = max(a, b)
                     guard hi > start, lo < x1 else { continue }
                     if lo > start { out.append((start, lo)) }
@@ -868,7 +894,7 @@ struct CSSTextLayout {
             context.translateBy(x: x, y: baseline)
             context.scaleBy(x: 1, y: -1)
             context.textPosition = .zero
-            Self.drawLine(line, context: context, color: color, canvasOrigin: canvasOrigin, text: text)
+            Self.drawLine(line, context: context, color: color, canvasOrigin: canvasOrigin)
             context.restoreGState()
             let underlines = decorations.filter(\.underline)
             if !underlines.isEmpty {
@@ -896,7 +922,13 @@ struct CSSTextLayout {
                 context.translateBy(x: x, y: baseline)
                 context.scaleBy(x: 1, y: -1)
                 context.textPosition = .zero
-                CTLineDraw(line, context)
+                switch line {
+                case .coreText(let l):
+                    CTLineDraw(l, context)
+                case .swift(let l, _):
+                    context.addPath(Self.outlinePath(l))
+                    context.drawPath(using: .fillStroke)
+                }
                 context.restoreGState()
                 context.endTransparencyLayer()
                 context.setFillColor(color)
@@ -1297,10 +1329,10 @@ public struct CSSText: View {
         guard let i = layout.lineIndex(at: point.y) else { return string.utf16.count }
         let x = lineX(layout, i, width: width)
         let line = layout.lines[i]
-        let range = CTLineGetStringRange(line)
+        let range = line.stringRange
         if point.x <= x { return range.location }
         if point.x >= x + layout.widths[i] { return range.location + range.length }
-        return CTLineGetStringIndexForPosition(line, CGPoint(x: point.x - x, y: 0))
+        return line.index(at: point.x - x)
     }
 
     func lineX(_ layout: CSSTextLayout, _ i: Int, width: CGFloat) -> CGFloat {
@@ -1314,10 +1346,10 @@ public struct CSSText: View {
     /// The selection's highlight, a rectangle per line it covers (y down).
     func selectionRects(_ layout: CSSTextLayout, _ selection: Range<Int>, width: CGFloat) -> [CGRect] {
         layout.lines.indices.compactMap { i in
-            let line = layout.lines[i], r = CTLineGetStringRange(line)
+            let line = layout.lines[i], r = line.stringRange
             let lo = max(selection.lowerBound, r.location), hi = min(selection.upperBound, r.location + r.length)
             guard hi > lo else { return nil }
-            let a = CTLineGetOffsetForStringIndex(line, lo, nil), b = CTLineGetOffsetForStringIndex(line, hi, nil)
+            let a = line.offset(lo), b = line.offset(hi)
             let x = lineX(layout, i, width: width)
             return CGRect(x: x + min(a, b), y: layout.lineTop(i), width: abs(b - a), height: layout.lineHeight(i))
         }
@@ -1335,7 +1367,7 @@ public struct CSSText: View {
         }
         let line = layout.lines[index]
         guard point.x >= x, point.x <= x + layout.widths[index] else { return nil }
-        let utf16 = CTLineGetStringIndexForPosition(line, CGPoint(x: point.x - x, y: 0))
+        let utf16 = line.index(at: point.x - x)
         // Hit the character whose box contains x (the index is the nearest caret position).
         var offset = 0
         for run in runs {
