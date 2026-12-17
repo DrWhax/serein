@@ -1,12 +1,15 @@
 // Link detection as upstream does it: linkify-it 5.0.2 (lib/re.mjs + index.mjs) ported to
-// ICU regular expressions with Signal's configuration (2010 IANA TLDs for fuzzy links,
+// Swift Regex with Signal's configuration (2010 IANA TLDs for fuzzy links,
 // ts/components/conversation/Linkify.dom.tsx), the sneaky-link rules of
 // ts/types/LinkPreview.std.ts, and the Linkify component. Offsets are UTF-16 (JavaScript's).
 //
-// JS → ICU: uc.micro's Z / P / Cc / Any classes are \p{Z} / \p{P} / \p{Cc} / (?s:.); JS `$`
+// Message text never reaches ICU: the patterns run on Swift's own regex engine, matching
+// Unicode scalars (as JavaScript's `u`-less regexes match code units, and ICU code points).
+// JS → regex: uc.micro's Z / P / Cc / Any classes are \p{Z} / \p{P} / \p{Cc} / (?s:.); JS `$`
 // (no m flag) is \z; JS \d is ASCII-only, so [0-9].
 
 import Foundation
+import Synchronization
 
 
 public enum LinkifyIt {
@@ -65,40 +68,61 @@ public enum LinkifyIt {
     static let noHttpSource = "^\(auth)(?:localhost|(?:(?:\(domain))\\.)+\(domainRoot))\(port)\(hostTerminator)\(path)"
     static let mailtoSource = "^\(emailName)@\(hostStrict)"
 
-    static func regex(_ pattern: String) -> NSRegularExpression {
-        do { return try NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) } catch {
+    static func regex(_ pattern: String) -> Regex<AnyRegexOutput> {
+        do { return try Regex(pattern).ignoresCase().matchingSemantics(.unicodeScalar) } catch {
             preconditionFailure("linkify-it pattern: \(error)")
         }
     }
 
-    static let schemaSearch = regex(schemaSearchSource)
-    static let linkNoIPFuzzy = regex(linkNoIPFuzzySource)
-    static let emailFuzzy = regex(emailFuzzySource)
-    static let http = regex(httpSource)
-    static let noHttp = regex(noHttpSource)
-    static let mailto = regex(mailtoSource)
+    /// The compiled patterns. Regex is not Sendable (it compiles lazily into shared state): one
+    /// set lives behind a mutex and matching runs inside the lock, only Sendable results leaving.
+    static let compiled = Mutex(Patterns())
 
-    /// Length of the anchored match of `re` in `text` from `pos` (a schema's `validate`).
-    static func anchoredLength(_ re: NSRegularExpression, _ text: NSString, from pos: Int) -> Int {
-        let range = NSRange(location: pos, length: text.length - pos)
-        guard let m = re.firstMatch(in: text as String, options: [.anchored, .withTransparentBounds], range: range) else { return 0 }
-        return m.range.length
+    struct Patterns {
+        let schemaSearch = regex(schemaSearchSource)
+        let linkNoIPFuzzy = regex(linkNoIPFuzzySource)
+        let emailFuzzy = regex(emailFuzzySource)
+        let http = regex(httpSource)
+        let noHttp = regex(noHttpSource)
+        let mailto = regex(mailtoSource)
     }
 
-    static func validate(schema: String, _ text: NSString, at pos: Int) -> Int {
+    /// UTF-16 text with String.Index lookups both ways.
+    struct Text {
+        let string: String
+        let units: [UInt16]
+
+        init(_ string: String) {
+            self.string = string
+            units = Array(string.utf16)
+        }
+
+        func index(_ offset: Int) -> String.Index { string.utf16.index(string.startIndex, offsetBy: offset) }
+        func offset(_ index: String.Index) -> Int { string.utf16.distance(from: string.startIndex, to: index) }
+        func substring(_ lo: Int, _ hi: Int) -> String { String(decoding: units[lo..<hi], as: UTF16.self) }
+    }
+
+    /// Length (UTF-16) of the anchored match of `re` in `text` from `pos` (a schema's `validate`).
+    static func anchoredLength(_ re: Regex<AnyRegexOutput>, _ text: Text, from pos: Int) -> Int {
+        let start = text.index(pos)
+        guard let m = try? re.prefixMatch(in: text.string[start...]) else { return 0 }
+        return text.offset(m.range.upperBound) - pos
+    }
+
+    static func validate(schema: String, _ text: Text, at pos: Int, _ re: Patterns) -> Int {
         switch schema.lowercased() {
         case "http:", "https:", "ftp:":
-            return anchoredLength(http, text, from: pos)
+            return anchoredLength(re.http, text, from: pos)
         case "//":
-            let n = anchoredLength(noHttp, text, from: pos)
+            let n = anchoredLength(re.noHttp, text, from: pos)
             guard n > 0 else { return 0 }
             if pos >= 3 {
-                let c = text.character(at: pos - 3)
+                let c = text.units[pos - 3]
                 if c == 0x3A || c == 0x2F { return 0 }    // ':' or '/'
             }
             return n
         case "mailto:":
-            return anchoredLength(mailto, text, from: pos)
+            return anchoredLength(re.mailto, text, from: pos)
         default:
             return 0
         }
@@ -106,23 +130,34 @@ public enum LinkifyIt {
 
     /// `LinkifyIt.prototype.match` (fuzzyLink, fuzzyEmail, no fuzzyIP).
     public static func match(_ string: String) -> [Match] {
-        let text = string as NSString
-        guard text.length > 0 else { return [] }
-        let all = NSRange(location: 0, length: text.length)
+        guard !string.isEmpty else { return [] }
+        return compiled.withLock { match(string, $0) }
+    }
+
+    static func match(_ string: String, _ re: borrowing Patterns) -> [Match] {
+        let text = Text(string)
         struct Candidate { var schema: String; var index: Int; var lastIndex: Int }
         var schemed: [Candidate] = [], fuzzyLinks: [Candidate] = [], emails: [Candidate] = []
+        /// (match start, end, group 1's end, group 2's range) in UTF-16 offsets.
+        func spans(_ re: Regex<AnyRegexOutput>) -> [(Int, Int, Int, Range<Int>?)] {
+            string.matches(of: re).map { m in
+                let g1 = m.output[1].range.map { text.offset($0.upperBound) } ?? text.offset(m.range.lowerBound)
+                let g2 = m.output.count > 2 ? m.output[2].range.map { text.offset($0.lowerBound)..<text.offset($0.upperBound) } : nil
+                return (text.offset(m.range.lowerBound), text.offset(m.range.upperBound), g1, g2)
+            }
+        }
         // schema_search: exec loop; each validate starts at the end of the schema match.
-        for m in schemaSearch.matches(in: string, range: all) {
-            let schema = text.substring(with: m.range(at: 2))
-            let end = m.range.location + m.range.length
-            let len = validate(schema: schema, text, at: end)
-            if len > 0 { schemed.append(Candidate(schema: schema, index: m.range.location + m.range(at: 1).length, lastIndex: end + len)) }
+        for (_, end, g1, g2) in spans(re.schemaSearch) {
+            guard let g2 else { continue }
+            let schema = text.substring(g2.lowerBound, g2.upperBound)
+            let len = validate(schema: schema, text, at: end, re)
+            if len > 0 { schemed.append(Candidate(schema: schema, index: g1, lastIndex: end + len)) }
         }
-        for m in linkNoIPFuzzy.matches(in: string, range: all) {
-            fuzzyLinks.append(Candidate(schema: "", index: m.range.location + m.range(at: 1).length, lastIndex: m.range.location + m.range.length))
+        for (_, end, g1, _) in spans(re.linkNoIPFuzzy) {
+            fuzzyLinks.append(Candidate(schema: "", index: g1, lastIndex: end))
         }
-        for m in emailFuzzy.matches(in: string, range: all) {
-            emails.append(Candidate(schema: "mailto:", index: m.range.location + m.range(at: 1).length, lastIndex: m.range.location + m.range.length))
+        for (_, end, g1, _) in spans(re.emailFuzzy) {
+            emails.append(Candidate(schema: "mailto:", index: g1, lastIndex: end))
         }
         func choose(_ a: Candidate?, _ b: Candidate?) -> Candidate? {
             guard let a else { return b }
@@ -146,7 +181,7 @@ public enum LinkifyIt {
                 i[2] += 1
             }
             if candidate.index < lastIndex { continue }
-            let raw = text.substring(with: NSRange(location: candidate.index, length: candidate.lastIndex - candidate.index))
+            let raw = text.substring(candidate.index, candidate.lastIndex)
             var url = raw
             let schema = candidate.schema.lowercased()
             if schema.isEmpty { url = "http://" + url }
