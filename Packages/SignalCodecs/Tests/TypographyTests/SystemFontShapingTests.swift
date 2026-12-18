@@ -27,6 +27,8 @@ struct SystemShapingFixtures: Decodable {
     static let required: Set<String> = [
         "arab", "hebr", "syrc", "thaa", "ethi", "deva", "beng", "guru", "gujr", "orya", "taml", "telu", "knda",
         "lana", "cakm", "batk", "bali", "sund", "newa", "tfng", "adlm", "rohg", "java", "mong", "nkoo", "mymr", "thai", "hang",
+        // AAT morx fonts: Kailasa, Malayalam (Sangam) MN, Sinhala/Lao/Khmer Sangam MN, Apple Color Emoji.
+        "tibt", "mlym", "sinh", "laoo", "khmr", "zyyy",
     ]
 
     @Test func matchesHarfBuzz() throws {
@@ -61,5 +63,30 @@ struct SystemShapingFixtures: Decodable {
         for (name, lines) in failures.sorted(by: { $0.key < $1.key }) { report.append("== \(name)\n" + lines.prefix(3).joined(separator: "\n")) }
         let out = InHouseFixtures.root.appendingPathComponent(".cache/system-shaping-report.txt")
         try? report.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+    }
+
+    /// morx state machines on hostile runs: they end, keep every cluster, and stay small.
+    @Test(arguments: [
+        ("/System/Library/Fonts/Supplemental/Kailasa.ttc", Script.tibt, [0x0F40, 0x0F90, 0x0FB2, 0x0F71, 0x0F74, 0x0F7E, 0x0F82, 0x0F39, 0x200D]),
+        ("/System/Library/Fonts/Supplemental/Malayalam Sangam MN.ttc", Script.mlym, [0x0D15, 0x0D4D, 0x0D37, 0x200D, 0x200C, 0x0D30, 0x0D4D, 0x0D3F, 0x0D57]),
+        ("/System/Library/Fonts/Apple Color Emoji.ttc", Script.zyyy, [0x1F468, 0x200D, 0x1F469, 0x1F3FD, 0xFE0F, 0x1F1F3, 0x1F1F1, 0x20E3]),
+    ] as [(String, Script, [UInt32])])
+    func morxSurvivesHostileRuns(_ path: String, _ script: Script, _ pool: [UInt32]) throws {
+        guard let bytes = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
+        let font = try OpenTypeFont(bytes: [UInt8](bytes), index: 0)
+        #expect(font.morx != nil)
+        var seed: UInt64 = 0x9E37_79B9_7F4A_7C15
+        for length in [1, 2, 7, 64, 2000] {
+            var scalars: [Unicode.Scalar] = []
+            for _ in 0..<length {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                scalars.append(Unicode.Scalar(pool[Int(seed >> 33) % pool.count])!)
+            }
+            let request = ShapingRequest(scalars: scalars, clusters: Array(scalars.indices), script: script, direction: .leftToRight)
+            let glyphs = Shaper.shape(font, request)
+            #expect(glyphs.count <= length * 32)
+            #expect(Set(glyphs.map(\.cluster)).isSubset(of: Set(0..<length)))
+            #expect(!glyphs.contains { $0.glyph == 0xFFFF })
+        }
     }
 }

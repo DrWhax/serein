@@ -30,6 +30,9 @@ public final class OpenTypeFont: Sendable {
     let gsub: LayoutTable?
     let kern: KernTable?
     let gpos: LayoutTable?
+    /// AAT `morx` and `kerx` (Apple fonts; HarfBuzz prefers morx over GSUB when present).
+    let morx: MorxTable?
+    let kerx: KernTable?
     let glyphs: GlyphOutlines?
     let cff: CFFTable?
     let bitmaps: SbixTable?
@@ -162,6 +165,8 @@ public final class OpenTypeFont: Sendable {
         // glyf, then CFF2, then CFF (HarfBuzz's order).
         cff = glyphs != nil ? nil : try (tables[FontTag("CFF2")] ?? tables[FontTag("CFF ")]).map { (t) throws(ParseFailure) in try CFFTable(t, numGlyphs: glyphCount) }
         bitmaps = try tables[FontTag("sbix")].map { (t) throws(ParseFailure) in try SbixTable(t, numGlyphs: glyphCount) }
+        morx = tables[FontTag("morx")].flatMap { MorxTable($0, feat: tables[FontTag("feat")], numGlyphs: glyphCount) }
+        kerx = tables[FontTag("kerx")].flatMap { KernTable(kerx: $0, numGlyphs: glyphCount) }
         variations = FontVariations(tables: tables)
         trak = tables[FontTag("trak")].flatMap(TrackingTable.init)
         coordinates = []
@@ -200,6 +205,8 @@ public final class OpenTypeFont: Sendable {
         gsub = b.gsub
         kern = b.kern
         gpos = b.gpos
+        morx = b.morx
+        kerx = b.kerx
         glyphs = b.glyphs
         cff = b.cff
         bitmaps = b.bitmaps

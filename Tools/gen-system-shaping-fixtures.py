@@ -6,9 +6,8 @@ Indic scripts, Thai, Lao, Khmer, Myanmar, Hangul and other scripts, with the mac
 fonts that have OpenType layout for them, and writes glyph ids, clusters (code point
 indices), advances and offsets to
 Packages/SignalCodecs/Tests/TypographyTests/Resources/shaping-system.json.
-Fonts with an AAT morx table are left out: HarfBuzz shapes those with morx, which this stack
-does not implement (most macOS Sinhala, Lao, Khmer, Malayalam and Tibetan fonts). Only the
-shaped output is written, never font data; the Swift test skips fonts the machine
+Fonts with an AAT morx table (the macOS Sinhala, Lao, Khmer, Malayalam and Tibetan fonts,
+Apple Color Emoji) are shaped with morx, as HarfBuzz does. Only the shaped output is written, never font data; the Swift test skips fonts the machine
 does not have.
 
 Usage: Tools/gen-system-shaping-fixtures.py   (macOS, hb-shape on PATH)
@@ -83,6 +82,9 @@ JAVANESE = ["ꦲꦏ꧀ꦱꦫꦗꦮ", "ꦧꦱꦗꦮ"]
 TAI_THAM = ["ᨧᩮᩢ᩠ᨿᨦᩉ᩠ᨾᩲ᩵", "ᨣᩴ᩠ᨾᩮᩥᨦ"]
 CHAKMA = ["𑄌𑄋𑄴𑄟𑄳𑄦", "𑄃𑄧𑄏𑄛𑄖𑄴"]
 BATAK = ["ᯘᯮᯒᯖ᯲ ᯅᯖᯂ᯲"]
+TIBETAN = ["བོད་སྐད་", "སྒྲུབ་ བསྒྲུབས་ ཀྵ ཧཱུྃ", "ཀི ཀུ ཀེ ཀོ ཀཾ ཀྃ ཀྐ"]
+MALAYALAM = ["മലയാളം ഭാഷ", "ക്ഷ ശ്രീ ര്ക സ്ത്ര", "കി കീ കു കൂ കെ കേ കൈ കൊ കോ", "ൺ ൻ ർ ൽ ൾ ക്‍"]
+EMOJI = ["👨‍👩‍👧‍👦 👩🏽‍💻", "👍🏽 🇳🇱 🏳️‍🌈", "❤️ 1️⃣ #️⃣ ©️", "🧑🏿‍🤝‍🧑🏻 👩‍❤️‍👨"]
 BALINESE = ["ᬅᬓ᭄ᬱᬭᬩᬮᬶ", "ᬲ᭄ᬯᬲ᭄ᬢ᭄ᬬᬲ᭄ᬢᬸ"]
 SUNDANESE = ["ᮃᮊ᮪ᮞᮛ ᮞᮥᮔ᮪ᮓ"]
 NEWA = ["𑐣𑐾𑐥𑐵𑐮𑐶 𑐮𑐶𑐥𑐶"]
@@ -123,6 +125,14 @@ FONTS = [
     (S + "NotoSansTifinagh-Regular.otf", 0, "tfng", "ltr", TIFINAGH),
     (S + "NotoSansAdlam-Regular.ttf", 0, "adlm", "rtl", ADLAM),
     (S + "NotoSansHanifiRohingya-Regular.ttf", 0, "rohg", "rtl", ROHINGYA),
+    # AAT morx fonts.
+    (S + "Kailasa.ttc", 0, "tibt", "ltr", TIBETAN),
+    (S + "Malayalam Sangam MN.ttc", 0, "mlym", "ltr", MALAYALAM),
+    (S + "Malayalam MN.ttc", 0, "mlym", "ltr", MALAYALAM),
+    (S + "Sinhala Sangam MN.ttc", 0, "sinh", "ltr", SINHALA),
+    (S + "Lao Sangam MN.ttf", 0, "laoo", "ltr", LAO),
+    (S + "Khmer Sangam MN.ttf", 0, "khmr", "ltr", KHMER),
+    (F + "Apple Color Emoji.ttc", 0, "zyyy", "ltr", EMOJI),
 ]
 
 

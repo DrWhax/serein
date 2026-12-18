@@ -123,6 +123,7 @@ public enum Shaper {
             }
         }
         plan.substitute(&buffer)
+        if plan.applyMorx && plan.applyGPOS { buffer.removeAATDeletedGlyphs() }
 
         // Positioning (hb_ot_position).
         buffer.setAdvances()
@@ -130,6 +131,7 @@ public enum Shaper {
         let adjustOffsets = plan.adjustMarkPositioningWhenZeroing && buffer.direction == .leftToRight
         if plan.zeroMarks && plan.shaper.zeroWidthMarks == .byGDEFEarly { buffer.zeroMarkWidths(adjustOffsets: adjustOffsets) }
         if plan.applyGPOS { plan.position(&buffer) }
+        if plan.applyKerx, let kerx = font.kerx { buffer.applyKern(kerx, kernMask: plan.kernMask, applyGPOS: plan.applyGPOS) }
         if plan.applyKern, let kern = font.kern { buffer.applyKern(kern, kernMask: plan.kernMask, applyGPOS: plan.applyGPOS) }
         if plan.zeroMarks && plan.shaper.zeroWidthMarks == .byGDEFLate { buffer.zeroMarkWidths(adjustOffsets: adjustOffsets) }
         buffer.zeroDefaultIgnorableWidths()
@@ -138,6 +140,7 @@ public enum Shaper {
         if buffer.direction == .rightToLeft { buffer.reverse() }
 
         // hb_ot_substitute_post.
+        if plan.applyMorx && !plan.applyGPOS { buffer.removeAATDeletedGlyphs() }
         buffer.hideDefaultIgnorables()
         plan.shaper.postprocessGlyphs(plan, &buffer)
         return buffer.output()

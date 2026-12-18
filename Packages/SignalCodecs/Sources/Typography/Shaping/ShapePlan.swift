@@ -354,6 +354,12 @@ extension ComplexShaper {
 
 final class DefaultShaper: ComplexShaper {}
 
+/// _hb_ot_shaper_dumber: what script shapers become when AAT `morx` does the substitution.
+final class DumberShaper: ComplexShaper {
+    var zeroWidthMarks: ZeroWidthMarks { .none }
+    var fallbackPosition: Bool { false }
+}
+
 /// A compiled shaping plan (hb_ot_shape_plan_t): feature map, shaper and positioning rules
 /// for one font, script, direction, language and feature set.
 final class ShapePlan: Sendable {
@@ -368,7 +374,12 @@ final class ShapePlan: Sendable {
     let numrMask: UInt32
     let dnomMask: UInt32
     let hasFrac: Bool
+    /// The font's AAT `morx` substitutes instead of GSUB (all horizontal text, as in HarfBuzz).
+    let applyMorx: Bool
+    /// Each morx chain's subtable flags for the user features.
+    let morxFlags: [UInt32]
     let applyGPOS: Bool
+    let applyKerx: Bool
     let applyKern: Bool
     let kernMask: UInt32
     let zeroMarks: Bool
@@ -385,7 +396,13 @@ final class ShapePlan: Sendable {
             tags.first(where: { gsub.scripts[$0] != nil }) ?? ["DFLT", "dflt", "latn"].map({ FontTag($0) }).first(where: { gsub.scripts[$0] != nil })
         }
         self.props = props
-        let shaper = Self.categorize(props)
+        // hb_ot_shape_planner_t: zero-width marks and fallback positioning follow the script's
+        // shaper; with morx, any other shaper than the default becomes the dumber one
+        // (https://github.com/harfbuzz/harfbuzz/issues/1528).
+        let scriptShaper = Self.categorize(props)
+        applyMorx = font.morx != nil
+        morxFlags = font.morx.map { $0.flags($0.selection(features.sorted(by: { $0.key < $1.key }).map { ($0.key, $0.value) })) } ?? []
+        let shaper: any ComplexShaper = applyMorx && !(scriptShaper is DefaultShaper) ? DumberShaper() : scriptShaper
         userFeatures = features
 
         // hb_ot_shape_collect_features.
@@ -434,15 +451,29 @@ final class ShapePlan: Sendable {
         dnomMask = map.oneMask("dnom")
         hasFrac = fracMask != 0 || (numrMask != 0 && dnomMask != 0)
         fallbackGlyphClasses = !font.gdef.hasGlyphClasses
-        applyGPOS = font.gpos != nil && (shaper.gposTag == nil || shaper.gposTag == map.chosenScript[1])
+        let hasGSUB = !applyMorx && font.gsub != nil
+        let hasGPOS = font.gpos != nil && (shaper.gposTag == nil || shaper.gposTag == map.chosenScript[1])
+        let hasKerx = font.kerx != nil
+        var applyGPOS = hasGPOS, applyKerx = false
+        // Prefer GPOS over kerx only when GSUB is present (harfbuzz#3008).
+        if hasKerx && !(hasGSUB && hasGPOS) {
+            applyKerx = true
+            applyGPOS = false
+        }
         kernMask = map.mask("kern")
         let hasGPOSKern = map.feature(FontTag("kern"))?.index[1] != nil
+        let needsKerning = !hasGPOSKern || !applyGPOS
+        if needsKerning && hasKerx { applyKerx = true }
+        self.applyGPOS = applyGPOS
+        self.applyKerx = applyKerx
         let kern = font.kern
-        applyKern = (!hasGPOSKern || !applyGPOS) && kern != nil && shaper.fallbackPosition
-        zeroMarks = shaper.zeroWidthMarks != .none && (!applyKern || kern?.hasStateMachine != true)
+        applyKern = needsKerning && !applyKerx && kern != nil && scriptShaper.fallbackPosition
+        zeroMarks = scriptShaper.zeroWidthMarks != .none && (!applyKerx || applyGPOS) && (!applyKern || kern?.hasStateMachine != true)
         hasGPOSMark = applyGPOS && map.oneMask("mark") != 0
-        adjustMarkPositioningWhenZeroing = !applyGPOS && (!applyKern || kern?.hasCrossStream != true)
-        fallbackMarkPositioning = adjustMarkPositioningWhenZeroing && shaper.fallbackPosition
+        let adjust = !applyGPOS && !applyKerx && (!applyKern || kern?.hasCrossStream != true)
+        fallbackMarkPositioning = adjust && scriptShaper.fallbackPosition
+        // Apple Color Emoji's morx sequences expect no mark adjustment (harfbuzz#2967).
+        adjustMarkPositioningWhenZeroing = applyMorx ? false : adjust
         self.shaper = shaper.compiled(PlanInfo(font: font, props: props, map: map, hasGPOSMark: hasGPOSMark))
     }
 
@@ -494,6 +525,10 @@ final class ShapePlan: Sendable {
 
     /// hb_ot_map_t::apply for GSUB: lookups stage by stage, running each stage's pause.
     func substitute(_ buffer: inout ShapingBuffer) {
+        if applyMorx {
+            font.morx?.apply(&buffer, flags: morxFlags)
+            return
+        }
         guard let gsub = font.gsub else {
             for stage in map.stages[0] { stage.pause?(self, &buffer) }
             return

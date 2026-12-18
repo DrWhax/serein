@@ -22,15 +22,31 @@ struct KernTable: Sendable {
             case pairs([UInt32: Int16])
             case classes(data: FontData, left: ClassTable, right: ClassTable, arrayOffset: Int)
             case indexed(values: [Int16], left: [UInt8], right: [UInt8], index: [UInt8], leftCount: Int, rightCount: Int)
+            /// kerx format 2: class lookups of byte offsets into the value array.
+            case lookupClasses(data: FontData, left: AATLookup, right: AATLookup, array: Int, numGlyphs: Int)
+            /// kerx format 6: row and column index lookups into a value array.
+            case table(data: FontData, rows: AATLookup, columns: AATLookup, array: Int, long: Bool, vector: Int, numGlyphs: Int)
             case stateMachine
             case unsupported
         }
         let horizontal: Bool
         let crossStream: Bool
         let variation: Bool
+        /// kerx: process from last to first (the pair formats then do nothing).
+        var backwards = false
+        /// kerx with a tupleCount: values are offsets, from this base in this data, of the value.
+        var tuple: (data: FontData, base: Int)?
         let body: Body
 
         func kerning(_ left: UInt16, _ right: UInt16) -> Int {
+            let v = value(left, right)
+            // kerxTupleKern.
+            guard let tuple else { return v }
+            guard v >= 0 else { return 0 }
+            return (try? Int(tuple.data.i16(tuple.base + v, "kerx.tupleValue"))) ?? 0
+        }
+
+        private func value(_ left: UInt16, _ right: UInt16) -> Int {
             switch body {
             case .pairs(let pairs):
                 return Int(pairs[UInt32(left) << 16 | UInt32(right)] ?? 0)
@@ -47,6 +63,15 @@ struct KernTable: Sendable {
                 let i = lc * rightCount + rc
                 let vi = i < index.count ? Int(index[i]) : 0
                 return vi < values.count ? Int(values[vi]) : 0
+            case .lookupClasses(let data, let l, let r, let array, let n):
+                let lc = Int(l.value(Int(left), numGlyphs: n) ?? 0), rc = Int(r.value(Int(right), numGlyphs: n) ?? 0)
+                return (try? Int(data.i16(array + (lc + rc) / 2 * 2, "kerx.format2.value"))) ?? 0
+            case .table(let data, let rows, let columns, let array, let long, _, let n):
+                let offset = Int(rows.valueOrZero(Int(left), numGlyphs: n)) + Int(columns.valueOrZero(Int(right), numGlyphs: n))
+                if long {
+                    return (try? data.u32(array + offset * 4, "kerx.format6.value")).map { Int(Int32(bitPattern: $0)) } ?? 0
+                }
+                return (try? Int(data.i16(array + offset * 2, "kerx.format6.value"))) ?? 0
             case .stateMachine, .unsupported:
                 return 0
             }
@@ -179,7 +204,8 @@ extension ShapingBuffer.Matcher {
 }
 
 extension ShapingBuffer {
-    /// hb_ot_layout_kern: KerxTable::apply over the `kern` subtables.
+    /// hb_ot_layout_kern and hb_aat_layout_position: KerxTable::apply over the `kern` or
+    /// `kerx` subtables.
     mutating func applyKern(_ table: KernTable, kernMask: UInt32, applyGPOS: Bool) {
         guard kernMask != 0 else { return }
         var reversed = false
@@ -198,12 +224,12 @@ extension ShapingBuffer {
                     positions[i].attachChain = forward ? -1 : 1
                 }
             }
-            let reverse = direction == .rightToLeft
+            let reverse = st.backwards != (direction == .rightToLeft)
             if reverse != reversed {
                 self.reverse()
                 reversed.toggle()
             }
-            kern(st, mask: kernMask)
+            if !st.backwards { kern(st, mask: kernMask) }
         }
         if reversed { self.reverse() }
     }

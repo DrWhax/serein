@@ -23,6 +23,8 @@ struct GlyphInfo {
     var continuation = false
     /// A variation selector without a cmap-14 variant (hidden after positioning).
     var isVariationSelector = false
+    /// Deleted by an AAT `morx` subtable (glyph 0xFFFF); removed after substitution.
+    var aatDeleted = false
     /// The width rule for a space the font lacks, drawn with the ASCII space glyph.
     var spaceFallback: SpaceFallback = .none
 

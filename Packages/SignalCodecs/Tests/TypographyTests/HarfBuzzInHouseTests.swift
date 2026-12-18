@@ -41,6 +41,9 @@ struct InHouseFixtures: Decodable {
 @Suite struct HarfBuzzInHouseTests {
     /// Test files every supported case of which must match HarfBuzz.
     static let required: Set<String> = [
+        "aat-kern-cross-stream.tests",
+        "aat-morx.tests",
+        "aat-trak.tests",
         "anchor-variations.tests",
         "arabic-fallback-shaping.tests",
         "arabic-feature-order.tests",
