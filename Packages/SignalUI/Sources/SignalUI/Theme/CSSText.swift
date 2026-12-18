@@ -580,7 +580,7 @@ struct CSSTextLayout {
         let styled = styledString(runs, style, colors: colors)
         let string = styled.string
         let length = styled.length
-        // Serein's own text stack (SEREIN_SWIFT_TEXT=1), else CoreText.
+        // Serein's own text stack (the default), or CoreText with SEREIN_SWIFT_TEXT=0.
         let swift = SwiftParagraph.enabled ? SwiftParagraph.make(styled) : nil
         let attributed = swift == nil ? styled.ns : NSAttributedString()
         let ascent = CTFontGetAscent(font), descent = CTFontGetDescent(font)

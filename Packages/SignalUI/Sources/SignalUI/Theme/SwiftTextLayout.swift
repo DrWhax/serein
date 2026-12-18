@@ -1,5 +1,5 @@
-// CSSText on Serein's own text stack (SignalCodecs/Typography), behind SEREIN_SWIFT_TEXT=1:
-// the attacker-controlled string is itemized, shaped, broken into lines and painted in Swift.
+// CSSText on Serein's own text stack (SignalCodecs/Typography), the default on macOS
+// (SEREIN_SWIFT_TEXT=0 goes back to CoreText): the attacker-controlled string is itemized, shaped, broken into lines and painted in Swift.
 // CoreText is still asked for font *files* (by name, never with text) and the styled text's
 // attributes stay CoreText attribute keys, so both paths share CSSText's styling code.
 //
@@ -89,7 +89,8 @@ final class SwiftParagraph {
     /// Chromium passes to HarfBuzz for language-specific (`locl`) forms.
     static let language = Mutex<Language?>(nil)
 
-    static let enabledByEnvironment = ProcessInfo.processInfo.environment["SEREIN_SWIFT_TEXT"] == "1"
+    /// On unless SEREIN_SWIFT_TEXT=0 (CoreText, for comparison).
+    static let enabledByEnvironment = ProcessInfo.processInfo.environment["SEREIN_SWIFT_TEXT"] != "0"
     /// Overrides the environment for the current task (benchmarks and tests that compare paths).
     @TaskLocal static var override: Bool?
     static var enabled: Bool { override ?? enabledByEnvironment }

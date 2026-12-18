@@ -1,7 +1,7 @@
 // Mixed inline content laid out as one CSS paragraph: text runs, inline symbol glyphs and
 // inline buttons (atomic, `dir="auto"` → a bidi isolate) share line boxes, wrap together,
 // are aligned per line and clamped to N lines with an ellipsis (`line-clamp`). Laid out and
-// drawn like CSSText (Typography with SEREIN_SWIFT_TEXT=1, else CoreText); inline buttons are
+// drawn like CSSText (Typography, or CoreText with SEREIN_SWIFT_TEXT=0); inline buttons are
 // hit-tested by string index.
 
 import SwiftUI
