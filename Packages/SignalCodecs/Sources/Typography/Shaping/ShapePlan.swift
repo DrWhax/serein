@@ -67,7 +67,7 @@ struct MapBuilder {
 
     /// hb_ot_map_builder_t::compile.
     mutating func compile(gsub: LayoutTable?, gpos: LayoutTable?, scriptTags: [FontTag], language: Language?,
-                          coordinates: [Double] = []) -> ShapeMap {
+                          coordinates: [Double] = [], conditionStore: LayoutVariations? = nil) -> ShapeMap {
         let globalShift: UInt32 = 31
         let globalBit: UInt32 = 1 << globalShift
         var map = ShapeMap(globalMask: globalBit)
@@ -174,18 +174,18 @@ struct MapBuilder {
                 map.stages[t] = pauses[t].map { ShapeMap.Stage(lastLookup: 0, pause: $0.pause) }
                 continue
             }
-            let variation = table.featureVariation(at: coordinates)
+            let variation = table.variationState(at: coordinates, store: conditionStore)
             var lookups: [ShapeMap.LookupEntry] = []
             var pauseIndex = 0
             var lastCount = 0
             for stage in 0..<currentStage[t] {
                 if let r = requiredIndex[t], requiredStage[t] == stage {
-                    add(table.featureLookups(r, variation: variation), table, mask: globalBit, autoZWNJ: true, autoZWJ: true,
+                    add(table.featureLookups(r, state: variation), table, mask: globalBit, autoZWNJ: true, autoZWJ: true,
                         random: false, perSyllable: false, into: &lookups)
                 }
                 for f in map.features where f.stage[t] == stage {
                     guard let i = f.index[t] else { continue }
-                    add(table.featureLookups(i, variation: variation), table, mask: f.mask, autoZWNJ: f.autoZWNJ, autoZWJ: f.autoZWJ,
+                    add(table.featureLookups(i, state: variation), table, mask: f.mask, autoZWNJ: f.autoZWNJ, autoZWJ: f.autoZWJ,
                         random: f.random, perSyllable: f.perSyllable, into: &lookups)
                 }
                 // Sort this stage's lookups by index and merge duplicates.
@@ -449,7 +449,8 @@ final class ShapePlan: Sendable {
             b.addFeature(tag, .global, value: value)
         }
         shaper.overrideFeatures(&b, props)
-        map = b.compile(gsub: font.gsub, gpos: font.gpos, scriptTags: tags, language: language, coordinates: font.coordinates)
+        map = b.compile(gsub: font.gsub, gpos: font.gpos, scriptTags: tags, language: language, coordinates: font.coordinates,
+                          conditionStore: font.layoutVariations)
 
         rtlmMask = map.oneMask("rtlm")
         fracMask = map.oneMask("frac")

@@ -5,6 +5,7 @@
 #if canImport(CoreText)
 import CoreText
 #endif
+import CodecCore
 import Foundation
 import Testing
 @testable import Typography
@@ -135,4 +136,24 @@ import Testing
         }
     }
     #endif
+
+    /// FeatureVariations conditions are a DAG: 60 'and' nodes, each naming the next 255 times,
+    /// parse into 61 nodes and evaluate once each, not 255^60 times.
+    @Test func sharedConditionsAreParsedOnce() throws {
+        func u16(_ v: Int) -> [UInt8] { [UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)] }
+        func u32(_ v: Int) -> [UInt8] { u16(v >> 16) + u16(v & 0xFFFF) }
+        let depth = 60, node = 3 + 3 * 255
+        var fv = u16(1) + u16(0) + u32(1) + u32(16) + u32(0)   // one record, its ConditionSet at 16
+        fv += u16(1) + u32(6)                                    // one condition, 6 past the set
+        for _ in 0..<depth {
+            fv += u16(3) + [255]
+            for _ in 0..<255 { fv += [UInt8(node >> 16), UInt8(node >> 8 & 0xFF), UInt8(node & 0xFF)] }
+        }
+        fv += u16(1) + u16(0) + u16(0xC000) + u16(0x4000)      // axis 0 in [-1, 1]
+        let gsub = u16(1) + u16(1) + u16(0) + u16(0) + u16(0) + u32(14) + fv
+        let table = try LayoutTable(FontData(ByteSlice(gsub)), kind: .substitution)
+        #expect(table.conditions.nodes.count == depth + 1)
+        #expect(table.variationState(at: [0.5])?.record == 0)
+        #expect(table.variationState(at: [1])?.record == 0)
+    }
 }

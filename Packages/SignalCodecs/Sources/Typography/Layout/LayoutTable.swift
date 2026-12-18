@@ -41,28 +41,125 @@ struct FeatureRecord: Sendable {
 /// features' lookups are replaced.
 ///   FeatureVariations := majorVersion:u16 minorVersion:u16 recordCount:u32
 ///                        (conditionSetOffset:Offset32 featureTableSubstitutionOffset:Offset32){recordCount}
+///                        [lookupVariationCount:u32 (featureIndex:u16 featureLookupsOffset:Offset32){…}  (1.1)]
 ///   ConditionSet := conditionCount:u16 conditionOffsets:Offset32{conditionCount}
-///   Condition format 1 := format:u16 axisIndex:u16 filterRangeMinValue:F2Dot14 filterRangeMaxValue:F2Dot14
 ///   FeatureTableSubstitution := majorVersion:u16 minorVersion:u16 substitutionCount:u16
 ///                               (featureIndex:u16 alternateFeatureOffset:Offset32){substitutionCount}
 struct FeatureVariation: Sendable {
-    struct Condition: Sendable {
-        let axis: Int
-        let min: Int32
-        let max: Int32
-    }
-
-    /// nil when a condition has a format other than 1 (the record never applies).
-    let conditions: [Condition]?
+    /// The ConditionSet's conditions (nodes of the table's VariationConditions), all required.
+    let conditions: [Int]
     let substitutions: [Int: [Int]]
+}
 
-    func matches(_ coords: [Int32]) -> Bool {
-        guard let conditions else { return false }
-        return conditions.allSatisfy { c in
-            let v = c.axis < coords.count ? coords[c.axis] : 0
-            return c.min <= v && v <= c.max
-        }
+/// A feature's lookups chosen by condition (FeatureVariations 1.1: a LookupVariationRecord's
+/// FeatureLookupsTable). Offsets are relative to the FeatureLookupsTable.
+///   FeatureLookupsTable := version:u32{0x00010000} flags:u16 (bit 0: also the feature's own
+///                          lookups) recordCount:u32 (condition:Offset32 lookupIndexList:Offset32){…}
+///   LookupIndexList := count:u16 lookupIndex:u16{count}
+struct LookupVariation: Sendable {
+    let addsDefaultLookups: Bool
+    /// Each record's condition (nil: always) and lookups.
+    let records: [(condition: Int?, lookups: [Int])]
+}
+
+/// FeatureVariations conditions, as a pool of nodes shared by offset (a font may point many
+/// sets at one condition). Offsets of formats 3–5 are relative to the condition itself (so only
+/// point forward: no cycles, but shared subtrees, parsed once); a null
+/// offset is HarfBuzz's Null condition, format 0, which holds.
+///   format 0 := 0                       (true)
+///   format 1 := 1 axisIndex:u16 filterRangeMinValue:F2Dot14 filterRangeMaxValue:F2Dot14
+///   format 2 := 2 defaultValue:i16 varIndex:u32      (holds when value + GDEF delta > 0)
+///   format 3 := 3 count:u8 Offset24{count}            (and)
+///   format 4 := 4 count:u8 Offset24{count}            (or)
+///   format 5 := 5 Offset24                            (not)
+struct VariationConditions: Sendable {
+    enum Node: Sendable {
+        case always, never
+        case axisRange(axis: Int, min: Int32, max: Int32)
+        case value(Int16, UInt32)
+        case all([Int]), any([Int])
+        case not(Int)
     }
+
+    private(set) var nodes: [Node] = []
+    private var byOffset: [Int: Int] = [:]
+
+    /// HB_MAX_NESTING_LEVEL; deeper trees and nodes past the cap never hold.
+    static let maxDepth = 64
+    static let maxNodes = 1 << 14
+
+    /// The node for the condition at `offset` in `table` (0: the Null condition).
+    mutating func parse(_ table: FontData, at offset: Int, depth: Int = 0) throws(ParseFailure) -> Int {
+        if let n = byOffset[offset] { return n }
+        guard depth < Self.maxDepth, nodes.count < Self.maxNodes else { return add(.never, at: nil) }
+        guard offset != 0 else { return add(.always, at: 0) }
+        let node: Node
+        switch try table.u16(offset, "Condition.format") {
+        case 0:
+            node = .always
+        case 1:
+            node = .axisRange(axis: Int(try table.u16(offset + 2, "Condition.axisIndex")),
+                              min: Int32(try table.i16(offset + 4, "Condition.filterRangeMinValue")),
+                              max: Int32(try table.i16(offset + 6, "Condition.filterRangeMaxValue")))
+        case 2:
+            node = .value(try table.i16(offset + 2, "ConditionValue.defaultValue"), try table.u32(offset + 4, "ConditionValue.varIdx"))
+        case 3, 4:
+            let format = try table.u16(offset, "Condition.format")
+            let count = Int(try table.u8(offset + 2, "ConditionAnd.conditionCount"))
+            var children: [Int] = []
+            for i in 0..<count {
+                let o = try Self.offset24(table, offset + 3 + 3 * i, "ConditionAnd.conditionOffsets")
+                children.append(try parse(table, at: o == 0 ? 0 : offset + o, depth: depth + 1))
+            }
+            node = format == 3 ? .all(children) : .any(children)
+        case 5:
+            let o = try Self.offset24(table, offset + 2, "ConditionNegate.conditionOffset")
+            node = .not(try parse(table, at: o == 0 ? 0 : offset + o, depth: depth + 1))
+        default:
+            node = .never
+        }
+        return add(node, at: offset)
+    }
+
+    private mutating func add(_ node: Node, at offset: Int?) -> Int {
+        nodes.append(node)
+        if let offset { byOffset[offset] = nodes.count - 1 }
+        return nodes.count - 1
+    }
+
+    private static func offset24(_ t: FontData, _ at: Int, _ rule: String) throws(ParseFailure) -> Int {
+        Int(try t.u8(at, rule)) << 16 | Int(try t.u16(at + 1, rule))
+    }
+
+    /// Whether each node holds at F2Dot14 `coords`, with format 2's deltas from `store` (GDEF's,
+    /// nil at the default instance). Children precede their parents in `nodes`.
+    func evaluate(_ coords: [Int32], store: LayoutVariations?) -> [Bool] {
+        var holds = [Bool](repeating: false, count: nodes.count)
+        for (i, node) in nodes.enumerated() {
+            switch node {
+            case .always: holds[i] = true
+            case .never: holds[i] = false
+            case let .axisRange(axis, min, max):
+                let v = axis < coords.count ? coords[axis] : 0
+                holds[i] = min <= v && v <= max
+            case let .value(value, index):
+                var v = Double(value)
+                if let store, index != ItemVariationStore.noVariation { v += Double(store.store.delta(index, scalars: store.scalars)) }
+                holds[i] = v > 0
+            case let .all(children): holds[i] = children.allSatisfy { $0 < i && holds[$0] }
+            case let .any(children): holds[i] = children.contains { $0 < i && holds[$0] }
+            case let .not(child): holds[i] = child < i && !holds[child]
+            }
+        }
+        return holds
+    }
+}
+
+/// The variation state of a table at an instance: the first matching FeatureVariationRecord
+/// (HarfBuzz's variations index) and which conditions hold.
+struct VariationState: Sendable {
+    let record: Int?
+    let holds: [Bool]
 }
 
 struct ValueRecord: Sendable, Equatable {
@@ -202,6 +299,9 @@ final class LayoutTable: Sendable {
     let features: [FeatureRecord]
     let lookups: [Lookup]
     let featureVariations: [FeatureVariation]
+    /// FeatureVariations 1.1: per feature index, the first LookupVariationRecord.
+    let lookupVariations: [Int: LookupVariation]
+    let conditions: VariationConditions
 
     static let maxLookups = 8192
     static let maxFeatureVariations = 4096
@@ -213,20 +313,29 @@ final class LayoutTable: Sendable {
         features = []
         self.lookups = lookups
         featureVariations = []
+        lookupVariations = [:]
+        conditions = VariationConditions()
     }
 
-    /// The first feature variation record that applies at normalised `coords` (HarfBuzz's
-    /// variations index), if any.
-    func featureVariation(at coords: [Double]) -> Int? {
-        guard !featureVariations.isEmpty else { return nil }
-        let fixed = ItemVariationStore.f2dot14(coords)
-        return featureVariations.firstIndex { $0.matches(fixed) }
+    /// The variation state at normalised `coords` (format 2 conditions read `store`), or nil
+    /// when the table has no FeatureVariations.
+    func variationState(at coords: [Double], store: LayoutVariations? = nil) -> VariationState? {
+        guard !featureVariations.isEmpty || !lookupVariations.isEmpty else { return nil }
+        let holds = conditions.evaluate(ItemVariationStore.f2dot14(coords), store: store)
+        let record = featureVariations.firstIndex { $0.conditions.allSatisfy { holds[$0] } }
+        return VariationState(record: record, holds: holds)
     }
 
-    /// A feature's lookups, as substituted by feature variation record `variation`.
-    func featureLookups(_ index: Int, variation: Int?) -> [Int] {
-        if let variation, let substituted = featureVariations[variation].substitutions[index] { return substituted }
-        return features[index].lookups
+    /// A feature's lookups, as substituted by the state's feature variation record, then
+    /// chosen by its lookup variation record (get_lookup_variations), in index order.
+    func featureLookups(_ index: Int, state: VariationState?) -> [Int] {
+        var own = features[index].lookups
+        if let state, let record = state.record, let substituted = featureVariations[record].substitutions[index] { own = substituted }
+        guard let state, let varied = lookupVariations[index] else { return own }
+        var set = Set<Int>()
+        if varied.addsDefaultLookups { set.formUnion(own) }
+        for r in varied.records where r.condition.map({ state.holds[$0] }) ?? true { set.formUnion(r.lookups) }
+        return set.sorted()
     }
 
     init(_ t: FontData, kind: Kind) throws(ParseFailure) {
@@ -282,19 +391,19 @@ final class LayoutTable: Sendable {
         self.lookups = lookups
 
         var variations: [FeatureVariation] = []
+        var lookupVariations: [Int: LookupVariation] = [:]
+        var pool = VariationConditions()
         if try t.u16(2, "layout.minorVersion") >= 1, let fv = try t.offset32(10, "layout.featureVariations") {
             let n = Int(try fv.u32(4, "FeatureVariations.featureVariationRecordCount"))
             guard n <= Self.maxFeatureVariations else { throw fv.fail(4, "FeatureVariations.featureVariationRecordCount", .limitExceeded("\(n)")) }
             for i in 0..<n {
-                var conditions: [FeatureVariation.Condition]? = []
-                if let set = try fv.offset32(8 + 8 * i, "FeatureVariationRecord.conditionSetOffset") {
-                    let m = Int(try set.u16(0, "ConditionSet.conditionCount"))
+                var conditions: [Int] = []
+                let setOffset = Int(try fv.u32(8 + 8 * i, "FeatureVariationRecord.conditionSetOffset"))
+                if setOffset != 0 {
+                    let m = Int(try fv.u16(setOffset, "ConditionSet.conditionCount"))
                     for k in 0..<m {
-                        guard let c = try set.offset32(2 + 4 * k, "ConditionSet.conditionOffset"),
-                              try c.u16(0, "Condition.format") == 1 else { conditions = nil; break }
-                        conditions?.append(FeatureVariation.Condition(axis: Int(try c.u16(2, "Condition.axisIndex")),
-                                                                       min: Int32(try c.i16(4, "Condition.filterRangeMinValue")),
-                                                                       max: Int32(try c.i16(6, "Condition.filterRangeMaxValue"))))
+                        let c = Int(try fv.u32(setOffset + 2 + 4 * k, "ConditionSet.conditionOffset"))
+                        conditions.append(try pool.parse(fv, at: c == 0 ? 0 : setOffset + c))
                     }
                 }
                 var substitutions: [Int: [Int]] = [:]
@@ -310,8 +419,41 @@ final class LayoutTable: Sendable {
                 }
                 variations.append(FeatureVariation(conditions: conditions, substitutions: substitutions))
             }
+            if try fv.u16(2, "FeatureVariations.minorVersion") >= 1 {
+                let at = 8 + 8 * n
+                let m = Int(try fv.u32(at, "FeatureVariations.lookupVariationCount"))
+                guard m <= Self.maxFeatureVariations else { throw fv.fail(at, "FeatureVariations.lookupVariationCount", .limitExceeded("\(m)")) }
+                for k in 0..<m {
+                    let index = Int(try fv.u16(at + 4 + 6 * k, "LookupVariationRecord.featureIndex"))
+                    let table = Int(try fv.u32(at + 6 + 6 * k, "LookupVariationRecord.featureLookupsOffset"))
+                    guard lookupVariations[index] == nil else { continue }
+                    // A null or unknown-version table is HarfBuzz's Null one: no lookups.
+                    guard table != 0, try fv.u16(table, "FeatureLookupsTable.majorVersion") == 1 else {
+                        lookupVariations[index] = LookupVariation(addsDefaultLookups: false, records: [])
+                        continue
+                    }
+                    let flags = try fv.u16(table + 4, "FeatureLookupsTable.flags")
+                    let count = Int(try fv.u32(table + 6, "FeatureLookupsTable.recordCount"))
+                    guard count <= Self.maxLookups else { throw fv.fail(table + 6, "FeatureLookupsTable.recordCount", .limitExceeded("\(count)")) }
+                    var records: [(condition: Int?, lookups: [Int])] = []
+                    for r in 0..<count {
+                        let c = Int(try fv.u32(table + 10 + 8 * r, "LookupConditionRecord.condition"))
+                        let list = Int(try fv.u32(table + 14 + 8 * r, "LookupConditionRecord.lookupIndices"))
+                        var lookups: [Int] = []
+                        if list != 0 {
+                            let l = table + list
+                            let k = Int(try fv.u16(l, "LookupIndexList.count"))
+                            lookups = try fv.u16Array(l + 2, count: k, "LookupIndexList.lookupIndices").map(Int.init)
+                        }
+                        records.append((c == 0 ? nil : try pool.parse(fv, at: table + c), lookups))
+                    }
+                    lookupVariations[index] = LookupVariation(addsDefaultLookups: flags & 1 != 0, records: records)
+                }
+            }
         }
         featureVariations = variations
+        self.lookupVariations = lookupVariations
+        conditions = pool
     }
 
     static func langSys(_ d: FontData) throws(ParseFailure) -> LangSys {
