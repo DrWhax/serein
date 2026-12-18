@@ -323,13 +323,23 @@ struct AATStateMachine: Sendable {
     static let endOfText = 0, outOfBounds = 1, deletedGlyph = 2
     static let dontAdvance: UInt16 = 0x4000
 
+    /// The glyph classes: a lookup (extended tables) or, in `kern` and `mort`, a byte array
+    /// from a first glyph (ClassTable<HBUINT8>).
+    private enum Classes: Sendable {
+        case lookup(AATLookup)
+        case array(first: Int, count: Int, at: Int)
+    }
+
     let data: FontData
     let classCount: Int
-    let classes: AATLookup
+    private let classes: Classes
     let states: Int
     let entries: Int
     let entrySize: Int
     let numGlyphs: Int
+    /// STXHeader (u32 fields, u16 states, absolute new states) or the older STHeader (u16
+    /// fields, u8 states and entry indices, new states as byte offsets into the state array).
+    let extended: Bool
 
     init(_ data: FontData, dataSize: Int, numGlyphs: Int) throws(ParseFailure) {
         self.data = data
@@ -338,25 +348,59 @@ struct AATStateMachine: Sendable {
         states = Int(try data.u32(8, "stateHeader.stateArray"))
         entries = Int(try data.u32(12, "stateHeader.entryTable"))
         guard classCount >= 4 else { throw data.fail(0, "stateHeader.nClasses", .invalid("fewer than 4 classes")) }
-        classes = try AATLookup(try data.sub(classTable, "stateHeader.classTable"), valueSize: .u16, numGlyphs: numGlyphs)
+        classes = .lookup(try AATLookup(try data.sub(classTable, "stateHeader.classTable"), valueSize: .u16, numGlyphs: numGlyphs))
         entrySize = 4 + dataSize
         self.numGlyphs = numGlyphs
+        extended = true
+    }
+
+    init(obsolete data: FontData, dataSize: Int, numGlyphs: Int) throws(ParseFailure) {
+        self.data = data
+        classCount = Int(try data.u16(0, "stateHeader.nClasses"))
+        let classTable = Int(try data.u16(2, "stateHeader.classTable"))
+        states = Int(try data.u16(4, "stateHeader.stateArray"))
+        entries = Int(try data.u16(6, "stateHeader.entryTable"))
+        guard classCount >= 4 else { throw data.fail(0, "stateHeader.nClasses", .invalid("fewer than 4 classes")) }
+        let first = Int(try data.u16(classTable, "classTable.firstGlyph"))
+        let count = Int(try data.u16(classTable + 2, "classTable.nGlyphs"))
+        classes = .array(first: first, count: count, at: classTable + 4)
+        entrySize = 4 + dataSize
+        self.numGlyphs = numGlyphs
+        extended = false
     }
 
     func glyphClass(_ glyph: UInt16) -> Int {
         if glyph == 0xFFFF { return Self.deletedGlyph }
-        return classes.value(Int(glyph), numGlyphs: numGlyphs).map(Int.init) ?? Self.outOfBounds
+        switch classes {
+        case .lookup(let lookup):
+            return lookup.value(Int(glyph), numGlyphs: numGlyphs).map(Int.init) ?? Self.outOfBounds
+        case .array(let first, let count, let at):
+            let i = Int(glyph) - first
+            guard i >= 0, i < count, let c = try? data.u8(at + i, "classTable.class") else { return Self.outOfBounds }
+            return Int(c)
+        }
     }
 
+    /// The state is signed: an older table's new state may point before its state array.
     func entry(_ state: Int, _ klass: Int) -> Entry {
         let k = klass < classCount ? klass : Self.outOfBounds
-        guard let index = try? data.u16(states + (state * classCount + k) * 2, "stateArray.entry") else { return .inert }
-        let at = entries + Int(index) * entrySize
+        let cell = state * classCount + k
+        let index: Int
+        if extended {
+            guard let i = try? data.u16(states + cell * 2, "stateArray.entry") else { return .inert }
+            index = Int(i)
+        } else {
+            guard states + cell >= 0, let i = try? data.u8(states + cell, "stateArray.entry") else { return .inert }
+            index = Int(i)
+        }
+        let at = entries + index * entrySize
         guard let newState = try? data.u16(at, "entry.newState"), let flags = try? data.u16(at + 2, "entry.flags") else { return .inert }
         let d0 = entrySize >= 6 ? (try? data.u16(at + 4, "entry.data")) : 0xFFFF
         let d1 = entrySize >= 8 ? (try? data.u16(at + 6, "entry.data")) : 0xFFFF
         guard let d0, let d1 else { return .inert }
-        return Entry(newState: Int(newState), flags: flags, data0: d0, data1: d1)
+        // new_state: older tables store a byte offset into the state array.
+        let next = extended ? Int(newState) : (Int(newState) - states) / classCount
+        return Entry(newState: next, flags: flags, data0: d0, data1: d1)
     }
 }
 

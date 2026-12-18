@@ -11,10 +11,12 @@
 //   format 3        := glyphCount:u16 kernValueCount:u8 leftClassCount:u8 rightClassCount:u8
 //                      flags:u8 kernValue:i16{kernValueCount} leftClass:u8{glyphCount}
 //                      rightClass:u8{glyphCount} kernIndex:u8{leftClassCount*rightClassCount}
+//   format 1        := stateHeader (u16 fields, see AATStateMachine) valueTable:Offset16
+//                      entry := newState:u16 flags:u16 (push:1 dontAdvance:1 valueOffset:14)
+//                      (values: i16 lists, from the state header, ending at a value with bit 0 set)
 //
 // Ported from HarfBuzz 15.2 (hb-ot-kern-table.hh, hb-aat-layout-kerx-table.hh, hb-kern.hh; MIT
-// licence). Format 1, Apple's state-machine kerning, is not supported: its subtables are
-// skipped, like HarfBuzz does when GPOS also applies.
+// licence).
 
 struct KernTable: Sendable {
     struct Subtable: Sendable {
@@ -26,7 +28,13 @@ struct KernTable: Sendable {
             case lookupClasses(data: FontData, left: AATLookup, right: AATLookup, array: Int, numGlyphs: Int)
             /// kerx format 6: row and column index lookups into a value array.
             case table(data: FontData, rows: AATLookup, columns: AATLookup, array: Int, long: Bool, vector: Int, numGlyphs: Int)
-            case stateMachine
+            /// Format 1: a state machine pushing glyphs on a kerning stack; `actions` is the
+            /// value table's offset from the machine's start.
+            case stack(machine: AATStateMachine, actions: Int)
+            /// kerx format 4: a state machine attaching glyphs by control points or anchors.
+            /// `actionType` 0 indexes outline points, 1 `ankr` anchors, 2 coordinates; `actions`
+            /// is the action table's offset from the machine's start.
+            case anchors(machine: AATStateMachine, actionType: Int, actions: Int)
             case unsupported
         }
         let horizontal: Bool
@@ -36,6 +44,8 @@ struct KernTable: Sendable {
         var backwards = false
         /// kerx with a tupleCount: values are offsets, from this base in this data, of the value.
         var tuple: (data: FontData, base: Int)?
+        /// kerx: the values in each format 1 action (0 and 1 both mean one).
+        var tupleCount = 0
         let body: Body
 
         func kerning(_ left: UInt16, _ right: UInt16) -> Int {
@@ -72,14 +82,23 @@ struct KernTable: Sendable {
                     return (try? data.u32(array + offset * 4, "kerx.format6.value")).map { Int(Int32(bitPattern: $0)) } ?? 0
                 }
                 return (try? Int(data.i16(array + offset * 2, "kerx.format6.value"))) ?? 0
-            case .stateMachine, .unsupported:
+            case .stack, .anchors, .unsupported:
                 return 0
             }
         }
 
+        /// Format 1 (has_state_machine).
         var isStateMachine: Bool {
-            if case .stateMachine = body { return true }
+            if case .stack = body { return true }
             return false
+        }
+
+        /// is_machine_kern: formats 1 and 4, which do not run alongside GPOS.
+        var isMachineKern: Bool {
+            switch body {
+            case .stack, .anchors: return true
+            default: return false
+            }
         }
     }
 
@@ -121,7 +140,7 @@ struct KernTable: Sendable {
             let body: Subtable.Body
             switch format {
             case 0: body = Self.format0(data, headerSize)
-            case 1: body = .stateMachine
+            case 1: body = Self.format1(data, headerSize)
             case 2: body = Self.format2(data, headerSize)
             case 3: body = Self.format3(data, headerSize)
             default: body = .unsupported
@@ -147,6 +166,12 @@ struct KernTable: Sendable {
             if pairs[key] == nil { pairs[key] = v }
         }
         return .pairs(pairs)
+    }
+
+    private static func format1(_ d: FontData, _ h: Int) -> Subtable.Body {
+        guard let body = try? d.sub(h, "kern.format1"), let m = try? AATStateMachine(obsolete: body, dataSize: 0, numGlyphs: 0),
+              let actions = try? d.u16(h + 8, "kern.format1.valueTable") else { return .unsupported }
+        return .stack(machine: m, actions: Int(actions))
     }
 
     private static func format2(_ d: FontData, _ h: Int) -> Subtable.Body {
@@ -205,15 +230,15 @@ extension ShapingBuffer.Matcher {
 
 extension ShapingBuffer {
     /// hb_ot_layout_kern and hb_aat_layout_position: KerxTable::apply over the `kern` or
-    /// `kerx` subtables.
+    /// `kerx` subtables. A zero `kernMask` (kerning turned off) still runs cross-stream and
+    /// attachment subtables.
     mutating func applyKern(_ table: KernTable, kernMask: UInt32, applyGPOS: Bool) {
-        guard kernMask != 0 else { return }
+        let requested = kernMask != 0
         var reversed = false
         var seenCrossStream = false
         for st in table.subtables {
-            if applyGPOS && (st.isStateMachine || st.crossStream) { continue }
+            if applyGPOS && (st.isMachineKern || st.crossStream) { continue }
             if st.variation || !st.horizontal { continue }
-            if st.isStateMachine { continue }  // format 1 is not supported
             if case .unsupported = st.body { continue }
             if !seenCrossStream && st.crossStream {
                 // Attach all glyphs into a chain.
@@ -229,9 +254,187 @@ extension ShapingBuffer {
                 self.reverse()
                 reversed.toggle()
             }
-            if !st.backwards { kern(st, mask: kernMask) }
+            switch st.body {
+            case .stack(let machine, let actions):
+                if requested || st.crossStream {
+                    kernStack(machine, actions: actions, tupleCount: max(1, st.tupleCount), crossStream: st.crossStream, mask: kernMask)
+                }
+            case .anchors(let machine, let actionType, let actions):
+                attachAnchors(machine, actionType: actionType, actions: actions, reversed: reversed)
+            default:
+                if requested && !st.backwards { kern(st, mask: kernMask) }
+            }
+            if opsLeft < 0 { break }
         }
         if reversed { self.reverse() }
+    }
+
+    /// StateTableDriver::drive for the in-place kerning machines; `transition` gets the
+    /// glyph index (the glyph count at the end of the text) and returns false to stop.
+    private mutating func driveKernMachine(_ m: AATStateMachine,
+                                           _ transition: (inout ShapingBuffer, Int, AATStateMachine.Entry) -> Bool) {
+        var state = 0
+        var idx = 0
+        let count = items.count
+        while true {
+            let klass = idx < count ? m.glyphClass(items[idx].glyph) : AATStateMachine.endOfText
+            let e = m.entry(state, klass)
+            guard transition(&self, idx, e) else { return }
+            state = e.newState
+            if idx >= count { return }
+            if e.flags & AATStateMachine.dontAdvance == 0 {
+                idx += 1
+            } else {
+                opsLeft -= 1
+                if opsLeft < 0 { idx += 1 }
+            }
+        }
+    }
+
+    /// KerxSubTableFormat1: glyphs pushed on an eight-deep stack take the values of an
+    /// action list, last pushed first. Like CoreText, kerx keeps a circular history that
+    /// each list walks anew; `kern` pops.
+    private mutating func kernStack(_ m: AATStateMachine, actions: Int, tupleCount: Int, crossStream: Bool, mask: UInt32) {
+        let extended = m.extended
+        let data = m.data
+        var stack = [Int](repeating: 0, count: 8)
+        var depth = 0, stackPos = 0
+        driveKernMachine(m) { b, idx, e in
+            if e.flags & 0x8000 != 0 {
+                if extended {
+                    stack[stackPos] = idx
+                    stackPos = (stackPos + 1) % 8
+                    depth = min(depth + 1, 8)
+                } else if depth < 8 {
+                    stack[depth] = idx
+                    depth += 1
+                } else {
+                    depth = 0
+                }
+            }
+            let actionable = extended ? e.data0 != 0xFFFF : e.flags & 0x3FFF != 0
+            guard actionable, depth > 0 else { return true }
+            // The value list: an index into the value table, or (kern) a byte offset from the
+            // state header, which must fall in it.
+            var at: Int
+            if extended {
+                at = actions + Int(e.data0) * 2
+            } else {
+                let offset = Int(e.flags & 0x3FFF)
+                guard offset >= actions else {
+                    depth = 0
+                    return true
+                }
+                at = actions + (offset - actions) / 2 * 2
+                guard at + depth * 2 <= data.count else {
+                    depth = 0
+                    return true
+                }
+            }
+            var cursor = stackPos
+            var last = false
+            while !last && depth > 0 {
+                if extended {
+                    b.opsLeft -= 1
+                    if b.opsLeft < 0 { return false }
+                    guard let v = try? data.i16(at, "kerx.format1.value"), at + tupleCount * 2 <= data.count else {
+                        depth = 0
+                        return true
+                    }
+                    if v == -1 { break }  // kerx ends a list with 0xFFFF, without popping a glyph
+                }
+                let glyph: Int
+                if extended {
+                    cursor = (cursor + 7) % 8
+                    glyph = stack[cursor]
+                } else {
+                    depth -= 1
+                    glyph = stack[depth]
+                }
+                guard var v = (try? data.i16(at, "kern.format1.value")).map(Int.init) else {
+                    depth = 0
+                    return true
+                }
+                at += tupleCount * 2
+                guard glyph < b.items.count else { continue }
+                if !extended {
+                    // kern ends a list with the low bit of its last value.
+                    last = v & 1 != 0
+                    v &= ~1
+                }
+                if crossStream {
+                    // -0x8000 (undocumented; the kern table's example) resets the glyph.
+                    if v == -0x8000 {
+                        b.positions[glyph].attachChain = 0
+                        b.positions[glyph].attachIsCursive = false
+                        b.positions[glyph].yOffset = 0
+                    } else if b.positions[glyph].attachChain != 0 {
+                        b.positions[glyph].yOffset += v
+                    }
+                } else if b.items[glyph].mask & mask != 0 {
+                    b.positions[glyph].xAdvance += v
+                    b.positions[glyph].xOffset += v
+                }
+            }
+            return true
+        }
+    }
+
+    /// KerxSubTableFormat4: the current glyph attaches to the marked one as a mark, by
+    /// `ankr` anchors or coordinates (outline points are not looked up, as in HarfBuzz).
+    private mutating func attachAnchors(_ m: AATStateMachine, actionType: Int, actions: Int, reversed: Bool) {
+        let data = m.data
+        var markSet = false
+        var mark = 0
+        driveKernMachine(m) { b, idx, e in
+            if markSet && e.data0 != 0xFFFF && idx < b.items.count {
+                guard b.attachToMark(idx, mark: mark, data: data, actionType: actionType,
+                                     at: actions + Int(e.data0) * (actionType == 2 ? 8 : 4), reversed: reversed) else { return true }
+            }
+            if e.flags & 0x8000 != 0 {
+                markSet = true
+                mark = idx
+            }
+            return true
+        }
+    }
+
+    /// KerxSubTableFormat4's perform_action; false skips the transition's mark.
+    private mutating func attachToMark(_ idx: Int, mark: Int, data: FontData, actionType: Int, at: Int, reversed: Bool) -> Bool {
+        // Attachment chains keep the original buffer order.
+        var chain = mark - idx
+        if reversed { chain = -chain }
+        guard chain == Int(Int16(truncatingIfNeeded: chain)) else {
+            positions[idx].attachChain = 0
+            return true
+        }
+        var x = positions[idx].xOffset, y = positions[idx].yOffset
+        switch actionType {
+        case 0:
+            // Outline control points: HarfBuzz's font functions (and Chromium's) provide no
+            // contour points, so the action does nothing.
+            return false
+        case 1:
+            guard let markAnchor = try? data.u16(at, "kerx.format4.markAnchor"),
+                  let currentAnchor = try? data.u16(at + 2, "kerx.format4.currentAnchor") else { return false }
+            let ma = font.ankr?.anchor(items[mark].glyph, Int(markAnchor)) ?? (x: 0, y: 0)
+            let ca = font.ankr?.anchor(items[idx].glyph, Int(currentAnchor)) ?? (x: 0, y: 0)
+            x = ma.x - ca.x
+            y = ma.y - ca.y
+        case 2:
+            guard let mx = try? data.i16(at, "kerx.format4.markX"), let my = try? data.i16(at + 2, "kerx.format4.markY"),
+                  let cx = try? data.i16(at + 4, "kerx.format4.currentX"), let cy = try? data.i16(at + 6, "kerx.format4.currentY")
+            else { return false }
+            x = Int(mx) - Int(cx)
+            y = Int(my) - Int(cy)
+        default:
+            break
+        }
+        positions[idx].xOffset = x
+        positions[idx].yOffset = y + crossOffset(mark, reversed: reversed)
+        positions[idx].attachChain = chain
+        positions[idx].attachIsCursive = false
+        return true
     }
 
     /// hb_kern_machine_t::kern.

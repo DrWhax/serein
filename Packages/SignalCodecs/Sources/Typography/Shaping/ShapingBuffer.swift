@@ -868,12 +868,13 @@ struct ShapingBuffer {
     }
 
     /// resolve_cross_offset: the base's offset across the line, through its cursive chain.
-    func crossOffset(_ base: Int) -> Int {
+    /// `reversed`: the buffer is reversed, and the chains (AAT's) are in the original order.
+    func crossOffset(_ base: Int, reversed: Bool = false) -> Int {
         var k = base
         var offset = positions[k].yOffset
         var steps = 1
         while steps < positions.count, positions[k].attachIsCursive, positions[k].attachChain != 0 {
-            let parent = k + positions[k].attachChain
+            let parent = k + (reversed ? -positions[k].attachChain : positions[k].attachChain)
             guard parent >= 0, parent < positions.count else { break }
             k = parent
             offset += positions[k].yOffset

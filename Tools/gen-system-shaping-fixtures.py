@@ -133,6 +133,17 @@ FONTS = [
     (S + "Lao Sangam MN.ttf", 0, "laoo", "ltr", LAO),
     (S + "Khmer Sangam MN.ttf", 0, "khmr", "ltr", KHMER),
     (F + "Apple Color Emoji.ttc", 0, "zyyy", "ltr", EMOJI),
+    # AAT kerx state machines (format 1 stacks, format 4 ankr attachment) and kern format 1.
+    (S + "Telugu MN.ttc", 0, "telu", "ltr", TELUGU),
+    (S + "Kannada MN.ttc", 0, "knda", "ltr", KANNADA),
+    (S + "Oriya MN.ttc", 0, "orya", "ltr", ORIYA),
+    (S + "Bangla MN.ttc", 0, "beng", "ltr", BENGALI),
+    (S + "Gujarati Sangam MN.ttc", 0, "gujr", "ltr", GUJARATI),
+    (S + "Myanmar MN.ttc", 0, "mymr", "ltr", MYANMAR),
+    (F + "ArialHB.ttc", 0, "hebr", "rtl", HEBREW),
+    (F + "GeezaPro.ttc", 0, "arab", "rtl", ARABIC),
+    (S + "Farisi.ttf", 0, "arab", "rtl", ARABIC),
+    (S + "Waseem.ttc", 0, "arab", "rtl", ARABIC),
 ]
 
 

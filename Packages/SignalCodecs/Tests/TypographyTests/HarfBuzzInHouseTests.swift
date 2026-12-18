@@ -42,6 +42,7 @@ struct InHouseFixtures: Decodable {
     /// Test files every supported case of which must match HarfBuzz.
     static let required: Set<String> = [
         "aat-kern-cross-stream.tests",
+        "aat-kerx.tests",
         "aat-morx.tests",
         "aat-trak.tests",
         "anchor-variations.tests",
@@ -82,6 +83,7 @@ struct InHouseFixtures: Decodable {
         "indic-vowel-letter-spoofing.tests",
         "indic-zero-context.tests",
         "item-context.tests",
+        "kern-format1.tests",
         "kern-format2.tests",
         "khmer-mark-order.tests",
         "khmer-misc.tests",
@@ -120,8 +122,13 @@ struct InHouseFixtures: Decodable {
         "zero-width-marks.tests",
     ]
 
+    /// Fonts whose cases deliberately differ. kerx-attachment-overflow doubles a glyph to
+    /// 32768 copies, past this shaper's smaller buffer cap (ShapingBuffer.maxLength), so the
+    /// attachment it tests never overflows here.
+    static let exempt: Set<String> = ["kerx-attachment-overflow.ttf"]
+
     static let supportedOptions: Set<String> = ["direction", "script", "features", "bot", "eot", "unicodes-before", "unicodes-after",
-                                                "variations"]
+                                                "variations", "cluster-level"]
 
     /// --variations=TAG=value,…: user coordinates for the font's instance.
     static func variations(_ c: InHouseFixtures.Case) -> [FontTag: Double]? {
@@ -137,6 +144,8 @@ struct InHouseFixtures: Decodable {
 
     static func request(_ c: InHouseFixtures.Case) -> ShapingRequest? {
         guard Set(c.options.keys).isSubset(of: supportedOptions) else { return nil }
+        // Only the default cluster level (0, monotone graphemes) is implemented.
+        if let level = c.options["cluster-level"], level.string != "0" { return nil }
         func parse(_ list: String) -> [Unicode.Scalar]? {
             var out: [Unicode.Scalar] = []
             for item in list.split(separator: ",") {
@@ -200,7 +209,7 @@ struct InHouseFixtures: Decodable {
         for c in cases {
             var s = stats[c.file] ?? (0, 0, 0)
             defer { stats[c.file] = s }
-            guard let request = Self.request(c) else { s.skip += 1; continue }
+            guard let request = Self.request(c), !Self.exempt.contains(where: c.font.hasSuffix) else { s.skip += 1; continue }
             if fonts[c.font] == nil {
                 let bytes = (try? Data(contentsOf: InHouseFixtures.root.appendingPathComponent(c.font))).map { [UInt8]($0) }
                 fonts[c.font] = bytes.flatMap { try? OpenTypeFont(bytes: $0) }
