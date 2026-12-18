@@ -12,12 +12,12 @@ struct ArabicFallbackPlan: Sendable {
     let table: LayoutTable
     let masks: [UInt32]
 
-    static func make(_ plan: ShapePlan) -> ArabicFallbackPlan? {
+    static func make(_ plan: PlanInfo) -> ArabicFallbackPlan? {
         unicode(plan) ?? win1256(plan)
     }
 
     /// arabic_fallback_plan_init_unicode.
-    static func unicode(_ plan: ShapePlan) -> ArabicFallbackPlan? {
+    static func unicode(_ plan: PlanInfo) -> ArabicFallbackPlan? {
         let tags = ["init", "medi", "fina", "isol", "rlig", "rlig", "rlig"]
         var lookups: [Lookup] = [], masks: [UInt32] = []
         for (i, tag) in tags.enumerated() {
@@ -83,7 +83,7 @@ struct ArabicFallbackPlan: Sendable {
 
     /// arabic_fallback_plan_init_win1256: HarfBuzz's lookups for fonts whose glyph ids are
     /// Windows-1256 code points.
-    static func win1256(_ plan: ShapePlan) -> ArabicFallbackPlan? {
+    static func win1256(_ plan: PlanInfo) -> ArabicFallbackPlan? {
         let font = plan.font
         guard glyph(font, 0x0627) == 199, glyph(font, 0x0644) == 225, glyph(font, 0x0649) == 236,
               glyph(font, 0x064A) == 237, glyph(font, 0x0652) == 250 else { return nil }

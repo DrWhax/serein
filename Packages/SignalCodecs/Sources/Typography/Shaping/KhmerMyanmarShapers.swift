@@ -43,7 +43,9 @@ final class KhmerShaper: ComplexShaper {
         ("blws", .globalManualJoiners),
         ("psts", .globalManualJoiners),
     ]
-    var masks = [UInt32](repeating: 0, count: 9)
+    let masks: [UInt32]
+
+    init(masks: [UInt32] = [UInt32](repeating: 0, count: 9)) { self.masks = masks }
 
     var normalizationMode: NormalizationMode { .composedDiacriticsNoShortCircuit }
     var zeroWidthMarks: ZeroWidthMarks { .none }
@@ -73,8 +75,8 @@ final class KhmerShaper: ComplexShaper {
         map.disableFeature("liga")
     }
 
-    func planCompiled(_ plan: ShapePlan) {
-        for (i, f) in Self.features.enumerated() { masks[i] = f.flags.contains(.global) ? 0 : plan.map.oneMask(f.tag) }
+    func compiled(_ info: PlanInfo) -> any ComplexShaper {
+        KhmerShaper(masks: Self.features.map { $0.flags.contains(.global) ? 0 : info.map.oneMask($0.tag) })
     }
 
     func decompose(_ ab: UInt32) -> (UInt32, UInt32)? {

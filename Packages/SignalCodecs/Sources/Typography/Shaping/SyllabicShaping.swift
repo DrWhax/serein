@@ -182,27 +182,29 @@ extension ShapingBuffer {
     }
 }
 
-extension ShapePlan {
+extension ShapeMap {
     /// hb_ot_map_t::get_stage_lookups for the GSUB stage `feature` was added in.
     func stageLookups(of feature: String) -> ArraySlice<ShapeMap.LookupEntry> {
-        guard let f = map.feature(FontTag(feature)), f.index[0] != nil else { return [] }
+        guard let f = self.feature(FontTag(feature)), f.index[0] != nil else { return [] }
         let stage = f.stage[0]
-        let stages = map.stages[0], lookups = map.lookups[0]
+        let stages = self.stages[0], lookups = self.lookups[0]
         guard stage <= stages.count else { return [] }
         let start = stage > 0 ? stages[stage - 1].lastLookup : 0
         let end = stage < stages.count ? stages[stage].lastLookup : lookups.count
         guard start <= end, end <= lookups.count else { return [] }
         return lookups[start..<end]
     }
+}
 
+extension ShapePlan {
     /// hb_ot_layout_lookup_would_substitute: whether one of `lookups` would substitute exactly
     /// `glyphs`. With `zeroContext`, chained rules with backtrack or lookahead do not count.
-    func wouldSubstitute(_ lookups: ArraySlice<ShapeMap.LookupEntry>, _ glyphs: [UInt16], zeroContext: Bool) -> Bool {
+    static func wouldSubstitute(_ font: OpenTypeFont, _ lookups: ArraySlice<ShapeMap.LookupEntry>, _ glyphs: [UInt16], zeroContext: Bool) -> Bool {
         guard let gsub = font.gsub, let first = glyphs.first else { return false }
         for entry in lookups where entry.index < gsub.lookups.count {
             let lookup = gsub.lookups[entry.index]
             // HarfBuzz first asks the lookup's coverage digest.
-            guard lookup.subtables.contains(where: { $0.firstCoverage?.index(first) != nil }) else { continue }
+            guard lookup.digest.mayHave(first), lookup.subtables.contains(where: { $0.firstCoverage?.index(first) != nil }) else { continue }
             for subtable in lookup.subtables where Self.wouldApply(subtable, glyphs, zeroContext: zeroContext) { return true }
         }
         return false

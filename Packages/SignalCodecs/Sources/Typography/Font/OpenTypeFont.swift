@@ -37,6 +37,12 @@ public final class OpenTypeFont: Sendable {
     let trak: TrackingTable?
     /// Normalised variation coordinates, one per fvar axis (empty: the default instance).
     public let coordinates: [Double]
+    /// HVAR's region scalars at `coordinates` (empty without HVAR or at the default instance).
+    let advanceScalars: [Float]
+    /// CFF2's region scalars at `coordinates` (empty likewise).
+    let outlineScalars: [Float]
+    /// GDEF's store and region scalars at `coordinates`, for GPOS deltas (nil likewise).
+    let layoutVariations: LayoutVariations?
 
     public struct OS2: Sendable {
         public let typoAscender: Int
@@ -153,21 +159,38 @@ public final class OpenTypeFont: Sendable {
             glyphs = nil
         }
         let glyphCount = numGlyphs
-        cff = glyphs != nil ? nil : try tables[FontTag("CFF ")].map { (t) throws(ParseFailure) in try CFFTable(t, numGlyphs: glyphCount) }
+        // glyf, then CFF2, then CFF (HarfBuzz's order).
+        cff = glyphs != nil ? nil : try (tables[FontTag("CFF2")] ?? tables[FontTag("CFF ")]).map { (t) throws(ParseFailure) in try CFFTable(t, numGlyphs: glyphCount) }
         bitmaps = try tables[FontTag("sbix")].map { (t) throws(ParseFailure) in try SbixTable(t, numGlyphs: glyphCount) }
         variations = FontVariations(tables: tables)
         trak = tables[FontTag("trak")].flatMap(TrackingTable.init)
         coordinates = []
+        advanceScalars = []
+        outlineScalars = []
+        layoutVariations = nil
         self.tables = tables
     }
 
     private init(_ b: OpenTypeFont, coordinates: [Double]) {
         unitsPerEm = b.unitsPerEm
         numGlyphs = b.numGlyphs
-        ascender = b.ascender
-        descender = b.descender
-        lineGap = b.lineGap
-        os2 = b.os2
+        // MVAR deltas, rounded to font units. As HarfBuzz, 'hasc'/'hdsc'/'hlgp' vary hhea's
+        // values as well as OS/2's typo ones.
+        let mvar = coordinates.isEmpty ? nil : b.variations?.mvar
+        let metricScalars = mvar?.store.scalars(coordinates) ?? []
+        func delta(_ tag: String) -> Int { mvar.map { Int($0.delta(tag, scalars: metricScalars).rounded()) } ?? 0 }
+        ascender = b.ascender + delta("hasc")
+        descender = b.descender + delta("hdsc")
+        lineGap = b.lineGap + delta("hlgp")
+        os2 = b.os2.map { o in
+            OS2(typoAscender: o.typoAscender + delta("hasc"), typoDescender: o.typoDescender + delta("hdsc"),
+                typoLineGap: o.typoLineGap + delta("hlgp"), winAscent: o.winAscent + delta("hcla"),
+                winDescent: o.winDescent + delta("hcld"), useTypoMetrics: o.useTypoMetrics,
+                xHeight: o.xHeight.map { $0 + delta("xhgt") }, capHeight: o.capHeight.map { $0 + delta("cpht") })
+        }
+        advanceScalars = coordinates.isEmpty ? [] : b.variations?.hvar?.store.scalars(coordinates) ?? []
+        outlineScalars = coordinates.isEmpty ? [] : b.cff?.variationStore?.scalars(coordinates) ?? []
+        layoutVariations = coordinates.isEmpty ? nil : b.gdef.variationStore.map { LayoutVariations(store: $0, scalars: $0.scalars(coordinates)) }
         postScriptName = b.postScriptName
         tables = b.tables
         advances = b.advances
@@ -216,6 +239,11 @@ public final class OpenTypeFont: Sendable {
     /// Horizontal advance, font units.
     public func advance(_ glyph: UInt16) -> Int {
         let base = Int(glyph) < advances.count ? Int(advances[Int(glyph)]) : 0
+        guard !coordinates.isEmpty else { return base }
+        if let hvar = variations?.hvar {
+            // The varied advance rounds as a whole (hb-shape: 500 − 4.5 → 496).
+            return Int((Float(base) + hvar.advanceDelta(glyph, scalars: advanceScalars)).rounded())
+        }
         guard let vary, let glyphs else { return base }
         return base + Int(glyphs.advanceDelta(glyph, vary: vary).rounded())
     }

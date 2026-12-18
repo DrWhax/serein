@@ -7,11 +7,13 @@
 // with ljmo/vjmo/tjmo.
 
 final class ThaiShaper: ComplexShaper {
-    var foundThaiScript = true
+    let foundThaiScript: Bool
+
+    init(foundThaiScript: Bool = true) { self.foundThaiScript = foundThaiScript }
     var zeroWidthMarks: ZeroWidthMarks { .byGDEFLate }
     var fallbackPosition: Bool { false }
 
-    func planCompiled(_ plan: ShapePlan) { foundThaiScript = plan.map.foundScript[0] }
+    func compiled(_ info: PlanInfo) -> any ComplexShaper { ThaiShaper(foundThaiScript: info.map.foundScript[0]) }
 
     static func isSaraAm(_ u: UInt32) -> Bool { u & ~0x80 == 0x0E33 }
     static func isAboveBaseMark(_ u: UInt32) -> Bool {
@@ -137,8 +139,13 @@ final class ThaiShaper: ComplexShaper {
 
 final class HangulShaper: ComplexShaper {
     static let features = ["", "ljmo", "vjmo", "tjmo"]
-    var masks: [UInt32] = [0, 0, 0, 0]
-    var caltMask: UInt32 = 0
+    let masks: [UInt32]
+    let caltMask: UInt32
+
+    init(masks: [UInt32] = [0, 0, 0, 0], caltMask: UInt32 = 0) {
+        self.masks = masks
+        self.caltMask = caltMask
+    }
 
     var normalizationMode: NormalizationMode { .none }
     var zeroWidthMarks: ZeroWidthMarks { .none }
@@ -153,9 +160,8 @@ final class HangulShaper: ComplexShaper {
         map.addFeature("calt")
     }
 
-    func planCompiled(_ plan: ShapePlan) {
-        for (i, tag) in Self.features.enumerated() where i > 0 { masks[i] = plan.map.oneMask(tag) }
-        caltMask = plan.map.oneMask("calt")
+    func compiled(_ info: PlanInfo) -> any ComplexShaper {
+        HangulShaper(masks: Self.features.enumerated().map { $0.offset > 0 ? info.map.oneMask($0.element) : 0 }, caltMask: info.map.oneMask("calt"))
     }
 
     static let lBase: UInt32 = 0x1100, vBase: UInt32 = 0x1161, tBase: UInt32 = 0x11A7, sBase: UInt32 = 0xAC00

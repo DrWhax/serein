@@ -112,18 +112,53 @@ final class IndicShaper: ComplexShaper {
     static let basicFeatures = 11
     static let rphf = 2, pref = 4, blwf = 5, abvf = 6, half = 7, pstf = 8, initial = 11
 
-    var config = Config()
-    var script = Script.deva
-    var isOldSpec = false
-    var zeroContext = false
-    var masks = [UInt32](repeating: 0, count: 17)
-    var rphfLookups: ArraySlice<ShapeMap.LookupEntry> = []
-    var prefLookups: ArraySlice<ShapeMap.LookupEntry> = []
-    var blwfLookups: ArraySlice<ShapeMap.LookupEntry> = []
-    var pstfLookups: ArraySlice<ShapeMap.LookupEntry> = []
-    var vatuLookups: ArraySlice<ShapeMap.LookupEntry> = []
-    var viramaGlyph: UInt16 = 0
-    weak var plan: ShapePlan?
+    let config: Config
+    let script: Script
+    let isOldSpec: Bool
+    let zeroContext: Bool
+    let masks: [UInt32]
+    let rphfLookups: ArraySlice<ShapeMap.LookupEntry>
+    let prefLookups: ArraySlice<ShapeMap.LookupEntry>
+    let blwfLookups: ArraySlice<ShapeMap.LookupEntry>
+    let pstfLookups: ArraySlice<ShapeMap.LookupEntry>
+    let vatuLookups: ArraySlice<ShapeMap.LookupEntry>
+    let viramaGlyph: UInt16
+    /// For would-substitute checks (nil in the prototype that registers features).
+    let font: OpenTypeFont?
+
+    /// The prototype that registers features.
+    init() {
+        config = Config()
+        script = .deva
+        isOldSpec = false
+        zeroContext = false
+        masks = [UInt32](repeating: 0, count: 17)
+        rphfLookups = []
+        prefLookups = []
+        blwfLookups = []
+        pstfLookups = []
+        vatuLookups = []
+        viramaGlyph = 0
+        font = nil
+    }
+
+    init(_ info: PlanInfo) {
+        font = info.font
+        script = info.props.script
+        config = Self.config(script)
+        let chosen = info.map.chosenScript[0]
+        isOldSpec = config.hasOldSpec && (chosen.map { $0.value & 0xFF != 0x32 } ?? true)
+        zeroContext = !isOldSpec && script != .mlym
+        rphfLookups = info.map.stageLookups(of: "rphf")
+        prefLookups = info.map.stageLookups(of: "pref")
+        blwfLookups = info.map.stageLookups(of: "blwf")
+        pstfLookups = info.map.stageLookups(of: "pstf")
+        vatuLookups = info.map.stageLookups(of: "vatu")
+        masks = Self.features.map { $0.flags.contains(.global) ? 0 : info.map.oneMask($0.tag) }
+        if config.virama != 0, let s = Unicode.Scalar(config.virama) { viramaGlyph = info.font.glyph(for: s) } else { viramaGlyph = 0 }
+    }
+
+    func compiled(_ info: PlanInfo) -> any ComplexShaper { IndicShaper(info) }
 
     var normalizationMode: NormalizationMode { .composedDiacriticsNoShortCircuit }
     var zeroWidthMarks: ZeroWidthMarks { .none }
@@ -148,23 +183,6 @@ final class IndicShaper: ComplexShaper {
         map.addGSUBPause(nil)  // hb_syllabic_clear_var
     }
 
-    func planCompiled(_ plan: ShapePlan) {
-        self.plan = plan
-        script = plan.props.script
-        config = Self.config(script)
-        let chosen = plan.map.chosenScript[0]
-        isOldSpec = config.hasOldSpec && (chosen.map { $0.value & 0xFF != 0x32 } ?? true)
-        zeroContext = !isOldSpec && script != .mlym
-        rphfLookups = plan.stageLookups(of: "rphf")
-        prefLookups = plan.stageLookups(of: "pref")
-        blwfLookups = plan.stageLookups(of: "blwf")
-        pstfLookups = plan.stageLookups(of: "pstf")
-        vatuLookups = plan.stageLookups(of: "vatu")
-        for (i, f) in Self.features.enumerated() {
-            masks[i] = f.flags.contains(.global) ? 0 : plan.map.oneMask(f.tag)
-        }
-        if config.virama != 0, let s = Unicode.Scalar(config.virama) { viramaGlyph = plan.font.glyph(for: s) }
-    }
 
     func preprocessText(_ plan: ShapePlan, _ buffer: inout ShapingBuffer) {
         buffer.applyVowelConstraints(script: plan.props.script)
@@ -202,7 +220,8 @@ final class IndicShaper: ComplexShaper {
     static func isHalant(_ it: GlyphInfo) -> Bool { isOneOf(it, [Cat.H]) }
 
     func wouldSubstitute(_ lookups: ArraySlice<ShapeMap.LookupEntry>, _ glyphs: [UInt16]) -> Bool {
-        plan?.wouldSubstitute(lookups, glyphs, zeroContext: zeroContext) ?? false
+        guard let font else { return false }
+        return ShapePlan.wouldSubstitute(font, lookups, glyphs, zeroContext: zeroContext)
     }
 
     // MARK: pauses

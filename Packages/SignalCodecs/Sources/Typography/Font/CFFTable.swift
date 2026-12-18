@@ -11,6 +11,19 @@
 //   Private   : Subrs (19, offset from the Private DICT)
 //   FDSelect  := 0 fd:u8{numGlyphs} | 3 nRanges:u16 (first:u16 fd:u8){nRanges} sentinel:u16
 //
+// CFF2 ('CFF2', version 2: variable outlines) differs in framing and in blending:
+//
+//   cff2      := header topDICT globalSubrINDEX                         (then offset-addressed)
+//   header    := major:u8 (= 2) minor:u8 hdrSize:u8 topDictLength:u16
+//   INDEX     := count:u32 [offSize:u8 offset:offSize{count+1} data]
+//   Top DICT  : CharStrings (17)  VariationStore (24: offset to length:u16 ItemVariationStore)
+//               FDArray (12 36, required)  FDSelect (12 37, when there are several Font DICTs)
+//   Private   : Subrs (19)  vsindex (22)  blend (23)
+//   FDSelect  := … | 4 nRanges:u32 (first:u32 fd:u16){nRanges} sentinel:u32
+//   charstrings have no width, endchar or return (a program ends with its data); vsindex (15)
+//   picks the ItemVariationData, blend (16) adds region deltas to its n operands; the
+//   argument stack holds 513.
+//
 // The CJK and Indic system fonts on macOS (Hiragino, Apple SD Gothic Neo, Kohinoor) and Noto
 // CJK on Linux are CFF. Charstrings run in a bounded interpreter: an argument stack of 48,
 // subroutine nesting of 10, an operation budget and a point budget per glyph. Hints are
@@ -27,16 +40,30 @@ struct CFFTable: Sendable {
     let localSubrs: [CFFIndex]
     /// Font DICT of each glyph, for CID-keyed fonts; nil means all use localSubrs[0].
     let fdSelect: [UInt8]?
+    /// CFF2 only: the blend deltas' store, and each Font DICT's default vsindex.
+    let isCFF2: Bool
+    let variationStore: ItemVariationStore?
+    let vsIndexes: [Int]
 
     static let maxStack = 48
+    static let maxStackCFF2 = 513
     static let maxDepth = 10
     static let maxOperations = 1 << 17
     static let maxPoints = 1 << 16
     static let maxFontDicts = 256
 
     init(_ cff: FontData, numGlyphs: Int) throws(ParseFailure) {
-        let major = try cff.u8(0, "CFF.major")
-        guard major == 1 else { throw cff.fail(0, "CFF.major", .mismatch(expected: "1")) }
+        switch try cff.u8(0, "CFF.major") {
+        case 1: try self.init(cff1: cff, numGlyphs: numGlyphs)
+        case 2: try self.init(cff2: cff, numGlyphs: numGlyphs)
+        default: throw cff.fail(0, "CFF.major", .mismatch(expected: "1 or 2"))
+        }
+    }
+
+    private init(cff1 cff: FontData, numGlyphs: Int) throws(ParseFailure) {
+        isCFF2 = false
+        variationStore = nil
+        vsIndexes = []
         let headerSize = Int(try cff.u8(2, "CFF.hdrSize"))
         guard headerSize >= 4 else { throw cff.fail(2, "CFF.hdrSize", .invalid("\(headerSize)")) }
         let names = try CFFIndex(cff, at: headerSize, "CFF.nameINDEX")
@@ -77,17 +104,66 @@ struct CFFTable: Sendable {
         }
     }
 
+    private init(cff2 cff: FontData, numGlyphs: Int) throws(ParseFailure) {
+        isCFF2 = true
+        let headerSize = Int(try cff.u8(2, "CFF2.headerSize"))
+        let topLength = Int(try cff.u16(3, "CFF2.topDictLength"))
+        guard headerSize >= 5 else { throw cff.fail(2, "CFF2.headerSize", .invalid("\(headerSize)")) }
+        let top = try CFFDict(cff.sub(headerSize, length: topLength, "CFF2.topDict"), "CFF2.topDict", cff2: true)
+        globalSubrs = try CFFIndex(cff, at: headerSize + topLength, "CFF2.globalSubrINDEX", cff2: true)
+        guard let charStringsOffset = try top.offset(17, "CFF2.topDict.CharStrings") else {
+            throw cff.fail(0, "CFF2.topDict", .invalid("no CharStrings"))
+        }
+        charStrings = try CFFIndex(cff, at: charStringsOffset, "CFF2.CharStrings", cff2: true)
+        if let storeOffset = try top.offset(24, "CFF2.topDict.VariationStore") {
+            let length = Int(try cff.u16(storeOffset, "CFF2.VariationStore.length"))
+            variationStore = try ItemVariationStore(try cff.sub(storeOffset + 2, length: length, "CFF2.VariationStore"))
+        } else {
+            variationStore = nil
+        }
+        let regionCounts = variationStore?.data.map(\.regionIndexes.count) ?? []
+        guard let fdArrayOffset = try top.offset(1236, "CFF2.topDict.FDArray") else {
+            throw cff.fail(0, "CFF2.topDict", .invalid("no FDArray"))
+        }
+        let fdArray = try CFFIndex(cff, at: fdArrayOffset, "CFF2.FDArray", cff2: true)
+        guard fdArray.count >= 1, fdArray.count <= Self.maxFontDicts else {
+            throw cff.fail(fdArrayOffset, "CFF2.FDArray", .limitExceeded("\(fdArray.count) Font DICTs"))
+        }
+        var subrs: [CFFIndex] = []
+        var vsIndexes: [Int] = []
+        for i in 0..<fdArray.count {
+            let fd = try CFFDict(fdArray.item(i, "CFF2.FDArray.item"), "CFF2.fontDict", cff2: true)
+            let (local, vsindex) = try Self.privateDict(cff, dict: fd, cff2: true, regionCounts: regionCounts)
+            subrs.append(local)
+            vsIndexes.append(vsindex)
+        }
+        localSubrs = subrs
+        self.vsIndexes = vsIndexes
+        if let fdSelectOffset = try top.offset(1237, "CFF2.topDict.FDSelect") {
+            fdSelect = try Self.fdSelect(cff, at: fdSelectOffset, numGlyphs: min(numGlyphs, charStrings.count), fontDicts: fdArray.count)
+        } else {
+            fdSelect = nil
+        }
+    }
+
     /// The Private DICT's local subroutines (an empty INDEX when there are none).
     private static func privateSubrs(_ cff: FontData, dict: CFFDict) throws(ParseFailure) -> CFFIndex {
-        guard let p = dict.values[18], p.count == 2 else { return .empty }
+        try privateDict(cff, dict: dict, cff2: false).subrs
+    }
+
+    /// The Private DICT's local subroutines and (CFF2) default vsindex.
+    private static func privateDict(_ cff: FontData, dict: CFFDict, cff2: Bool,
+                                    regionCounts: [Int] = []) throws(ParseFailure) -> (subrs: CFFIndex, vsindex: Int) {
+        guard let p = dict.values[18], p.count == 2 else { return (.empty, 0) }
         let size = try CFFDict.integer(p[0], cff, "CFF.Private.size")
         let offset = try CFFDict.integer(p[1], cff, "CFF.Private.offset")
-        guard size > 0 else { return .empty }
+        guard size > 0 else { return (.empty, 0) }
         let privateData = try cff.sub(offset, length: size, "CFF.Private")
-        let priv = try CFFDict(privateData, "CFF.Private")
-        guard let subrs = try priv.offset(19, "CFF.Private.Subrs") else { return .empty }
+        let priv = try CFFDict(privateData, "CFF.Private", cff2: cff2, regionCounts: regionCounts)
+        let vsindex = try priv.values[22].flatMap(\.first).map { (v) throws(ParseFailure) in try CFFDict.integer(v, cff, "CFF2.Private.vsindex") } ?? 0
+        guard let subrs = try priv.offset(19, "CFF.Private.Subrs") else { return (.empty, vsindex) }
         // Relative to the Private DICT, but may point past it, within the table.
-        return try CFFIndex(cff, at: offset + subrs, "CFF.Subrs")
+        return (try CFFIndex(cff, at: offset + subrs, "CFF.Subrs", cff2: cff2), vsindex)
     }
 
     private static func fdSelect(_ cff: FontData, at offset: Int, numGlyphs: Int, fontDicts: Int) throws(ParseFailure) -> [UInt8] {
@@ -97,20 +173,26 @@ struct CFFTable: Sendable {
         switch format {
         case 0:
             for g in 0..<numGlyphs { map[g] = try c.u8("CFF.FDSelect.fd") }
-        case 3:
-            let ranges = Int(try c.u16be("CFF.FDSelect.nRanges"))
+        case 3, 4:
+            // Format 4 (CFF2): 32-bit glyph ids and range count, 16-bit Font DICT indexes.
+            let wide = format == 4
+            func glyphID(_ c: inout ByteCursor) throws(ParseFailure) -> Int {
+                wide ? Int(try c.u32be("CFF.FDSelect.first")) : Int(try c.u16be("CFF.FDSelect.first"))
+            }
+            let ranges = wide ? Int(try c.u32be("CFF.FDSelect.nRanges")) : Int(try c.u16be("CFF.FDSelect.nRanges"))
             guard ranges >= 1 else { throw c.fail("CFF.FDSelect.nRanges", .invalid("0")) }
-            var first = Int(try c.u16be("CFF.FDSelect.first"))
+            var first = try glyphID(&c)
             guard first == 0 else { throw c.fail("CFF.FDSelect.first", .invalid("first range starts at \(first)")) }
             for _ in 0..<ranges {
-                let fd = try c.u8("CFF.FDSelect.fd")
-                let next = Int(try c.u16be("CFF.FDSelect.first"))
+                let fd = wide ? Int(try c.u16be("CFF.FDSelect.fd")) : Int(try c.u8("CFF.FDSelect.fd"))
+                guard fd < fontDicts else { throw c.fail("CFF.FDSelect.fd", .invalid("Font DICT \(fd) of \(fontDicts)")) }
+                let next = try glyphID(&c)
                 guard next > first else { throw c.fail("CFF.FDSelect.first", .invalid("ranges out of order")) }
-                for g in first..<min(next, numGlyphs) { map[g] = fd }
+                if first < numGlyphs { for g in first..<min(next, numGlyphs) { map[g] = UInt8(fd) } }
                 first = next
             }
         default:
-            throw c.fail("CFF.FDSelect.format", .mismatch(expected: "0 or 3"))
+            throw c.fail("CFF.FDSelect.format", .mismatch(expected: "0, 3 or 4"))
         }
         for fd in map where Int(fd) >= fontDicts {
             throw cff.fail(offset, "CFF.FDSelect.fd", .invalid("Font DICT \(fd) of \(fontDicts)"))
@@ -118,11 +200,17 @@ struct CFFTable: Sendable {
         return map
     }
 
-    func outline(_ glyph: UInt16) throws(ParseFailure) -> GlyphOutline {
+    /// The glyph's outline; for CFF2, blended with `scalars` (the variation store's region
+    /// scalars at an instance: empty for the default).
+    func outline(_ glyph: UInt16, scalars: [Float] = []) throws(ParseFailure) -> GlyphOutline {
         let g = Int(glyph)
         guard g < charStrings.count else { return .empty }
         let fd = fdSelect.map { g < $0.count ? Int($0[g]) : 0 } ?? 0
         var machine = CharStringMachine(globalSubrs: globalSubrs, localSubrs: localSubrs[fd])
+        if isCFF2 {
+            machine.blending = CharStringMachine.Blending(store: variationStore, scalars: scalars, vsindex: vsIndexes[fd])
+            machine.haveWidth = true
+        }
         try machine.run(charStrings.item(g, "CFF.CharString"), depth: 0)
         machine.closeContour()
         return GlyphOutline(contours: machine.contours)
@@ -151,19 +239,23 @@ struct CFFIndex: Sendable {
         end = 0
     }
 
-    init(_ table: FontData, at offset: Int, _ rule: String) throws(ParseFailure) {
+    /// `cff2`: the count is a u32.
+    init(_ table: FontData, at offset: Int, _ rule: String, cff2: Bool = false) throws(ParseFailure) {
         self.table = table
-        count = Int(try table.u16(offset, rule + ".count"))
+        let countSize = cff2 ? 4 : 2
+        count = cff2 ? Int(try table.u32(offset, rule + ".count")) : Int(try table.u16(offset, rule + ".count"))
         guard count > 0 else {
             offSize = 1
-            offsetsStart = offset + 2
-            dataBase = offset + 2
-            end = offset + 2
+            offsetsStart = offset + countSize
+            dataBase = offset + countSize
+            end = offset + countSize
             return
         }
-        offSize = Int(try table.u8(offset + 2, rule + ".offSize"))
-        guard (1...4).contains(offSize) else { throw table.fail(offset + 2, rule + ".offSize", .invalid("\(offSize)")) }
-        offsetsStart = offset + 3
+        offSize = Int(try table.u8(offset + countSize, rule + ".offSize"))
+        guard (1...4).contains(offSize) else { throw table.fail(offset + countSize, rule + ".offSize", .invalid("\(offSize)")) }
+        // The offsets must fit in the table (a u32 count could otherwise ask for terabytes).
+        guard count < table.count / offSize else { throw table.fail(offset, rule + ".count", .invalid("\(count) items")) }
+        offsetsStart = offset + countSize + 1
         dataBase = offsetsStart + (count + 1) * offSize - 1
         let first = try Self.readOffset(table, offsetsStart, offSize, rule)
         let last = try Self.readOffset(table, offsetsStart + count * offSize, offSize, rule)
@@ -198,12 +290,37 @@ struct CFFDict {
     static let maxOperands = 48
     static let maxRealDigits = 64
 
-    init(_ data: FontData, _ rule: String) throws(ParseFailure) {
+    /// `cff2`: vsindex (22), blend (23) and VariationStore (24) are operators, and the stack
+    /// holds 513. A blend (n defaults, n × k deltas, n; k the regions of the vsindex's
+    /// ItemVariationData in `regionCounts`) leaves its defaults: the deltas only vary hinting.
+    init(_ data: FontData, _ rule: String, cff2: Bool = false, regionCounts: [Int] = []) throws(ParseFailure) {
         var c = try data.cursor(at: 0, rule)
         var operands: [Double] = []
+        var vsindex = 0
+        let maxOperands = cff2 ? CFFTable.maxStackCFF2 : Self.maxOperands
         while !c.isAtEnd {
             let b0 = try c.u8(rule)
             switch b0 {
+            case 23 where cff2:
+                guard let last = operands.popLast(), last >= 0, last <= Double(maxOperands), last == last.rounded(),
+                      vsindex < regionCounts.count else {
+                    throw c.fail(rule + ".blend", .invalid("operands"))
+                }
+                let n = Int(last), k = regionCounts[vsindex]
+                guard n * (k + 1) <= operands.count else { throw c.fail(rule + ".blend", .invalid("\(n) values of \(k) regions")) }
+                operands.removeLast(n * k)
+                continue
+            case 22 where cff2:
+                guard let v = operands.last, v >= 0, v <= 65535, v == v.rounded() else { throw c.fail(rule + ".vsindex", .invalid("operands")) }
+                vsindex = Int(v)
+                values[22] = operands
+                operands.removeAll(keepingCapacity: true)
+                continue
+            case 24 where cff2:
+                let op = b0 == 12 ? 1200 + Int(try c.u8(rule + ".escape")) : Int(b0)
+                values[op] = operands
+                operands.removeAll(keepingCapacity: true)
+                continue
             case 0...21:
                 let op = b0 == 12 ? 1200 + Int(try c.u8(rule + ".escape")) : Int(b0)
                 values[op] = operands
@@ -217,7 +334,7 @@ struct CFFDict {
             case 251...254: operands.append(Double(-(Int(b0) - 251) * 256 - Int(try c.u8(rule)) - 108))
             default: throw c.fail(rule, .invalid("DICT byte \(b0)"))
             }
-            guard operands.count <= Self.maxOperands else { throw c.fail(rule, .limitExceeded("DICT operands")) }
+            guard operands.count <= maxOperands else { throw c.fail(rule, .limitExceeded("DICT operands")) }
         }
     }
 
@@ -258,8 +375,24 @@ struct CFFDict {
 
 /// The Type 2 charstring interpreter.
 struct CharStringMachine {
+    /// CFF2: the deltas' store, the instance's region scalars and the current vsindex.
+    struct Blending {
+        let store: ItemVariationStore?
+        let scalars: [Float]
+        var vsindex: Int
+        var seenVsindex = false
+        var seenBlend = false
+
+        init(store: ItemVariationStore?, scalars: [Float], vsindex: Int) {
+            self.store = store
+            self.scalars = scalars
+            self.vsindex = vsindex
+        }
+    }
+
     let globalSubrs: CFFIndex
     let localSubrs: CFFIndex
+    var blending: Blending?
     var contours: [[GlyphPoint]] = []
     var current: [GlyphPoint] = []
     var points = 0
@@ -329,7 +462,7 @@ struct CharStringMachine {
     // MARK: Stack
 
     private mutating func push(_ v: Double) throws(ParseFailure) {
-        guard stack.count < CFFTable.maxStack else { throw fail(.limitExceeded("argument stack")) }
+        guard stack.count < (blending == nil ? CFFTable.maxStack : CFFTable.maxStackCFF2) else { throw fail(.limitExceeded("argument stack")) }
         stack.append(v)
     }
 
@@ -465,6 +598,17 @@ struct CharStringMachine {
                 }
                 stack.removeAll(keepingCapacity: true)
 
+            case 15 where blending != nil:  // vsindex (once, before any blend)
+                let v = try pop()
+                guard var b = blending, !b.seenVsindex, !b.seenBlend, v >= 0, v <= 65535, v == v.rounded() else {
+                    throw fail(.invalid("vsindex"))
+                }
+                b.vsindex = Int(v)
+                b.seenVsindex = true
+                blending = b
+            case 16 where blending != nil:  // blend: n defaults, n × k deltas, n
+                try blend()
+
             case 10, 29:  // callsubr / callgsubr
                 let subrs = b0 == 10 ? localSubrs : globalSubrs
                 let v = try pop()
@@ -486,6 +630,34 @@ struct CharStringMachine {
                 throw fail(.invalid("charstring operator \(b0)"))
             }
         }
+    }
+
+    /// HarfBuzz's blend: each default plus Σ scalar × delta over the vsindex's regions.
+    private mutating func blend() throws(ParseFailure) {
+        guard var b = blending else { return }
+        let nv = try pop()
+        guard nv >= 0, nv <= Double(CFFTable.maxStackCFF2), nv == nv.rounded() else { throw fail(.invalid("blend count \(nv)")) }
+        let regions: [Int]
+        if let store = b.store, b.vsindex < store.data.count {
+            regions = store.data[b.vsindex].regionIndexes
+        } else {
+            throw fail(.invalid("blend without variation data \(b.vsindex)"))
+        }
+        let n = Int(nv), k = regions.count
+        try need(n * (k + 1))
+        let base = stack.count - n * (k + 1)
+        if !b.scalars.isEmpty {
+            for i in 0..<n {
+                var delta = 0.0
+                for j in 0..<k where regions[j] < b.scalars.count {
+                    delta += Double(b.scalars[regions[j]]) * stack[base + n + i * k + j]
+                }
+                stack[base + i] += delta
+            }
+        }
+        stack.removeLast(n * k)
+        b.seenBlend = true
+        blending = b
     }
 
     private mutating func escape(_ op: UInt8) throws(ParseFailure) {

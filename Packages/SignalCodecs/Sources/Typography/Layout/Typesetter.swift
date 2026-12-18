@@ -7,6 +7,8 @@
 // covers every (non-ignorable) scalar, else the caller's resolver, else one covering the base.
 // Positions are in points, y up, relative to the line's origin.
 
+import Synchronization
+
 /// One attributed range of the text (CoreText's attributes, reduced to what layout needs).
 public struct TextSpan: Sendable {
     /// UTF-16 offsets into the typesetter's text.
@@ -202,7 +204,6 @@ public final class Typesetter {
         func same(_ a: Int, _ b: Int) -> Bool {
             spanOf[a] == spanOf[b] && fontOf[a] === fontOf[b] && scriptOf[a] == scriptOf[b] && levels.levels[a] == levels.levels[b]
         }
-        var plans: [PlanKey: ShapePlan] = [:]
         for i in 1...max(scalars.count, 1) where i >= scalars.count || !same(start, i) {
             if start < scalars.count, spanOf[start] >= 0, let font = fontOf[start] {
                 let span = spans[spanOf[start]]
@@ -213,10 +214,7 @@ public final class Typesetter {
                 // The neighbouring text, as CoreText and Blink pass it to the shaper.
                 request.preContext = scalars[max(0, start - ShapingBuffer.contextLength)..<start].reversed()
                 request.postContext = Array(scalars[i..<min(scalars.count, i + ShapingBuffer.contextLength)])
-                let key = PlanKey(font: ObjectIdentifier(font), script: scriptOf[start], rtl: rtl, features: span.features)
-                let plan = plans[key] ?? ShapePlan(font: font, script: request.script, direction: request.direction,
-                                                   language: nil, features: span.features)
-                plans[key] = plan
+                let plan = Self.plan(font, script: request.script, direction: request.direction, features: span.features)
                 let size = font.renderedSize(span.size)
                 let scale = size / Double(font.unitsPerEm)
                 let shaped = Shaper.shape(plan, request)
@@ -242,6 +240,22 @@ public final class Typesetter {
         let script: Script
         let rtl: Bool
         let features: [FontTag: Int]
+    }
+
+    /// Shape plans shared by all typesetters (hb_shape_plan_create_cached). A cached plan
+    /// keeps its font alive, so the font's identity cannot be reused while it is cached.
+    private static let plans = Mutex<[PlanKey: ShapePlan]>([:])
+    static let maxCachedPlans = 512
+
+    static func plan(_ font: OpenTypeFont, script: Script, direction: TextDirection, features: [FontTag: Int]) -> ShapePlan {
+        let key = PlanKey(font: ObjectIdentifier(font), script: script, rtl: direction == .rightToLeft, features: features)
+        if let p = plans.withLock({ $0[key] }), p.font === font { return p }
+        let p = ShapePlan(font: font, script: script, direction: direction, language: nil, features: features)
+        plans.withLock { cache in
+            if cache.count >= maxCachedPlans { cache.removeAll(keepingCapacity: true) }
+            cache[key] = p
+        }
+        return p
     }
 
     public static func isIgnorable(_ s: Unicode.Scalar) -> Bool {

@@ -182,6 +182,8 @@ struct LookupContext {
 struct ShapingBuffer {
     let font: OpenTypeFont
     var direction: TextDirection
+    /// The font instance's GPOS deltas (nil at the default instance).
+    var layoutVariations: LayoutVariations?
     var items: [GlyphInfo] = []
     var positions: [GlyphPosition] = []
     let maxLength: Int
@@ -414,7 +416,7 @@ struct ShapingBuffer {
             var i = items.count - 1
             while i >= 0, opsLeft > 0 {
                 opsLeft -= 1
-                if items[i].mask & c.mask != 0, keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet) {
+                if items[i].mask & c.mask != 0, lookup.digest.mayHave(items[i].glyph), keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet) {
                     _ = substituteReverse(c, at: i)
                 }
                 i -= 1
@@ -424,7 +426,7 @@ struct ShapingBuffer {
         var i = 0
         while i < items.count, opsLeft > 0 {
             opsLeft -= 1
-            if items[i].mask & c.mask != 0, keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet),
+            if items[i].mask & c.mask != 0, lookup.digest.mayHave(items[i].glyph), keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet),
                let next = substitute(c, at: i, depth: 0) {
                 i = next
             } else {
@@ -436,9 +438,9 @@ struct ShapingBuffer {
     /// Applies the first subtable that matches at `i`; returns the position to continue at.
     mutating func substitute(_ c: LookupContext, at i: Int, depth: Int) -> Int? {
         let g = items[i].glyph
-        for sub in c.lookup.subtables {
-            guard let cov = sub.firstCoverage, let ci = cov.index(g) else { continue }
-            switch sub {
+        for k in c.lookup.coverages.indices {
+            guard let ci = c.lookup.coverages[k]?.index(g) else { continue }
+            switch c.lookup.subtables[k] {
             case .singleDelta(_, let delta):
                 replace(i, with: UInt16(truncatingIfNeeded: Int(g) + delta))
                 return i + 1
@@ -726,7 +728,7 @@ struct ShapingBuffer {
         var i = 0
         while i < items.count, opsLeft > 0 {
             opsLeft -= 1
-            if items[i].mask & c.mask != 0, keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet),
+            if items[i].mask & c.mask != 0, lookup.digest.mayHave(items[i].glyph), keeps(items[i], flag: lookup.flag, markFilteringSet: lookup.markFilteringSet),
                let next = position(c, at: i, depth: 0) {
                 i = max(next, i + 1)
             } else {
@@ -769,8 +771,9 @@ struct ShapingBuffer {
     mutating func position(_ c: LookupContext, at i: Int, depth: Int) -> Int? {
         let lookup = c.lookup
         let g = items[i].glyph
-        for sub in lookup.subtables {
-            guard let cov = sub.firstCoverage, let ci = cov.index(g) else { continue }
+        for k in lookup.coverages.indices {
+            guard let ci = lookup.coverages[k]?.index(g) else { continue }
+            let sub = lookup.subtables[k]
             switch sub {
             case .singlePosOne(_, let v):
                 add(v, to: i)
@@ -797,7 +800,7 @@ struct ShapingBuffer {
                 // At the glyph with the entry anchor, join the previous glyph's exit anchor.
                 guard ci < records.count, let entry = records[ci].entry,
                       let j = previous(before: i, c, start: i, context: false, nil),
-                      let pj = cov.index(items[j].glyph), pj < records.count, let exit = records[pj].exit else { continue }
+                      let pj = lookup.coverages[k]?.index(items[j].glyph), pj < records.count, let exit = records[pj].exit else { continue }
                 attachCursive(exit: exit, at: j, entry: entry, at: i, rightToLeft: lookup.flag.contains(.rightToLeft))
                 return i + 1
             case .markToBase(_, let bases, let marks, let anchors):
@@ -855,6 +858,11 @@ struct ShapingBuffer {
         positions[i].yOffset += v.yPlacement
         positions[i].xAdvance += v.xAdvance
         positions[i].yAdvance += v.yAdvance
+        if let lv = layoutVariations {
+            positions[i].xOffset += lv.delta(v.xPlacementVariation)
+            positions[i].yOffset += lv.delta(v.yPlacementVariation)
+            positions[i].xAdvance += lv.delta(v.xAdvanceVariation)
+        }
     }
 
     /// resolve_cross_offset: the base's offset across the line, through its cursive chain.
@@ -873,28 +881,41 @@ struct ShapingBuffer {
     }
 
     mutating func attachMark(_ i: Int, to base: Int, base a: Anchor, mark m: Anchor) {
-        positions[i].xOffset = a.x - m.x
-        positions[i].yOffset = a.y - m.y + crossOffset(base)
+        if let lv = layoutVariations {
+            let (ax, ay) = lv.point(a), (mx, my) = lv.point(m)
+            positions[i].xOffset = Int((ax - mx).rounded())
+            positions[i].yOffset = Int((ay - my).rounded()) + crossOffset(base)
+        } else {
+            positions[i].xOffset = a.x - m.x
+            positions[i].yOffset = a.y - m.y + crossOffset(base)
+        }
         positions[i].attachChain = base - i
         positions[i].attachIsCursive = false
     }
 
     /// apply_cursive_attachment: glyph `i` (exit anchor) joins glyph `j` (entry anchor).
     mutating func attachCursive(exit: Anchor, at i: Int, entry: Anchor, at j: Int, rightToLeft: Bool) {
+        var exitX = exit.x, entryX = entry.x, rise = entry.y - exit.y
+        if let lv = layoutVariations {
+            let e = lv.point(exit), n = lv.point(entry)
+            exitX = Int(e.x.rounded())
+            entryX = Int(n.x.rounded())
+            rise = Int((n.y - e.y).rounded())
+        }
         if direction == .leftToRight {
-            positions[i].xAdvance = exit.x + positions[i].xOffset
-            let d = entry.x + positions[j].xOffset
+            positions[i].xAdvance = exitX + positions[i].xOffset
+            let d = entryX + positions[j].xOffset
             positions[j].xAdvance -= d
             positions[j].xOffset -= d
         } else {
-            let d = exit.x + positions[i].xOffset
+            let d = exitX + positions[i].xOffset
             positions[i].xAdvance -= d
             positions[i].xOffset -= d
-            positions[j].xAdvance = entry.x + positions[j].xOffset
+            positions[j].xAdvance = entryX + positions[j].xOffset
         }
         // The child aligns itself to its parent across the line.
         var child = i, parent = j
-        var y = entry.y - exit.y
+        var y = rise
         if !rightToLeft {
             swap(&child, &parent)
             y = -y

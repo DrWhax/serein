@@ -5,11 +5,13 @@
 // when the font's GPOS has the 'hebr' script (as Uniscribe does).
 
 final class HebrewShaper: ComplexShaper {
-    var hasGPOSMark = false
+    let hasGPOSMark: Bool
+
+    init(hasGPOSMark: Bool = false) { self.hasGPOSMark = hasGPOSMark }
 
     var gposTag: FontTag? { FontTag("hebr") }
 
-    func planCompiled(_ plan: ShapePlan) { hasGPOSMark = plan.hasGPOSMark }
+    func compiled(_ info: PlanInfo) -> any ComplexShaper { HebrewShaper(hasGPOSMark: info.hasGPOSMark) }
 
     static let dageshForms: [UInt32] = [
         0xFB30, 0xFB31, 0xFB32, 0xFB33, 0xFB34, 0xFB35, 0xFB36, 0, 0xFB38, 0xFB39, 0xFB3A, 0xFB3B, 0xFB3C, 0,

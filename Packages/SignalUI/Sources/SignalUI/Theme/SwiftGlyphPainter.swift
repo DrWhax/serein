@@ -21,63 +21,188 @@ enum SwiftGlyphPainter {
     }
 
     private static let ciContext = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
-    private static let masks = Mutex<[MaskKey: (CoverageMask, CGImage?)]>([:])
+    private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    private static let masks = Mutex<[MaskKey: CoverageMask]>([:])
 
-    static func mask(_ font: OpenTypeFont, name: String, glyph: UInt16, pixelSize: Double, quarter: Int) -> (CoverageMask, CGImage?) {
+    /// A glyph's coverage at a device pixel size and quarter-pixel x offset.
+    static func mask(_ font: OpenTypeFont, name: String, glyph: UInt16, pixelSize: Double, quarter: Int) -> CoverageMask {
         let key = MaskKey(font: name, glyph: glyph, pixelSize: pixelSize, quarter: quarter)
         if let m = masks.withLock({ $0[key] }) { return m }
         let outline = (try? font.outline(glyph)) ?? .empty
         let m = GlyphRasterizer.rasterize(outline, scale: pixelSize / Double(font.unitsPerEm), originX: Double(quarter) / 4,
                                          darkening: .macOS(pixelsPerEm: pixelSize))
-        var image: CGImage?
-        if m.width > 0, m.height > 0 {
-            // A DeviceGray image (no unsafe pointer APIs: through CoreImage, as MediaEditorCanvas does).
-            let ci = CIImage(bitmapData: Data(m.alpha), bytesPerRow: m.width, size: CGSize(width: m.width, height: m.height), format: .L8,
-                             colorSpace: CGColorSpaceCreateDeviceGray())
-            image = ciContext.createCGImage(ci, from: ci.extent, format: .L8, colorSpace: CGColorSpaceCreateDeviceGray())
-        }
         masks.withLock { cache in
             if cache.count > 20000 { cache.removeAll(keepingCapacity: true) }
-            cache[key] = (m, image)
+            cache[key] = m
         }
-        return (m, image)
+        return m
+    }
+
+    /// A glyph mask's key with the font interned to a number (hashing a name per glyph is costly).
+    struct TintKey: Hashable {
+        let font: Int32
+        let glyph: UInt16
+        let quarter: UInt8
+        let pixelSize: Double
+        /// Premultiplied sRGB colour, 8 bits a channel (r, g, b, a packed).
+        let color: UInt32
+    }
+
+    /// A tinted glyph image (premultiplied sRGB) and its offsets from the glyph origin
+    /// (pixels, y down).
+    struct Tinted {
+        let image: CGImage
+        let left: Int
+        let top: Int
+    }
+
+    /// Glyphs already tinted, so each glyph is one image draw: a clip-and-fill per glyph costs
+    /// SwiftUI's display list several times as much. Empty glyphs are cached as nil.
+    private static let tinted = Mutex<[TintKey: Tinted?]>([:])
+    private static let fontIDs = Mutex<[String: Int32]>([:])
+    /// Atlas width for building new tinted glyphs in one CoreImage conversion.
+    static let atlasWidth = 2048
+
+    static func fontID(_ name: String) -> Int32 {
+        fontIDs.withLock { ids in
+            if let id = ids[name] { return id }
+            let id = Int32(ids.count)
+            ids[name] = id
+            return id
+        }
+    }
+
+    struct ColorID: Hashable {
+        let space: String
+        let components: [Double]
+    }
+
+    /// Colour conversions to sRGB, memoized (CGColor matching is slow, and a timeline uses
+    /// a handful of colours).
+    private static let colorKeys = Mutex<[ColorID: UInt32]>([:])
+
+    /// The colour as 8-bit sRGB components (r, g, b, a), packed.
+    static func colorKey(_ color: CGColor) -> UInt32? {
+        func b(_ v: CGFloat) -> UInt32 { UInt32((max(0, min(1, v)) * 255).rounded()) }
+        guard let k = color.components else { return nil }
+        if color.colorSpace?.name == CGColorSpace.sRGB, k.count == 4 { return b(k[0]) << 24 | b(k[1]) << 16 | b(k[2]) << 8 | b(k[3]) }
+        guard let name = color.colorSpace?.name else { return nil }
+        let id = ColorID(space: name as String, components: k.map { Double($0) })
+        if let hit = colorKeys.withLock({ $0[id] }) { return hit }
+        guard let c = color.converted(to: sRGB, intent: .defaultIntent, options: nil), let k = c.components, k.count >= 4 else { return nil }
+        let key = b(k[0]) << 24 | b(k[1]) << 16 | b(k[2]) << 8 | b(k[3])
+        colorKeys.withLock { cache in
+            if cache.count > 1024 { cache.removeAll() }
+            cache[id] = key
+        }
+        return key
+    }
+
+    /// Builds tinted images for `missing` (deduplicated), packing their masks into atlases.
+    static func buildTinted(_ missing: [(TintKey, CoverageMask)]) -> [TintKey: Tinted?] {
+        var found: [TintKey: Tinted?] = [:]
+        var batch: [(TintKey, CoverageMask)] = []
+        var width = 0
+        func flush() {
+            let h = batch.map(\.1.height).max() ?? 0
+            let w = width
+            defer { batch = []; width = 0 }
+            guard w > 0, h > 0 else { return }
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            var x = 0
+            var rects: [(TintKey, CoverageMask, CGRect)] = []
+            for (key, m) in batch {
+                let r = (key.color >> 24) & 0xFF, g = (key.color >> 16) & 0xFF, bl = (key.color >> 8) & 0xFF, a = key.color & 0xFF
+                for row in 0..<m.height {
+                    var o = (row * w + x) * 4
+                    var i = row * m.width
+                    for _ in 0..<m.width {
+                        // Coverage × colour alpha, then premultiplied channels.
+                        let cov = (UInt32(m.alpha[i]) * a + 127) / 255
+                        px[o] = UInt8((r * cov + 127) / 255)
+                        px[o + 1] = UInt8((g * cov + 127) / 255)
+                        px[o + 2] = UInt8((bl * cov + 127) / 255)
+                        px[o + 3] = UInt8(cov)
+                        o += 4
+                        i += 1
+                    }
+                }
+                rects.append((key, m, CGRect(x: x, y: 0, width: m.width, height: m.height)))
+                x += m.width
+            }
+            let ci = CIImage(bitmapData: Data(px), bytesPerRow: w * 4, size: CGSize(width: w, height: h), format: .RGBA8, colorSpace: sRGB)
+            guard let atlas = ciContext.createCGImage(ci, from: ci.extent, format: .RGBA8, colorSpace: sRGB) else { return }
+            for (key, m, rect) in rects {
+                if let image = atlas.cropping(to: rect) { found[key] = Tinted(image: image, left: m.left, top: m.top) }
+            }
+        }
+        for (key, m) in missing {
+            guard m.width > 0, m.height > 0 else { found[key] = .some(nil); continue }
+            if width + m.width > atlasWidth { flush() }
+            batch.append((key, m))
+            width += m.width
+        }
+        flush()
+        return found
     }
 
     /// Paints glyphs at line-space positions (points, y up, in a context at the line's origin).
     static func paintGlyphs(_ font: OpenTypeFont, name: String, size: Double, glyphs: [UInt16], positions: [(x: Double, y: Double)],
                             color: CGColor, context: CGContext) {
-        let placed = zip(glyphs, positions).map { (glyph: $0, x: $1.x, y: $1.y) }
         let ctm = context.userSpaceToDeviceSpaceTransform
         let pixelScale = max(abs(ctm.a), abs(ctm.d))
         let yUp = ctm.d > 0
-        context.saveGState()
-        context.concatenate(ctm.inverted())
-        context.setFillColor(color)
-        for p in placed {
+        let pixelSize = size * Double(pixelScale)
+        guard let colorKey = colorKey(color), colorKey & 0xFF != 0, !glyphs.isEmpty else { return }
+        let id = fontID(name)
+        // Device placement: x on quarter pixels, the baseline on whole pixels (Skia on macOS).
+        var keys: [TintKey] = []
+        var origins: [(x: Double, y: Double)] = []
+        keys.reserveCapacity(glyphs.count)
+        origins.reserveCapacity(glyphs.count)
+        for (glyph, p) in zip(glyphs, positions) {
             let device = CGPoint(x: p.x, y: p.y).applying(ctm)
             let qx = (Double(device.x) * 4 + 0.5).rounded(.down) / 4
-            let by = (Double(device.y) + 0.5).rounded(.down)
             let ix = qx.rounded(.down)
-            let quarter = Int(((qx - ix) * 4).rounded())
-            let (m, image) = mask(font, name: name, glyph: p.glyph, pixelSize: size * Double(pixelScale), quarter: quarter)
-            guard let image else { continue }
-            let w = CGFloat(m.width), h = CGFloat(m.height)
-            let left = CGFloat(ix) + CGFloat(m.left)
-            let rect: CGRect
+            keys.append(TintKey(font: id, glyph: glyph, quarter: UInt8(((qx - ix) * 4).rounded()), pixelSize: pixelSize, color: colorKey))
+            origins.append((ix, (Double(device.y) + 0.5).rounded(.down)))
+        }
+        var images = [Tinted?](repeating: nil, count: keys.count)
+        var missing: [Int] = []
+        tinted.withLock { cache in
+            for (i, k) in keys.enumerated() {
+                if let hit = cache[k] { images[i] = hit } else { missing.append(i) }
+            }
+        }
+        if !missing.isEmpty {
+            var seen = Set<TintKey>()
+            var todo: [(TintKey, CoverageMask)] = []
+            for i in missing where seen.insert(keys[i]).inserted {
+                let k = keys[i]
+                todo.append((k, mask(font, name: name, glyph: k.glyph, pixelSize: pixelSize, quarter: Int(k.quarter))))
+            }
+            let built = buildTinted(todo)
+            for i in missing { images[i] = built[keys[i]] ?? nil }
+            tinted.withLock { cache in
+                if cache.count > 20000 { cache.removeAll(keepingCapacity: true) }
+                for (k, v) in built { cache[k] = v }
+            }
+        }
+        context.saveGState()
+        context.concatenate(ctm.inverted())
+        context.interpolationQuality = .none
+        for (t, o) in zip(images, origins) {
+            guard let t else { continue }
+            let w = CGFloat(t.image.width), h = CGFloat(t.image.height)
+            let left = CGFloat(o.x) + CGFloat(t.left)
             if yUp {
-                rect = CGRect(x: left, y: CGFloat(by) - CGFloat(m.top) - h, width: w, height: h)
-                context.saveGState()
-                context.clip(to: rect, mask: image)
-                context.fill(rect)
-                context.restoreGState()
+                context.draw(t.image, in: CGRect(x: left, y: CGFloat(o.y) - CGFloat(t.top) - h, width: w, height: h))
             } else {
-                let top = CGFloat(by) + CGFloat(m.top)
+                let top = CGFloat(o.y) + CGFloat(t.top)
                 context.saveGState()
                 context.translateBy(x: left, y: top + h)
                 context.scaleBy(x: 1, y: -1)
-                let r = CGRect(x: 0, y: 0, width: w, height: h)
-                context.clip(to: r, mask: image)
-                context.fill(r)
+                context.draw(t.image, in: CGRect(x: 0, y: 0, width: w, height: h))
                 context.restoreGState()
             }
         }

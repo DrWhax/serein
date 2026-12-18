@@ -1,4 +1,5 @@
-// Variable TrueType fonts: axes (fvar), their normalisation (avar) and glyph deltas (gvar).
+// Variable fonts: axes (fvar), their normalisation (avar), glyph deltas (gvar), and advance
+// and metrics deltas (HVAR, MVAR: ItemVariationStore.swift).
 //
 //   fvar := majorVersion:u16 minorVersion:u16 axesArrayOffset:Offset16 reserved:u16
 //           axisCount:u16 axisSize:u16 instanceCount:u16 instanceSize:u16
@@ -13,8 +14,8 @@
 //
 // Deltas apply to a simple glyph's points plus four phantom points (advance and side bearings),
 // untouched points inferred per contour (IUP); for a composite glyph, to its component offsets.
-// HVAR, MVAR, CFF2 and variation of GPOS values are not supported (advances come from gvar's
-// phantom points, which every variable glyf font carries).
+// Advances come from HVAR when the font has one (as HarfBuzz), else from gvar's phantom points.
+// Variation of GPOS values is not supported.
 
 import CodecCore
 
@@ -30,6 +31,9 @@ struct FontVariations: Sendable {
     /// Per axis: avar's (from, to) pairs, or empty.
     let segments: [[(Double, Double)]]
     let gvar: GlyphVariations?
+    /// Malformed HVAR / MVAR tables are ignored (HarfBuzz's sanitizer drops them).
+    let hvar: HorizontalVariations?
+    let mvar: MetricsVariations?
 
     init?(tables: [FontTag: FontData]) {
         guard let fvar = tables[FontTag("fvar")],
@@ -60,6 +64,8 @@ struct FontVariations: Sendable {
         }
         self.segments = segments
         gvar = tables[FontTag("gvar")].flatMap { GlyphVariations($0, axisCount: count) }
+        hvar = tables[FontTag("HVAR")].flatMap { try? HorizontalVariations($0) }
+        mvar = tables[FontTag("MVAR")].flatMap { try? MetricsVariations($0) }
     }
 
     /// User coordinates → normalised ones (default normalisation, then avar), in 2.14 steps.

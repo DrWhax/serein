@@ -16,9 +16,15 @@ final class ArabicShaper: ComplexShaper {
 
     static let formFeatures = ["isol", "fina", "fin2", "fin3", "medi", "med2", "init"]
 
-    var masks = [UInt32](repeating: 0, count: 8)
-    var hasStch = false
-    var fallback: ArabicFallbackPlan?
+    let masks: [UInt32]
+    let hasStch: Bool
+    let fallback: ArabicFallbackPlan?
+
+    init(masks: [UInt32] = [UInt32](repeating: 0, count: 8), hasStch: Bool = false, fallback: ArabicFallbackPlan? = nil) {
+        self.masks = masks
+        self.hasStch = hasStch
+        self.fallback = fallback
+    }
 
     var zeroWidthMarks: ZeroWidthMarks { .byGDEFLate }
 
@@ -48,13 +54,16 @@ final class ArabicShaper: ComplexShaper {
         map.enableFeature("mset", .manualZWJ)
     }
 
-    func planCompiled(_ plan: ShapePlan) {
-        hasStch = plan.map.oneMask("stch") != 0
-        for (i, tag) in Self.formFeatures.enumerated() { masks[i] = plan.map.oneMask(tag) }
+    func compiled(_ info: PlanInfo) -> any ComplexShaper { Self.compile(info) }
+
+    static func compile(_ info: PlanInfo) -> ArabicShaper {
+        var masks = [UInt32](repeating: 0, count: 8)
+        for (i, tag) in formFeatures.enumerated() { masks[i] = info.map.oneMask(tag) }
         // Only when the font has none of the (non-Syriac) form features.
-        let needsFallback = plan.props.script == .arab
-            && Self.formFeatures.allSatisfy { $0.hasSuffix("2") || $0.hasSuffix("3") || plan.map.needsFallback($0) }
-        fallback = needsFallback ? ArabicFallbackPlan.make(plan) : nil
+        let needsFallback = info.props.script == .arab
+            && formFeatures.allSatisfy { $0.hasSuffix("2") || $0.hasSuffix("3") || info.map.needsFallback($0) }
+        return ArabicShaper(masks: masks, hasStch: info.map.oneMask("stch") != 0,
+                            fallback: needsFallback ? ArabicFallbackPlan.make(info) : nil)
     }
 
     func setupMasks(_ plan: ShapePlan, _ buffer: inout ShapingBuffer) {

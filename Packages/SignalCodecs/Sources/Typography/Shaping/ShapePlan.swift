@@ -21,7 +21,7 @@ struct FeatureFlags: OptionSet, Sendable {
 }
 
 /// Shaper code run between GSUB stages. Returns nothing; may reorder or edit the buffer.
-typealias PauseFunction = (ShapePlan, inout ShapingBuffer) -> Void
+typealias PauseFunction = @Sendable (ShapePlan, inout ShapingBuffer) -> Void
 
 struct MapBuilder {
     struct FeatureInfo {
@@ -66,7 +66,8 @@ struct MapBuilder {
     }
 
     /// hb_ot_map_builder_t::compile.
-    mutating func compile(gsub: LayoutTable?, gpos: LayoutTable?, scriptTags: [FontTag], language: FontTag?) -> ShapeMap {
+    mutating func compile(gsub: LayoutTable?, gpos: LayoutTable?, scriptTags: [FontTag], language: FontTag?,
+                          coordinates: [Double] = []) -> ShapeMap {
         let globalShift: UInt32 = 31
         let globalBit: UInt32 = 1 << globalShift
         var map = ShapeMap(globalMask: globalBit)
@@ -173,17 +174,18 @@ struct MapBuilder {
                 map.stages[t] = pauses[t].map { ShapeMap.Stage(lastLookup: 0, pause: $0.pause) }
                 continue
             }
+            let variation = table.featureVariation(at: coordinates)
             var lookups: [ShapeMap.LookupEntry] = []
             var pauseIndex = 0
             var lastCount = 0
             for stage in 0..<currentStage[t] {
                 if let r = requiredIndex[t], requiredStage[t] == stage {
-                    add(table.features[r].lookups, table, mask: globalBit, autoZWNJ: true, autoZWJ: true,
+                    add(table.featureLookups(r, variation: variation), table, mask: globalBit, autoZWNJ: true, autoZWJ: true,
                         random: false, perSyllable: false, into: &lookups)
                 }
                 for f in map.features where f.stage[t] == stage {
                     guard let i = f.index[t] else { continue }
-                    add(table.features[i].lookups, table, mask: f.mask, autoZWNJ: f.autoZWNJ, autoZWJ: f.autoZWJ,
+                    add(table.featureLookups(i, variation: variation), table, mask: f.mask, autoZWNJ: f.autoZWNJ, autoZWJ: f.autoZWJ,
                         random: f.random, perSyllable: f.perSyllable, into: &lookups)
                 }
                 // Sort this stage's lookups by index and merge duplicates.
@@ -224,8 +226,8 @@ struct MapBuilder {
     }
 }
 
-struct ShapeMap {
-    struct Feature {
+struct ShapeMap: Sendable {
+    struct Feature: Sendable {
         var tag: FontTag
         var index: [Int?]
         var stage: [Int]
@@ -240,7 +242,7 @@ struct ShapeMap {
         var isGlobal: Bool
     }
 
-    struct LookupEntry {
+    struct LookupEntry: Sendable {
         var index: Int
         var mask: UInt32
         var autoZWNJ: Bool
@@ -249,7 +251,7 @@ struct ShapeMap {
         var perSyllable: Bool
     }
 
-    struct Stage {
+    struct Stage: Sendable {
         var lastLookup: Int
         var pause: PauseFunction?
     }
@@ -283,7 +285,7 @@ struct ShapeMap {
 enum ZeroWidthMarks: Sendable { case none, byGDEFEarly, byGDEFLate }
 
 /// What a shaper knows when it registers features (hb_ot_shape_planner_t).
-struct PlanProperties {
+struct PlanProperties: Sendable {
     let font: OpenTypeFont
     let script: Script
     let direction: TextDirection
@@ -305,9 +307,18 @@ struct PlanProperties {
     }
 }
 
-/// A script-specific shaper (hb_ot_shaper_t). One instance per plan, so a shaper may keep
-/// what it derives from the compiled map.
-protocol ComplexShaper: AnyObject {
+/// What a shaper derives its state from once the map is compiled (hb data_create).
+struct PlanInfo: Sendable {
+    let font: OpenTypeFont
+    let props: PlanProperties
+    let map: ShapeMap
+    let hasGPOSMark: Bool
+}
+
+/// A script-specific shaper (hb_ot_shaper_t). Immutable: a prototype registers features, and
+/// `compiled` returns the instance the plan keeps, with what it derives from the map, so
+/// plans can be shared between threads.
+protocol ComplexShaper: AnyObject, Sendable {
     /// GPOS applies only when the font's GPOS picked this script tag (hb gpos_tag).
     var gposTag: FontTag? { get }
     var normalizationMode: NormalizationMode { get }
@@ -315,8 +326,8 @@ protocol ComplexShaper: AnyObject {
     var fallbackPosition: Bool { get }
     func collectFeatures(_ map: inout MapBuilder, _ props: PlanProperties)
     func overrideFeatures(_ map: inout MapBuilder, _ props: PlanProperties)
-    /// After the map is compiled (hb data_create).
-    func planCompiled(_ plan: ShapePlan)
+    /// The shaper for a compiled map (hb data_create).
+    func compiled(_ info: PlanInfo) -> any ComplexShaper
     func preprocessText(_ plan: ShapePlan, _ buffer: inout ShapingBuffer)
     func decompose(_ ab: UInt32) -> (UInt32, UInt32)?
     func compose(_ a: UInt32, _ b: UInt32) -> UInt32?
@@ -332,7 +343,7 @@ extension ComplexShaper {
     var fallbackPosition: Bool { true }
     func collectFeatures(_ map: inout MapBuilder, _ props: PlanProperties) {}
     func overrideFeatures(_ map: inout MapBuilder, _ props: PlanProperties) {}
-    func planCompiled(_ plan: ShapePlan) {}
+    func compiled(_ info: PlanInfo) -> any ComplexShaper { self }
     func preprocessText(_ plan: ShapePlan, _ buffer: inout ShapingBuffer) {}
     func decompose(_ ab: UInt32) -> (UInt32, UInt32)? { Normalizer.decomposition(ab) }
     func compose(_ a: UInt32, _ b: UInt32) -> UInt32? { Normalizer.compose(a, b) }
@@ -345,7 +356,7 @@ final class DefaultShaper: ComplexShaper {}
 
 /// A compiled shaping plan (hb_ot_shape_plan_t): feature map, shaper and positioning rules
 /// for one font, script, direction, language and feature set.
-final class ShapePlan {
+final class ShapePlan: Sendable {
     let font: OpenTypeFont
     let props: PlanProperties
     let shaper: any ComplexShaper
@@ -375,7 +386,6 @@ final class ShapePlan {
         }
         self.props = props
         let shaper = Self.categorize(props)
-        self.shaper = shaper
         userFeatures = features
 
         // hb_ot_shape_collect_features.
@@ -416,7 +426,7 @@ final class ShapePlan {
             b.addFeature(tag, .global, value: value)
         }
         shaper.overrideFeatures(&b, props)
-        map = b.compile(gsub: font.gsub, gpos: font.gpos, scriptTags: tags, language: language)
+        map = b.compile(gsub: font.gsub, gpos: font.gpos, scriptTags: tags, language: language, coordinates: font.coordinates)
 
         rtlmMask = map.oneMask("rtlm")
         fracMask = map.oneMask("frac")
@@ -433,7 +443,7 @@ final class ShapePlan {
         hasGPOSMark = applyGPOS && map.oneMask("mark") != 0
         adjustMarkPositioningWhenZeroing = !applyGPOS && (!applyKern || kern?.hasCrossStream != true)
         fallbackMarkPositioning = adjustMarkPositioningWhenZeroing && shaper.fallbackPosition
-        shaper.planCompiled(self)
+        self.shaper = shaper.compiled(PlanInfo(font: font, props: props, map: map, hasGPOSMark: hasGPOSMark))
     }
 
     /// hb_ot_shaper_categorize.
@@ -500,6 +510,7 @@ final class ShapePlan {
 
     func position(_ buffer: inout ShapingBuffer) {
         guard let gpos = font.gpos else { return }
+        buffer.layoutVariations = font.layoutVariations
         var i = 0
         for stage in map.stages[1] {
             while i < stage.lastLookup && i < map.lookups[1].count {

@@ -70,9 +70,15 @@ final class USEShaper: ComplexShaper {
     static let topographicalFeatures = ["isol", "init", "medi", "fina"]
     static let otherFeatures = ["abvs", "blws", "haln", "pres", "psts"]
 
-    var rphfMask: UInt32 = 0
-    var arabic: ArabicShaper?
-    var topographicalMasks = [UInt32](repeating: 0, count: 4)
+    let rphfMask: UInt32
+    let arabic: ArabicShaper?
+    let topographicalMasks: [UInt32]
+
+    init(rphfMask: UInt32 = 0, arabic: ArabicShaper? = nil, topographicalMasks: [UInt32] = [UInt32](repeating: 0, count: 4)) {
+        self.rphfMask = rphfMask
+        self.arabic = arabic
+        self.topographicalMasks = topographicalMasks
+    }
 
     var normalizationMode: NormalizationMode { .composedDiacriticsNoShortCircuit }
     var zeroWidthMarks: ZeroWidthMarks { .byGDEFEarly }
@@ -98,17 +104,13 @@ final class USEShaper: ComplexShaper {
         for tag in Self.otherFeatures { map.enableFeature(tag, .manualZWJ) }
     }
 
-    func planCompiled(_ plan: ShapePlan) {
-        rphfMask = plan.map.oneMask("rphf")
-        if Self.joiningScripts.contains("\(plan.props.script)") {
-            let a = ArabicShaper()
-            a.planCompiled(plan)
-            arabic = a
-        }
-        for (i, tag) in Self.topographicalFeatures.enumerated() {
-            let m = plan.map.oneMask(tag)
-            topographicalMasks[i] = m == plan.map.globalMask ? 0 : m
-        }
+    func compiled(_ info: PlanInfo) -> any ComplexShaper {
+        USEShaper(rphfMask: info.map.oneMask("rphf"),
+                  arabic: Self.joiningScripts.contains("\(info.props.script)") ? ArabicShaper.compile(info) : nil,
+                  topographicalMasks: Self.topographicalFeatures.map { tag in
+                      let m = info.map.oneMask(tag)
+                      return m == info.map.globalMask ? 0 : m
+                  })
     }
 
     func preprocessText(_ plan: ShapePlan, _ buffer: inout ShapingBuffer) {

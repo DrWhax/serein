@@ -9,6 +9,7 @@
 
 #if canImport(CoreText)
 import CoreText
+import Typography
 #endif
 import Synchronization
 import SwiftUI
@@ -74,6 +75,28 @@ public struct CSSTextStyle: Sendable, Hashable {
     #if canImport(CoreText)
     var ctFont: CTFont {
         AxoFonts.register()
+        // A per-thread cache: CTFonts with cascade lists are costly to create, and CTFont is
+        // not Sendable, so it cannot sit in a shared cache.
+        let key = "\(fontName)|\(size)|\(variationWeight.map { "\($0)" } ?? "")|\(letterSpacing != 0)|"
+            + features.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",") + "|" + cascade.joined(separator: ",")
+        let thread = Thread.current.threadDictionary
+        let cache: NSMutableDictionary
+        if let c = thread[Self.ctFontCacheKey] as? NSMutableDictionary {
+            cache = c
+        } else {
+            cache = NSMutableDictionary()
+            thread[Self.ctFontCacheKey] = cache
+        }
+        if let v = cache[key], CFGetTypeID(v as CFTypeRef) == CTFontGetTypeID() { return v as! CTFont }
+        let f = makeCTFont()
+        if cache.count >= 512 { cache.removeAllObjects() }
+        cache[key] = f
+        return f
+    }
+
+    private static let ctFontCacheKey = "SignalUI.CSSTextStyle.ctFonts"
+
+    private func makeCTFont() -> CTFont {
         var attributes: [CFString: Any] = [kCTFontNameAttribute: fontName]
         if let w = variationWeight { attributes[kCTFontVariationAttribute] = [0x7767_6874: w] }
         // Blink turns optional ligatures and contextual alternates off under non-zero
@@ -803,16 +826,14 @@ struct CSSTextLayout {
         // The strike CoreText picks for the device size: 32px up to 32, else 64.
         let side = (size * scale <= 32 ? 32 : 64) / scale
         guard let layer = CGLayer(context, size: CGSize(width: side, height: side), auxiliaryInfo: nil), let lc = layer.context else { return }
-        let strike = CTFontCreateCopyWithAttributes(font, side, nil, nil)
-        let styled = StyledString(text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): strike])
-        switch TextLine.single(styled, swift: swift) {
-        case .swift(let line, _):
+        let emojiKey = EmojiRunKey(font: CTFontCopyPostScriptName(font) as String, text: text, side: side)
+        if swift, let runs = emojiRuns.withLock({ $0[emojiKey] }) {
             lc.translateBy(x: 0, y: side * 0.125)
-            for run in line.runs where run.font.hasColorBitmaps { SwiftGlyphPainter.paintBitmaps(run, context: lc) }
-        case .coreText(let line):
-            lc.textMatrix = .identity
-            lc.textPosition = CGPoint(x: 0, y: side * 0.125)
-            CTLineDraw(line, lc)
+            for run in runs { SwiftGlyphPainter.paintBitmaps(run, context: lc) }
+        } else {
+            let strike = CTFontCreateCopyWithAttributes(font, side, nil, nil)
+            let styled = StyledString(text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): strike])
+            drawEmojiLine(TextLine.single(styled, swift: swift), key: emojiKey, side: side, into: lc)
         }
         let origin = CGPoint(x: left, y: shift).applying(toDevice)
         var dx: CGFloat = 0, dy: CGFloat = 0
@@ -833,6 +854,32 @@ struct CSSTextLayout {
         context.scaleBy(x: size / side, y: size / side)
         context.draw(layer, at: .zero)
         context.restoreGState()
+    }
+
+    struct EmojiRunKey: Hashable {
+        let font: String
+        let text: String
+        let side: CGFloat
+    }
+
+    /// Typography's colour-bitmap runs of each emoji drawn, so redraws skip its layout.
+    private static let emojiRuns = Mutex<[EmojiRunKey: [TypesetRun]]>([:])
+
+    private static func drawEmojiLine(_ line: TextLine, key: EmojiRunKey, side: CGFloat, into lc: CGContext) {
+        switch line {
+        case .swift(let line, _):
+            lc.translateBy(x: 0, y: side * 0.125)
+            let runs = line.runs.filter { $0.font.hasColorBitmaps }
+            emojiRuns.withLock { cache in
+                if cache.count > 4096 { cache.removeAll() }
+                cache[key] = runs
+            }
+            for run in runs { SwiftGlyphPainter.paintBitmaps(run, context: lc) }
+        case .coreText(let line):
+            lc.textMatrix = .identity
+            lc.textPosition = CGPoint(x: 0, y: side * 0.125)
+            CTLineDraw(line, lc)
+        }
     }
 
     func draw(in context: CGContext, width: CGFloat, alignment: CSSTextAlign, color: CGColor, canvasOrigin: CGPoint = .zero) {

@@ -28,8 +28,41 @@ struct FeatureRecord: Sendable {
     let lookups: [Int]
 }
 
+/// One FeatureVariationRecord (GSUB/GPOS 1.1): when every condition holds, the listed
+/// features' lookups are replaced.
+///   FeatureVariations := majorVersion:u16 minorVersion:u16 recordCount:u32
+///                        (conditionSetOffset:Offset32 featureTableSubstitutionOffset:Offset32){recordCount}
+///   ConditionSet := conditionCount:u16 conditionOffsets:Offset32{conditionCount}
+///   Condition format 1 := format:u16 axisIndex:u16 filterRangeMinValue:F2Dot14 filterRangeMaxValue:F2Dot14
+///   FeatureTableSubstitution := majorVersion:u16 minorVersion:u16 substitutionCount:u16
+///                               (featureIndex:u16 alternateFeatureOffset:Offset32){substitutionCount}
+struct FeatureVariation: Sendable {
+    struct Condition: Sendable {
+        let axis: Int
+        let min: Int32
+        let max: Int32
+    }
+
+    /// nil when a condition has a format other than 1 (the record never applies).
+    let conditions: [Condition]?
+    let substitutions: [Int: [Int]]
+
+    func matches(_ coords: [Int32]) -> Bool {
+        guard let conditions else { return false }
+        return conditions.allSatisfy { c in
+            let v = c.axis < coords.count ? coords[c.axis] : 0
+            return c.min <= v && v <= c.max
+        }
+    }
+}
+
 struct ValueRecord: Sendable, Equatable {
     var xPlacement = 0, yPlacement = 0, xAdvance = 0, yAdvance = 0
+    /// VariationIndex device tables (GDEF item variation store indexes), for x placement, y
+    /// placement and x advance (y advance varies only in vertical text, which is not laid out).
+    var xPlacementVariation = ItemVariationStore.noVariation
+    var yPlacementVariation = ItemVariationStore.noVariation
+    var xAdvanceVariation = ItemVariationStore.noVariation
     static let zero = ValueRecord()
     var isZero: Bool { self == .zero }
 }
@@ -37,6 +70,9 @@ struct ValueRecord: Sendable, Equatable {
 struct Anchor: Sendable {
     let x: Int
     let y: Int
+    /// Format 3's VariationIndex device tables.
+    var xVariation = ItemVariationStore.noVariation
+    var yVariation = ItemVariationStore.noVariation
 }
 
 struct LookupRecord: Sendable {
@@ -126,6 +162,27 @@ struct Lookup: Sendable {
     let flag: Flag
     let markFilteringSet: Int
     let subtables: [Subtable]
+    /// Every glyph a subtable can start at (all glyphs when one subtable decides itself).
+    let digest: GlyphDigest
+    /// Each subtable's first coverage, so a walk reads its enum payload only on a match.
+    let coverages: [Coverage?]
+
+    init(type: Int, flag: Flag, markFilteringSet: Int, subtables: [Subtable]) {
+        self.type = type
+        self.flag = flag
+        self.markFilteringSet = markFilteringSet
+        self.subtables = subtables
+        coverages = subtables.map(\.firstCoverage)
+        var d = GlyphDigest()
+        for s in subtables {
+            guard let c = s.firstCoverage else {
+                d = .all
+                break
+            }
+            d.formUnion(c.digest)
+        }
+        digest = d
+    }
 }
 
 final class LayoutTable: Sendable {
@@ -135,8 +192,10 @@ final class LayoutTable: Sendable {
     let scripts: [FontTag: ScriptTable]
     let features: [FeatureRecord]
     let lookups: [Lookup]
+    let featureVariations: [FeatureVariation]
 
     static let maxLookups = 8192
+    static let maxFeatureVariations = 4096
 
     /// A table of synthesised lookups (no scripts or features).
     init(kind: Kind, lookups: [Lookup]) {
@@ -144,6 +203,21 @@ final class LayoutTable: Sendable {
         scripts = [:]
         features = []
         self.lookups = lookups
+        featureVariations = []
+    }
+
+    /// The first feature variation record that applies at normalised `coords` (HarfBuzz's
+    /// variations index), if any.
+    func featureVariation(at coords: [Double]) -> Int? {
+        guard !featureVariations.isEmpty else { return nil }
+        let fixed = ItemVariationStore.f2dot14(coords)
+        return featureVariations.firstIndex { $0.matches(fixed) }
+    }
+
+    /// A feature's lookups, as substituted by feature variation record `variation`.
+    func featureLookups(_ index: Int, variation: Int?) -> [Int] {
+        if let variation, let substituted = featureVariations[variation].substitutions[index] { return substituted }
+        return features[index].lookups
     }
 
     init(_ t: FontData, kind: Kind) throws(ParseFailure) {
@@ -197,6 +271,38 @@ final class LayoutTable: Sendable {
             }
         }
         self.lookups = lookups
+
+        var variations: [FeatureVariation] = []
+        if try t.u16(2, "layout.minorVersion") >= 1, let fv = try t.offset32(10, "layout.featureVariations") {
+            let n = Int(try fv.u32(4, "FeatureVariations.featureVariationRecordCount"))
+            guard n <= Self.maxFeatureVariations else { throw fv.fail(4, "FeatureVariations.featureVariationRecordCount", .limitExceeded("\(n)")) }
+            for i in 0..<n {
+                var conditions: [FeatureVariation.Condition]? = []
+                if let set = try fv.offset32(8 + 8 * i, "FeatureVariationRecord.conditionSetOffset") {
+                    let m = Int(try set.u16(0, "ConditionSet.conditionCount"))
+                    for k in 0..<m {
+                        guard let c = try set.offset32(2 + 4 * k, "ConditionSet.conditionOffset"),
+                              try c.u16(0, "Condition.format") == 1 else { conditions = nil; break }
+                        conditions?.append(FeatureVariation.Condition(axis: Int(try c.u16(2, "Condition.axisIndex")),
+                                                                       min: Int32(try c.i16(4, "Condition.filterRangeMinValue")),
+                                                                       max: Int32(try c.i16(6, "Condition.filterRangeMaxValue"))))
+                    }
+                }
+                var substitutions: [Int: [Int]] = [:]
+                if let sub = try fv.offset32(12 + 8 * i, "FeatureVariationRecord.featureTableSubstitutionOffset") {
+                    let m = Int(try sub.u16(4, "FeatureTableSubstitution.substitutionCount"))
+                    for k in 0..<m {
+                        let index = Int(try sub.u16(6 + 6 * k, "FeatureTableSubstitutionRecord.featureIndex"))
+                        guard index < features.count, substitutions[index] == nil,
+                              let f = try sub.offset32(8 + 6 * k, "FeatureTableSubstitutionRecord.alternateFeatureOffset") else { continue }
+                        let count = Int(try f.u16(2, "Feature.lookupIndexCount"))
+                        substitutions[index] = try f.u16Array(4, count: count, "Feature.lookupListIndices").map(Int.init)
+                    }
+                }
+                variations.append(FeatureVariation(conditions: conditions, substitutions: substitutions))
+            }
+        }
+        featureVariations = variations
     }
 
     static func langSys(_ d: FontData) throws(ParseFailure) -> LangSys {
@@ -523,14 +629,33 @@ final class LayoutTable: Sendable {
         if format & 0x2 != 0 { v.yPlacement = Int(try s.i16(at, "ValueRecord.yPlacement")); at += 2 }
         if format & 0x4 != 0 { v.xAdvance = Int(try s.i16(at, "ValueRecord.xAdvance")); at += 2 }
         if format & 0x8 != 0 { v.yAdvance = Int(try s.i16(at, "ValueRecord.yAdvance")); at += 2 }
-        // Device / VariationIndex offsets: hinting and variable-font deltas, not applied.
-        for bit in [UInt16(0x10), 0x20, 0x40, 0x80] where format & bit != 0 { at += 2 }
+        // Device offsets (from `s`, the subtable or PairSet, as HarfBuzz): VariationIndex tables
+        // are kept; hinting deltas are not applied (no ppem).
+        if format & 0x10 != 0 { v.xPlacementVariation = try variationIndex(s, at); at += 2 }
+        if format & 0x20 != 0 { v.yPlacementVariation = try variationIndex(s, at); at += 2 }
+        if format & 0x40 != 0 { v.xAdvanceVariation = try variationIndex(s, at); at += 2 }
+        if format & 0x80 != 0 { at += 2 }
         return v
     }
 
-    /// Anchor formats 1–3 (x, y); format 2's contour point and format 3's device tables are hinting data.
+    /// A device offset's VariationIndex table ((outer << 16) | inner), else noVariation.
+    ///   VariationIndex := deltaSetOuterIndex:u16 deltaSetInnerIndex:u16 deltaFormat:u16 (= 0x8000)
+    static func variationIndex(_ s: FontData, _ at: Int) throws(ParseFailure) -> UInt32 {
+        guard let d = try s.offset16(at, "deviceOffset"), try d.u16(4, "Device.deltaFormat") == 0x8000 else {
+            return ItemVariationStore.noVariation
+        }
+        return UInt32(try d.u16(0, "VariationIndex.deltaSetOuterIndex")) << 16 | UInt32(try d.u16(2, "VariationIndex.deltaSetInnerIndex"))
+    }
+
+    /// Anchor formats 1–3 (x, y); format 2's contour point is hinting data, format 3's device
+    /// tables may be VariationIndex tables.
     static func anchor(_ s: FontData, _ at: Int) throws(ParseFailure) -> Anchor? {
         guard let a = try s.offset16(at, "anchorOffset") else { return nil }
-        return Anchor(x: Int(try a.i16(2, "Anchor.xCoordinate")), y: Int(try a.i16(4, "Anchor.yCoordinate")))
+        var anchor = Anchor(x: Int(try a.i16(2, "Anchor.xCoordinate")), y: Int(try a.i16(4, "Anchor.yCoordinate")))
+        if try a.u16(0, "Anchor.format") == 3 {
+            anchor.xVariation = try variationIndex(a, 6)
+            anchor.yVariation = try variationIndex(a, 8)
+        }
+        return anchor
     }
 }

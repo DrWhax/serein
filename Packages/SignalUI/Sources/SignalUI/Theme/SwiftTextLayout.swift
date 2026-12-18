@@ -230,8 +230,17 @@ enum SwiftFonts {
         supplemental + "Arial Unicode.ttf",
     ]
 
+    private static let resolved = Mutex<[String: String]>([:])
+
     /// A path as stored (Hiragino's Japanese file names are NFD on disk).
     static func resolve(_ path: String) -> String {
+        if let r = resolved.withLock({ $0[path] }) { return r }
+        let r = lookUp(path)
+        resolved.withLock { $0[path] = r }
+        return r
+    }
+
+    private static func lookUp(_ path: String) -> String {
         if FileManager.default.fileExists(atPath: path) { return path }
         let url = URL(fileURLWithPath: path)
         let dir = url.deletingLastPathComponent().path

@@ -297,7 +297,7 @@ extension OpenTypeFont {
     /// The glyph's outline in font units (empty for bitmap-only or missing glyphs).
     public func outline(_ glyph: UInt16) throws(ParseFailure) -> GlyphOutline {
         if let glyphs { return try glyphs.outline(glyph, vary: vary) }
-        if let cff { return try cff.outline(glyph) }
+        if let cff { return try cff.outline(glyph, scalars: outlineScalars) }
         return .empty
     }
 }

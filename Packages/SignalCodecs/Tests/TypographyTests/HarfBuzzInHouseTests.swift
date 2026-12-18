@@ -117,7 +117,20 @@ struct InHouseFixtures: Decodable {
         "zero-width-marks.tests",
     ]
 
-    static let supportedOptions: Set<String> = ["direction", "script", "features", "bot", "eot", "unicodes-before", "unicodes-after"]
+    static let supportedOptions: Set<String> = ["direction", "script", "features", "bot", "eot", "unicodes-before", "unicodes-after",
+                                                "variations"]
+
+    /// --variations=TAG=value,…: user coordinates for the font's instance.
+    static func variations(_ c: InHouseFixtures.Case) -> [FontTag: Double]? {
+        guard let spec = c.options["variations"]?.string else { return [:] }
+        var out: [FontTag: Double] = [:]
+        for item in spec.split(separator: ",") {
+            let parts = item.split(separator: "=")
+            guard parts.count == 2, let v = Double(parts[1].trimmingCharacters(in: .whitespaces)) else { return nil }
+            out[FontTag(parts[0].trimmingCharacters(in: .whitespaces))] = v
+        }
+        return out
+    }
 
     static func request(_ c: InHouseFixtures.Case) -> ShapingRequest? {
         guard Set(c.options.keys).isSubset(of: supportedOptions) else { return nil }
@@ -189,7 +202,8 @@ struct InHouseFixtures: Decodable {
                 let bytes = (try? Data(contentsOf: InHouseFixtures.root.appendingPathComponent(c.font))).map { [UInt8]($0) }
                 fonts[c.font] = bytes.flatMap { try? OpenTypeFont(bytes: $0) }
             }
-            guard let font = fonts[c.font] ?? nil else { s.skip += 1; continue }
+            guard let base = fonts[c.font] ?? nil, let variations = Self.variations(c) else { s.skip += 1; continue }
+            let font = variations.isEmpty ? base : base.instance(variations)
             let actual = Shaper.shape(font, request).map { [Int($0.glyph), $0.cluster, $0.xAdvance, $0.yAdvance, $0.xOffset, $0.yOffset] }
             if actual == c.glyphs {
                 s.pass += 1

@@ -291,6 +291,43 @@ struct PathShape: Equatable, CustomStringConvertible {
         #expect(mismatched.isEmpty)
     }
 
+    /// CFF2 (SF India's faces: blend, vsindex, FDSelect) at several instances against CoreText.
+    @Test(arguments: [0, 1, 4, 8])
+    func cff2InstancesMatchCoreText(_ face: Int) throws {
+        let path = "/System/Library/Fonts/SFIndia.ttc"
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        let url = URL(fileURLWithPath: path)
+        let bytes = [UInt8](try Data(contentsOf: url))
+        guard face < OpenTypeFont.faceCount(bytes: bytes) else { return }
+        let font = try OpenTypeFont(bytes: bytes, index: face)
+        #expect(font.cff?.isCFF2 == true)
+        // CoreText lists a collection's faces in its own order: match by PostScript name.
+        let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as! [CTFontDescriptor]
+        let descriptor = try #require(descriptors.first {
+            (CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String) == font.postScriptName
+        })
+        var mismatched = 0, compared = 0
+        for (wght, opsz) in [(400.0, 28.0), (1.0, 28.0), (700.0, 17.0), (1000.0, 22.0)] {
+            let user: [FontTag: Double] = [FontTag("wght"): wght, FontTag("opsz"): opsz]
+            let instance = font.instance(user)
+            var variation: [NSNumber: Double] = [:]
+            for a in font.axes { variation[NSNumber(value: a.tag.value)] = user[a.tag] ?? a.defaultValue }
+            let attributes: [CFString: Any] = [kCTFontVariationAttribute: variation]
+            let ct = CTFontCreateWithFontDescriptor(CTFontDescriptorCreateCopyWithAttributes(descriptor, attributes as CFDictionary),
+                                                    CGFloat(font.unitsPerEm), nil)
+            for g in stride(from: 0, to: font.numGlyphs, by: max(1, font.numGlyphs / 300)) {
+                let ours = PathShape.from(try instance.outline(UInt16(g)))
+                let theirs = Self.coreTextShape(ct, UInt16(g))
+                compared += 1
+                if ours.matches(theirs, tolerance: 0.02) || ours.matchesUpToOrientation(theirs, tolerance: 0.02) { continue }
+                mismatched += 1
+                if mismatched <= 3 { Issue.record("face \(face) wght \(wght) opsz \(opsz) glyph \(g):\nCoreText\n\(theirs)\nours\n\(ours)") }
+            }
+        }
+        print("CFF2 face \(face): \(compared) outlines compared, \(mismatched) differ")
+        #expect(mismatched == 0)
+    }
+
     /// Cubic flattening against CoreText's rasteriser, on CJK glyphs.
     @Test func cjkRasterMatchesCoreText() throws {
         let path = "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc"
