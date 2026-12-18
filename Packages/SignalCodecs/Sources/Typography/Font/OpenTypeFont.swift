@@ -166,7 +166,7 @@ public final class OpenTypeFont: Sendable {
         // glyf, then CFF2, then CFF (HarfBuzz's order).
         cff = glyphs != nil ? nil : try (tables[FontTag("CFF2")] ?? tables[FontTag("CFF ")]).map { (t) throws(ParseFailure) in try CFFTable(t, numGlyphs: glyphCount) }
         bitmaps = try tables[FontTag("sbix")].map { (t) throws(ParseFailure) in try SbixTable(t, numGlyphs: glyphCount) }
-        morx = tables[FontTag("morx")].flatMap { MorxTable($0, feat: tables[FontTag("feat")], numGlyphs: glyphCount) }
+        morx = tables[FontTag("morx")].flatMap { MorxTable($0, feat: tables[FontTag("feat")], ltag: tables[FontTag("ltag")], numGlyphs: glyphCount) }
         kerx = tables[FontTag("kerx")].flatMap { KernTable(kerx: $0, numGlyphs: glyphCount) }
         ankr = tables[FontTag("ankr")].flatMap { AnchorPointTable($0, numGlyphs: glyphCount) }
         variations = FontVariations(tables: tables)

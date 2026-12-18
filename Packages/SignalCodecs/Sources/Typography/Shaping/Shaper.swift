@@ -33,7 +33,9 @@ public struct ShapingRequest: Sendable {
     /// smallest value across each grapheme cluster and each ligature.
     public var clusters: [Int]
     public var script: Script
-    public var language: FontTag?
+    /// The text's language (BCP 47): selects OpenType language systems (`locl` forms) and
+    /// AAT language features.
+    public var language: Language?
     public var direction: TextDirection
     /// Feature overrides: 0 disables a default feature, n ≥ 1 enables one (alternate n).
     public var features: [FontTag: Int]
@@ -44,7 +46,7 @@ public struct ShapingRequest: Sendable {
     public var preContext: [Unicode.Scalar] = []
     public var postContext: [Unicode.Scalar] = []
 
-    public init(scalars: [Unicode.Scalar], clusters: [Int], script: Script = .latn, language: FontTag? = nil,
+    public init(scalars: [Unicode.Scalar], clusters: [Int], script: Script = .latn, language: Language? = nil,
                 direction: TextDirection = .leftToRight, features: [FontTag: Int] = [:]) {
         self.scalars = scalars
         self.clusters = clusters
@@ -57,7 +59,7 @@ public struct ShapingRequest: Sendable {
     /// Clusters are UTF-16 offsets (`.utf16`) or UTF-8 offsets (`.utf8`, as hb-shape reports).
     public enum ClusterUnit: Sendable { case utf16, utf8, scalars }
 
-    public init(_ text: String, clusterUnit: ClusterUnit = .utf16, script: Script = .latn, language: FontTag? = nil,
+    public init(_ text: String, clusterUnit: ClusterUnit = .utf16, script: Script = .latn, language: Language? = nil,
                 direction: TextDirection = .leftToRight, features: [FontTag: Int] = [:]) {
         var scalars: [Unicode.Scalar] = []
         var clusters: [Int] = []

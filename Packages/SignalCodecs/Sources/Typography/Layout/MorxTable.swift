@@ -36,8 +36,8 @@
 //                    (flags bit 15: the settings are exclusive)
 //
 // Ported from HarfBuzz 15.2 (hb-aat-layout-morx-table.hh, hb-aat-layout-common.hh,
-// hb-aat-layout.cc, hb-aat-map.cc; MIT licence). The obsolete `mort` table and `ltag`
-// language features are not supported.
+// hb-aat-layout.cc, hb-aat-map.cc, hb-aat-ltag-table.hh; MIT licence). The obsolete `mort`
+// table is not supported.
 
 import CodecCore
 
@@ -77,10 +77,18 @@ struct MorxTable: Sendable {
     let chains: [Chain]
     /// `feat`: the feature types the font exposes, and whether their settings are exclusive.
     let exposed: [UInt16: Bool]?
+    /// The `ltag` table's language tags, for the Language Tag feature type (39): setting n
+    /// turns on for a language that tag n - 1 matches.
+    ///
+    ///   ltag := version:u32{1} flags:u32 numTags:u32 (offset:u16 length:u16){numTags}
+    ///   (offsets from the table's start to ASCII strings)
+    let languageTags: [[UInt8]]
+    static let maxLanguageTags = 1024
 
     /// Nil when the table is empty or malformed (HarfBuzz then treats the font as having none).
-    init?(_ t: FontData, feat: FontData?, numGlyphs: Int) {
+    init?(_ t: FontData, feat: FontData?, ltag: FontData? = nil, numGlyphs: Int) {
         exposed = feat.flatMap(Self.features)
+        languageTags = ltag.map(Self.languageTags) ?? []
         guard let version = try? t.u16(0, "morx.version"), version >= 2,
               let n = try? Int(t.u32(4, "morx.nChains")), n > 0, n <= Self.maxChains else { return nil }
         var chains: [Chain] = []
@@ -199,7 +207,7 @@ extension MorxTable {
     }
 
     /// Chain::compile_flags: each chain's flags for the selected features.
-    func flags(_ selection: [(type: UInt16, setting: UInt16)]) -> [UInt32] {
+    func flags(_ selection: [(type: UInt16, setting: UInt16)], language: Language? = nil) -> [UInt32] {
         chains.map { chain in
             var flags = chain.defaultFlags
             for f in chain.features {
@@ -213,12 +221,28 @@ extension MorxTable {
                         type = 37
                         setting = 1
                         continue
+                    } else if type == 39, setting != 0, let language, Int(setting) - 1 < languageTags.count,
+                              language.isMatched(by: languageTags[Int(setting) - 1]) {
+                        flags &= f.disable
+                        flags |= f.enable
                     }
                     break
                 }
             }
             return flags
         }
+    }
+
+    private static func languageTags(_ t: FontData) -> [[UInt8]] {
+        guard let version = try? t.u32(0, "ltag.version"), version >= 1,
+              let n = try? Int(t.u32(8, "ltag.numTags")), n <= maxLanguageTags else { return [] }
+        var tags: [[UInt8]] = []
+        for i in 0..<n {
+            guard let offset = try? t.u16(12 + i * 4, "ltag.offset"), let length = try? t.u16(14 + i * 4, "ltag.length"),
+                  let s = try? t.sub(Int(offset), length: Int(length), "ltag.string") else { return [] }
+            tags.append((0..<s.count).compactMap { try? s.u8($0, "ltag.char") })
+        }
+        return tags
     }
 
     /// hb_aat_feature_mapping_t: OpenType tag → AAT type, selector to enable, to disable.

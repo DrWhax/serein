@@ -66,6 +66,15 @@ enum TextLine {
     }
 }
 
+extension CSSText {
+    /// Sets the language text is shaped in, from the UI locale ("pt-BR" → "pt"), as upstream
+    /// sets the page's `lang` (setDocumentLocale).
+    public static func setDocumentLanguage(_ locale: String) {
+        let primary = locale.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? locale
+        SwiftParagraph.language.withLock { $0 = Language(primary) }
+    }
+}
+
 /// A styled paragraph typeset by Typography, with the attributes behind its span tags.
 final class SwiftParagraph {
     let typesetter: Typesetter
@@ -75,6 +84,10 @@ final class SwiftParagraph {
         self.typesetter = typesetter
         self.attributes = attributes
     }
+
+    /// The page language (upstream's <html lang>: the UI locale's primary subtag), which
+    /// Chromium passes to HarfBuzz for language-specific (`locl`) forms.
+    static let language = Mutex<Language?>(nil)
 
     static let enabledByEnvironment = ProcessInfo.processInfo.environment["SEREIN_SWIFT_TEXT"] == "1"
     /// Overrides the environment for the current task (benchmarks and tests that compare paths).
@@ -104,7 +117,8 @@ final class SwiftParagraph {
             attributes.append(a)
             at += segment.length
         }
-        return SwiftParagraph(typesetter: Typesetter(text: styled.string, spans: spans, fallback: SwiftFonts.fallback), attributes: attributes)
+        let typesetter = Typesetter(text: styled.string, spans: spans, fallback: SwiftFonts.fallback, language: language.withLock { $0 })
+        return SwiftParagraph(typesetter: typesetter, attributes: attributes)
     }
 
     func line(_ r: Range<Int>) -> TextLine { .swift(typesetter.line(r), self) }

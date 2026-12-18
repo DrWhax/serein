@@ -140,7 +140,9 @@ public final class Typesetter {
         var glyphs: [Glyph]
     }
 
-    public init(text: String, spans: [TextSpan], direction: BaseDirection = .auto, fallback: FontFallback? = nil) {
+    /// `language`: the text's language (as a page's `lang`), for language-specific forms.
+    public init(text: String, spans: [TextSpan], direction: BaseDirection = .auto, fallback: FontFallback? = nil,
+                language: Language? = nil) {
         let units = Array(text.utf16)
         self.units = units
         self.spans = spans
@@ -209,12 +211,12 @@ public final class Typesetter {
                 let span = spans[spanOf[start]]
                 let rtl = levels.levels[start] & 1 == 1
                 var request = ShapingRequest(scalars: Array(scalars[start..<i]), clusters: Array(offsets[start..<i]),
-                                             script: scriptOf[start], direction: rtl ? .rightToLeft : .leftToRight,
+                                             script: scriptOf[start], language: language, direction: rtl ? .rightToLeft : .leftToRight,
                                              features: span.features)
                 // The neighbouring text, as CoreText and Blink pass it to the shaper.
                 request.preContext = scalars[max(0, start - ShapingBuffer.contextLength)..<start].reversed()
                 request.postContext = Array(scalars[i..<min(scalars.count, i + ShapingBuffer.contextLength)])
-                let plan = Self.plan(font, script: request.script, direction: request.direction, features: span.features)
+                let plan = Self.plan(font, script: request.script, direction: request.direction, language: language, features: span.features)
                 let size = font.renderedSize(span.size)
                 let scale = size / Double(font.unitsPerEm)
                 let shaped = Shaper.shape(plan, request)
@@ -239,6 +241,7 @@ public final class Typesetter {
         let font: ObjectIdentifier
         let script: Script
         let rtl: Bool
+        let language: Language?
         let features: [FontTag: Int]
     }
 
@@ -247,10 +250,12 @@ public final class Typesetter {
     private static let plans = Mutex<[PlanKey: ShapePlan]>([:])
     static let maxCachedPlans = 512
 
-    static func plan(_ font: OpenTypeFont, script: Script, direction: TextDirection, features: [FontTag: Int]) -> ShapePlan {
-        let key = PlanKey(font: ObjectIdentifier(font), script: script, rtl: direction == .rightToLeft, features: features)
+    static func plan(_ font: OpenTypeFont, script: Script, direction: TextDirection, language: Language? = nil,
+                     features: [FontTag: Int]) -> ShapePlan {
+        let key = PlanKey(font: ObjectIdentifier(font), script: script, rtl: direction == .rightToLeft, language: language,
+                          features: features)
         if let p = plans.withLock({ $0[key] }), p.font === font { return p }
-        let p = ShapePlan(font: font, script: script, direction: direction, language: nil, features: features)
+        let p = ShapePlan(font: font, script: script, direction: direction, language: language, features: features)
         plans.withLock { cache in
             if cache.count >= maxCachedPlans { cache.removeAll(keepingCapacity: true) }
             cache[key] = p

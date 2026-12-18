@@ -85,6 +85,7 @@ struct InHouseFixtures: Decodable {
         "item-context.tests",
         "kern-format1.tests",
         "kern-format2.tests",
+        "language-tags.tests",
         "khmer-mark-order.tests",
         "khmer-misc.tests",
         "ligature-id.tests",
@@ -128,7 +129,7 @@ struct InHouseFixtures: Decodable {
     static let exempt: Set<String> = ["kerx-attachment-overflow.ttf"]
 
     static let supportedOptions: Set<String> = ["direction", "script", "features", "bot", "eot", "unicodes-before", "unicodes-after",
-                                                "variations", "cluster-level"]
+                                                "variations", "cluster-level", "language"]
 
     /// --variations=TAG=value,…: user coordinates for the font's instance.
     static func variations(_ c: InHouseFixtures.Case) -> [FontTag: Double]? {
@@ -189,6 +190,7 @@ struct InHouseFixtures: Decodable {
         }
         var r = ShapingRequest(scalars: scalars, clusters: Array(scalars.indices), script: script, direction: direction, features: features)
         if c.options["bot"] != nil { r.beginningOfText = true }
+        if let language = c.options["language"]?.string { r.language = Language(language) }
         // hb-shape's context: before is stored nearest first.
         if let before = c.options["unicodes-before"]?.string {
             guard let b = parse(before) else { return nil }

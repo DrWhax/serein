@@ -21,6 +21,15 @@ struct LangSys: Sendable {
 struct ScriptTable: Sendable {
     let defaultLangSys: LangSys?
     let languages: [FontTag: LangSys]
+
+    /// hb_ot_layout_script_select_language: the first of the language's tags the script has,
+    /// else its `dflt` language system, else the default one.
+    func languageSystem(_ language: Language?) -> LangSys? {
+        for tag in language?.openTypeTags ?? [] {
+            if let l = languages[tag] { return l }
+        }
+        return languages[FontTag("dflt")] ?? defaultLangSys
+    }
 }
 
 struct FeatureRecord: Sendable {

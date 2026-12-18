@@ -66,7 +66,7 @@ struct MapBuilder {
     }
 
     /// hb_ot_map_builder_t::compile.
-    mutating func compile(gsub: LayoutTable?, gpos: LayoutTable?, scriptTags: [FontTag], language: FontTag?,
+    mutating func compile(gsub: LayoutTable?, gpos: LayoutTable?, scriptTags: [FontTag], language: Language?,
                           coordinates: [Double] = []) -> ShapeMap {
         let globalShift: UInt32 = 31
         let globalBit: UInt32 = 1 << globalShift
@@ -84,7 +84,7 @@ struct MapBuilder {
         }
         let langSys: [LangSys?] = (0..<2).map { t in
             guard let table = tables[t], let tag = map.chosenScript[t], let s = table.scripts[tag] else { return nil }
-            return language.flatMap { s.languages[$0] } ?? s.defaultLangSys
+            return s.languageSystem(language)
         }
 
         // Merge duplicate requests (sorted by tag, then registration order).
@@ -289,7 +289,9 @@ struct PlanProperties: Sendable {
     let font: OpenTypeFont
     let script: Script
     let direction: TextDirection
-    let language: FontTag?
+    let language: Language?
+    /// The script tags to look for (hb_ot_tags_from_script_and_language).
+    var scriptTags: [FontTag] { language?.openTypeScriptOverride.map { [$0] } ?? script.openTypeTags }
     /// The script tag GSUB was matched with (hb chosen_script[0]).
     var gsubScript: FontTag?
 
@@ -298,9 +300,9 @@ struct PlanProperties: Sendable {
         let t = FontTag(tag)
         for table in [font.gsub, font.gpos] {
             guard let table else { continue }
-            let tags = script.openTypeTags + ["DFLT", "dflt", "latn"].map { FontTag($0) }
+            let tags = scriptTags + ["DFLT", "dflt", "latn"].map { FontTag($0) }
             guard let chosen = tags.first(where: { table.scripts[$0] != nil }), let s = table.scripts[chosen],
-                  let ls = language.flatMap({ s.languages[$0] }) ?? s.defaultLangSys else { continue }
+                  let ls = s.languageSystem(language) else { continue }
             if ls.features.contains(where: { $0 < table.features.count && table.features[$0].tag == t }) { return true }
         }
         return false
@@ -388,10 +390,10 @@ final class ShapePlan: Sendable {
     let fallbackMarkPositioning: Bool
     let fallbackGlyphClasses: Bool
 
-    init(font: OpenTypeFont, script: Script, direction: TextDirection, language: FontTag?, features: [FontTag: Int]) {
+    init(font: OpenTypeFont, script: Script, direction: TextDirection, language: Language?, features: [FontTag: Int]) {
         self.font = font
         var props = PlanProperties(font: font, script: script, direction: direction, language: language)
-        let tags = script.openTypeTags
+        let tags = props.scriptTags
         props.gsubScript = font.gsub.flatMap { gsub in
             tags.first(where: { gsub.scripts[$0] != nil }) ?? ["DFLT", "dflt", "latn"].map({ FontTag($0) }).first(where: { gsub.scripts[$0] != nil })
         }
@@ -401,7 +403,9 @@ final class ShapePlan: Sendable {
         // (https://github.com/harfbuzz/harfbuzz/issues/1528).
         let scriptShaper = Self.categorize(props)
         applyMorx = font.morx != nil
-        morxFlags = font.morx.map { $0.flags($0.selection(features.sorted(by: { $0.key < $1.key }).map { ($0.key, $0.value) })) } ?? []
+        morxFlags = font.morx.map {
+            $0.flags($0.selection(features.sorted(by: { $0.key < $1.key }).map { ($0.key, $0.value) }), language: language)
+        } ?? []
         let shaper: any ComplexShaper = applyMorx && !(scriptShaper is DefaultShaper) ? DumberShaper() : scriptShaper
         userFeatures = features
 
