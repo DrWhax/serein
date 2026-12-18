@@ -6,7 +6,7 @@
 Writes Packages/SignalCodecs/Tests/TypographyTests/Resources/cff-operators.otf, a name-keyed
 CFF font whose hand-written Type 2 charstrings use every operator the parser supports
 (hints and masks, all line/curve operators, the four flex forms, local and global
-subroutines, arithmetic and storage), and cff-operators.json, each glyph's outline as drawn
+subroutines, arithmetic and storage, seac accented glyphs), and cff-operators.json, each glyph's outline as drawn
 by fontTools' charstring interpreter from the saved file.
 """
 import json
@@ -16,7 +16,7 @@ import sys
 from fontTools.cffLib import CharStrings, GlobalSubrsIndex, SubrsIndex
 from fontTools.fontBuilder import FontBuilder
 from fontTools.misc.psCharStrings import T2CharString
-from fontTools.pens.recordingPen import RecordingPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "Packages", "SignalCodecs", "Tests", "TypographyTests", "Resources")
@@ -108,6 +108,12 @@ GLYPHS = {
     ],
     "open": [ 0, 0, "rmoveto", 100, 100, "rlineto", "endchar" ],
     "lonemove": [ 0, 0, "rmoveto", 100, 100, "rmoveto", 10, 0, 0, 10, "rlineto", "endchar" ],
+    # seac: endchar with base and accent StandardEncoding codes ('A' 65, acute 194), the accent
+    # offset by (adx, ady); with and without a width first.
+    "A": [0, 0, "rmoveto", 300, 700, "rlineto", 300, -700, "rlineto", "endchar"],
+    "acute": [100, 0, "rmoveto", 80, 120, "rlineto", -30, 10, "rlineto", "endchar"],
+    "Aacute": [600, 220, 640, 65, 194, "endchar"],
+    "Abreve": [-20, 30, 65, 194, "endchar"],
 }
 
 # fontTools does not run the arithmetic operators: the oracle for these glyphs is drawn from an
@@ -153,7 +159,7 @@ def main():
     top = font["CFF "].cff.topDictIndex[0]
     oracle = []
     for gid, name in enumerate(font.getGlyphOrder()):
-        pen = RecordingPen()
+        pen = DecomposingRecordingPen(gs)
         if name in EQUIVALENT:
             cs = T2CharString(program=EQUIVALENT[name], private=top.Private, globalSubrs=top.GlobalSubrs)
             cs.draw(pen)

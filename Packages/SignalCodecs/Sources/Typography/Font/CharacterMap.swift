@@ -6,6 +6,8 @@
 //                  idDelta[n] idRangeOffset[n] glyphIdArray[]
 //   format 12   := 12 0:u16 length:u32 language:u32 numGroups:u32
 //                  (startCharCode:u32 endCharCode:u32 startGlyphID:u32){numGroups}
+//   format 13   := as format 12, but every code point of a group maps to its one glyphID
+//                  (many-to-one, as in Apple's LastResort font)
 //   format 14   := 14 length:u32 numVarSelectorRecords:u32 (varSelector:u24 default:Offset32
 //                  nonDefault:Offset32){n}
 //
@@ -20,9 +22,11 @@ struct CharacterMap: Sendable {
     struct Range: Sendable {
         let start: UInt32
         let end: UInt32
-        /// format 4: (c + delta) mod 65536; format 12: startGlyph + (c - start).
+        /// format 4: (c + delta) mod 65536; format 12: startGlyph + (c - start); format 13:
+        /// the glyph `delta` for the whole range.
         let delta: Int
         let modular: Bool
+        var constant = false
     }
 
     private(set) var ranges: [Range] = []
@@ -54,14 +58,14 @@ struct CharacterMap: Sendable {
             }
             let rank: Int
             switch (platform, encoding, format) {
-            case (3, 10, 12), (0, 4, 12), (0, 6, 12): rank = 3
+            case (3, 10, 12), (0, 4, 12), (0, 6, 12), (3, 10, 13), (0, 4, 13), (0, 6, 13): rank = 3
             case (3, 1, 4), (0, 3, 4), (0, _, 4): rank = 2
             case (3, 0, 4): rank = 4  // symbol fonts first (HarfBuzz #1918)
             default: continue
             }
             if rank > (best?.rank ?? 0) { best = (rank, sub) }
         }
-        guard let table = best?.table else { throw t.fail(0, "cmap", .invalid("no Unicode subtable in format 4 or 12")) }
+        guard let table = best?.table else { throw t.fail(0, "cmap", .invalid("no Unicode subtable in format 4, 12 or 13")) }
         if best?.rank == 4 {
             switch fontPage {
             case 0: symbolRemap = .privateUse
@@ -72,6 +76,7 @@ struct CharacterMap: Sendable {
         }
         switch try table.u16(0, "cmap.format") {
         case 4: try parseFormat4(table)
+        case 13: try parseFormat12(table, manyToOne: true)
         default: try parseFormat12(table)
         }
         if let v = variationTable { try parseFormat14(v) }
@@ -102,7 +107,7 @@ struct CharacterMap: Sendable {
         ranges.sort { $0.start < $1.start }
     }
 
-    private mutating func parseFormat12(_ t: FontData) throws(ParseFailure) {
+    private mutating func parseFormat12(_ t: FontData, manyToOne: Bool = false) throws(ParseFailure) {
         let groups = Int(try t.u32(12, "cmap12.numGroups"))
         guard groups <= Self.maxGroups else { throw t.fail(12, "cmap12.numGroups", .limitExceeded("\(groups) groups")) }
         var c = try t.cursor(at: 16, "cmap12.groups")
@@ -111,7 +116,11 @@ struct CharacterMap: Sendable {
             let end = try c.u32be("cmap12.endCharCode")
             let glyph = try c.u32be("cmap12.startGlyphID")
             guard start <= end, end <= 0x10FFFF else { continue }
-            ranges.append(Range(start: start, end: end, delta: Int(glyph) - Int(start), modular: false))
+            if manyToOne {
+                ranges.append(Range(start: start, end: end, delta: Int(glyph), modular: false, constant: true))
+            } else {
+                ranges.append(Range(start: start, end: end, delta: Int(glyph) - Int(start), modular: false))
+            }
         }
         ranges.sort { $0.start < $1.start }
     }
@@ -173,7 +182,7 @@ struct CharacterMap: Sendable {
             } else if c > r.end {
                 lo = mid + 1
             } else {
-                let g = Int(c) + r.delta
+                let g = r.constant ? r.delta : Int(c) + r.delta
                 if r.modular { return UInt16(truncatingIfNeeded: g) }
                 return g > 0 && g <= 0xFFFF ? UInt16(g) : 0
             }

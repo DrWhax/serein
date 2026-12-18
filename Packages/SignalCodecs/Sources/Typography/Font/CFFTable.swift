@@ -28,8 +28,10 @@
 // CJK on Linux are CFF. Charstrings run in a bounded interpreter: an argument stack of 48,
 // subroutine nesting of 10, an operation budget and a point budget per glyph. Hints are
 // skipped (only their count matters, for hintmask lengths); widths come from hmtx. `seac`
-// (accented glyphs built from Standard Encoding names) is deprecated in OpenType and drawn as
-// the base outline only.
+// (endchar with four more arguments: an accented glyph from a base and an accent named by
+// Standard Encoding codes) draws both glyphs, found through the charset, once deep:
+//   charset   := 0 sid:u16{nGlyphs-1} | 1 (first:u16 nLeft:u8){…} | 2 (first:u16 nLeft:u16){…}
+//                (offsets 0–2 in the Top DICT, key 15, name the predefined charsets)
 
 import CodecCore
 
@@ -44,6 +46,9 @@ struct CFFTable: Sendable {
     let isCFF2: Bool
     let variationStore: ItemVariationStore?
     let vsIndexes: [Int]
+    /// The CFF table and the Top DICT's charset offset, for seac's glyph lookups (CFF1).
+    let data: FontData
+    let charsetOffset: Int
 
     static let maxStack = 48
     static let maxStackCFF2 = 513
@@ -64,6 +69,7 @@ struct CFFTable: Sendable {
         isCFF2 = false
         variationStore = nil
         vsIndexes = []
+        data = cff
         let headerSize = Int(try cff.u8(2, "CFF.hdrSize"))
         guard headerSize >= 4 else { throw cff.fail(2, "CFF.hdrSize", .invalid("\(headerSize)")) }
         let names = try CFFIndex(cff, at: headerSize, "CFF.nameINDEX")
@@ -80,6 +86,7 @@ struct CFFTable: Sendable {
             throw cff.fail(0, "CFF.topDict", .invalid("no CharStrings"))
         }
         charStrings = try CFFIndex(cff, at: charStringsOffset, "CFF.CharStrings")
+        charsetOffset = top.values[15]?.first.flatMap { $0 >= 0 && $0 < Double(cff.count) ? Int($0) : nil } ?? 0
 
         if top.values[1230] != nil {
             // CID-keyed: an FDArray of Font DICTs, each with its own Private DICT.
@@ -106,6 +113,8 @@ struct CFFTable: Sendable {
 
     private init(cff2 cff: FontData, numGlyphs: Int) throws(ParseFailure) {
         isCFF2 = true
+        data = cff
+        charsetOffset = 0
         let headerSize = Int(try cff.u8(2, "CFF2.headerSize"))
         let topLength = Int(try cff.u16(3, "CFF2.topDictLength"))
         guard headerSize >= 5 else { throw cff.fail(2, "CFF2.headerSize", .invalid("\(headerSize)")) }
@@ -203,6 +212,10 @@ struct CFFTable: Sendable {
     /// The glyph's outline; for CFF2, blended with `scalars` (the variation store's region
     /// scalars at an instance: empty for the default).
     func outline(_ glyph: UInt16, scalars: [Float] = []) throws(ParseFailure) -> GlyphOutline {
+        try outline(glyph, scalars: scalars, inSeac: false)
+    }
+
+    private func outline(_ glyph: UInt16, scalars: [Float], inSeac: Bool) throws(ParseFailure) -> GlyphOutline {
         let g = Int(glyph)
         guard g < charStrings.count else { return .empty }
         let fd = fdSelect.map { g < $0.count ? Int($0[g]) : 0 } ?? 0
@@ -213,8 +226,66 @@ struct CFFTable: Sendable {
         }
         try machine.run(charStrings.item(g, "CFF.CharString"), depth: 0)
         machine.closeContour()
-        return GlyphOutline(contours: machine.contours)
+        guard let seac = machine.seac, !isCFF2 else { return GlyphOutline(contours: machine.contours) }
+        // process_seac: the base, then the accent moved by (adx, ady); not inside another seac.
+        let base = standardGlyph(seac.base), accent = standardGlyph(seac.accent)
+        guard !inSeac, base != 0, accent != 0 else { throw data.fail(0, "CFF.seac", .invalid("glyph \(glyph)")) }
+        var contours = machine.contours
+        contours += try outline(UInt16(base), scalars: scalars, inSeac: true).contours
+        for contour in try outline(UInt16(accent), scalars: scalars, inSeac: true).contours {
+            contours.append(contour.map { GlyphPoint(x: $0.x + seac.dx, y: $0.y + seac.dy, onCurve: $0.onCurve, cubic: $0.cubic) })
+        }
+        return GlyphOutline(contours: contours)
     }
+
+    /// The Standard Encoding code's glyph (std_code_to_glyph): its standard string's glyph by
+    /// the charset; with the predefined ISOAdobe charset glyph and SID agree. 0: none.
+    func standardGlyph(_ code: Int) -> Int {
+        guard code >= 0, code < Self.standardEncoding.count else { return 0 }
+        let sid = Int(Self.standardEncoding[code])
+        guard sid != 0 else { return 0 }
+        switch charsetOffset {
+        case 0: return code <= 228 ? sid : 0
+        case 1, 2: return 0
+        default: break
+        }
+        let n = charStrings.count
+        let at = charsetOffset
+        guard let format = try? data.u8(at, "CFF.charset.format") else { return 0 }
+        switch format {
+        case 0:
+            for glyph in 1..<max(n, 1) {
+                guard let s = try? data.u16(at + 1 + (glyph - 1) * 2, "CFF.charset.sid") else { return 0 }
+                if Int(s) == sid { return glyph }
+            }
+        case 1, 2:
+            var glyph = 1
+            var p = at + 1
+            while glyph < n {
+                guard let first = try? Int(data.u16(p, "CFF.charset.first")),
+                      let left = try? (format == 1 ? Int(data.u8(p + 2, "CFF.charset.nLeft")) : Int(data.u16(p + 2, "CFF.charset.nLeft")))
+                else { return 0 }
+                if first <= sid && sid <= first + left { return glyph + (sid - first) }
+                glyph += left + 1
+                p += format == 1 ? 3 : 4
+            }
+        default:
+            break
+        }
+        return 0
+    }
+
+    /// standard_encoding_to_sid: Standard Encoding code → standard string ID.
+    static let standardEncoding: [UInt8] = [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+        33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64,
+        65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 0, 111, 112, 113, 114, 0, 115, 116, 117, 118, 119, 120, 121, 122, 0, 123,
+        0, 124, 125, 126, 127, 128, 129, 130, 131, 0, 132, 133, 0, 134, 135, 136, 137, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 138, 0, 139, 0, 0, 0, 0, 140, 141, 142, 143, 0, 0, 0, 0, 0, 144, 0, 0, 0, 145, 0, 0, 146, 147, 148, 149, 0, 0, 0, 0,
+    ]
 }
 
 /// A CFF INDEX, read on demand (CharStrings INDEXes of CJK fonts hold tens of thousands).
@@ -403,6 +474,8 @@ struct CharStringMachine {
     var operations = 0
     var finished = false
     var transient = [Double](repeating: 0, count: 32)
+    /// endchar's seac arguments: the accent's offset and the base and accent codes.
+    var seac: (dx: Double, dy: Double, base: Int, accent: Int)?
 
     init(globalSubrs: CFFIndex, localSubrs: CFFIndex) {
         self.globalSubrs = globalSubrs
@@ -618,8 +691,14 @@ struct CharStringMachine {
                 try run(subrs.item(index, "CFF.Subr"), depth: depth + 1)
             case 11:  // return
                 return
-            case 14:  // endchar (4 more arguments: seac, base drawn only)
-                dropWidth(if: stack.count == 1 || stack.count == 5)
+            case 14:  // endchar; with four more arguments, seac (an accented glyph)
+                dropWidth(if: stack.count & 1 == 1)
+                if stack.count >= 4 {
+                    let n = stack.count
+                    // to_int truncates; codes outside Standard Encoding find no glyph.
+                    func code(_ v: Double) -> Int { v.isFinite && abs(v) < 65536 ? Int(v) : -1 }
+                    seac = (stack[n - 4], stack[n - 3], code(stack[n - 2]), code(stack[n - 1]))
+                }
                 stack.removeAll(keepingCapacity: true)
                 closeContour()
                 finished = true

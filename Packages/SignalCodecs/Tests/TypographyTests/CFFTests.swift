@@ -188,6 +188,18 @@ struct PathShape: Equatable, CustomStringConvertible {
         }
     }
 
+    /// Apple's LastResort: a CFF font whose only cmap is format 13 (many-to-one ranges); every
+    /// code point maps to its template glyph, as fontTools reads it.
+    @Test func lastResortReadsCmapFormat13() throws {
+        let path = "/System/Library/Fonts/LastResort.otf"
+        guard let data = FileManager.default.contents(atPath: path) else { return }
+        let font = try OpenTypeFont(bytes: [UInt8](data))
+        for c: UInt32 in [0x41, 0x5A, 0x3B1, 0x5D0, 0xE01, 0x4E00, 0x1F600, 0xE000, 0x2FFFF, 0x10FFFD] {
+            #expect(font.glyph(for: Unicode.Scalar(c)!) == 4, "U+\(String(c, radix: 16))")
+        }
+        #expect(try !font.outline(4).contours.isEmpty)
+    }
+
     /// Broken tables throw (or draw something); they never trap or run away.
     @Test func malformedTablesAreRejected() throws {
         let original = [UInt8](try Self.resource("cff-operators", "otf"))
