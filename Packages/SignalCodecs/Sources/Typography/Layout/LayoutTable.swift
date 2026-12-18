@@ -272,6 +272,8 @@ struct Lookup: Sendable {
     let digest: GlyphDigest
     /// Each subtable's first coverage, so a walk reads its enum payload only on a match.
     let coverages: [Coverage?]
+    /// Each subtable's coverage digest (all glyphs without one), checked before the coverage.
+    let subtableDigests: [GlyphDigest]
 
     init(type: Int, flag: Flag, markFilteringSet: Int, subtables: [Subtable]) {
         self.type = type
@@ -279,6 +281,7 @@ struct Lookup: Sendable {
         self.markFilteringSet = markFilteringSet
         self.subtables = subtables
         coverages = subtables.map(\.firstCoverage)
+        subtableDigests = coverages.map { $0?.digest ?? .all }
         var d = GlyphDigest()
         for s in subtables {
             guard let c = s.firstCoverage else {

@@ -8,6 +8,51 @@ import Testing
 @testable import Typography
 
 @Suite struct TypesetterTests {
+    /// Word-by-word shaping (the word cache) gives the whole run's glyphs wherever a plan says
+    /// it separates at spaces. Inter does not: a `calt` chain rule has the space in its
+    /// backtrack (three glyphs back), so its words depend on the previous word.
+    @Test func wordShapingMatchesWholeRuns() throws {
+        let inter = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../SignalUI/Sources/SignalUI/Resources/Fonts/Inter-Regular.ttf").standardized.path
+        let paths = [inter, "/System/Library/Fonts/SFNS.ttf", "/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/Times.ttc",
+                     "/System/Library/Fonts/Supplemental/Georgia.ttf", "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                     "/System/Library/Fonts/Supplemental/Zapfino.ttf", "/System/Library/Fonts/Supplemental/Hoefler Text.ttc"]
+        let texts = ["Hello world, office affinity — \"fi\" fl ffi 1/2 3⁄4 ->  => != www  T. Va AV To",
+                     "Привет, как дела?  Ελληνικά κείμενα", "東京 で 会いましょう 。 明日", "a  b   c ﬁ é é ñ ǅ x"]
+        var separable: [String: Bool] = [:]
+        for path in paths {
+            guard let data = FileManager.default.contents(atPath: path) else { continue }
+            let font = try OpenTypeFont(bytes: [UInt8](data))
+            for features: [FontTag: Int] in [[:], [FontTag("liga"): 0], [FontTag("smcp"): 1, FontTag("onum"): 1]] {
+                for script in [Script.latn, .cyrl, .hani] {
+                    let plan = Typesetter.plan(font, script: script, direction: .leftToRight, features: features)
+                    if features.isEmpty && script == .latn { separable[(path as NSString).lastPathComponent] = plan.separatesAtSpaces }
+                    guard plan.separatesAtSpaces else { continue }
+                    for text in texts {
+                        let scalars = Array(text.unicodeScalars)
+                        var offsets: [Int] = []
+                        var at = 0
+                        for s in scalars { offsets.append(at); at += UTF16.width(s) }
+                        let request = ShapingRequest(scalars: scalars, clusters: offsets, script: script, features: features)
+                        #expect(Typesetter.shapeWords(plan, request) == Shaper.shape(plan, request), "\(path) \(features) \(text)")
+                        // Again, from the cache.
+                        #expect(Typesetter.shapeWords(plan, request) == Shaper.shape(plan, request), "\(path) \(features) \(text)")
+                    }
+                }
+            }
+        }
+        #expect(separable["Inter-Regular.ttf"] == false)
+        #expect(separable["Georgia.ttf"] != false && separable["Hiragino Sans GB.ttc"] != false)
+    }
+
+    /// The hard-coded Default_Ignorable_Code_Point set agrees with the stdlib's Unicode data.
+    @Test func defaultIgnorablesMatchTheStdlib() {
+        for v in UInt32(0)...0x10FFFF {
+            guard let s = Unicode.Scalar(v) else { continue }
+            #expect(Typesetter.isDefaultIgnorable(v) == s.properties.isDefaultIgnorableCodePoint, "U+\(String(v, radix: 16))")
+        }
+    }
+
     static func ctFont(_ name: String, size: Double) throws -> CTFont {
         let data = try Data(contentsOf: Fonts.directory.appendingPathComponent(name)) as CFData
         let descriptor = try #require(CTFontManagerCreateFontDescriptorFromData(data))

@@ -391,6 +391,9 @@ final class ShapePlan: Sendable {
     let adjustMarkPositioningWhenZeroing: Bool
     let fallbackMarkPositioning: Bool
     let fallbackGlyphClasses: Bool
+    /// Text split after spaces shapes as the whole (WordSeparation.swift): words can be cached.
+    var separatesAtSpaces: Bool { wordSeparationBlocker == nil }
+    let wordSeparationBlocker: String?
 
     init(font: OpenTypeFont, script: Script, direction: TextDirection, language: Language?, features: [FontTag: Int]) {
         self.font = font
@@ -482,6 +485,9 @@ final class ShapePlan: Sendable {
         fallbackMarkPositioning = adjust && scriptShaper.fallbackPosition
         // Apple Color Emoji's morx sequences expect no mark adjustment (harfbuzz#2967).
         adjustMarkPositioningWhenZeroing = applyMorx ? false : adjust
+        wordSeparationBlocker = Self.wordSeparationBlocker(font: font, map: map, direction: direction, shaper: shaper, applyMorx: applyMorx,
+                                                           applyKerx: applyKerx, applyKern: applyKern,
+                                                           fallbackGlyphClasses: fallbackGlyphClasses)
         self.shaper = shaper.compiled(PlanInfo(font: font, props: props, map: map, hasGPOSMark: hasGPOSMark))
     }
 
@@ -542,25 +548,37 @@ final class ShapePlan: Sendable {
             return
         }
         var i = 0
+        buffer.refreshGlyphDigest()
         for stage in map.stages[0] {
             while i < stage.lastLookup && i < map.lookups[0].count {
                 if let c = lookupContext(table: gsub, map.lookups[0][i], positioning: false) { buffer.applySubstitution(c) }
                 i += 1
             }
-            stage.pause?(self, &buffer)
+            if let pause = stage.pause {
+                buffer.glyphDigest = nil
+                pause(self, &buffer)
+                buffer.refreshGlyphDigest()
+            }
         }
+        buffer.glyphDigest = nil
     }
 
     func position(_ buffer: inout ShapingBuffer) {
         guard let gpos = font.gpos else { return }
         buffer.layoutVariations = font.layoutVariations
         var i = 0
+        buffer.refreshGlyphDigest()
         for stage in map.stages[1] {
             while i < stage.lastLookup && i < map.lookups[1].count {
                 if let c = lookupContext(table: gpos, map.lookups[1][i], positioning: true) { buffer.applyPositioning(c) }
                 i += 1
             }
-            stage.pause?(self, &buffer)
+            if let pause = stage.pause {
+                buffer.glyphDigest = nil
+                pause(self, &buffer)
+                buffer.refreshGlyphDigest()
+            }
         }
+        buffer.glyphDigest = nil
     }
 }

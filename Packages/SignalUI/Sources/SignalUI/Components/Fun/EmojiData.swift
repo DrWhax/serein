@@ -35,6 +35,10 @@ public final class EmojiData: Sendable {
     let categories: [EmojiCategory: [String]]
     let emojis: [String: Info]
     let parents: [String: String]
+    /// Bit per scalar below U+20000: whether some emoji or variant starts with it. Text in other
+    /// scripts is turned away without hashing the grapheme (`isEmoji` runs per character).
+    private let leading: [UInt64]
+    private static let leadingLimit: UInt32 = 0x20000
 
     init(file: File) {
         var c: [EmojiCategory: [String]] = [:]
@@ -42,6 +46,12 @@ public final class EmojiData: Sendable {
         categories = c
         emojis = file.emojis
         parents = file.parents
+        var bits = [UInt64](repeating: 0, count: Int(Self.leadingLimit / 64))
+        for key in Array(file.emojis.keys) + Array(file.parents.keys) {
+            guard let v = key.unicodeScalars.first?.value, v < Self.leadingLimit else { continue }
+            bits[Int(v / 64)] |= 1 << UInt64(v % 64)
+        }
+        leading = bits
     }
 
     public static let shared: EmojiData = {
@@ -65,7 +75,11 @@ public final class EmojiData: Sendable {
     }
 
     /// `Emoji.isEmoji`: `isParent || isSkinToneVariant`.
-    public func isEmoji(_ s: String) -> Bool { emojis[s] != nil || parents[s] != nil }
+    public func isEmoji(_ s: String) -> Bool {
+        guard let v = s.unicodeScalars.first?.value else { return false }
+        if v < Self.leadingLimit, leading[Int(v / 64)] & (1 << UInt64(v % 64)) == 0 { return false }
+        return emojis[s] != nil || parents[s] != nil
+    }
 
     public func hasSkinTones(_ parent: String) -> Bool { emojis[parent]?.skinTones != nil }
 

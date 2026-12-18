@@ -199,6 +199,16 @@ struct ShapingBuffer {
     /// Code points before and after the buffer, nearest first.
     var preContext: [UInt32] = []
     var postContext: [UInt32] = []
+    /// While a plan runs its GSUB or GPOS lookups: a superset of the glyphs in the buffer, so a
+    /// lookup that cannot match any is skipped whole (HarfBuzz's buffer digest). Lookups add
+    /// the glyphs they write; nil (no skipping) outside those loops.
+    var glyphDigest: GlyphDigest?
+
+    mutating func refreshGlyphDigest() {
+        var d = GlyphDigest()
+        for it in items { d.insert(it.glyph) }
+        glyphDigest = d
+    }
 
     init(font: OpenTypeFont, direction: TextDirection, inputLength: Int) {
         self.font = font
@@ -414,6 +424,7 @@ struct ShapingBuffer {
 
     mutating func applySubstitution(_ c: LookupContext) {
         let lookup = c.lookup
+        if let d = glyphDigest, !lookup.digest.mayIntersect(d) { return }
         if lookup.type == 8 {
             var i = items.count - 1
             while i >= 0, opsLeft > 0 {
@@ -441,7 +452,7 @@ struct ShapingBuffer {
     mutating func substitute(_ c: LookupContext, at i: Int, depth: Int) -> Int? {
         let g = items[i].glyph
         for k in c.lookup.coverages.indices {
-            guard let ci = c.lookup.coverages[k]?.index(g) else { continue }
+            guard c.lookup.subtableDigests[k].mayHave(g), let ci = c.lookup.coverages[k]?.index(g) else { continue }
             switch c.lookup.subtables[k] {
             case .singleDelta(_, let delta):
                 replace(i, with: UInt16(truncatingIfNeeded: Int(g) + delta))
@@ -533,6 +544,7 @@ struct ShapingBuffer {
 
     mutating func replace(_ i: Int, with glyph: UInt16) {
         items[i].glyph = glyph
+        glyphDigest?.insert(glyph)
         setGlyphClass(i)
     }
 
@@ -555,6 +567,7 @@ struct ShapingBuffer {
             var it = base
             if base.ligatureID == 0 { it.setMarkLigatureProperties(id: 0, component: k) }
             it.glyph = g
+            glyphDigest?.insert(g)
             out.append(it)
         }
         items.replaceSubrange(i...i, with: out)
@@ -586,6 +599,7 @@ struct ShapingBuffer {
             if items[first].generalCategory == .nonspacingMark { items[first].generalCategory = .otherLetter }
         }
         items[first].glyph = glyph
+        glyphDigest?.insert(glyph)
         setGlyphClass(first, guess: guess, ligature: true)
 
         var idx = first + 1
@@ -727,6 +741,7 @@ struct ShapingBuffer {
 
     mutating func applyPositioning(_ c: LookupContext) {
         let lookup = c.lookup
+        if let d = glyphDigest, !lookup.digest.mayIntersect(d) { return }
         var i = 0
         while i < items.count, opsLeft > 0 {
             opsLeft -= 1
@@ -774,7 +789,7 @@ struct ShapingBuffer {
         let lookup = c.lookup
         let g = items[i].glyph
         for k in lookup.coverages.indices {
-            guard let ci = lookup.coverages[k]?.index(g) else { continue }
+            guard lookup.subtableDigests[k].mayHave(g), let ci = lookup.coverages[k]?.index(g) else { continue }
             let sub = lookup.subtables[k]
             switch sub {
             case .singlePosOne(_, let v):

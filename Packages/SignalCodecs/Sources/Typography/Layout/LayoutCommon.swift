@@ -49,6 +49,11 @@ struct GlyphDigest: Sendable, Equatable {
         masks.2 |= o.masks.2
     }
 
+    /// Whether some glyph may be in both (hb_set_digest_t::may_intersect).
+    @inline(__always) func mayIntersect(_ o: GlyphDigest) -> Bool {
+        masks.0 & o.masks.0 != 0 && masks.1 & o.masks.1 != 0 && masks.2 & o.masks.2 != 0
+    }
+
     @inline(__always) func mayHave(_ g: UInt16) -> Bool {
         masks.0 & (1 << UInt64((g >> Self.shifts.0) & 63)) != 0
             && masks.1 & (1 << UInt64((g >> Self.shifts.1) & 63)) != 0
@@ -138,17 +143,29 @@ final class Coverage: Sendable {
 }
 
 struct ClassDef: Sendable {
-    private var map: [UInt16: UInt16] = [:]
+    /// Sorted, disjoint runs of glyphs with one non-zero class each (binary search; class 0
+    /// for any glyph outside them).
+    private var starts: [UInt16] = []
+    private var ends: [UInt16] = []
+    private var classes: [UInt16] = []
 
     init() {}
 
     init(_ t: FontData) throws(ParseFailure) {
+        var runs: [(start: UInt16, end: UInt16, cls: UInt16)] = []
         switch try t.u16(0, "ClassDef.format") {
         case 1:
             let start = Int(try t.u16(2, "ClassDef.startGlyphID"))
             let n = Int(try t.u16(4, "ClassDef.glyphCount"))
-            let classes = try t.u16Array(6, count: n, "ClassDef.classValueArray")
-            for (i, c) in classes.enumerated() where c != 0 && start + i <= 0xFFFF { map[UInt16(start + i)] = c }
+            let values = try t.u16Array(6, count: n, "ClassDef.classValueArray")
+            for (i, c) in values.enumerated() where c != 0 && start + i <= 0xFFFF {
+                let g = UInt16(start + i)
+                if let last = runs.last, last.cls == c, last.end &+ 1 == g, last.end != 0xFFFF {
+                    runs[runs.count - 1].end = g
+                } else {
+                    runs.append((g, g, c))
+                }
+            }
         case 2:
             let n = Int(try t.u16(2, "ClassDef.classRangeCount"))
             var c = try t.cursor(at: 4, "ClassDef.ranges")
@@ -157,14 +174,44 @@ struct ClassDef: Sendable {
                 let end = try c.u16be("ClassRangeRecord.endGlyphID")
                 let cls = try c.u16be("ClassRangeRecord.class")
                 guard start <= end, cls != 0 else { continue }
-                for g in start...end { map[g] = cls }
+                runs.append((start, end, cls))
             }
         case let f:
             throw t.fail(0, "ClassDef.format", .invalid("\(f)"))
         }
+        // Overlapping ranges: a later range overrode an earlier one's glyphs (the dictionary
+        // this replaces); keep that by clipping earlier runs.
+        runs = Self.resolveOverlaps(runs)
+        starts = runs.map(\.start)
+        ends = runs.map(\.end)
+        classes = runs.map(\.cls)
     }
 
-    func callAsFunction(_ glyph: UInt16) -> UInt16 { map[glyph] ?? 0 }
+    /// Disjoint sorted runs where, for each glyph, the last run listing it wins.
+    private static func resolveOverlaps(_ runs: [(start: UInt16, end: UInt16, cls: UInt16)]) -> [(start: UInt16, end: UInt16, cls: UInt16)] {
+        let sorted = runs.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
+        var disjoint = true
+        for i in sorted.indices.dropFirst() where sorted[i].element.start <= sorted[i - 1].element.end { disjoint = false }
+        if disjoint { return sorted.map(\.element) }
+        // Rare: paint glyph by glyph in listing order.
+        var map: [UInt16: UInt16] = [:]
+        for r in runs { for g in r.start...r.end { map[g] = r.cls } }
+        var out: [(start: UInt16, end: UInt16, cls: UInt16)] = []
+        for g in map.keys.sorted() {
+            let c = map[g]!
+            if let last = out.last, last.cls == c, last.end &+ 1 == g, last.end != 0xFFFF { out[out.count - 1].end = g } else { out.append((g, g, c)) }
+        }
+        return out
+    }
+
+    func callAsFunction(_ glyph: UInt16) -> UInt16 {
+        var lo = 0, hi = starts.count - 1
+        while lo <= hi {
+            let mid = (lo + hi) >> 1
+            if glyph < starts[mid] { hi = mid - 1 } else if glyph > ends[mid] { lo = mid + 1 } else { return classes[mid] }
+        }
+        return 0
+    }
 }
 
 /// GDEF glyph classes.

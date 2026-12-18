@@ -77,24 +77,39 @@ public struct CSSTextStyle: Sendable, Hashable {
         AxoFonts.register()
         // A per-thread cache: CTFonts with cascade lists are costly to create, and CTFont is
         // not Sendable, so it cannot sit in a shared cache.
-        let key = "\(fontName)|\(size)|\(variationWeight.map { "\($0)" } ?? "")|\(letterSpacing != 0)|"
-            + features.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",") + "|" + cascade.joined(separator: ",")
+        let key = CTFontKey(fontName: fontName, size: size, variationWeight: variationWeight, tracked: letterSpacing != 0,
+                            features: features, cascade: cascade)
         let thread = Thread.current.threadDictionary
-        let cache: NSMutableDictionary
-        if let c = thread[Self.ctFontCacheKey] as? NSMutableDictionary {
+        let cache: CTFontCache
+        if let c = thread[Self.ctFontCacheKey] as? CTFontCache {
             cache = c
         } else {
-            cache = NSMutableDictionary()
+            cache = CTFontCache()
             thread[Self.ctFontCacheKey] = cache
         }
-        if let v = cache[key], CFGetTypeID(v as CFTypeRef) == CTFontGetTypeID() { return v as! CTFont }
+        if let f = cache.fonts[key] { return f }
         let f = makeCTFont()
-        if cache.count >= 512 { cache.removeAllObjects() }
-        cache[key] = f
+        if cache.fonts.count >= 512 { cache.fonts.removeAll(keepingCapacity: true) }
+        cache.fonts[key] = f
         return f
     }
 
     private static let ctFontCacheKey = "SignalUI.CSSTextStyle.ctFonts"
+
+    /// What `makeCTFont` reads.
+    private struct CTFontKey: Hashable {
+        let fontName: String
+        let size: CGFloat
+        let variationWeight: Double?
+        let tracked: Bool
+        let features: [String: Int]
+        let cascade: [String]
+    }
+
+    /// One thread's fonts (in its threadDictionary; CTFont is not Sendable).
+    private final class CTFontCache {
+        var fonts: [CTFontKey: CTFont] = [:]
+    }
 
     private func makeCTFont() -> CTFont {
         var attributes: [CFString: Any] = [kCTFontNameAttribute: fontName]
@@ -442,13 +457,17 @@ struct CSSTextLayout {
         let string = piece.string
         guard string.unicodeScalars.contains(where: { isMark($0) }) else { return }
         let covered = characterSet(font)
+        // The CSS stack after the font, with coverage: built once, on the first uncovered cluster.
+        var fallbacks: [(font: CTFont, covered: CharacterSet)]?
         var location = 0
         for ch in string {
             let n = ch.utf16.count
             defer { location += n }
             guard ch.unicodeScalars.contains(where: { isMark($0) }), !isEmoji(ch),
                   !ch.unicodeScalars.allSatisfy({ covered.contains($0) }) else { continue }
-            guard let replacement = fallbackFonts(for: font).first(where: { f in ch.unicodeScalars.allSatisfy { characterSet(f).contains($0) } }) else { continue }
+            let stack = fallbacks ?? fallbackFonts(for: font).map { ($0, characterSet($0)) }
+            fallbacks = stack
+            guard let replacement = stack.first(where: { f in ch.unicodeScalars.allSatisfy { f.covered.contains($0) } })?.font else { continue }
             piece.set(NSAttributedString.Key(kCTFontAttributeName as String), replacement, location..<(location + n))
         }
     }

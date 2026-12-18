@@ -223,7 +223,7 @@ public final class Typesetter {
                 let plan = Self.plan(font, script: request.script, direction: request.direction, language: language, features: span.features)
                 let size = font.renderedSize(span.size)
                 let scale = size / Double(font.unitsPerEm)
-                let shaped = Shaper.shape(plan, request)
+                let shaped = plan.separatesAtSpaces && !request.beginningOfText ? Self.shapeWords(plan, request) : Shaper.shape(plan, request)
                 let unitEnd = i < offsets.count ? offsets[i] : n
                 let glyphs = shaped.map { g -> Glyph in
                     // Line and paragraph separators take no space (CoreText, Blink).
@@ -267,9 +267,80 @@ public final class Typesetter {
         return p
     }
 
+    struct WordKey: Hashable {
+        let plan: ObjectIdentifier
+        let scalars: [UInt32]
+    }
+
+    /// Shaped words shared by all typesetters (Blink's ShapeCache), with cluster values from 0.
+    /// An entry keeps its plan alive, so the plan's identity is not reused while it is cached.
+    private static let words = Mutex<[WordKey: (plan: ShapePlan, glyphs: [ShapedGlyph])]>([:])
+    static let maxCachedWords = 8192
+    static let maxCachedWordLength = 64
+
+    /// Shapes `request` (for a plan that `separatesAtSpaces`) word by word: split after each
+    /// run of spaces where the next scalar starts a cluster, each word from the cache or shaped
+    /// alone. The default shaper reads no context, so words are cached without it.
+    static func shapeWords(_ plan: ShapePlan, _ request: ShapingRequest) -> [ShapedGlyph] {
+        let scalars = request.scalars
+        var out: [ShapedGlyph] = []
+        out.reserveCapacity(scalars.count)
+        var a = 0
+        while a < scalars.count {
+            var b = a + 1
+            while b < scalars.count && !(scalars[b - 1].value == 0x20 && startsWord(scalars[b])) { b += 1 }
+            let base = request.clusters[a]
+            let key = WordKey(plan: ObjectIdentifier(plan), scalars: scalars[a..<b].map(\.value))
+            let glyphs: [ShapedGlyph]
+            if let hit = words.withLock({ $0[key] }), hit.plan === plan {
+                glyphs = hit.glyphs
+            } else {
+                var word = request
+                word.scalars = Array(scalars[a..<b])
+                word.clusters = request.clusters[a..<b].map { $0 - base }
+                word.preContext = []
+                word.postContext = []
+                glyphs = Shaper.shape(plan, word)
+                if b - a <= maxCachedWordLength {
+                    words.withLock { cache in
+                        if cache.count >= maxCachedWords { cache.removeAll(keepingCapacity: true) }
+                        cache[key] = (plan, glyphs)
+                    }
+                }
+            }
+            for var g in glyphs {
+                g.cluster += base
+                out.append(g)
+            }
+            a = b
+        }
+        return out
+    }
+
+    /// A scalar the shaper never makes a continuation (hb_set_unicode_props: ASCII and letters),
+    /// so a word split before it starts a new cluster.
+    static func startsWord(_ s: Unicode.Scalar) -> Bool {
+        if s.value < 0x80 { return s.value != 0x20 }
+        return switch s.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .otherLetter: true
+        default: false
+        }
+    }
+
     public static func isIgnorable(_ s: Unicode.Scalar) -> Bool {
-        s.properties.isDefaultIgnorableCodePoint || s.value == 0x20E3 || (0xFE00...0xFE0F).contains(s.value)
-            || (0xE0100...0xE01EF).contains(s.value)
+        isDefaultIgnorable(s.value) || s.value == 0x20E3
+    }
+
+    /// Default_Ignorable_Code_Point (DerivedCoreProperties; a stable set), without the stdlib's
+    /// property lookup: this runs per cluster. Checked against the stdlib in TypesetterTests.
+    static func isDefaultIgnorable(_ v: UInt32) -> Bool {
+        if v < 0xAD { return false }
+        return switch v {
+        case 0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B...0x180F, 0x200B...0x200F,
+             0x202A...0x202E, 0x2060...0x206F, 0x3164, 0xFE00...0xFE0F, 0xFEFF, 0xFFA0, 0xFFF0...0xFFF8,
+             0x1BCA0...0x1BCA3, 0x1D173...0x1D17A, 0xE0000...0xE0FFF: true
+        default: false
+        }
     }
 
     static func wantsEmoji(_ cluster: [Unicode.Scalar]) -> Bool {
@@ -282,6 +353,12 @@ public final class Typesetter {
     }
 
     static func chooseFont(_ cluster: [Unicode.Scalar], _ fonts: [OpenTypeFont], _ script: Script, _ fallback: FontFallback?) -> OpenTypeFont? {
+        // Most clusters: one visible scalar below the emoji planes. Not emoji (wantsEmoji needs a
+        // joiner, VS16, keycap or a scalar from U+1F000), so the first font that has it.
+        if cluster.count == 1, let s = cluster.first, s.value < 0x1F000, s.value != 0x0A, s.value != 0x0D, s.value != 0x09,
+           !isIgnorable(s), let f = fonts.first(where: { $0.hasGlyph(for: s) }) {
+            return f
+        }
         let needed = cluster.filter { !isIgnorable($0) && $0.value != 0x0A && $0.value != 0x0D && $0.value != 0x09 }
         func covers(_ f: OpenTypeFont) -> Bool { needed.allSatisfy { f.hasGlyph(for: $0) } }
         let emoji = wantsEmoji(cluster)
@@ -312,29 +389,37 @@ public final class Typesetter {
     private func applySpacing() {
         for ii in items.indices {
             let span = spans[items[ii].span]
-            // Each cluster's total advance (logical start offset).
-            var clusterAdvance: [Int: Double] = [:]
-            for g in items[ii].glyphs { clusterAdvance[g.cluster, default: 0] += g.advance }
-            let starts = clusterAdvance.keys.sorted()
-            var extra: [Int: Double] = [:]
-            for (ci, c) in starts.enumerated() {
-                let end = ci + 1 < starts.count ? starts[ci + 1] : items[ii].range.upperBound
-                // Invisible format characters (bidi isolates around mentions, ZWSP, joiners…)
-                // take no spacing in CoreText.
-                if clusterAdvance[c] == 0, (c..<end).allSatisfy({ Self.isInvisibleFormat(units[$0]) }) { continue }
-                if let kern = span.kern {
-                    extra[c] = kern * Double((c..<end).filter { !UTF16.isTrailSurrogate(units[$0]) }.count)
-                } else if span.tracking != 0 {
-                    // Only at grapheme cluster ends.
-                    let ends = (c + 1...end).filter { $0 == end || graphemeStart[$0] }.count
-                    extra[c] = span.tracking * Double(max(ends, 1))
+            let range = items[ii].range
+            if span.kern != nil || span.tracking != 0, !range.isEmpty {
+                // Each cluster's total advance and visually last glyph, by cluster - range start.
+                var clusterAdvance = [Double?](repeating: nil, count: range.count)
+                var lastIndex = [Int](repeating: -1, count: range.count)
+                for (gi, g) in items[ii].glyphs.enumerated() where range.contains(g.cluster) {
+                    let k = g.cluster - range.lowerBound
+                    clusterAdvance[k] = (clusterAdvance[k] ?? 0) + g.advance
+                    lastIndex[k] = gi
                 }
-            }
-            if !extra.isEmpty {
-                // Onto the cluster's visually last glyph.
-                var lastIndex: [Int: Int] = [:]
-                for (gi, g) in items[ii].glyphs.enumerated() { lastIndex[g.cluster] = gi }
-                for (c, e) in extra { if let gi = lastIndex[c] { items[ii].glyphs[gi].advance += e } }
+                var k = 0
+                while k < range.count {
+                    guard let advance = clusterAdvance[k] else { k += 1; continue }
+                    var next = k + 1
+                    while next < range.count && clusterAdvance[next] == nil { next += 1 }
+                    let c = range.lowerBound + k, end = range.lowerBound + next
+                    k = next
+                    // Invisible format characters (bidi isolates around mentions, ZWSP, joiners…)
+                    // take no spacing in CoreText.
+                    if advance == 0, (c..<end).allSatisfy({ Self.isInvisibleFormat(units[$0]) }) { continue }
+                    var extra = 0.0
+                    if let kern = span.kern {
+                        extra = kern * Double((c..<end).filter { !UTF16.isTrailSurrogate(units[$0]) }.count)
+                    } else {
+                        // Only at grapheme cluster ends.
+                        let ends = (c + 1...end).filter { $0 == end || graphemeStart[$0] }.count
+                        extra = span.tracking * Double(max(ends, 1))
+                    }
+                    // Onto the cluster's visually last glyph.
+                    items[ii].glyphs[lastIndex[c - range.lowerBound]].advance += extra
+                }
             }
             for g in items[ii].glyphs where g.cluster < unitAdvance.count { unitAdvance[g.cluster] += g.advance }
         }
@@ -393,13 +478,15 @@ public final class Typesetter {
     public func line(_ r: Range<Int>) -> TypesetLine {
         let r = max(0, r.lowerBound)..<min(units.count, r.upperBound)
         // Line levels per UTF-16 unit (L1).
+        // Indexed by unit - r.lowerBound; nil on trailing surrogates.
         let scalarStarts = r.filter { !UTF16.isTrailSurrogate(units[$0]) }
-        var levelAt: [Int: UInt8] = [:]
+        var lineLevels = [UInt8?](repeating: nil, count: r.count)
         if let first = scalarStarts.first, let last = scalarStarts.last {
             let lo = scalarOfUnit[first], hi = scalarOfUnit[last]
             let ll = levels.lineLevels(lo..<(hi + 1))
-            for u in scalarStarts { levelAt[u] = ll[scalarOfUnit[u] - lo] }
+            for u in scalarStarts { lineLevels[u - r.lowerBound] = ll[scalarOfUnit[u] - lo] }
         }
+        func levelAt(_ u: Int) -> UInt8? { lineLevels[u - r.lowerBound] }
         // Pieces: items clipped to the line, split where the line level changes.
         struct Piece {
             let item: Int
@@ -412,9 +499,9 @@ public final class Typesetter {
             var s = lo
             var u = lo
             while u <= hi {
-                let level = u < hi ? levelAt[u] : nil
-                if u == hi || (level != nil && level != levelAt[s]) {
-                    if s < u { pieces.append(Piece(item: ii, range: s..<u, level: levelAt[s] ?? item.level)) }
+                let level = u < hi ? levelAt(u) : nil
+                if u == hi || (level != nil && level != levelAt(s)) {
+                    if s < u { pieces.append(Piece(item: ii, range: s..<u, level: levelAt(s) ?? item.level)) }
                     s = u
                 }
                 u += 1
@@ -444,18 +531,25 @@ public final class Typesetter {
             let rtl = item.level & 1 == 1
             let runX = x
             var positions: [(x: Double, y: Double)] = []
-            var clusterEdges: [Int: (Double, Double)] = [:]
+            positions.reserveCapacity(glyphs.count)
+            // Each cluster's horizontal extent, by cluster - p.range.lowerBound.
+            var clusterEdges = [(Double, Double)?](repeating: nil, count: p.range.count)
             for g in glyphs {
                 positions.append((x + g.dx, g.dy))
-                let e = clusterEdges[g.cluster] ?? (x, x)
-                clusterEdges[g.cluster] = (min(e.0, x), max(e.1, x + g.advance))
+                let k = g.cluster - p.range.lowerBound
+                let e = clusterEdges[k] ?? (x, x)
+                clusterEdges[k] = (min(e.0, x), max(e.1, x + g.advance))
                 x += g.advance
             }
-            let starts = clusterEdges.keys.sorted()
-            for (ci, c) in starts.enumerated() {
-                let end = ci + 1 < starts.count ? starts[ci + 1] : p.range.upperBound
-                if let e = clusterEdges[c] { carets.append((c..<end, e.0, e.1, rtl)) }
+            // A caret range per cluster, from its start to the next cluster's (or the piece end).
+            var previous: (start: Int, edges: (Double, Double))?
+            for (k, e) in clusterEdges.enumerated() {
+                guard let e else { continue }
+                let start = p.range.lowerBound + k
+                if let q = previous { carets.append((q.start..<start, q.edges.0, q.edges.1, rtl)) }
+                previous = (start, e)
             }
+            if let q = previous { carets.append((q.start..<p.range.upperBound, q.edges.0, q.edges.1, rtl)) }
             let scale = item.size / Double(item.font.unitsPerEm)
             ascent = max(ascent, Double(item.font.ascender) * scale)
             descent = max(descent, -Double(item.font.descender) * scale)

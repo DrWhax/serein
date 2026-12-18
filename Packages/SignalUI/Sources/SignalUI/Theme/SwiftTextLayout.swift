@@ -263,14 +263,23 @@ enum SwiftFonts {
         return match.map { dir + "/" + $0 } ?? path
     }
 
+    static let emojiFont = font(path: root + "Apple Color Emoji.ttc", postScriptName: nil)
+
+    /// The script's fallback fonts, loaded once (this runs per cluster in another script).
+    private static let scriptFontCache = Mutex<[Script: [OpenTypeFont]]>([:])
+    static func fonts(for script: Script) -> [OpenTypeFont] {
+        if let cached = scriptFontCache.withLock({ $0[script] }) { return cached }
+        let list = (scriptFonts[script] ?? []).compactMap { font(path: resolve($0), postScriptName: nil) }
+        scriptFontCache.withLock { $0[script] = list }
+        return list
+    }
+
     static func systemFallback(_ scalars: [Unicode.Scalar], _ script: Script, _ emoji: Bool) -> OpenTypeFont? {
         func covers(_ f: OpenTypeFont) -> Bool {
             scalars.allSatisfy { Typesetter.isIgnorable($0) || f.hasGlyph(for: $0) }
         }
-        if emoji { return font(path: root + "Apple Color Emoji.ttc", postScriptName: nil) }
-        for path in scriptFonts[script] ?? [] {
-            if let f = font(path: resolve(path), postScriptName: nil), covers(f) { return f }
-        }
+        if emoji { return emojiFont }
+        for f in fonts(for: script) where covers(f) { return f }
         // Other scripts (Cuneiform, hieroglyphs, Javanese…): CoreText takes macOS's Noto font
         // for the script; symbols (Common) keep the last-resort order below.
         if script != .zyyy && script != .zinh {
