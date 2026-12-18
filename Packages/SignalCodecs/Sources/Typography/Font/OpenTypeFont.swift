@@ -58,6 +58,8 @@ public final class OpenTypeFont: Sendable {
         public let winAscent: Int
         public let winDescent: Int
         public let useTypoMetrics: Bool
+        /// usWeightClass (CSS font-weight, 1–1000).
+        public var weightClass = 400
         public let xHeight: Int?
         public let capHeight: Int?
     }
@@ -142,7 +144,7 @@ public final class OpenTypeFont: Sendable {
             let version = try t.u16(0, "OS/2.version")
             let selection = try t.u16(62, "OS/2.fsSelection")
             if version == 0 { fontPage = selection & 0xFF00 }
-            os2 = OS2(typoAscender: Int(try t.i16(68, "OS/2.sTypoAscender")),
+            var o = OS2(typoAscender: Int(try t.i16(68, "OS/2.sTypoAscender")),
                       typoDescender: Int(try t.i16(70, "OS/2.sTypoDescender")),
                       typoLineGap: Int(try t.i16(72, "OS/2.sTypoLineGap")),
                       winAscent: Int(try t.u16(74, "OS/2.usWinAscent")),
@@ -150,6 +152,8 @@ public final class OpenTypeFont: Sendable {
                       useTypoMetrics: selection & 0x80 != 0,
                       xHeight: version >= 2 && t.count >= 90 ? Int(try t.i16(86, "OS/2.sxHeight")) : nil,
                       capHeight: version >= 2 && t.count >= 90 ? Int(try t.i16(88, "OS/2.sCapHeight")) : nil)
+            o.weightClass = Int(try t.u16(4, "OS/2.usWeightClass"))
+            os2 = o
         } else {
             os2 = nil
         }
@@ -194,10 +198,12 @@ public final class OpenTypeFont: Sendable {
         descender = b.descender + delta("hdsc")
         lineGap = b.lineGap + delta("hlgp")
         os2 = b.os2.map { o in
-            OS2(typoAscender: o.typoAscender + delta("hasc"), typoDescender: o.typoDescender + delta("hdsc"),
-                typoLineGap: o.typoLineGap + delta("hlgp"), winAscent: o.winAscent + delta("hcla"),
-                winDescent: o.winDescent + delta("hcld"), useTypoMetrics: o.useTypoMetrics,
-                xHeight: o.xHeight.map { $0 + delta("xhgt") }, capHeight: o.capHeight.map { $0 + delta("cpht") })
+            var v = OS2(typoAscender: o.typoAscender + delta("hasc"), typoDescender: o.typoDescender + delta("hdsc"),
+                        typoLineGap: o.typoLineGap + delta("hlgp"), winAscent: o.winAscent + delta("hcla"),
+                        winDescent: o.winDescent + delta("hcld"), useTypoMetrics: o.useTypoMetrics,
+                        xHeight: o.xHeight.map { $0 + delta("xhgt") }, capHeight: o.capHeight.map { $0 + delta("cpht") })
+            v.weightClass = o.weightClass
+            return v
         }
         advanceScalars = coordinates.isEmpty ? [] : b.variations?.hvar?.store.scalars(coordinates) ?? []
         outlineScalars = coordinates.isEmpty ? [] : b.cff?.variationStore?.scalars(coordinates) ?? []

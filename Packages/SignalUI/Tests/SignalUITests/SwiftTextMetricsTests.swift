@@ -8,8 +8,32 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import SignalUI
+import Typography
 
 @Suite struct SwiftTextMetricsTests {
+    /// Fallback faces follow the span's weight as CoreText's do (FallbackFaces.swift, from
+    /// Tools/gen-fallback-faces.py), and the table still matches this macOS's CoreText.
+    @Test func fallbackFacesFollowWeight() throws {
+        AxoFonts.register()
+        let cascade = ["SignalEmojiLarge", "SignalEmojiSmall", ".AppleSystemUIFont", "HelveticaNeue", "Helvetica", "ArialMT"]
+        let samples: [Script: String] = [.armn: "Ճ", .mymr: "က", .kana: "ア", .deva: "क", .hang: "한", .knda: "ಕ", .taml: "க"]
+        for (weight, name) in [(400, "Inter-Regular"), (500, "Inter-Medium"), (600, "Inter-SemiBold"), (700, "Inter-Bold")] {
+            let attributes: [CFString: Any] = [kCTFontNameAttribute: name,
+                                               kCTFontCascadeListAttribute: cascade.map { CTFontDescriptorCreateWithNameAndSize($0 as CFString, 14) }]
+            let base = CTFontCreateWithFontDescriptor(CTFontDescriptorCreateWithAttributes(attributes as CFDictionary), 14, nil)
+            for (script, text) in samples {
+                let ct = CTFontCreateForString(base, text as CFString, CFRange(location: 0, length: (text as NSString).length))
+                let expected = CTFontCopyPostScriptName(ct) as String
+                #expect(SwiftFonts.weightedFallbacks[script]?[weight]?.postScriptName == expected, "\(script) \(weight): regenerate FallbackFaces.swift")
+                let ours = SwiftFonts.systemFallback(Array(text.unicodeScalars), script, false, weight: weight)
+                #expect(ours?.postScriptName == expected, "\(script) \(weight): \(ours?.postScriptName ?? "nil") vs \(expected)")
+            }
+        }
+        // Without a table entry: the file's face nearest the weight, not its first (Black).
+        #expect(SwiftFonts.nearestFace("/System/Library/Fonts/NotoSansArmenian.ttc", weight: 400)?.postScriptName == "NotoSansArmenian-Regular")
+        #expect(SwiftFonts.nearestFace("/System/Library/Fonts/NotoSansArmenian.ttc", weight: 650)?.postScriptName == "NotoSansArmenian-Bold")
+    }
+
     static let samples = ["AB", "JD", "g", "Wj", "😀", "😀A", "Ω", "ÅÉ"]
 
     @Test(arguments: [12.0, 28.0, 40.0])

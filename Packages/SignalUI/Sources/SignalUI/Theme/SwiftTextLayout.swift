@@ -204,7 +204,7 @@ enum SwiftFonts {
         return Face(fonts: fonts, size: size, features: features)
     }
 
-    static let fallback = FontFallback { scalars, script, emoji in systemFallback(scalars, script, emoji) }
+    static let fallback = FontFallback { scalars, script, emoji, weight in systemFallback(scalars, script, emoji, weight: weight) }
 
     static let root = "/System/Library/Fonts/"
     static let supplemental = "/System/Library/Fonts/Supplemental/"
@@ -265,21 +265,67 @@ enum SwiftFonts {
 
     static let emojiFont = font(path: root + "Apple Color Emoji.ttc", postScriptName: nil)
 
-    /// The script's fallback fonts, loaded once (this runs per cluster in another script).
-    private static let scriptFontCache = Mutex<[Script: [OpenTypeFont]]>([:])
-    static func fonts(for script: Script) -> [OpenTypeFont] {
-        if let cached = scriptFontCache.withLock({ $0[script] }) { return cached }
-        let list = (scriptFonts[script] ?? []).compactMap { font(path: resolve($0), postScriptName: nil) }
-        scriptFontCache.withLock { $0[script] = list }
+    private struct ScriptWeight: Hashable {
+        let script: Script
+        let weight: Int
+    }
+
+    /// The script's fallback fonts at a weight, loaded once (this runs per cluster in another
+    /// script). CoreText's face for the weight (FallbackFaces.swift) where it is from the same
+    /// file, or the same family (Hiragino keeps one weight per file); else the file's face
+    /// nearest the weight (a collection's first face may be its Black).
+    private static let scriptFontCache = Mutex<[ScriptWeight: [OpenTypeFont]]>([:])
+    static func fonts(for script: Script, weight: Int = 400) -> [OpenTypeFont] {
+        let key = ScriptWeight(script: script, weight: [400, 500, 600, 700].min { abs($0 - weight) < abs($1 - weight) } ?? 400)
+        if let cached = scriptFontCache.withLock({ $0[key] }) { return cached }
+        let list = (scriptFonts[script] ?? []).compactMap { path -> OpenTypeFont? in
+            if let face = weightedFallbacks[script]?[key.weight], sameFamily(face.path, path) {
+                return font(path: resolve(face.path), postScriptName: face.postScriptName)
+            }
+            return nearestFace(resolve(path), weight: key.weight)
+        }
+        scriptFontCache.withLock { $0[key] = list }
         return list
     }
 
-    static func systemFallback(_ scalars: [Unicode.Scalar], _ script: Script, _ emoji: Bool) -> OpenTypeFont? {
+    /// Two font files of one family: the same file, or names differing only in a " W<n>"
+    /// weight suffix.
+    static func sameFamily(_ a: String, _ b: String) -> Bool {
+        func family(_ p: String) -> String {
+            let name = URL(fileURLWithPath: p).deletingPathExtension().lastPathComponent.precomposedStringWithCanonicalMapping
+            return name.replacingOccurrences(of: #" W[0-9]+$"#, with: "", options: .regularExpression)
+        }
+        return a.precomposedStringWithCanonicalMapping == b.precomposedStringWithCanonicalMapping || family(a) == family(b)
+    }
+
+    /// The face of a file nearest `weight` (usWeightClass; ties go heavier from 500 up, as CSS
+    /// matching does), skipping hidden ('.'-named) faces unless all are.
+    static func nearestFace(_ path: String, weight: Int) -> OpenTypeFont? {
+        guard let bytes = bytes(path) else { return nil }
+        let count = OpenTypeFont.faceCount(bytes: bytes)
+        guard count > 1 else { return font(path: path, postScriptName: nil) }
+        var faces: [(name: String, weight: Int)] = []
+        for i in 0..<count {
+            guard let f = try? OpenTypeFont(bytes: bytes, index: i), let name = f.postScriptName else { continue }
+            faces.append((name, f.os2?.weightClass ?? 400))
+        }
+        let visible = faces.filter { !$0.name.hasPrefix(".") }
+        let candidates = visible.isEmpty ? faces : visible
+        let best = candidates.enumerated().min { a, b in
+            let da = abs(a.element.weight - weight), db = abs(b.element.weight - weight)
+            if da != db { return da < db }
+            if a.element.weight != b.element.weight { return weight >= 500 ? a.element.weight > b.element.weight : a.element.weight < b.element.weight }
+            return a.offset < b.offset
+        }
+        return font(path: path, postScriptName: best?.element.name)
+    }
+
+    static func systemFallback(_ scalars: [Unicode.Scalar], _ script: Script, _ emoji: Bool, weight: Int = 400) -> OpenTypeFont? {
         func covers(_ f: OpenTypeFont) -> Bool {
             scalars.allSatisfy { Typesetter.isIgnorable($0) || f.hasGlyph(for: $0) }
         }
         if emoji { return emojiFont }
-        for f in fonts(for: script) where covers(f) { return f }
+        for f in fonts(for: script, weight: weight) where covers(f) { return f }
         // Other scripts (Cuneiform, hieroglyphs, Javanese…): CoreText takes macOS's Noto font
         // for the script; symbols (Common) keep the last-resort order below.
         if script != .zyyy && script != .zinh {

@@ -42,9 +42,13 @@ public struct TextSpan: Sendable {
 
 /// System font fallback: a font for a cluster none of the span's fonts covers.
 public struct FontFallback: Sendable {
-    /// (cluster scalars, its script, whether it should be a colour emoji) → a font, or nil.
-    public let resolve: @Sendable ([Unicode.Scalar], Script, Bool) -> OpenTypeFont?
-    public init(_ resolve: @escaping @Sendable ([Unicode.Scalar], Script, Bool) -> OpenTypeFont?) { self.resolve = resolve }
+    /// (cluster scalars, its script, whether it should be a colour emoji, the weight class of
+    /// the span's font) → a font, or nil.
+    public let resolve: @Sendable ([Unicode.Scalar], Script, Bool, Int) -> OpenTypeFont?
+    public init(_ resolve: @escaping @Sendable ([Unicode.Scalar], Script, Bool, Int) -> OpenTypeFont?) { self.resolve = resolve }
+    public init(_ resolve: @escaping @Sendable ([Unicode.Scalar], Script, Bool) -> OpenTypeFont?) {
+        self.resolve = { scalars, script, emoji, _ in resolve(scalars, script, emoji) }
+    }
 }
 
 /// A run of one line: one font, one span, one direction, glyphs in visual order.
@@ -365,13 +369,14 @@ public final class Typesetter {
         // Emoji presentation goes to the system emoji font, unless the span's own fonts include
         // a colour emoji font that has it (CoreText keeps a requested emoji font).
         if emoji, let f = fonts.first(where: { $0.hasColorBitmaps && covers($0) }) { return f }
-        if emoji, let f = fallback?.resolve(cluster, script, true), covers(f) { return f }
+        let weight = fonts.first?.os2?.weightClass ?? 400
+        if emoji, let f = fallback?.resolve(cluster, script, true, weight), covers(f) { return f }
         if needed.isEmpty { return fonts.first }
         if let f = fonts.first(where: covers) { return f }
-        if let f = fallback?.resolve(cluster, script, emoji), covers(f) { return f }
+        if let f = fallback?.resolve(cluster, script, emoji, weight), covers(f) { return f }
         if let base = needed.first {
             if let f = fonts.first(where: { $0.hasGlyph(for: base) }) { return f }
-            if let f = fallback?.resolve([base], script, false), f.hasGlyph(for: base) { return f }
+            if let f = fallback?.resolve([base], script, false, weight), f.hasGlyph(for: base) { return f }
         }
         return fonts.first
     }
