@@ -103,7 +103,11 @@ struct GlyphInfo {
     static func modifiedCombiningClass(_ u: UInt32) -> UInt8 {
         if u == 0x1A60 || u == 0x0FC6 { return 254 }
         if u == 0x0F39 { return 127 }
-        let c = Unicode.Scalar(u)?.properties.canonicalCombiningClass.rawValue ?? 0
+        return modifiedClass(Unicode.Scalar(u)?.properties.canonicalCombiningClass.rawValue ?? 0)
+    }
+
+    /// A Unicode combining class renumbered as HarfBuzz does.
+    static func modifiedClass(_ c: UInt8) -> UInt8 {
         switch c {
         case 10...36: return modifiedClasses10to36[Int(c) - 10]
         case 84: return 4

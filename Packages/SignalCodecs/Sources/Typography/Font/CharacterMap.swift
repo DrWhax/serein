@@ -10,7 +10,9 @@
 //                  nonDefault:Offset32){n}
 //
 // The selected subtable is compiled into sorted ranges (binary search) plus a dictionary
-// for format 4 segments that go through glyphIdArray.
+// for format 4 segments that go through glyphIdArray. A symbol (3,0) subtable is preferred,
+// as in HarfBuzz; a code point it lacks is retried at U+F000+c (≤ U+00FF), or through
+// HarfBuzz's Arabic PUA maps for Windows 3.1 Arabic font pages.
 
 import CodecCore
 
@@ -29,9 +31,14 @@ struct CharacterMap: Sendable {
     /// nominal glyph (stored as nil).
     private(set) var variations: [UInt32: [UInt32: UInt16?]] = [:]
 
+    /// How a symbol subtable retries a missing code point.
+    enum SymbolRemap: Sendable { case none, privateUse, simplifiedArabic, traditionalArabic }
+    private(set) var symbolRemap = SymbolRemap.none
+
     static let maxGroups = 1 << 16
 
-    init(_ t: FontData) throws(ParseFailure) {
+    /// `fontPage`: OS/2 fsSelection & 0xFF00 for a version 0 OS/2 table, else 0.
+    init(_ t: FontData, fontPage: UInt16 = 0) throws(ParseFailure) {
         let count = Int(try t.u16(2, "cmap.numTables"))
         var best: (rank: Int, table: FontData)?
         var variationTable: FontData?
@@ -49,12 +56,20 @@ struct CharacterMap: Sendable {
             switch (platform, encoding, format) {
             case (3, 10, 12), (0, 4, 12), (0, 6, 12): rank = 3
             case (3, 1, 4), (0, 3, 4), (0, _, 4): rank = 2
-            case (3, 0, 4): rank = 1  // symbol fonts
+            case (3, 0, 4): rank = 4  // symbol fonts first (HarfBuzz #1918)
             default: continue
             }
             if rank > (best?.rank ?? 0) { best = (rank, sub) }
         }
         guard let table = best?.table else { throw t.fail(0, "cmap", .invalid("no Unicode subtable in format 4 or 12")) }
+        if best?.rank == 4 {
+            switch fontPage {
+            case 0: symbolRemap = .privateUse
+            case 0xB200: symbolRemap = .simplifiedArabic
+            case 0xB300: symbolRemap = .traditionalArabic
+            default: symbolRemap = .none
+            }
+        }
         switch try table.u16(0, "cmap.format") {
         case 4: try parseFormat4(table)
         default: try parseFormat12(table)
@@ -137,6 +152,17 @@ struct CharacterMap: Sendable {
     }
 
     func glyph(_ c: UInt32) -> UInt16 {
+        let g = lookup(c)
+        guard g == 0 else { return g }
+        switch symbolRemap {
+        case .none: return 0
+        case .privateUse: return c <= 0xFF ? lookup(0xF000 + c) : 0
+        case .simplifiedArabic: return ArabicFallbackTables.simplifiedPUA[c].map(lookup) ?? 0
+        case .traditionalArabic: return ArabicFallbackTables.traditionalPUA[c].map(lookup) ?? 0
+        }
+    }
+
+    private func lookup(_ c: UInt32) -> UInt16 {
         if let g = explicit[c] { return g }
         var lo = 0, hi = ranges.count - 1
         while lo <= hi {

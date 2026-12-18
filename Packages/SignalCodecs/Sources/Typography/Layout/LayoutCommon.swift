@@ -36,6 +36,11 @@ struct Coverage: Sendable {
         }
     }
 
+    /// A format 1 coverage of `glyphs` (the first index wins for a repeated glyph).
+    init(glyphs: [UInt16]) {
+        for (i, g) in glyphs.enumerated() where map[g] == nil { map[g] = i }
+    }
+
     func index(_ glyph: UInt16) -> Int? { map[glyph] }
     func contains(_ glyph: UInt16) -> Bool { map[glyph] != nil }
 }

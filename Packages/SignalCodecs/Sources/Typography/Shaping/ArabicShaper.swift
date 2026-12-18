@@ -6,8 +6,7 @@
 // feature runs in its own GSUB stage. 'stch' (Syriac abbreviation marks) is stretched with
 // repeated tiles after positioning.
 //
-// Not ported: the fallback that synthesises forms from Unicode presentation forms for fonts
-// without GSUB forms (old fonts; Serein's fonts all have them).
+// Fonts without GSUB forms get the presentation-form fallback (ArabicFallback.swift).
 
 final class ArabicShaper: ComplexShaper {
     enum Action: UInt8 {
@@ -19,6 +18,7 @@ final class ArabicShaper: ComplexShaper {
 
     var masks = [UInt32](repeating: 0, count: 8)
     var hasStch = false
+    var fallback: ArabicFallbackPlan?
 
     var zeroWidthMarks: ZeroWidthMarks { .byGDEFLate }
 
@@ -37,7 +37,9 @@ final class ArabicShaper: ComplexShaper {
         }
         map.addGSUBPause(nil)
         map.enableFeature("rlig", [.manualZWJ, .hasFallback])
-        if props.script == .arab { map.addGSUBPause(nil) }
+        if props.script == .arab {
+            map.addGSUBPause { plan, buffer in (plan.shaper as? ArabicShaper)?.fallback?.shape(&buffer) }
+        }
         // calt in its own stage so it sees rlig's ligatures (HarfBuzz #1573).
         map.enableFeature("calt", .manualZWJ)
         if !props.fontHasFeature("rclt") { map.addGSUBPause(nil) }
@@ -49,6 +51,10 @@ final class ArabicShaper: ComplexShaper {
     func planCompiled(_ plan: ShapePlan) {
         hasStch = plan.map.oneMask("stch") != 0
         for (i, tag) in Self.formFeatures.enumerated() { masks[i] = plan.map.oneMask(tag) }
+        // Only when the font has none of the (non-Syriac) form features.
+        let needsFallback = plan.props.script == .arab
+            && Self.formFeatures.allSatisfy { $0.hasSuffix("2") || $0.hasSuffix("3") || plan.map.needsFallback($0) }
+        fallback = needsFallback ? ArabicFallbackPlan.make(plan) : nil
     }
 
     func setupMasks(_ plan: ShapePlan, _ buffer: inout ShapingBuffer) {

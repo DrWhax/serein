@@ -624,7 +624,8 @@ final class IndicShaper: ComplexShaper {
 
         // 'init' on a left matra at the start of a word.
         if buffer.items[start].shaperPosition == Pos.preM {
-            let previous: Unicode.GeneralCategory = start > 0 ? buffer.items[start - 1].generalCategory : .spaceSeparator
+            let previous: Unicode.GeneralCategory = start > 0 ? buffer.items[start - 1].generalCategory
+                : buffer.preContext.first.flatMap { Unicode.Scalar($0)?.properties.generalCategory } ?? .spaceSeparator
             switch previous {
             case .format, .unassigned, .privateUse, .surrogate, .lowercaseLetter, .modifierLetter, .otherLetter,
                  .titlecaseLetter, .uppercaseLetter, .spacingMark, .enclosingMark, .nonspacingMark:

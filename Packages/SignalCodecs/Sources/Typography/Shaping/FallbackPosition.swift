@@ -30,22 +30,24 @@ extension ShapingBuffer {
                 k = C.belowRight
             }
         }
+        // The classes are HarfBuzz's modified ones (HB_MODIFIED_COMBINING_CLASS_CCCn).
+        func m(_ unicodeClass: UInt8) -> UInt8 { GlyphInfo.modifiedClass(unicodeClass) }
         switch k {
-        case 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22: return C.below  // Hebrew
-        case 23: return C.attachedAbove
-        case 24: return C.aboveRight
-        case 25, 19: return C.aboveLeft
-        case 26: return C.above
-        case 21: return k
-        case 27, 28, 30, 31, 33, 34, 35, 36: return C.above  // Arabic, Syriac
-        case 29, 32: return C.below
-        case 103: return C.belowRight  // Thai
-        case 107: return C.aboveRight
-        case 118: return C.below  // Lao
-        case 122: return C.above
-        case 129: return C.below  // Tibetan
-        case 130: return C.above
-        case 132: return C.below
+        case m(10), m(11), m(12), m(13), m(14), m(15), m(16), m(17), m(18), m(20), m(22): return C.below  // Hebrew
+        case m(23): return C.attachedAbove
+        case m(24): return C.aboveRight
+        case m(25), m(19): return C.aboveLeft
+        case m(26): return C.above
+        case m(21): return k
+        case m(27), m(28), m(30), m(31), m(33), m(34), m(35), m(36): return C.above  // Arabic, Syriac
+        case m(29), m(32): return C.below
+        case m(103): return C.belowRight  // Thai
+        case m(107): return C.aboveRight
+        case m(118): return C.below  // Lao
+        case m(122): return C.above
+        case m(129): return C.below  // Tibetan
+        case m(130): return C.above
+        case m(132): return C.below
         default: return k
         }
     }

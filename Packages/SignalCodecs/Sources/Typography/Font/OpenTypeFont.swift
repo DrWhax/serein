@@ -124,9 +124,11 @@ public final class OpenTypeFont: Sendable {
         self.leftSideBearings = lsbs
 
         // OS/2
+        var fontPage: UInt16 = 0
         if let t = tables[FontTag("OS/2")], t.count >= 78 {
             let version = try t.u16(0, "OS/2.version")
             let selection = try t.u16(62, "OS/2.fsSelection")
+            if version == 0 { fontPage = selection & 0xFF00 }
             os2 = OS2(typoAscender: Int(try t.i16(68, "OS/2.sTypoAscender")),
                       typoDescender: Int(try t.i16(70, "OS/2.sTypoDescender")),
                       typoLineGap: Int(try t.i16(72, "OS/2.sTypoLineGap")),
@@ -139,7 +141,7 @@ public final class OpenTypeFont: Sendable {
             os2 = nil
         }
 
-        cmap = try CharacterMap(required("cmap"))
+        cmap = try CharacterMap(required("cmap"), fontPage: fontPage)
         postScriptName = tables[FontTag("name")].flatMap { try? NameTable.postScriptName($0) }
         gdef = try tables[FontTag("GDEF")].map { (t) throws(ParseFailure) in try GlyphDefinitions(t) } ?? GlyphDefinitions()
         gsub = try tables[FontTag("GSUB")].map { (t) throws(ParseFailure) in try LayoutTable(t, kind: .substitution) }

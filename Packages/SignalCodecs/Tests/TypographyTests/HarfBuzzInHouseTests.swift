@@ -42,6 +42,7 @@ struct InHouseFixtures: Decodable {
     /// Test files every supported case of which must match HarfBuzz.
     static let required: Set<String> = [
         "anchor-variations.tests",
+        "arabic-fallback-shaping.tests",
         "arabic-feature-order.tests",
         "arabic-like-joining.tests",
         "arabic-mark-order.tests",
@@ -116,15 +117,20 @@ struct InHouseFixtures: Decodable {
         "zero-width-marks.tests",
     ]
 
-    static let supportedOptions: Set<String> = ["direction", "script", "features", "bot", "eot"]
+    static let supportedOptions: Set<String> = ["direction", "script", "features", "bot", "eot", "unicodes-before", "unicodes-after"]
 
     static func request(_ c: InHouseFixtures.Case) -> ShapingRequest? {
         guard Set(c.options.keys).isSubset(of: supportedOptions) else { return nil }
-        var scalars: [Unicode.Scalar] = []
-        for item in c.unicodes.split(separator: ",") {
-            guard let v = UInt32(item.replacingOccurrences(of: "U+", with: ""), radix: 16), let s = Unicode.Scalar(v) else { return nil }
-            scalars.append(s)
+        func parse(_ list: String) -> [Unicode.Scalar]? {
+            var out: [Unicode.Scalar] = []
+            for item in list.split(separator: ",") {
+                guard let v = UInt32(item.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "U+", with: ""), radix: 16),
+                      let s = Unicode.Scalar(v) else { return nil }
+                out.append(s)
+            }
+            return out
         }
+        guard let scalars = parse(c.unicodes) else { return nil }
         var features: [FontTag: Int] = [:]
         if let spec = c.options["features"]?.string {
             for item in spec.split(separator: ",") {
@@ -158,6 +164,15 @@ struct InHouseFixtures: Decodable {
         }
         var r = ShapingRequest(scalars: scalars, clusters: Array(scalars.indices), script: script, direction: direction, features: features)
         if c.options["bot"] != nil { r.beginningOfText = true }
+        // hb-shape's context: before is stored nearest first.
+        if let before = c.options["unicodes-before"]?.string {
+            guard let b = parse(before) else { return nil }
+            r.preContext = b.reversed()
+        }
+        if let after = c.options["unicodes-after"]?.string {
+            guard let a = parse(after) else { return nil }
+            r.postContext = a
+        }
         return r
     }
 

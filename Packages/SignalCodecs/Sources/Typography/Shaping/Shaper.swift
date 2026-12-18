@@ -177,7 +177,7 @@ public enum Shaper {
     }
 
     static func insertDottedCircle(_ buffer: inout ShapingBuffer) {
-        guard let first = buffer.items.first, first.isUnicodeMark, buffer.nominalGlyph(0x25CC) != nil else { return }
+        guard buffer.preContext.isEmpty, let first = buffer.items.first, first.isUnicodeMark, buffer.nominalGlyph(0x25CC) != nil else { return }
         var dc = GlyphInfo(codepoint: 0x25CC, cluster: first.cluster)
         dc.mask = first.mask
         buffer.items.insert(dc, at: 0)

@@ -138,6 +138,14 @@ final class LayoutTable: Sendable {
 
     static let maxLookups = 8192
 
+    /// A table of synthesised lookups (no scripts or features).
+    init(kind: Kind, lookups: [Lookup]) {
+        self.kind = kind
+        scripts = [:]
+        features = []
+        self.lookups = lookups
+    }
+
     init(_ t: FontData, kind: Kind) throws(ParseFailure) {
         self.kind = kind
         let major = try t.u16(0, "layout.majorVersion")
