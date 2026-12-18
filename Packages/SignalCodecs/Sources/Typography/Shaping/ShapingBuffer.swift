@@ -186,6 +186,11 @@ struct ShapingBuffer {
     var randomState: UInt32 = 1
     static let maxNesting = 64
     static let maxContextNesting = 8
+    /// HB_BUFFER_CONTEXT_LENGTH.
+    static let contextLength = 5
+    /// Code points before and after the buffer, nearest first.
+    var preContext: [UInt32] = []
+    var postContext: [UInt32] = []
 
     init(font: OpenTypeFont, direction: TextDirection, inputLength: Int) {
         self.font = font

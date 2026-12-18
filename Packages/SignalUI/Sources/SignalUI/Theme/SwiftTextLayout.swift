@@ -245,10 +245,44 @@ enum SwiftFonts {
             scalars.allSatisfy { Typesetter.isIgnorable($0) || f.hasGlyph(for: $0) }
         }
         if emoji { return font(path: root + "Apple Color Emoji.ttc", postScriptName: nil) }
-        for path in (scriptFonts[script] ?? []) + lastResort {
+        for path in scriptFonts[script] ?? [] {
+            if let f = font(path: resolve(path), postScriptName: nil), covers(f) { return f }
+        }
+        // Other scripts (Cuneiform, hieroglyphs, Javanese…): CoreText takes macOS's Noto font
+        // for the script; symbols (Common) keep the last-resort order below.
+        if script != .zyyy && script != .zinh {
+            for path in notoFiles {
+                if let f = font(path: path, postScriptName: nil), covers(f) { return f }
+            }
+        }
+        for path in lastResort {
             if let f = font(path: resolve(path), postScriptName: nil), covers(f) { return f }
         }
         return nil
+    }
+
+    /// macOS's supplemental Noto Sans fonts (then Noto Serif), in name order.
+    static let notoFiles: [String] = {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: supplemental)) ?? []
+        let sans = names.filter { $0.hasPrefix("NotoSans") }.sorted()
+        let serif = names.filter { $0.hasPrefix("NotoSerif") }.sorted()
+        return (sans + serif).map { supplemental + $0 }
+    }()
+}
+
+extension TypesetRun {
+    /// The glyphs to paint: line and paragraph separators keep a zero-width glyph 0 in the
+    /// run (for carets and hit testing) but draw nothing, as in CoreText and Blink.
+    func paintable(_ units: [UInt16]) -> (glyphs: [UInt16], positions: [(x: Double, y: Double)]) {
+        var keptGlyphs: [UInt16] = [], keptPositions: [(x: Double, y: Double)] = []
+        for k in glyphs.indices {
+            let c = clusters[k]
+            let u = c < units.count ? units[c] : 0
+            if u == 0x0A || u == 0x0D || u == 0x2028 || u == 0x2029 || u == 0x85 { continue }
+            keptGlyphs.append(glyphs[k])
+            keptPositions.append(positions[k])
+        }
+        return (keptGlyphs, keptPositions)
     }
 }
 
@@ -278,16 +312,17 @@ extension CSSTextLayout {
                 context.restoreGState()
             } else {
                 let key = (run.font.postScriptName ?? "") + run.font.coordinates.map { "@\($0)" }.joined()
-                SwiftGlyphPainter.paintGlyphs(run.font, name: key, size: run.size, glyphs: run.glyphs,
-                                              positions: run.positions, color: runColor, context: context)
+                let (glyphs, positions) = run.paintable(paragraph.typesetter.units)
+                SwiftGlyphPainter.paintGlyphs(run.font, name: key, size: run.size, glyphs: glyphs,
+                                              positions: positions, color: runColor, context: context)
             }
         }
     }
 
     /// CTLineGetBoundsWithOptions(.useGlyphPathBounds): the outlines' box, with a colour
     /// bitmap glyph's image rectangle standing in for its outline as CoreText does.
-    static func inkBounds(_ line: TypesetLine) -> CGRect {
-        var box = outlinePath(line).boundingBoxOfPath
+    static func inkBounds(_ line: TypesetLine, units: [UInt16]) -> CGRect {
+        var box = outlinePath(line, units: units).boundingBoxOfPath
         for run in line.runs where run.font.hasColorBitmaps {
             for (g, p) in zip(run.glyphs, run.positions) {
                 guard let bitmap = try? run.font.bitmap(g, pixelsPerEm: run.size), bitmap.ppem > 0,
@@ -302,11 +337,12 @@ extension CSSTextLayout {
     }
 
     /// The line's glyph outlines as one path (line space, y up): underline skip-ink.
-    static func outlinePath(_ line: TypesetLine) -> CGPath {
+    static func outlinePath(_ line: TypesetLine, units: [UInt16]) -> CGPath {
         let path = CGMutablePath()
         for run in line.runs where !run.font.hasColorBitmaps {
             let scale = run.size / Double(run.font.unitsPerEm)
-            for (g, p) in zip(run.glyphs, run.positions) {
+            let (glyphs, positions) = run.paintable(units)
+            for (g, p) in zip(glyphs, positions) {
                 guard let outline = try? run.font.outline(g) else { continue }
                 path.addPath(SwiftGlyphPainter.path(outline), transform: CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: p.x, ty: p.y))
             }

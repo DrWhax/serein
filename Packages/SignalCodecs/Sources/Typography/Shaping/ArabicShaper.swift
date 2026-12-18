@@ -106,6 +106,12 @@ final class ArabicShaper: ComplexShaper {
     static func joining(_ buffer: inout ShapingBuffer) {
         var prev: Int?
         var state = 0
+        // The nearest non-transparent character before the buffer sets the starting state.
+        for u in buffer.preContext {
+            guard let column = joiningColumn(u) else { continue }
+            state = table[state][column.rawValue].2
+            break
+        }
         for i in buffer.items.indices {
             guard let column = joiningColumn(buffer.items[i].codepoint) else {
                 buffer.items[i].shaperCategory = Action.none.rawValue
@@ -116,6 +122,13 @@ final class ArabicShaper: ComplexShaper {
             buffer.items[i].shaperCategory = currentAction.rawValue
             prev = i
             state = next
+        }
+        // The nearest non-transparent character after it can change the last letter's form.
+        for u in buffer.postContext {
+            guard let column = joiningColumn(u) else { continue }
+            let prevAction = table[state][column.rawValue].0
+            if prevAction != .none, let prev { buffer.items[prev].shaperCategory = prevAction.rawValue }
+            break
         }
     }
 

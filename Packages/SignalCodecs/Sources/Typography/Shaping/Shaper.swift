@@ -39,6 +39,10 @@ public struct ShapingRequest: Sendable {
     public var features: [FontTag: Int]
     /// The text starts a paragraph: a leading combining mark gets a dotted circle (hb BOT).
     public var beginningOfText = false
+    /// Text around the run, nearest first (hb_buffer_t context, at most 5 each): joining
+    /// scripts keep their connecting forms across a run boundary inside a word.
+    public var preContext: [Unicode.Scalar] = []
+    public var postContext: [Unicode.Scalar] = []
 
     public init(scalars: [Unicode.Scalar], clusters: [Int], script: Script = .latn, language: FontTag? = nil,
                 direction: TextDirection = .leftToRight, features: [FontTag: Int] = [:]) {
@@ -84,6 +88,8 @@ public enum Shaper {
         var buffer = ShapingBuffer(font: font, direction: target, inputLength: request.scalars.count)
         let clusters = request.clusters.count == request.scalars.count ? request.clusters : Array(0..<request.scalars.count)
         buffer.items = zip(request.scalars, clusters).map { GlyphInfo(codepoint: $0.value, cluster: $1) }
+        buffer.preContext = request.preContext.prefix(ShapingBuffer.contextLength).map(\.value)
+        buffer.postContext = request.postContext.prefix(ShapingBuffer.contextLength).map(\.value)
         setUnicodeProperties(&buffer, globalMask: plan.map.globalMask)
         if request.beginningOfText { insertDottedCircle(&buffer) }
         for g in buffer.graphemes() { buffer.mergeClusters(g) }

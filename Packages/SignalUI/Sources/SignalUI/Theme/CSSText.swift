@@ -863,7 +863,11 @@ struct CSSTextLayout {
                 guard hi > lo else { return nil }
                 // RTL runs come back with the offsets reversed.
                 let a = line.offset(lo), b = line.offset(hi)
-                let end = hi == d.range.location + d.range.length ? d.endKern : 0
+                // CoreText's caret offsets leave out a character's kern, so an inline-block's
+                // closing kern is added back; Typography's offsets are glyph positions and
+                // already include it.
+                var end: CGFloat = 0
+                if hi == d.range.location + d.range.length, case .coreText = line { end = d.endKern }
                 return (x + min(a, b), x + max(a, b) + end)
             }
             /// [x0, x1] minus the line's emoji boxes: text decorations do not cross atomic inlines
@@ -931,8 +935,8 @@ struct CSSTextLayout {
                 switch line {
                 case .coreText(let l):
                     CTLineDraw(l, context)
-                case .swift(let l, _):
-                    context.addPath(Self.outlinePath(l))
+                case .swift(let l, let paragraph):
+                    context.addPath(Self.outlinePath(l, units: paragraph.typesetter.units))
                     context.drawPath(using: .fillStroke)
                 }
                 context.restoreGState()

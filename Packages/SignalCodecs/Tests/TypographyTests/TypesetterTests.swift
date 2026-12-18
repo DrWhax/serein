@@ -154,6 +154,51 @@ import Testing
         }
     }
 
+    /// Tracking skips invisible format characters (bidi isolates around mentions), as CoreText does.
+    @Test func trackingSkipsInvisibleFormatCharacters() throws {
+        let inter = try Fonts.load("Inter-Regular.ttf")
+        let ct = try Self.ctFont("Inter-Regular.ttf", size: 14)
+        // (Not ZWJ: CoreText moves a cluster ending in a ZWJ the font lacks to another font.)
+        for text in ["a\u{2068}@b\u{2069}c", "x\u{200B}y\u{200C}z", "\u{202B}abc\u{202C} d", "xy\u{2060}z\u{FEFF}"] {
+            let (ours, theirs, _) = Self.make([Piece(text: text, font: inter, ct: ct, tracking: -0.084)], size: 14)
+            let n = text.utf16.count
+            let a = ours.line(0..<n).width
+            let b = CTLineGetTypographicBounds(CTTypesetterCreateLine(theirs, CFRange(location: 0, length: n)), nil, nil, nil)
+            #expect(abs(a - b) < 0.01, "\(text.debugDescription): \(a) vs \(b)")
+        }
+    }
+
+    /// Arabic letters keep their joining forms when a word is split across spans (shaping context).
+    @Test func joiningAcrossSpans() throws {
+        let (arial, ct) = try Self.systemFont("/System/Library/Fonts/Supplemental/Arial.ttf")
+        for (left, right) in [("\u{062A}\u{062A}\u{0639}", "\u{062C}\u{0651}\u{0628}"), ("\u{0643}", "\u{062B}\u{064A}\u{0631}\u{0629}"),
+                              ("\u{0627}\u{0644}\u{0628}", "\u{062A}\u{0627}\u{0639}")] {
+            let (ours, theirs, text) = Self.make([Piece(text: left, font: arial, ct: ct), Piece(text: right, font: arial, ct: ct)], size: 14)
+            let n = text.utf16.count
+            let line = ours.line(0..<n)
+            let ctLine = CTTypesetterCreateLine(theirs, CFRange(location: 0, length: n))
+            #expect(line.runs.count == 2)
+            #expect(abs(line.width - CTLineGetTypographicBounds(ctLine, nil, nil, nil)) < 0.01, "\(text)")
+            let joined = Typesetter(text: text, spans: [TextSpan(range: 0..<n, fonts: [arial], size: 14)]).line(0..<n)
+            #expect(line.runs.flatMap(\.glyphs).sorted() == joined.runs.flatMap(\.glyphs).sorted(), "\(text)")
+        }
+    }
+
+    /// In a right-to-left paragraph a line's trailing spaces hang left of x = 0, as in CoreText.
+    @Test func rightToLeftTrailingSpaceHangs() throws {
+        let (arial, ct) = try Self.systemFont("/System/Library/Fonts/Supplemental/Arial.ttf")
+        let text = "\u{0643}\u{0644}\u{0645}\u{0629} \u{062A}\u{062F}\u{0644} abc \u{0639}\u{0644}\u{0649}  \u{0627}"
+        let (ours, theirs, _) = Self.make([Piece(text: text, font: arial, ct: ct)], size: 14)
+        let n = text.utf16.count - 1  // the line ends after the two spaces
+        let line = ours.line(0..<n)
+        let ctLine = CTTypesetterCreateLine(theirs, CFRange(location: 0, length: n))
+        #expect(abs(line.width - CTLineGetTypographicBounds(ctLine, nil, nil, nil)) < 0.01)
+        for i in 0...n {
+            let theirs = CTLineGetOffsetForStringIndex(ctLine, i, nil)
+            #expect(abs(line.offset(for: i) - theirs) < 0.01, "offset \(i): \(line.offset(for: i)) vs \(theirs)")
+        }
+    }
+
     @Test func emptyAndSeparatorOnlyText() throws {
         let inter = try Fonts.load("Inter-Regular.ttf")
         for text in ["", "\n", " ", "\u{2029}\n"] {

@@ -207,9 +207,12 @@ public final class Typesetter {
             if start < scalars.count, spanOf[start] >= 0, let font = fontOf[start] {
                 let span = spans[spanOf[start]]
                 let rtl = levels.levels[start] & 1 == 1
-                let request = ShapingRequest(scalars: Array(scalars[start..<i]), clusters: Array(offsets[start..<i]),
+                var request = ShapingRequest(scalars: Array(scalars[start..<i]), clusters: Array(offsets[start..<i]),
                                              script: scriptOf[start], direction: rtl ? .rightToLeft : .leftToRight,
                                              features: span.features)
+                // The neighbouring text, as CoreText and Blink pass it to the shaper.
+                request.preContext = scalars[max(0, start - ShapingBuffer.contextLength)..<start].reversed()
+                request.postContext = Array(scalars[i..<min(scalars.count, i + ShapingBuffer.contextLength)])
                 let key = PlanKey(font: ObjectIdentifier(font), script: scriptOf[start], rtl: rtl, features: span.features)
                 let plan = plans[key] ?? ShapePlan(font: font, script: request.script, direction: request.direction,
                                                    language: nil, features: span.features)
@@ -273,6 +276,15 @@ public final class Typesetter {
         return fonts.first
     }
 
+    /// Zero-width format characters (Unicode default-ignorables in the BMP).
+    static func isInvisibleFormat(_ u: UInt16) -> Bool {
+        switch u {
+        case 0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B...0x180F, 0x200B...0x200F,
+             0x202A...0x202E, 0x2060...0x206F, 0x3164, 0xFE00...0xFE0F, 0xFEFF, 0xFFA0, 0xFFF0...0xFFF8: true
+        default: false
+        }
+    }
+
     /// Tracking after each grapheme cluster, or the span's kern after each character.
     private func applySpacing() {
         for ii in items.indices {
@@ -284,6 +296,9 @@ public final class Typesetter {
             var extra: [Int: Double] = [:]
             for (ci, c) in starts.enumerated() {
                 let end = ci + 1 < starts.count ? starts[ci + 1] : items[ii].range.upperBound
+                // Invisible format characters (bidi isolates around mentions, ZWSP, joiners…)
+                // take no spacing in CoreText.
+                if clusterAdvance[c] == 0, (c..<end).allSatisfy({ Self.isInvisibleFormat(units[$0]) }) { continue }
                 if let kern = span.kern {
                     extra[c] = kern * Double((c..<end).filter { !UTF16.isTrailSurrogate(units[$0]) }.count)
                 } else if span.tracking != 0 {
@@ -385,7 +400,19 @@ public final class Typesetter {
         let order = BidiLevels.visualOrder(pieces.map(\.level))
         var runs: [TypesetRun] = []
         var carets: [(range: Range<Int>, left: Double, right: Double, rtl: Bool)] = []
-        var x = 0.0
+        // In a right-to-left paragraph the trailing white space (at the paragraph level after
+        // L1, so visually leftmost) hangs before x = 0, as CoreText places it.
+        var hang = 0.0
+        if baseRTL {
+            var t = r.upperBound
+            while t > r.lowerBound, Self.isTrailingWhitespace(units[t - 1]) { t -= 1 }
+            if t < r.upperBound {
+                for item in items where item.range.overlaps(t..<r.upperBound) {
+                    for g in item.glyphs where (t..<r.upperBound).contains(g.cluster) { hang += g.advance }
+                }
+            }
+        }
+        var x = -hang
         var ascent = 0.0, descent = 0.0
         for pi in order {
             let p = pieces[pi]
@@ -413,7 +440,15 @@ public final class Typesetter {
                                    glyphs: glyphs.map(\.glyph), positions: positions, clusters: glyphs.map(\.cluster),
                                    x: runX, width: x - runX))
         }
-        return TypesetLine(range: r, runs: runs, width: x, ascent: ascent, descent: descent, carets: carets, paragraphRTL: baseRTL)
+        return TypesetLine(range: r, runs: runs, width: x + hang, ascent: ascent, descent: descent, carets: carets, paragraphRTL: baseRTL)
+    }
+
+    /// White space that rule L1 resets to the paragraph level at a line end (bidi classes WS, S, B).
+    static func isTrailingWhitespace(_ u: UInt16) -> Bool {
+        switch u {
+        case 0x09...0x0D, 0x1C...0x20, 0x85, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x205F, 0x3000: true
+        default: false
+        }
     }
 
     /// The line cut at a grapheme boundary so that it and `ellipsis` fit in `width`, with the

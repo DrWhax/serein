@@ -20,7 +20,7 @@ import Testing
             let styled = StyledString(text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
             let paragraph = try #require(SwiftParagraph.make(styled))
             let line = paragraph.typesetter.line(0..<styled.length)
-            let ours = CSSTextLayout.inkBounds(line)
+            let ours = CSSTextLayout.inkBounds(line, units: paragraph.typesetter.units)
             let ct = CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(styled.ns), .useGlyphPathBounds)
             let advance = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(styled.ns), nil, nil, nil)
             #expect(abs(line.width - advance) < 0.01, "\(text) @\(size): advance \(line.width) vs \(advance)")
