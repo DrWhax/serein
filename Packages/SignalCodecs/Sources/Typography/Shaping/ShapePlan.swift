@@ -383,6 +383,8 @@ final class ShapePlan: Sendable {
     let applyGPOS: Bool
     let applyKerx: Bool
     let applyKern: Bool
+    /// HarfBuzz applies `trak` to "modern" fonts: those with a STAT table too.
+    let applyTrak: Bool
     let kernMask: UInt32
     let zeroMarks: Bool
     let hasGPOSMark: Bool
@@ -470,6 +472,7 @@ final class ShapePlan: Sendable {
         if needsKerning && hasKerx { applyKerx = true }
         self.applyGPOS = applyGPOS
         self.applyKerx = applyKerx
+        applyTrak = font.trak != nil && font.hasStyleAttributes
         let kern = font.kern
         applyKern = needsKerning && !applyKerx && kern != nil && scriptShaper.fallbackPosition
         zeroMarks = scriptShaper.zeroWidthMarks != .none && (!applyKerx || applyGPOS) && (!applyKern || kern?.hasStateMachine != true)

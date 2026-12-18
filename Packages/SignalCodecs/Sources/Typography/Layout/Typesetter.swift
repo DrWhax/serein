@@ -213,6 +213,10 @@ public final class Typesetter {
                 var request = ShapingRequest(scalars: Array(scalars[start..<i]), clusters: Array(offsets[start..<i]),
                                              script: scriptOf[start], language: language, direction: rtl ? .rightToLeft : .leftToRight,
                                              features: span.features)
+                // Without a point size HarfBuzz would track SF Compact, SF Rounded, SF India and
+                // New York at 12 pt; whether Chromium does is unverified, so the snapshot-
+                // calibrated advances stay untracked (Apple Color Emoji's trak is in its metrics).
+                request.appliesTracking = false
                 // The neighbouring text, as CoreText and Blink pass it to the shaper.
                 request.preContext = scalars[max(0, start - ShapingBuffer.contextLength)..<start].reversed()
                 request.postContext = Array(scalars[i..<min(scalars.count, i + ShapingBuffer.contextLength)])

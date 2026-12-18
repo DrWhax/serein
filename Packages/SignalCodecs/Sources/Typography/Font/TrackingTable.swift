@@ -37,6 +37,38 @@ struct TrackingTable: Sendable {
         self.tracks = tracks
     }
 
+    /// TrackData::get_tracking for the normal track (0) at `ptem` points, in font units, with
+    /// HarfBuzz's single-precision arithmetic: the extra advance HarfBuzz's `trak` step adds.
+    func harfBuzzTracking(ptem: Float) -> Float {
+        func value(_ v: [Double]) -> Float {
+            let sizes = self.sizes.map(Float.init), values = v.map(Float.init)
+            if sizes.count == 1 { return values[0] }
+            var i = 0
+            while i < sizes.count && sizes[i] < ptem { i += 1 }
+            if i == 0 { return values[0] }
+            if i == sizes.count { return values[sizes.count - 1] }
+            if sizes[i] == ptem { return values[i] }
+            var s0 = sizes[i - 1], s1 = sizes[i], v0 = values[i - 1], v1 = values[i]
+            if s1 < s0 { swap(&s0, &s1); swap(&v0, &v1) }
+            if ptem < s0 { return v0 }
+            if ptem > s1 { return v1 }
+            if s0 == s1 { return (v0 + v1) * 0.5 }
+            let t = (ptem - s0) / (s1 - s0)
+            return v0 + t * (v1 - v0)
+        }
+        if tracks.count == 1 { return value(tracks[0].values) }
+        let track: Float = 0
+        var i = 0, j = tracks.count - 1
+        while i + 1 < tracks.count && Float(tracks[i + 1].track) <= track { i += 1 }
+        while j > 0 && Float(tracks[j - 1].track) >= track { j -= 1 }
+        if i == j { return value(tracks[i].values) }
+        let t0 = Float(tracks[i].track), t1 = Float(tracks[j].track)
+        let a = value(tracks[i].values), b = value(tracks[j].values)
+        if t0 == t1 { return (a + b) * 0.5 }
+        let t = (track - t0) / (t1 - t0)
+        return a + t * (b - a)
+    }
+
     /// The tracking of the track nearest to normal (0) at `size`, interpolated between sizes
     /// and held at the end values.
     func value(atSize size: Double) -> Double {

@@ -45,6 +45,11 @@ public struct ShapingRequest: Sendable {
     /// scripts keep their connecting forms across a run boundary inside a word.
     public var preContext: [Unicode.Scalar] = []
     public var postContext: [Unicode.Scalar] = []
+    /// The size in points (hb_font_set_ptem) for size-dependent `trak` tracking; nil uses
+    /// HarfBuzz's default of 12.
+    public var pointSize: Double?
+    /// Whether HarfBuzz's `trak` step runs (for fonts with `trak` and `STAT`).
+    public var appliesTracking = true
 
     public init(scalars: [Unicode.Scalar], clusters: [Int], script: Script = .latn, language: Language? = nil,
                 direction: TextDirection = .leftToRight, features: [FontTag: Int] = [:]) {
@@ -135,6 +140,12 @@ public enum Shaper {
         if plan.applyGPOS { plan.position(&buffer) }
         if plan.applyKerx, let kerx = font.kerx { buffer.applyKern(kerx, kernMask: plan.kernMask, applyGPOS: plan.applyGPOS) }
         if plan.applyKern, let kern = font.kern { buffer.applyKern(kern, kernMask: plan.kernMask, applyGPOS: plan.applyGPOS) }
+        if plan.applyTrak, request.appliesTracking, let trak = font.trak {
+            // hb_aat_layout_track: the tracking goes on each grapheme's first glyph.
+            let ptem = request.pointSize.map(Float.init).flatMap { $0 > 0 ? $0 : nil } ?? 12
+            let add = Int(trak.harfBuzzTracking(ptem: ptem).rounded())
+            for g in buffer.graphemes() { buffer.positions[g.lowerBound].xAdvance += add }
+        }
         if plan.zeroMarks && plan.shaper.zeroWidthMarks == .byGDEFLate { buffer.zeroMarkWidths(adjustOffsets: adjustOffsets) }
         buffer.zeroDefaultIgnorableWidths()
         buffer.propagateAttachments()

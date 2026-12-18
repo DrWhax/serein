@@ -39,6 +39,9 @@ public final class OpenTypeFont: Sendable {
     let bitmaps: SbixTable?
     let variations: FontVariations?
     let trak: TrackingTable?
+    /// Whether the font has a `STAT` table (with `trak`, HarfBuzz's sign of a modern font
+    /// whose tracking applies by default).
+    let hasStyleAttributes: Bool
     /// Normalised variation coordinates, one per fvar axis (empty: the default instance).
     public let coordinates: [Double]
     /// HVAR's region scalars at `coordinates` (empty without HVAR or at the default instance).
@@ -171,6 +174,7 @@ public final class OpenTypeFont: Sendable {
         ankr = tables[FontTag("ankr")].flatMap { AnchorPointTable($0, numGlyphs: glyphCount) }
         variations = FontVariations(tables: tables)
         trak = tables[FontTag("trak")].flatMap(TrackingTable.init)
+        hasStyleAttributes = tables[FontTag("STAT")] != nil
         coordinates = []
         advanceScalars = []
         outlineScalars = []
@@ -215,6 +219,7 @@ public final class OpenTypeFont: Sendable {
         bitmaps = b.bitmaps
         variations = b.variations
         trak = b.trak
+        hasStyleAttributes = b.hasStyleAttributes
         self.coordinates = coordinates
     }
 
