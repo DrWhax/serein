@@ -178,7 +178,10 @@ The proof allows arbitrary differences between those values and the UI snapshots
 `RetainedIdentityConformanceTests.retainedReviews` suspends an action before its public
 Messenger call. A database write completes before the action resumes. The test compares
 the result, identity rows, key-change and verification notices, and queued syncs against
-the [Lean cases](Identity/RetainedCases.lean). The 150 combinations use these dimensions.
+the [Lean cases](Identity/RetainedCases.lean). These cases have no clock advances.
+The test uses the case start time to classify row recency so scheduler delays
+cannot age a fixture. The public trust operations still use their usual clock.
+The 150 combinations use these dimensions.
 
 - Five account states cover the original account, unlink, same-key relink with new
   credentials, relink with a new identity key, and a fixture with a different active ACI.

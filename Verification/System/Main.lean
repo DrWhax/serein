@@ -51,14 +51,14 @@ def main (args : List String) : IO UInt32 := do
     explore seed.toNat! n.toNat! len.toNat!
     return 0
   | [mode] =>
-    if mode != "replay" && mode != "inspect" then return 2
+    if mode != "replay" && mode != "inspect" && mode != "viewer" then return 2
     let stdin ← IO.getStdin
     repeat
       let raw ← stdin.getLine
       if raw.isEmpty then break
       let line := raw.trimAsciiEnd.toString
-      let some result := (if mode == "replay" then replay else inspectTrace) line
+      let some result := (if mode == "replay" then replay else if mode == "viewer" then viewer else inspectTrace) line
         | IO.eprintln s!"invalid event in {line}"; return 1
       IO.println result
     return 0
-  | _ => IO.eprintln "usage: oracle replay | inspect | explore <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle replay | viewer | inspect | explore <seed> <traces> <length>"; return 2

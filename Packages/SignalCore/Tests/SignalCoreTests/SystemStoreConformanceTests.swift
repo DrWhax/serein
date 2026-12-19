@@ -1,5 +1,5 @@
-// Verification/System. Compare the durable projection only. The oracle's volatile
-// viewer stages are a specification, not observations of SignalSession.
+// Verification/System. This suite compares the durable projection. The app
+// tests the main-actor presentation path separately in SystemViewerTests.
 import Foundation
 import GRDB
 import LibSignalClient
@@ -52,9 +52,10 @@ private struct SystemFixture {
         defer { try? db.pool.close() }
         try db.pool.write { db in
             try account.save(db)
-            let chat = try MessageStore.privateConversation(db, serviceId: "peer")
+            let peer = UUID().uuidString.lowercased()
+            let chat = try MessageStore.privateConversation(db, serviceId: peer)
             let id = try MessageStore.insert(db, .init(conversationId: chat, type: "incoming", body: "payload",
-                sentAt: 100, source: "peer", sourceDevice: 1, serverGuid: nil, serverTimestamp: nil,
+                sentAt: 100, source: peer, sourceDevice: 1, serverGuid: nil, serverTimestamp: nil,
                 unidentified: false, extra: ["isViewOnce": true]))
             try ConversationState.setMessageTimer(db, messageId: id, seconds: 2, startedAt: 1000)
             var a = MessageAttachment(contentType: "image/png", size: 5)
@@ -62,20 +63,30 @@ private struct SystemFixture {
             a.localKey = "local"
             try MessageAttachments.upsert(db, .init(messageId: id, type: .attachment, order: 0),
                 conversationId: chat, sentAt: 100, receivedAt: 100, messageType: "incoming", a)
+            try MessageAttachments.updateMessageFlags(db, messageId: id)
         }
     }
 
-    static func consume(_ db: Database) throws -> Bool {
-        guard let t = try MessageModifiers.target(db, author: "peer", sentAt: 100) else { return false }
-        return try MessageModifiers.eraseViewOnce(db, t)
+    static func prepared(_ database: SignalDatabase) throws -> (Messenger, TimelineMessage) {
+        let (account, message) = try database.pool.read { db -> (Account, TimelineMessage) in
+            guard let account = try Account.load(db),
+                  let id = try String.fetchOne(db, sql: "SELECT id FROM messages WHERE sent_at = 100"),
+                  let message = try ConversationQueries.messages(db, ids: [id]).first else { throw Failure.unexpectedState }
+            return (account, message)
+        }
+        let socket = SocketManager(net: Net(env: .staging, userAgent: "SignalSafe-Tests", buildVariant: .production))
+        return (Messenger(account: account, database: database, socket: socket, trustRoots: [],
+            jobs: JobQueue(database: database)), message)
     }
 
     // Only called inside a Swift Testing exit-test child. Leave the database open
     // and bypass normal cleanup, including pool shutdown and WAL checkpointing.
     static func interrupt(_ url: URL, _ key: Data, _ committed: Bool) throws {
         let database = try SignalDatabase(url: url, key: key)
+        let (messenger, message) = try prepared(database)
         try database.pool.write { db in
-            guard try consume(db) else { throw Failure.unexpectedState }
+            guard try messenger.claimViewOnce(db, id: message.id, matching: message, now: 1000) != nil
+                else { throw Failure.unexpectedState }
             if !committed { _exit(73) }
         }
         withExtendedLifetime(database) { _exit(74) }
@@ -112,18 +123,20 @@ private struct SystemFixture {
     func transaction(_ name: String) throws {
         let database = try SignalDatabase(url: url, key: key)
         defer { try? database.pool.close() }
+        let claim = name.hasPrefix("commit.") || name == "rollback.1" ? try Self.prepared(database) : nil
         do {
             try database.pool.write { db in
                 switch name {
-                case "rollback.1":
-                    guard try Self.consume(db) else { throw Failure.unexpectedState }
-                    throw Failure.rollback
-                case "commit.1", "commit.2":
-                    guard try Self.consume(db) else { throw Failure.unexpectedState }
+                case "rollback.1", "commit.1", "commit.2":
+                    guard let (messenger, message) = claim,
+                          try messenger.claimViewOnce(db, id: message.id, matching: message, now: 1000) != nil
+                        else { throw Failure.unexpectedState }
+                    if name == "rollback.1" { throw Failure.rollback }
                 case "sync":
+                    let peer = try #require(try String.fetchOne(db, sql: "SELECT sourceServiceId FROM messages WHERE sent_at = 100"))
                     let ctx = ModifierContext(sender: account.aci, timestamp: 200, serverTimestamp: 0,
                         conversationId: "", source: .sync)
-                    try MessageModifiers.apply(db, PendingModifier(kind: .viewOnceOpen, targetAuthor: "peer",
+                    try MessageModifiers.apply(db, PendingModifier(kind: .viewOnceOpen, targetAuthor: peer,
                         targetSentAt: 100, context: ctx, payload: Data(), storedAt: 200), ourAci: account.aci)
                 case "unlink": try Unlinking.removeAllConfiguration(db)
                 case "relink.1":
@@ -132,13 +145,128 @@ private struct SystemFixture {
                     replacement.password = "replacement"
                     try replacement.save(db)
                 case "delete":
-                    if let t = try MessageModifiers.target(db, author: "peer", sentAt: 100) {
-                        try DeleteForMe.deleteMessage(db, t.id)
+                    if let id = try String.fetchOne(db, sql: "SELECT id FROM messages WHERE sent_at = 100") {
+                        try DeleteForMe.deleteMessage(db, id)
                     }
                 default: throw Failure.unexpectedState
                 }
             }
         } catch Failure.rollback {}
+    }
+}
+
+/// Independent of the oracle executable. These exercise the same Swift writer and
+/// presentation check that the app uses, including the mock-server sync path.
+@Suite(.serialized) struct ViewOnceGrantTests {
+    private enum Change: CaseIterable {
+        case noChange, replacedPath, replacedKey, linkedOpen, expired, deleted, unlinked, accountKey, device, lostViewOnce
+
+        static func removeViewOnceFlag(_ db: Database, id: String) throws {
+            try db.execute(sql: "UPDATE messages SET json = json_remove(json, '$.isViewOnce') WHERE id = ?", arguments: [id])
+        }
+    }
+
+    @Test func claimUsesCurrentRow() throws {
+        for change in Change.allCases {
+            let f = SystemFixture()
+            defer { try? FileManager.default.removeItem(at: f.dir) }
+            try f.seed()
+            let database = try SignalDatabase(url: f.url, key: f.key)
+            defer { try? database.pool.close() }
+            let (messenger, message) = try SystemFixture.prepared(database)
+            let item = try #require(message.attachments.first)
+            try database.pool.write { db in
+                switch change {
+                case .noChange, .expired: break
+                case .lostViewOnce: try Change.removeViewOnceFlag(db, id: message.id)
+                case .replacedPath, .replacedKey:
+                    var other = item.attachment
+                    if change == .replacedPath { other.path = "new-file" } else { other.localKey = "new-key" }
+                    try MessageAttachments.upsert(db, item.location, conversationId: message.conversationId,
+                        sentAt: message.sentAt, receivedAt: message.receivedAt, messageType: "incoming", other)
+                case .linkedOpen:
+                    let author = try #require(message.author)
+                    let t = try #require(try MessageModifiers.target(db, author: author, sentAt: 100))
+                    try #require(try MessageModifiers.eraseViewOnce(db, t))
+                case .deleted: try DeleteForMe.deleteMessage(db, message.id)
+                case .unlinked: try Unlinking.removeAllConfiguration(db)
+                case .accountKey, .device:
+                    var next = f.account
+                    if change == .accountKey { next.aciIdentity = .generate() } else { next.deviceId = 3 }
+                    try next.save(db)
+                }
+            }
+            let grant = try database.pool.write { db in
+                try messenger.claimViewOnce(db, id: message.id, matching: message, now: change == .expired ? 3000 : 2999)
+            }
+            #expect((grant != nil) == (change == .noChange), "claim \(change)")
+            let remains = try database.pool.read { db in try MessageAttachments.fetch(db, item.location) != nil }
+            #expect(remains == ![Change.noChange, .linkedOpen, .deleted].contains(change))
+        }
+    }
+
+    @Test func finalReadAndSingleUse() throws {
+        for change in [Change.noChange, .expired, .deleted, .unlinked, .accountKey, .device, .lostViewOnce] {
+            let f = SystemFixture()
+            defer { try? FileManager.default.removeItem(at: f.dir) }
+            try f.seed()
+            let database = try SignalDatabase(url: f.url, key: f.key)
+            defer { try? database.pool.close() }
+            let (messenger, message) = try SystemFixture.prepared(database)
+            let (other, _) = try SystemFixture.prepared(database)
+            let grant = try database.pool.write { db in
+                try ConversationState.setMessageTimer(db, messageId: message.id, seconds: 60, startedAt: MessageStore.now())
+                return try #require(try messenger.claimViewOnce(db, id: message.id, matching: message, now: MessageStore.now()))
+            }
+            try database.pool.write { db in
+                switch change {
+                case .expired: try ConversationState.setMessageTimer(db, messageId: message.id, seconds: 1, startedAt: 1000)
+                case .lostViewOnce: try Change.removeViewOnceFlag(db, id: message.id)
+                case .deleted: try DeleteForMe.deleteMessage(db, message.id)
+                case .unlinked: try Unlinking.removeAllConfiguration(db)
+                case .accountKey, .device:
+                    var next = f.account
+                    if change == .device { next.deviceId = 3 } else { next.aciIdentity = .generate() }
+                    try next.save(db)
+                default: break
+                }
+            }
+            #expect(try !other.takeViewOncePresentation(grant, messageId: message.id))
+            #expect(try !messenger.takeViewOncePresentation(grant, messageId: "another"))
+            let visible = try messenger.takeViewOncePresentation(grant, messageId: message.id)
+            #expect(visible == (change == .noChange), "presentation \(change)")
+            #expect(try !messenger.takeViewOncePresentation(grant, messageId: message.id))
+        }
+    }
+
+    @Test func concurrentPublicOpens() async throws {
+        try await LinkedClient.with { c in
+            let time = try await c.send(["body": "open", "isViewOnce": true])
+            let id = try await c.messageId(sentAt: time)
+            let message = try await c.database.pool.write { db in
+                let before = try #require(try ConversationQueries.messages(db, ids: [id]).first)
+                var a = MessageAttachment(contentType: "image/png", size: 5)
+                a.path = "file"
+                a.localKey = "local"
+                try MessageAttachments.upsert(db, .init(messageId: id, type: .attachment, order: 0),
+                    conversationId: before.conversationId, sentAt: before.sentAt, receivedAt: before.receivedAt,
+                    messageType: "incoming", a)
+                try MessageAttachments.updateMessageFlags(db, messageId: id)
+                return try #require(try ConversationQueries.messages(db, ids: [id]).first)
+            }
+            let messenger = c.messenger
+            let grants = try await withThrowingTaskGroup(of: Messenger.ViewOnceGrant?.self) { group in
+                for _ in 0..<8 { group.addTask { try await messenger.openViewOnce(message) } }
+                var grants: [Messenger.ViewOnceGrant] = []
+                for try await grant in group { if let grant { grants.append(grant) } }
+                return grants
+            }
+            try #require(grants.count == 1)
+            #expect(try messenger.takeViewOncePresentation(grants[0], messageId: id))
+            #expect(try !messenger.takeViewOncePresentation(grants[0], messageId: id))
+            #expect(try await !messenger.openViewOnce(id))
+            _ = try await c.server.json("waitForSyncMessage", ["kind": "viewOnceOpen"])
+        }
     }
 }
 

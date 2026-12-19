@@ -8,6 +8,7 @@ import Foundation
 import GRDB
 import LibSignalClient
 import SignalProtos
+import Synchronization
 
 public enum ModifierError: Error, Equatable {
     case notFound
@@ -375,25 +376,117 @@ extension Messenger {
 
     // MARK: view-once
 
-    /// `markViewOnceMessageViewed`: erased here, viewOnceOpen to our devices, a viewed receipt
-    /// to the sender.
-    public func openViewOnce(_ messageId: String) async throws {
-        let t = try await targetInfo(messageId)
-        let ourAci = account.aci
-        let erased = try await database.pool.write { db -> Bool in
-            guard let target = try MessageModifiers.target(db, author: t.author, sentAt: t.sentAt) else { return false }
-            return try MessageModifiers.eraseViewOnce(db, target)
+    /// Only the writer which actually erased the row may send the sync or authorize
+    /// presentation. The ID-only operation is also used to mark a message viewed.
+    @discardableResult
+    public func openViewOnce(_ messageId: String) async throws -> Bool {
+        try await consumeViewOnce(messageId, matching: nil) != nil
+    }
+
+    /// Bind an open to the timeline item and the attachment that was decoded.
+    public func openViewOnce(_ message: TimelineMessage) async throws -> ViewOnceGrant? {
+        try await consumeViewOnce(message.id, matching: message)
+    }
+
+    private func consumeViewOnce(_ id: String, matching message: TimelineMessage?) async throws -> ViewOnceGrant? {
+        let grant = try await database.pool.write { db in
+            try Task.checkCancellation()
+            return try self.claimViewOnce(db, id: id, matching: message, now: MessageStore.now())
         }
-        guard erased else { return }
+        guard let grant else { return nil }
+        let ourAci = account.aci
         var open = Signalservice_SyncMessage.ViewOnceOpen()
-        open.senderAciBinary = StorageLocal.uuidBytes(t.author) ?? Data()
-        open.timestamp = t.sentAt
+        open.senderAciBinary = StorageLocal.uuidBytes(grant.author) ?? Data()
+        open.timestamp = grant.sentAt
         var s = Self.syncMessage()
         s.viewOnceOpen = open
         try await sendToSelf(s, timestamp: UInt64(MessageStore.now()), urgent: false, messageIds: [])
-        if t.author != ourAci, try await database.pool.read({ try Items.get($0, "read-receipt-setting", as: Bool.self) }) ?? false {
+        if grant.author != ourAci, try await database.pool.read({ try Items.get($0, "read-receipt-setting", as: Bool.self) }) ?? false {
             try await jobs.enqueue(queueType: ConversationJob.queueType, payload: ConversationJob.receipts(
-                .viewed, [ReceiptTarget(messageId: messageId, conversationId: t.conversationId, senderAci: t.author, timestamp: t.sentAt)]))
+                .viewed, [ReceiptTarget(messageId: id, conversationId: grant.conversation, senderAci: grant.author, timestamp: grant.sentAt)]))
+        }
+        return grant
+    }
+
+    public final class ViewOnceGrant: Sendable {
+        fileprivate let owner: Messenger
+        fileprivate let id: String
+        fileprivate let conversation: String
+        fileprivate let author: String
+        fileprivate let sentAt: UInt64
+        fileprivate let expiresAt: Int64
+        fileprivate let unused = Mutex(true)
+
+        fileprivate init(owner: Messenger, id: String, conversation: String, author: String, sentAt: UInt64, expiresAt: Int64) {
+            self.owner = owner
+            self.id = id
+            self.conversation = conversation
+            self.author = author
+            self.sentAt = sentAt
+            self.expiresAt = expiresAt
+        }
+    }
+
+    private func ownsViewOnceStore(_ db: Database) throws -> Bool {
+        guard let active = try Account.load(db) else { return false }
+        return active.aci == account.aci && active.deviceId == account.deviceId &&
+            SignalCrypto.constantTimeEqual(active.aciIdentity.publicKey.serialize(), account.aciIdentity.publicKey.serialize())
+    }
+
+    /// Resolve by row ID in the same writer that consumes the message. No stale
+    /// target or different attachment at the same location can win the claim.
+    func claimViewOnce(_ db: Database, id: String, matching message: TimelineMessage?, now: Int64) throws -> ViewOnceGrant? {
+        guard try ownsViewOnceStore(db),
+              let row = try Row.fetchOne(db, sql: """
+                SELECT conversationId, sourceServiceId, sent_at, expiresAt, readStatus, json
+                FROM messages WHERE id = ? AND type = 'incoming' AND expiresAt > ?
+                """, arguments: [id, now]),
+              let author: String = row["sourceServiceId"], let sentAt: Int64 = row["sent_at"],
+              let timestamp = UInt64(exactly: sentAt),
+              (row["readStatus"] as Int?) != ReadStatus.viewed.rawValue else { return nil }
+        let conversation: String = row["conversationId"]
+        let json = try MessageStore.jsonObject(row["json"])
+        let target = MessageModifiers.Target(id: id, conversationId: conversation, type: "incoming", sentAt: sentAt,
+            serverTimestamp: (json["serverTimestamp"] as? NSNumber)?.int64Value, json: json)
+        guard !target.deletedForEveryone else { return nil }
+        if let message {
+            guard message.id == id, message.conversationId == conversation, message.sentAt == sentAt,
+                  message.author == author, message.direction == .incoming, message.isViewOnce,
+                  !message.isViewed, !message.isDeleted, !message.isErased,
+                  let item = message.attachments.first, item.location.messageId == id,
+                  item.location.type == .attachment, item.location.editHistoryIndex == -1,
+                  item.attachment.isDownloaded,
+                  let current = try MessageAttachments.fetch(db, item.location),
+                  current.path == item.attachment.path, current.localKey == item.attachment.localKey,
+                  current.version == item.attachment.version, current.hasSameDownloadSource(as: item.attachment)
+            else { return nil }
+        }
+        try Task.checkCancellation()
+        guard try MessageModifiers.eraseViewOnce(db, target) else { return nil }
+        return ViewOnceGrant(owner: self, id: id, conversation: conversation, author: author,
+                             sentAt: timestamp, expiresAt: row["expiresAt"])
+    }
+
+    /// Final synchronous read before installing the in-memory viewer. The winning
+    /// transaction erased the attachment, so a normal file permission check cannot apply.
+    public func takeViewOncePresentation(_ grant: ViewOnceGrant, messageId: String) throws -> Bool {
+        guard grant.owner === self, grant.id == messageId, !Task.isCancelled else { return false }
+        let first = grant.unused.withLock { unused in
+            defer { unused = false }
+            return unused
+        }
+        guard first else { return false }
+        return try database.pool.read { db in
+            let now = MessageStore.now()
+            guard now < grant.expiresAt, try ownsViewOnceStore(db) else { return false }
+            return try Bool.fetchOne(db, sql: """
+                SELECT EXISTS(SELECT 1 FROM messages WHERE id = ? AND conversationId = ?
+                    AND sourceServiceId = ? AND sent_at = ? AND type = 'incoming'
+                    AND readStatus = ? AND expiresAt > ?
+                    AND json ->> '$.isViewOnce' = 1 AND json ->> '$.isErased' = 1
+                    AND COALESCE(json ->> '$.deletedForEveryone', 0) = 0)
+                """, arguments: [grant.id, grant.conversation, grant.author, Int64(grant.sentAt),
+                                  ReadStatus.viewed.rawValue, now]) ?? false
         }
     }
 

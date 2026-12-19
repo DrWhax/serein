@@ -50,9 +50,9 @@ remain outside these checks.
 
 Media connects view-once storage and disappearing-message timers to permission
 checks. [System](System/README.md) composes those rules with session replacement,
-transaction recovery and a proposed viewer contract for one stored message.
-The Swift comparisons cover the durable state and viewer dismissal. End-to-end
-enforcement of the presentation grant is still open.
+transaction recovery and the viewer contract for one stored message. Swift uses a
+single-use presentation grant and a separate token for the current opening task.
+The tests cover the database commit, public API, presentation coordinator and dismissal.
 
 ## Assumptions and release evidence
 

@@ -4,16 +4,16 @@
     "model": "System",
     "owner": "SignalSession",
     "claim": "Only the current operation with a successful local consume may present decoded media.",
-    "enforcement": "Requires a result-bearing handoff from the storage transaction to the viewer. This is a specification obligation.",
-    "test": null
+    "enforcement": "The writer issues a single-use grant bound to the Messenger and message. The main actor checks the operation token and redeems the grant immediately before presentation.",
+    "test": "SystemViewerTests"
   },
   {
     "id": "System.session-retirement",
     "model": "System",
     "owner": "SignalSession",
     "claim": "Close, unlink and session replacement retire all earlier viewer callbacks.",
-    "enforcement": "The contract uses non-reused operation tokens. End-to-end callback ownership needs an implementation check.",
-    "test": null
+    "enforcement": "Closing cancels the active token. A session change clears the viewer, and late decodes and writer results cannot replace a newer request.",
+    "test": "SystemViewerTests"
   },
   {
     "id": "System.dismissal",

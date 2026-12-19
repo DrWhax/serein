@@ -229,7 +229,7 @@ final class IdentityRig: @unchecked Sendable {   // used by one serialized test 
         }
     }
 
-    func observation() throws -> String {
+    func observation(at now: Int64 = MessageStore.now()) throws -> String {
         let queued = try syncJobs().map { (_, j) in
             "\(peerIndex(j.requester)).\(keyIndex(j.identityKey.flatMap { Data(base64Encoded: $0) })).\(j.verified == true ? "1" : "0")"
         }
@@ -237,7 +237,7 @@ final class IdentityRig: @unchecked Sendable {   // used by one serialized test 
             try peers.map { p in
                 let row: String
                 if let r = try ProtocolStore.identityRow(db, serviceId: p) {
-                    let recent = r.timestamp > MessageStore.now() - ProtocolStore.approvalWindow
+                    let recent = r.timestamp > now - ProtocolStore.approvalWindow
                     let v = r.verifiedStatus == .verified ? "V" : r.verifiedStatus == .unverified ? "U" : "D"
                     row = "\(keyIndex(r.key)).\(r.firstUse ? 1 : 0).\(recent ? 1 : 0).\(v).\(r.nonblockingApproval ? 1 : 0)"
                 } else {

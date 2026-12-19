@@ -45,8 +45,13 @@ def replay (line : String) : Option String := do
     out := observe s :: out
   return " ".intercalate out.reverse
 
-/-- A stronger observation than database conformance, for manual review of the
-contract. It also reports the volatile stage, request number and presentation count. -/
+/-- Final foreground state for the app's gated async tests. -/
+def viewer (line : String) : Option String := do
+  let es ← (line.splitOn " ").mapM parse
+  let final := run (initial sample) es
+  return s!"{bit (final.stage == .visible)} {final.shown}"
+
+/-- Human-readable trace including viewer stage, request number and presentation count. -/
 def inspectTrace (line : String) : Option String := do
   let es ← (line.splitOn " ").mapM parse
   let mut s := initial sample

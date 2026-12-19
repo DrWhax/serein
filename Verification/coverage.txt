@@ -16,6 +16,7 @@ except Packages/SignalRingRTC/Sources/SwiftCalling  the media engine, behind Cal
 App/SignalSafe/Sources/SignalSafe/CallLinksAndPresenting.swift  CallCapture
 App/SignalSafe/Sources/SignalSafe/Calls.swift  CallCapture
 App/SignalSafe/Sources/SignalSafe/MediaAvailability.swift  Media
+App/SignalSafe/Sources/SignalSafe/SignalSession.swift  System
 App/SignalSafe/Sources/SignalSafe/ViewOnce.swift  System
 App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift  Receive
 
@@ -126,7 +127,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  Send 
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift  Modifiers
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift  Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+LongText.swift  - AttachmentTests Upstream839RuleTests
-Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift  - ModifierTests MessageActionsTests
+Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Quotes.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+RetryRequests.swift  Resend
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift  Media

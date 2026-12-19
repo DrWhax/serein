@@ -6,10 +6,10 @@ The durable state is an account and a message. The volatile state is a viewer op
 identified by a fresh token. Only the model has an observation counter. It counts entries
 into the visible state, not rendered frames or video loops.
 
-**The presentation policy is a specification.** The current Swift tests cover the storage
-projection and dismissal of a seeded viewer. They do not prove that the production
-open path implements the grant and token checks. See `System.viewer-grant` and
-`System.session-retirement` in [the assumptions inventory](../assumptions.json).
+**The Swift app enforces the presentation contract with two checks.** The storage
+writer issues a single-use grant. The main actor accepts it only for the current
+opening task. Lean proves the specification. The [Swift comparisons](#evidence-and-limits)
+test how the implementation follows it.
 
 ## Contract
 
@@ -24,6 +24,27 @@ open path implements the grant and token checks. See `System.viewer-grant` and
   set a time limit on an already visible item.
 - The model chooses privacy over retrying an already committed open. A crash after
   erasure can result in zero presentations.
+
+## Swift handoff
+
+[`Messenger.openViewOnce`](../../Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift)
+accepts a timeline snapshot and returns an optional grant. In one database write it
+checks the active account, incoming row, deadline, attachment location, local path,
+key and download source, then erases the content. The ID-only API reports whether
+it consumed the row. Only a successful writer proceeds to the linked-device sync and
+optional viewed receipt. Failure after commit can leave a consumed message undisplayed.
+
+[`SignalSession`](../../App/SignalSafe/Sources/SignalSafe/ViewOnce.swift) holds a
+unique operation ID across decode and the asynchronous open. It unloads a prepared
+player on rejection. Closing the viewer, replacing the session, shutting down or
+deleting account data cancels the pending task and retires its ID. A late task
+cannot clear a replacement's handle. The final synchronous read redeems the grant
+once, with the original Messenger, account and consumed row still current and
+unexpired. There is no await between redemption and installation on the main actor.
+
+The viewer observes the surviving message row rather than the erased attachment.
+Deleting the message dismisses the viewer when the database observation arrives.
+The old viewer's callbacks check the viewer ID before closing anything.
 
 ## Results to review
 
@@ -53,7 +74,8 @@ The sample starts linked at 1,000 ms and expires at 3,000 ms. Events include `be
 `restart`, `unlink`, `relink.ACI`, `sync`, `delete` and `advance.MS`. N is an operation
 number. The `inspect` output gives the row phase, three bits for credentials, reference
 and permission, then the viewer stage, token and cumulative presentation count.
-`replay` returns the storage projection alone.
+`replay` returns the storage projection alone. `viewer` gives the final visibility
+bit and cumulative presentation count used by the app test.
 
 ## Evidence and limits
 
@@ -62,11 +84,22 @@ reopens a temporary SQLCipher database to inspect the results. A separate Swift 
 child exits inside the erasure transaction or just after commit without closing the pool.
 The parent reopens twice and compares the message body, erased and viewed flags,
 attachment reference, account and permission. These are process exits, not power-loss
-simulations. `SystemViewerTests` checks that closing a seeded image viewer twice leaves
-the session without a viewer.
+simulations. Both recovery paths now use the production claim operation.
+
+The grant tests exercise eight concurrent public calls through a local mock server,
+one-time redemption, expiry, changed file and key, loss of the view-once flag,
+deletion and account changes.
+`SystemViewerTests.viewerHandoff` compares eleven schedules with controlled decode
+and writer completions. It covers duplicate taps, stale callbacks, unsuccessful
+transactions, expiry, linked-device opens, unlink, shutdown and replacement work.
+`committedGrantToViewer` passes a real database grant through the presentation
+coordinator using a synthetic decoded image and then deletes the message.
+`refusedVideoIsUnloaded` checks that rejection and cancellation each close a
+prepared video source exactly once without starting playback.
 
 The contract assumes transaction isolation, an accurate binding between the decoded file
-and the stored message, a nondecreasing logical clock and fresh tokens. The test driver
-does not send network messages or exercise the production async opening sequence.
-It does not establish OS pixel erasure, physical file disposal, receipt delivery or
-simultaneous presentation limits across independent devices.
+and the stored message, a nondecreasing logical clock and fresh tokens. Swift uses
+UUIDs for these tokens. A database read is the authorization point. Delivery of the
+removal observation can lag the commit. The tests do not automate the whole lightbox
+on a real device or establish OS pixel erasure, physical file disposal, receipt
+delivery or simultaneous presentation limits across independent devices.

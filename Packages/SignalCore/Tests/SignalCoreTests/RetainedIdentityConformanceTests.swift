@@ -25,8 +25,11 @@ struct RetainedIdentityConformanceTests {
         let rig = try IdentityRig()
         defer { rig.close() }
         for (i, (link, peer, action)) in cases.enumerated() {
+            // RetainedCases has no clock-advance event. Measure the observation's
+            // recency bit at fixture creation, independent of scheduler delays.
+            let started = MessageStore.now()
             try await exercise(rig, link: link, peer: peer, action: action)
-            let actual = try rig.observation()
+            let actual = try rig.observation(at: started)
             try #require(actual == expected[i], "disagree \(input[i]): model \(expected[i]) | Swift \(actual)")
         }
     }

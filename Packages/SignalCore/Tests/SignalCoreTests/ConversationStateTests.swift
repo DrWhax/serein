@@ -129,7 +129,12 @@ import Testing
                 after = r["version"] as? Int ?? after
                 let records = r["records"] as? [[String: Any]] ?? []
                 contact = records.compactMap { ($0["record"] as? [String: Any])?["contact"] as? [String: Any] }.first { $0["aciBinary"] as? String == aliceRaw }
-                if contact?["note"] as? String == "likes tea", contact?["archived"] as? Bool == true { break }
+                // The mock server can publish an intermediate version before the
+                // last write (marked unread) has reached storage.
+                if let contact, contact["note"] as? String == "likes tea",
+                   contact["archived"] as? Bool == true, contact["markedUnread"] as? Bool != true,
+                   (contact["nickname"] as? [String: Any])?["given"] as? String == "Ally",
+                   contact["mutedUntilTimestamp"] as? Int == 4_102_444_800_000 { break }
             }
             let a = try #require(contact)
             #expect(a["archived"] as? Bool == true && a["markedUnread"] as? Bool != true && a["note"] as? String == "likes tea")

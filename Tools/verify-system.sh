@@ -1,6 +1,6 @@
 #!/bin/sh
-# Composed view-once contract. The Swift comparison covers the storage projection
-# and a separate app close check. It does not attest to the open/presentation bridge.
+# Composed view-once contract. Exercise storage, recovery, the public API and
+# the app's gated presentation coordinator against the model.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir="$root/Verification/System"
@@ -40,13 +40,13 @@ if grep -q ' FAIL$' "$tmp/explore"; then exit 1; fi
 cat "$tmp/explore"
 
 if [ "${SKIP_SWIFT:-}" = 1 ]; then echo "== 5. Swift: skipped"; exit 0; fi
-echo "== 5. Swift: transaction recovery and viewer dismissal"
+echo "== 5. Swift: transaction recovery, single-use grants and viewer lifecycle"
 export SEREIN_SYSTEM_ORACLE="$dir/.lake/build/bin/oracle"
-swift test --package-path "$root/Packages/SignalCore" --filter SystemStoreConformanceTests > "$tmp/store" 2>&1 ||
+swift test --package-path "$root/Packages/SignalCore" --filter 'SystemStoreConformanceTests|ViewOnceGrantTests' > "$tmp/store" 2>&1 ||
   { tail -80 "$tmp/store" >&2; exit 1; }
 swift test --package-path "$root/App/SignalSafe" --filter SystemViewerTests > "$tmp/viewer" 2>&1 ||
   { tail -80 "$tmp/viewer" >&2; exit 1; }
-for name in durableHandoffs abruptRecovery closeDropsViewer; do
+for name in durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingleUse concurrentPublicOpens closeDropsViewer viewerHandoff committedGrantToViewer refusedVideoIsUnloaded; do
   if ! grep -Fq "$name() passed" "$tmp/store" "$tmp/viewer"; then
     echo "error: $name did not pass" >&2
     exit 1

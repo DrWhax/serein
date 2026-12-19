@@ -453,6 +453,7 @@ import SignalUI
 
     /// Quitting: the client's background work finishes (or `timeout` passes).
     func shutdownClient(timeout: Duration) async {
+        closeViewOnce()
         guard let client else { return }
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await client.shutdown() }
@@ -487,6 +488,8 @@ import SignalUI
     var lightbox: LightboxState?
     /// View-once media being viewed (ViewOnce.swift): already erased, shown from memory.
     var viewOnceViewer: ViewOnceViewer?
+    @ObservationIgnored var viewOnceOpening: (id: UUID, task: Task<Void, Never>)?
+    @ObservationIgnored var viewOnceRemovalTask: Task<Void, Never>?
     var signalSession: SignalClient.Session? { session }
 
     /// This device was unlinked from the phone, and how far linking it again has been asked for.
@@ -495,7 +498,9 @@ import SignalUI
     var relinkStep: RelinkStep?
     /// Largest side of a decoded timeline image (the bubble is at most ~ 480 pt wide at 2×).
     static let displayMaxDimension = 1024
-    private(set) var session: SignalClient.Session?
+    private(set) var session: SignalClient.Session? {
+        willSet { closeViewOnce() }
+    }
     private var inboxTask: Task<Void, Never>?
     private var contactsTask: Task<Void, Never>?
     private var timelineTask: Task<Void, Never>?
@@ -647,7 +652,7 @@ import SignalUI
 
     /// The phone unlinked this device (SignalCore has ended the session and cleared the old
     /// keys): the chats stay readable, under the "Unlinked" banner (DialogRelink).
-    private func wasUnlinked() {
+    func wasUnlinked() {
         switch phase {
         case .linking, .linkInProgress, .confirmDataDeletion, .deletingData: return     // linking again already
         default: break
@@ -728,6 +733,7 @@ import SignalUI
     /// the app relaunched to the install screen.
     func deleteAllData() {
         guard let client, let keys = databaseKeys, phase != .deletingData else { return }
+        closeViewOnce()
         phase = .deletingData
         if activeCall != nil { hangUp() }
         Task {
