@@ -1,4 +1,4 @@
-// AxoTheme story (ts/axo/AxoTheme.dom.stories.tsx): sections of closed triggers (tooltip,
+// AxoTheme story (packages/axo/src/AxoTheme.dom.stories.tsx): sections of closed triggers (tooltip,
 // dropdown menu, context menu and dialog triggers are their AxoButton children; the select
 // shows its trigger), without / with overrides.
 

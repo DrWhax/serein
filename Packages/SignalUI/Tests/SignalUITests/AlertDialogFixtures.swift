@@ -1,4 +1,4 @@
-// Story text from ts/axo/AxoAlertDialog.dom.stories.tsx (JSX whitespace collapsed).
+// Story text from packages/axo/src/dialogs/AxoAlertDialog.dom.stories.tsx (JSX whitespace collapsed).
 
 enum AlertDialogText {
     static let exampleTitle = "Exporting chat"

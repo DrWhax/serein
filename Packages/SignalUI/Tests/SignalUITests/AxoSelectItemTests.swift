@@ -1,4 +1,4 @@
-// AxoSelectItem stories (ts/axo/items/AxoSelectItem.dom.stories.tsx).
+// AxoSelectItem stories (packages/axo/src/items/AxoSelectItem.dom.stories.tsx).
 
 import SwiftUI
 import Testing

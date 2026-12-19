@@ -1,4 +1,4 @@
-// AxoDialog stories (ts/axo/AxoDialog.dom.stories.tsx). Dialogs open in a portal, so the
+// AxoDialog stories (packages/axo/src/dialogs/AxoDialog.dom.stories.tsx). Dialogs open in a portal, so the
 // reference is the whole 1200×900 viewport: the story root (the auto-clicked
 // StoryTrigger) at 16,16 under the modal host.
 

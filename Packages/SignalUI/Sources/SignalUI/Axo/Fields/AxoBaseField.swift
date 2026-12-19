@@ -1,4 +1,4 @@
-// Port of ts/axo/fields/_AxoBaseField.dom.tsx + _AxoBaseField.css: the shared anatomy of
+// Port of packages/axo/src/fields/_AxoBaseField.dom.tsx + _AxoBaseField.css: the shared anatomy of
 // AxoTextField, AxoSearchField, AxoPasswordField and AxoFieldGroup.
 //
 // Upstream's Root is a CSS grid

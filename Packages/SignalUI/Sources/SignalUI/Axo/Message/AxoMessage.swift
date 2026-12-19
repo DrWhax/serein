@@ -1,4 +1,4 @@
-// Port of ts/axo/message/AxoMessage.dom.tsx: a chat message row and its bubble.
+// Port of packages/axo/src/message/AxoMessage.dom.tsx: a chat message row and its bubble.
 //
 //   <AxoMessage.Root direction>                 article.flex.w-full.py-px (row / row-reverse)
 //     <AxoMessage.Bubble collapseAbove collapseBelow>

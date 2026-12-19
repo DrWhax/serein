@@ -1,4 +1,4 @@
-// Port of ts/axo/items/AxoSelectItem.dom.tsx: an item whose accessory is a select.
+// Port of packages/axo/src/items/AxoSelectItem.dom.tsx: an item whose accessory is a select.
 
 import SwiftUI
 

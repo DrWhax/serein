@@ -1,4 +1,4 @@
-// Port of the data side of ts/axo/emoji.std.ts: categories of parent emoji, skin-tone
+// Port of the data side of packages/emoji/src/Emoji.std.ts: categories of parent emoji, skin-tone
 // variants and short names, from upstream's generated build/emoji-data.json
 // (Tools/gen-emoji-data.sh copies it into the bundle).
 

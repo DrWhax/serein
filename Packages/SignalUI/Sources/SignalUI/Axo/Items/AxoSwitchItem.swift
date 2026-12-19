@@ -1,4 +1,4 @@
-// Port of ts/axo/items/AxoSwitchItem.dom.tsx: an item whose trailing control is a switch.
+// Port of packages/axo/src/items/AxoSwitchItem.dom.tsx: an item whose trailing control is a switch.
 
 import SwiftUI
 

@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoMenuBuilder.dom.tsx: one menu definition rendered either as a dropdown
+// Port of packages/axo/src/menus/AxoMenuBuilder.dom.tsx: one menu definition rendered either as a dropdown
 // menu (opened from its trigger) or as a context menu (opened by right-click at the
 // pointer). The items are the shared menu items.
 

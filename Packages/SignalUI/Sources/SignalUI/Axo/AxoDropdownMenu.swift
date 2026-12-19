@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoDropdownMenu.dom.tsx (Radix DropdownMenu): a menu that opens
+// Port of packages/axo/src/menus/AxoDropdownMenu.dom.tsx (Radix DropdownMenu): a menu that opens
 // below its trigger (sideOffset 4, collision padding 6) in the window's layer host.
 
 import SwiftUI

@@ -1,4 +1,4 @@
-// AxoMediaButton stories (ts/axo/AxoMediaButton.dom.stories.tsx).
+// AxoMediaButton stories (packages/axo/src/AxoMediaButton.dom.stories.tsx).
 
 import SwiftUI
 import Testing

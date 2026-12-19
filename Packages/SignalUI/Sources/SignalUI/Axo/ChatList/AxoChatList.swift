@@ -1,4 +1,4 @@
-// Port of ts/axo/chatList/AxoChatList.dom.tsx (+ AxoChatList.css): the sidebar chat list,
+// Port of packages/axo/src/chatList/AxoChatList.dom.tsx (+ AxoChatList.css): the sidebar chat list,
 // full or compact, with labelled groups and empty / loading states.
 //
 //   <AxoChatList.Root compact>

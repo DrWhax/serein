@@ -1,4 +1,4 @@
-// Port of ts/axo/chatList/AxoChatItemCompact.dom.tsx: a compact chat list row — just
+// Port of packages/axo/src/chatList/AxoChatItemCompact.dom.tsx: a compact chat list row — just
 // the 40pt avatar (with badges over its top edge) in a 60 × 56 hover box.
 
 import SwiftUI

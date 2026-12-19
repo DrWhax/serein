@@ -1,4 +1,4 @@
-// AxoFieldGroup, AxoPasswordField and AxoSearchField stories (ts/axo/fields/*.dom.stories.tsx).
+// AxoFieldGroup, AxoPasswordField and AxoSearchField stories (packages/axo/src/fields/*.dom.stories.tsx).
 
 import EncodePNG
 import Foundation

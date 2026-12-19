@@ -1,4 +1,4 @@
-// AxoTabs stories (ts/axo/AxoTabs.dom.stories.tsx).
+// AxoTabs stories (packages/axo/src/AxoTabs.dom.stories.tsx).
 
 import SwiftUI
 import Testing

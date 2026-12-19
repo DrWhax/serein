@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoIconButton.dom.tsx: round icon-only button (with tooltip).
+// Port of packages/axo/src/AxoIconButton.dom.tsx: round icon-only button (with tooltip).
 
 import SwiftUI
 

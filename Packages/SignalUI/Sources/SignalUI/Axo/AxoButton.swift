@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoButton.dom.tsx + AxoButton.css: a pill-shaped text button with an
+// Port of packages/axo/src/AxoButton.dom.tsx + AxoButton.css: a pill-shaped text button with an
 // optional leading symbol and trailing arrow.
 
 import SwiftUI

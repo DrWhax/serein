@@ -1,4 +1,4 @@
-// AxoStackedButton stories (ts/axo/AxoStackedButton.dom.stories.tsx).
+// AxoStackedButton stories (packages/axo/src/AxoStackedButton.dom.stories.tsx).
 
 import SwiftUI
 import Testing

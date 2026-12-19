@@ -35,12 +35,12 @@ TITLE = "Review Signal-Desktop "
 STABLE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 ANY = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
 # An upstream path cited in a Swift file's comments.
-CITATION = re.compile(r"\b((?:ts|stylesheets|protos|app)/[A-Za-z0-9_./-]+\.(?:tsx|ts|scss|css|proto))\b")
+CITATION = re.compile(r"\b((?:ts|stylesheets|protos|app|packages)/[A-Za-z0-9_./-]+\.(?:tsx|ts|scss|css|proto))\b")
 # Where a new upstream file is likely a feature (tests and stories excluded).
 FEATURE_DIRS = ("ts/components/", "ts/state/smart/", "ts/services/", "ts/textsecure/", "ts/util/", "ts/groups/", "ts/jobs/",
-                "ts/messages/", "ts/axo/", "ts/calling/")
+                "ts/messages/", "ts/calling/", "packages/axo/src/")
 STRINGS = "_locales/en/messages.json"
-REMOTE_CONFIG = "ts/RemoteConfig.dom.ts"
+REMOTE_CONFIG = "ts/RemoteConfig.std.ts"
 FLAG = re.compile(r"'((?:desktop|global|android|ios)\.[A-Za-z0-9_.-]+)'")
 BODY_LIMIT = 65_000   # GitHub's issue body limit is 65,536 characters
 

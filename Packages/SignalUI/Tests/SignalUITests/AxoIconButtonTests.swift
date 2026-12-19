@@ -1,4 +1,4 @@
-// AxoIconButton stories (ts/axo/AxoIconButton.dom.stories.tsx).
+// AxoIconButton stories (packages/axo/src/AxoIconButton.dom.stories.tsx).
 
 import SwiftUI
 import Testing

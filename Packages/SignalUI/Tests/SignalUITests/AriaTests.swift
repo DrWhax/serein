@@ -1,5 +1,5 @@
-// AriaLabelled (ts/axo/aria/AriaLabelled.dom.stories.tsx) and AriaClickable
-// (ts/axo/AriaClickable.dom.stories.tsx) stories.
+// AriaLabelled (packages/axo/src/aria/AriaLabelled.dom.stories.tsx) and AriaClickable
+// (packages/axo/src/AriaClickable.dom.stories.tsx) stories.
 
 import SwiftUI
 import Testing

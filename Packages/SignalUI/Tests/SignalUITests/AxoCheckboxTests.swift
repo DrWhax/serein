@@ -1,4 +1,4 @@
-// AxoCheckbox stories (ts/axo/AxoCheckbox.dom.stories.tsx).
+// AxoCheckbox stories (packages/axo/src/AxoCheckbox.dom.stories.tsx).
 
 import SwiftUI
 import Testing

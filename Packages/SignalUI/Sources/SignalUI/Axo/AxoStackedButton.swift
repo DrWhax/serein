@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoStackedButton.dom.tsx: an icon pill with a caption below it
+// Port of packages/axo/src/AxoStackedButton.dom.tsx: an icon pill with a caption below it
 // (`Root`), and a centred, wrapping row of them (`Row`).
 
 import SwiftUI

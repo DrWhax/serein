@@ -1,4 +1,4 @@
-// Port of ts/axo/items/AxoTextItem.dom.tsx: a non-interactive item of text.
+// Port of packages/axo/src/items/AxoTextItem.dom.tsx: a non-interactive item of text.
 
 import SwiftUI
 

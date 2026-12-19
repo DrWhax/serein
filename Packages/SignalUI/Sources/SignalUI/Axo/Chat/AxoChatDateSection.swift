@@ -1,4 +1,4 @@
-// Port of ts/axo/chat/AxoChatDateSection.dom.tsx: a section of the chat timeline under a
+// Port of packages/axo/src/chat/AxoChatDateSection.dom.tsx: a section of the chat timeline under a
 // date header that sticks to the top of the scroll area (sticky -top-0.5). Once stuck
 // (scrolled ≥ 2pt under the top) the header pill gets the material background, primary
 // text and elevation-1 shadow.

@@ -1,9 +1,9 @@
-// Twins of upstream's Storybook scaffolding (ts/axo/_storybook-helpers, story markup).
+// Twins of upstream's Storybook scaffolding (packages/axo/src/_storybook-helpers, story markup).
 
 import SwiftUI
 @testable import SignalUI
 
-/// Storybook's body text: 14px/20px Inter, type-body-large (ts/axo/_tailwind-theme/global.css).
+/// Storybook's body text: 14px/20px Inter, type-body-large (packages/axo/src/_tailwind-theme/global.css).
 @MainActor func StoryText(_ s: String, type: AxoType = .bodyLarge, wrap: CSSTextWrap = .wrap) -> CSSText {
     CSSText(s, type: type, wrap: wrap)
 }

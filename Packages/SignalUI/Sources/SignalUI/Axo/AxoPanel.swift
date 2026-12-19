@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoPanel.dom.tsx: a full-size panel with a header (back button slot,
+// Port of packages/axo/src/AxoPanel.dom.tsx: a full-size panel with a header (back button slot,
 // centred label) and a scrolling content area.
 //
 //   <AxoPanel.Root>

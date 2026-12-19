@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoScrollArea.dom.tsx (+ AxoScrollArea.css): a scrollable container with
+// Port of packages/axo/src/AxoScrollArea.dom.tsx (+ AxoScrollArea.css): a scrollable container with
 // configurable scrollbar gutters, optional scroll hints (edge lines) and an optional
 // gradient mask.
 //

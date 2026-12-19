@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoAvatar.dom.tsx: Root (size + story ring), Content (img / button),
+// Port of packages/axo/src/AxoAvatar.dom.tsx: Root (size + story ring), Content (img / button),
 // Icon, Initials, Gradient, ClickToView. Image, Preset and Badge render through the
 // SVG/raster pipeline (Phase 3 media) and are added with it.
 

@@ -1,4 +1,4 @@
-// AxoChatList stories (ts/axo/chatList/AxoChatList.dom.stories.tsx).
+// AxoChatList stories (packages/axo/src/chatList/AxoChatList.dom.stories.tsx).
 
 import Foundation
 import SwiftUI

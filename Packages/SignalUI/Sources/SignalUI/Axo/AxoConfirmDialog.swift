@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoConfirmDialog.dom.tsx: AxoAlertDialog preset with a title, a
+// Port of packages/axo/src/dialogs/AxoConfirmDialog.dom.tsx: AxoAlertDialog preset with a title, a
 // description and actions (Cancel / Ok / Action).
 
 import SwiftUI

@@ -1,4 +1,4 @@
-// Port of ts/axo/aria/AriaLabelled.dom.tsx: a `Target` named by the `Label`s and described
+// Port of packages/axo/src/aria/AriaLabelled.dom.tsx: a `Target` named by the `Label`s and described
 // by the `Description`s rendered inside the `Root` (upstream: aria-labelledby /
 // aria-describedby over registered element ids, in document order). Here the labels' and
 // descriptions' texts are collected by preference and become the target's accessibility

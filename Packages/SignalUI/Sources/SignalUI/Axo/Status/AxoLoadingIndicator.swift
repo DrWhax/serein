@@ -1,4 +1,4 @@
-// Port of ts/axo/status/AxoLoadingIndicator.dom.tsx: a standalone indeterminate spinner
+// Port of packages/axo/src/status/AxoLoadingIndicator.dom.tsx: a standalone indeterminate spinner
 // (AxoBaseSpinner, default variant, no track), labelled "Loading" by default.
 
 import SwiftUI

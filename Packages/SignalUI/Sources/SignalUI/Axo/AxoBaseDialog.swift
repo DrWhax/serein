@@ -1,4 +1,4 @@
-// Port of ts/axo/_internal/AxoBaseDialog.dom.tsx: the modal host (full-window layer that
+// Port of packages/axo/src/dialogs/_AxoBaseDialog.dom.tsx: the modal host (full-window layer that
 // centres the dialog, with the dimming overlay) and the shared dialog panel styling
 // (curved-30, material-dialog, shadow-elevation-3, type-body-medium text-secondary).
 

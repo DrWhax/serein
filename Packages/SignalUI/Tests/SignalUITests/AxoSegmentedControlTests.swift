@@ -1,4 +1,4 @@
-// AxoSegmentedControl (Experimental) stories (ts/axo/AxoSegmentedControl.dom.stories.tsx).
+// AxoSegmentedControl (Experimental) stories (packages/axo/src/AxoSegmentedControl.dom.stories.tsx).
 
 import SwiftUI
 import Testing

@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoContactName.dom.tsx: the "in your system contacts" emblem shown after
+// Port of packages/axo/src/AxoContactName.dom.tsx: the "in your system contacts" emblem shown after
 // a contact's name — a round, line-height-1 button with the person-circle inline glyph and
 // a tooltip.
 

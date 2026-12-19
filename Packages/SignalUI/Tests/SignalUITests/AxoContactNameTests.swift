@@ -1,4 +1,4 @@
-// AxoContactName stories (ts/axo/AxoContactName.dom.stories.tsx, layout: centered).
+// AxoContactName stories (packages/axo/src/AxoContactName.dom.stories.tsx, layout: centered).
 
 import SwiftUI
 import Testing

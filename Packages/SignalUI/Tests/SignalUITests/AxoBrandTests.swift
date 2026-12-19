@@ -1,4 +1,4 @@
-// AxoBrand and AxoColorSlider stories (ts/axo/AxoBrand.dom.stories.tsx, AxoColorSlider.dom.stories.tsx).
+// AxoBrand and AxoColorSlider stories (packages/axo/src/AxoBrand.dom.stories.tsx, AxoColorSlider.dom.stories.tsx).
 
 import SwiftUI
 import Testing

@@ -1,4 +1,4 @@
-// Port of ts/axo/items/_AxoBaseItem.dom.tsx + _AxoBaseItem.css: the list item every
+// Port of packages/axo/src/items/_AxoBaseItem.dom.tsx + _AxoBaseItem.css: the list item every
 // Axo list is built from.
 //
 //   <Group>                 grid [leading min-content] [content auto], min-w-70

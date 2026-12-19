@@ -1,4 +1,4 @@
-// AxoItem stories (ts/axo/items/AxoItem.dom.stories.tsx) and their SwiftUI twins.
+// AxoItem stories (packages/axo/src/items/AxoItem.dom.stories.tsx) and their SwiftUI twins.
 
 import SwiftUI
 import Testing

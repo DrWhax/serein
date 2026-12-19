@@ -1,4 +1,4 @@
-// Port of ts/axo/items/AxoRadioGroupList.dom.tsx: a list whose items are radio options
+// Port of packages/axo/src/items/AxoRadioGroupList.dom.tsx: a list whose items are radio options
 // (each item is the radio button, with the indicator leading).
 
 import SwiftUI

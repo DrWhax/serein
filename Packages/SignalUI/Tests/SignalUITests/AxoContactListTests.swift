@@ -1,4 +1,4 @@
-// AxoContactList stories (ts/axo/items/AxoContactList.dom.stories.tsx).
+// AxoContactList stories (packages/axo/src/items/AxoContactList.dom.stories.tsx).
 
 import SwiftUI
 import Testing

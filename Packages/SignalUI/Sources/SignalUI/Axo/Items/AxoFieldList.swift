@@ -1,4 +1,4 @@
-// Port of ts/axo/items/AxoFieldList.dom.tsx + AxoFieldList.css: a list of fields in the
+// Port of packages/axo/src/items/AxoFieldList.dom.tsx + AxoFieldList.css: a list of fields in the
 // `listitem` field variant, separated by hairlines.
 
 import SwiftUI

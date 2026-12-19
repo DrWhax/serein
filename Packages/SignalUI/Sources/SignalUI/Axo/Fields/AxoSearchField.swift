@@ -1,4 +1,4 @@
-// Port of ts/axo/fields/AxoSearchField.dom.tsx: a rounded search field (variant "search").
+// Port of packages/axo/src/fields/AxoSearchField.dom.tsx: a rounded search field (variant "search").
 //
 //   AxoSearchField.Root(value: $query) {
 //       AxoSearchField.Icon()

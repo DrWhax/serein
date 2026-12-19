@@ -1,4 +1,4 @@
-// Port of ts/axo/items/AxoContactList.dom.tsx: a titled list of contacts (avatar, name,
+// Port of packages/axo/src/items/AxoContactList.dom.tsx: a titled list of contacts (avatar, name,
 // truncated about/description, optional value and actions) in `sm` item spacing.
 
 import SwiftUI

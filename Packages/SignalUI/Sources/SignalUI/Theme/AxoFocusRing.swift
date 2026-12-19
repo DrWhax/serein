@@ -1,4 +1,4 @@
-// `axo-focus-ring` (ts/axo/_tailwind-theme/focus-rings.css): ring-offset 1.5px in
+// `axo-focus-ring` (packages/axo/src/_tailwind-theme/focus-rings.css): ring-offset 1.5px in
 // border-focused-inner, then ring 2.5px in border-focused-outer, outside the element.
 
 import SwiftUI

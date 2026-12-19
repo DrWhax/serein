@@ -1,4 +1,4 @@
-// AxoRadioGroup stories (ts/axo/controls/AxoRadioGroup.dom.stories.tsx).
+// AxoRadioGroup stories (packages/axo/src/controls/AxoRadioGroup.dom.stories.tsx).
 
 import SwiftUI
 import Testing

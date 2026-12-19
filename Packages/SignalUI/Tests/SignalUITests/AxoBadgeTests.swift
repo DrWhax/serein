@@ -1,4 +1,4 @@
-// AxoBadge stories (ts/axo/AxoBadge.dom.stories.tsx).
+// AxoBadge stories (packages/axo/src/AxoBadge.dom.stories.tsx).
 
 import SwiftUI
 import Testing

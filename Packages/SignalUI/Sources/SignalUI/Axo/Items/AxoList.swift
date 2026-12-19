@@ -1,4 +1,4 @@
-// Port of ts/axo/items/AxoList.dom.tsx: a titled section around a card of items.
+// Port of packages/axo/src/items/AxoList.dom.tsx: a titled section around a card of items.
 //
 //   AxoList.Group (flex-col gap-4) > AxoList.Root (section)
 //     > Header (px-4 py-2: Label, Description) > Body (curved-2xl card, p-1) > Footer (FooterDescription)

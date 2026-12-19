@@ -1,4 +1,4 @@
-// Port of ts/axo/_internal/AxoBaseSegmentedControl.dom.tsx: the shared look of segmented
+// Port of packages/axo/src/_internal/AxoBaseSegmentedControl.dom.tsx: the shared look of segmented
 // controls, toolbar toggle groups and tabs: a pill-shaped row of items, the selected one
 // marked by a sliding indicator (`layoutId` → matchedGeometryEffect).
 

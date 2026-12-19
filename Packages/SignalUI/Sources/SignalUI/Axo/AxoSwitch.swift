@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoSwitch.dom.tsx (Radix Switch): 32×18 track with a sliding thumb.
+// Port of packages/axo/src/AxoSwitch.dom.tsx (Radix Switch): 32×18 track with a sliding thumb.
 
 import SwiftUI
 

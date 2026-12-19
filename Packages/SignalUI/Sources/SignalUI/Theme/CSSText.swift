@@ -229,7 +229,7 @@ struct CSSTextLayout {
     /// glyph is drawn at that font size, 0.5px lower once the box is over 16px (1px over 45px).
     /// In CoreText: the emoji font at that size, kerned to the box width, baseline-shifted to
     /// where Blink puts the box's own text baseline. Letter-spacing does not apply to the box.
-    /// `MAX_EMOJI_TO_MATCH` (ts/axo/emoji.std.ts): an Emojify segment boxes at most 5000
+    /// `MAX_EMOJI_TO_MATCH` (packages/emoji/src/Emoji.std.ts): an Emojify segment boxes at most 5000
     /// emoji; any after that stay plain text (the font list's Signal Emoji at the text size).
     static let maxEmojiToMatch = 5000
 

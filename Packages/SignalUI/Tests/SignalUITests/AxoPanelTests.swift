@@ -1,4 +1,4 @@
-// AxoPanel and AxoContainer stories (ts/axo/AxoPanel.dom.stories.tsx, AxoContainer.dom.stories.tsx).
+// AxoPanel and AxoContainer stories (packages/axo/src/AxoPanel.dom.stories.tsx, AxoContainer.dom.stories.tsx).
 
 import SwiftUI
 import Testing

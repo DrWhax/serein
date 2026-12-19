@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoContextMenu.dom.tsx (Radix ContextMenu): a menu that opens at the
+// Port of packages/axo/src/menus/AxoContextMenu.dom.tsx (Radix ContextMenu): a menu that opens at the
 // pointer — anchored on a zero-size point, side right, align start, sideOffset 2,
 // alignOffset −6, collision padding 6 — with the same items as AxoDropdownMenu.
 

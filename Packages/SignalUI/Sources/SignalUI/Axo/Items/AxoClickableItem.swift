@@ -1,4 +1,4 @@
-// Port of ts/axo/items/AxoClickableItem.dom.tsx: a whole-item button with an optional
+// Port of packages/axo/src/items/AxoClickableItem.dom.tsx: a whole-item button with an optional
 // icon, value, description, accessory and arrow.
 
 import SwiftUI

@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoBadge.dom.tsx: unread / mention / error / count badge.
+// Port of packages/axo/src/AxoBadge.dom.tsx: unread / mention / error / count badge.
 
 import Foundation
 import SwiftUI

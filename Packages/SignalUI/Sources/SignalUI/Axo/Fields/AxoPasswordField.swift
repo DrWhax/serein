@@ -1,4 +1,4 @@
-// Port of ts/axo/fields/AxoPasswordField.dom.tsx: a text field whose value is concealed
+// Port of packages/axo/src/fields/AxoPasswordField.dom.tsx: a text field whose value is concealed
 // until the Reveal action is pressed (Root owns the revealed state, upstream's context).
 //
 //   AxoPasswordField.Root(value: $password, maxGraphemes: 64, maxBytes: 256) {

@@ -1,4 +1,4 @@
-// Port of ts/axo/controls/AxoRadioGroup.dom.tsx: a column of radio buttons, at most one checked.
+// Port of packages/axo/src/controls/AxoRadioGroup.dom.tsx: a column of radio buttons, at most one checked.
 //
 //   AxoRadioGroup.Root(value: $notify) {
 //       AxoRadioGroup.Item(value: "all") { AxoRadioGroup.Label("All messages") }

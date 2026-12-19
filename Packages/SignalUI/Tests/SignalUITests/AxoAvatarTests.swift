@@ -1,4 +1,4 @@
-// AxoAvatar stories (ts/axo/AxoAvatar.dom.stories.tsx).
+// AxoAvatar stories (packages/axo/src/AxoAvatar.dom.stories.tsx).
 
 import SwiftUI
 import Testing

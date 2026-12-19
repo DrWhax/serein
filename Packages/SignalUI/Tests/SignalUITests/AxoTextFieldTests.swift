@@ -1,4 +1,4 @@
-// AxoTextField stories (ts/axo/fields/AxoTextField.dom.stories.tsx).
+// AxoTextField stories (packages/axo/src/fields/AxoTextField.dom.stories.tsx).
 
 import CoreText
 import SwiftUI

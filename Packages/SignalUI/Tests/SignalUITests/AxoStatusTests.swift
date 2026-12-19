@@ -1,5 +1,5 @@
 // AxoLoadingIndicator and AxoProgressIndicator stories
-// (ts/axo/status/AxoLoadingIndicator.dom.stories.tsx, AxoProgressIndicator.dom.stories.tsx).
+// (packages/axo/src/status/AxoLoadingIndicator.dom.stories.tsx, AxoProgressIndicator.dom.stories.tsx).
 //
 // The progress stories animate fake progress (useFakeProgress: random increments every
 // 100–500 ms from 0), so the captured ring is at a random early value; the twins show a

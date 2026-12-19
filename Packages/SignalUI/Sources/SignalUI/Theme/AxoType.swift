@@ -1,4 +1,4 @@
-// The Axo type scale (ts/axo/_tailwind-theme/fonts.css `type-*` presets) and a modifier
+// The Axo type scale (packages/axo/src/_tailwind-theme/fonts.css `type-*` presets) and a modifier
 // that lays text out the way CSS does: font-size, font-weight, letter-spacing (em), and a
 // fixed line-height whose extra space (half-leading) is split above and below each line.
 

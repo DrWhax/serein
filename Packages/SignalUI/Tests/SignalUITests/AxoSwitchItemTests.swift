@@ -1,4 +1,4 @@
-// AxoSwitchItem stories (ts/axo/items/AxoSwitchItem.dom.stories.tsx).
+// AxoSwitchItem stories (packages/axo/src/items/AxoSwitchItem.dom.stories.tsx).
 
 import SwiftUI
 import Testing

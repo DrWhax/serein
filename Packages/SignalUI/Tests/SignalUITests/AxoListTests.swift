@@ -1,4 +1,4 @@
-// AxoList stories (ts/axo/items/AxoList.dom.stories.tsx, layout: fullscreen).
+// AxoList stories (packages/axo/src/items/AxoList.dom.stories.tsx, layout: fullscreen).
 
 import SwiftUI
 import Testing

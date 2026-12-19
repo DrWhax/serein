@@ -1,4 +1,4 @@
-// Port of ts/axo/fields/AxoFieldGroup.dom.tsx: several fields in one text-field container,
+// Port of packages/axo/src/fields/AxoFieldGroup.dom.tsx: several fields in one text-field container,
 // divided by Separators (e.g. given + family name, username + discriminator).
 //
 //   AxoFieldGroup.Root(label: "Name") {

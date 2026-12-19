@@ -1,4 +1,4 @@
-// Port of ts/axo/message/AxoOutgoingStatus.dom.tsx: the delivery status glyph of an
+// Port of packages/axo/src/message/AxoOutgoingStatus.dom.tsx: the delivery status glyph of an
 // outgoing message (an inline glyph, preferring the wide symbol variant); "sending"
 // spins (animate-spin), resting unrotated when animations are disabled.
 

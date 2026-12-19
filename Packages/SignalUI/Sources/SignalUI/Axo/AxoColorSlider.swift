@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoColorSlider.dom.tsx (react-aria ColorSlider): a slider over one HSL
+// Port of packages/axo/src/AxoColorSlider.dom.tsx (react-aria ColorSlider): a slider over one HSL
 // channel of a colour, `my-2 h-2.5`, with a gradient track (rounded-full) and a 20px
 // thumb (border-2 fill-white, shadow-elevation-0) filled with the colour.
 //

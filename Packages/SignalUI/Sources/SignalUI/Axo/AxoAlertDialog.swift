@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoAlertDialog.dom.tsx (Radix AlertDialog): a 288-wide alert with a
+// Port of packages/axo/src/dialogs/AxoAlertDialog.dom.tsx (Radix AlertDialog): a 288-wide alert with a
 // title, description and equal-width actions; Cancel takes the initial focus.
 
 import SwiftUI

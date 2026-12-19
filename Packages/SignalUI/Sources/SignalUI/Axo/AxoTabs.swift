@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoTabs.dom.tsx: tabs (Radix Tabs) whose list is a full-width,
+// Port of packages/axo/src/AxoTabs.dom.tsx: tabs (Radix Tabs) whose list is a full-width,
 // equal-width, track-less ExperimentalAxoBaseSegmentedControl.
 
 import SwiftUI

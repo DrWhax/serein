@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoTooltip.dom.tsx (Radix Tooltip): a dim bubble beside its trigger
+// Port of packages/axo/src/AxoTooltip.dom.tsx (Radix Tooltip): a dim bubble beside its trigger
 // (default side top, align center, sideOffset 6, collision padding 8) with an arrow for
 // top/bottom placement; the label is balanced, clamped to 4 lines, 48…192 wide (228 with
 // an accessory: keyboard shortcut or timestamp). Opens after 700ms of hover.

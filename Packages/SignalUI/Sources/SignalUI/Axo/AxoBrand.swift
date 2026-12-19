@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoBrand.dom.tsx (+ AxoBrand.css): the Signal logo followed by the
+// Port of packages/axo/src/AxoBrand.dom.tsx (+ AxoBrand.css): the Signal logo followed by the
 // "Signal" word mark, upstream's inline SVG (viewBox 560×160, fill currentColor) drawn
 // from the same path data. Colour: light-dark(--axo-color-brand-primary, #fff).
 

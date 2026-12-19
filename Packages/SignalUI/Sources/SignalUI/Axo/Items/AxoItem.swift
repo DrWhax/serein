@@ -1,4 +1,4 @@
-// Port of ts/axo/items/AxoItem.dom.tsx: the public list item (an ARIA list of
+// Port of packages/axo/src/items/AxoItem.dom.tsx: the public list item (an ARIA list of
 // AxoBaseItem rows). Same anatomy as upstream:
 //
 //   AxoItem.Group > AxoItem.Root > AxoItem.Leading (Icon | IconAvatar)

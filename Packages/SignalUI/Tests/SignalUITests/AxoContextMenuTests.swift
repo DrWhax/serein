@@ -1,4 +1,4 @@
-// AxoContextMenu stories (ts/axo/AxoContextMenu.dom.stories.tsx).
+// AxoContextMenu stories (packages/axo/src/menus/AxoContextMenu.dom.stories.tsx).
 
 import SwiftUI
 import Testing

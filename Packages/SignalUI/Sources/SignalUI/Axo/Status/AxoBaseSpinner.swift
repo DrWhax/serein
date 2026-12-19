@@ -1,4 +1,4 @@
-// Port of ts/axo/status/_AxoBaseSpinner.dom.tsx: circular spinner / progress ring.
+// Port of packages/axo/src/status/_AxoBaseSpinner.dom.tsx: circular spinner / progress ring.
 // Indeterminate: rotating arc (animate-axo-spinner-rotate 2s + dash 1.5s); with
 // animations disabled the arc rests in its un-animated state, a full ring.
 

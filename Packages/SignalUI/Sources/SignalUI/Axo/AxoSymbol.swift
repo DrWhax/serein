@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoSymbol.dom.tsx: glyphs of the Signal Symbols icon font.
+// Port of packages/axo/src/AxoSymbol.dom.tsx: glyphs of the Signal Symbols icon font.
 //   InlineGlyph — text-sized glyph (CSS: font-size and weight inherited, line-height 1)
 //   Icon        — square icon of a fixed size (font-regular), centred in a size×size box
 

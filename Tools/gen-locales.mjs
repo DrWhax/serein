@@ -54,7 +54,11 @@ for (const loc of locales) {
 const stickerLocale = { sr: 'sr-YR', 'zh-Hant': 'zh-TW', yue: 'zh-YU' };
 for (const loc of locales) {
   const file = join(upstream, 'sticker-creator/src/assets/locales', stickerLocale[loc] ?? loc, 'messages.json');
-  if (!existsSync(file)) continue;
+  if (!existsSync(file)) {
+    // Left out of a sparse checkout, the whole window would lose its text.
+    if (loc === 'en') fail(`${file} is missing (git sparse-checkout add sticker-creator/src/assets/locales)`);
+    continue;
+  }
   for (const [k, v] of Object.entries(JSON.parse(readFileSync(file, 'utf8')))) {
     if (k === 'smartling' || typeof v !== 'object' || v == null) continue;
     if (Object.hasOwn(messages[loc], k)) fail(`sticker creator key ${k} collides`);

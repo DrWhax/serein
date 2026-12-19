@@ -1,4 +1,4 @@
-// AxoChatEvent, AxoChatDateSection and AxoChatUnreadHeader stories (ts/axo/chat/*.dom.stories.tsx).
+// AxoChatEvent, AxoChatDateSection and AxoChatUnreadHeader stories (packages/axo/src/chat/*.dom.stories.tsx).
 
 import Foundation
 import SwiftUI

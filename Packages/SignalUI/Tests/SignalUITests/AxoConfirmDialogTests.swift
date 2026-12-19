@@ -1,4 +1,4 @@
-// AxoConfirmDialog stories (ts/axo/AxoConfirmDialog.dom.stories.tsx): open, no trigger.
+// AxoConfirmDialog stories (packages/axo/src/dialogs/AxoConfirmDialog.dom.stories.tsx): open, no trigger.
 
 import SwiftUI
 import Testing

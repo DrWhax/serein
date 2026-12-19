@@ -1,4 +1,4 @@
-// Port of ts/axo/status/AxoProgressIndicator.dom.tsx: a standalone progress ring
+// Port of packages/axo/src/status/AxoProgressIndicator.dom.tsx: a standalone progress ring
 // (AxoBaseSpinner, default variant, with a track unless `noTrack`). An unknown completed
 // or total amount makes it indeterminate.
 

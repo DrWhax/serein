@@ -1,4 +1,4 @@
-// Port of ts/axo/_internal/AxoBaseMenu.dom.tsx: the shared look of dropdown / context
+// Port of packages/axo/src/menus/_AxoBaseMenu.dom.tsx: the shared look of dropdown / context
 // menus (and select lists).
 //   content: min-w 200 max-w 300, curved-xl, material-tertiary, shadow-elevation-3,
 //            grid [min-content leading | 1fr content], p-1.5

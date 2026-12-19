@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoSelect.dom.tsx (Radix Select): a trigger button showing the selected
+// Port of packages/axo/src/menus/AxoSelect.dom.tsx (Radix Select): a trigger button showing the selected
 // option (or a placeholder) that opens a listbox of options, grouped and separated.
 //
 // SwiftUI structure: `Root` lays out only its `Trigger`; its `Content` is kept in the tree

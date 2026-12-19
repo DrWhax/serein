@@ -1,4 +1,4 @@
-// Port of ts/axo/message/AxoExpireTimer.dom.tsx: the disappearing-message countdown, a
+// Port of packages/axo/src/message/AxoExpireTimer.dom.tsx: the disappearing-message countdown, a
 // clock glyph that empties in 12 steps over the timer's duration (updating itself at
 // each step), labelled with the expiry date.
 

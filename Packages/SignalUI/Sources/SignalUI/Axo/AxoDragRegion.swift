@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoDragRegion.dom.tsx (+ AxoDragRegions.css): marks a view as a window
+// Port of packages/axo/src/AxoDragRegion.dom.tsx (+ AxoDragRegions.css): marks a view as a window
 // drag region (Electron `-webkit-app-region: drag`): dragging it moves the window.
 // Overlays (menus, call bars) suspend the non-`always` regions with
 // `.axoDisableDragRegions(_:)` (upstream useDisableDragRegions).

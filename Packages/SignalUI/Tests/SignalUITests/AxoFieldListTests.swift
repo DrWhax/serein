@@ -1,4 +1,4 @@
-// AxoFieldList stories (ts/axo/items/AxoFieldList.dom.stories.tsx).
+// AxoFieldList stories (packages/axo/src/items/AxoFieldList.dom.stories.tsx).
 
 import SwiftUI
 import Testing

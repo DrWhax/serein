@@ -1,4 +1,4 @@
-// Port of ts/axo/controls/_AxoBaseRadioGroup.dom.tsx (Radix RadioGroup parts shared by
+// Port of packages/axo/src/controls/_AxoBaseRadioGroup.dom.tsx (Radix RadioGroup parts shared by
 // AxoRadioGroup and the radio list items): the selection context, the round Indicator,
 // Label and Description.
 

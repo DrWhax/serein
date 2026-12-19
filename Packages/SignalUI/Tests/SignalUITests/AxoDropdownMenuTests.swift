@@ -1,4 +1,4 @@
-// AxoDropdownMenu stories (ts/axo/AxoDropdownMenu.dom.stories.tsx): menus open in the
+// AxoDropdownMenu stories (packages/axo/src/menus/AxoDropdownMenu.dom.stories.tsx): menus open in the
 // layer host above the story root (full-viewport capture).
 
 import SwiftUI

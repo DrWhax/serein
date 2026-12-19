@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoCheckbox.dom.tsx (Radix Checkbox): round (20) or square (16) box
+// Port of packages/axo/src/AxoCheckbox.dom.tsx (Radix Checkbox): round (20) or square (16) box
 // with a check icon.
 
 import SwiftUI

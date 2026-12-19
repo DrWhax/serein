@@ -1,4 +1,4 @@
-// AxoScrollArea stories (ts/axo/AxoScrollArea.dom.stories.tsx).
+// AxoScrollArea stories (packages/axo/src/AxoScrollArea.dom.stories.tsx).
 //
 // The captures hide scrollbars (headless Chromium) but keep the 11px `stable both-edges`
 // gutters; hints and masks rest in their base style (scroll-driven animations do not run

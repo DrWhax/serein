@@ -1,4 +1,4 @@
-// Port of ts/axo/chat/AxoChatUnreadHeader.dom.tsx: a separator with a centred
+// Port of packages/axo/src/chat/AxoChatUnreadHeader.dom.tsx: a separator with a centred
 // "N Unread Messages" pill between two hairlines.
 
 import SwiftUI

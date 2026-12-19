@@ -80,7 +80,7 @@ public actor SignalClient {
     }
 
     /// The Signal-Desktop version this port presents (its user agent; version-gated remote config).
-    public static let desktopVersion = "8.38.0"
+    public static let desktopVersion = "8.39.1"
 
     private var preKeyTask: Task<Void, Never>?
     private var capabilitiesTask: Task<Void, Never>?

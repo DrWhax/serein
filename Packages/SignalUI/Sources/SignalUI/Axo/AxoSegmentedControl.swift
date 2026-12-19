@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoSegmentedControl.dom.tsx: a row of mutually-exclusive buttons (Radix
+// Port of packages/axo/src/AxoSegmentedControl.dom.tsx: a row of mutually-exclusive buttons (Radix
 // ToggleGroup, type="single") drawn by ExperimentalAxoBaseSegmentedControl.
 
 import SwiftUI

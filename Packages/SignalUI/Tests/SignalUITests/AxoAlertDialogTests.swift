@@ -1,4 +1,4 @@
-// AxoAlertDialog stories (ts/axo/AxoAlertDialog.dom.stories.tsx).
+// AxoAlertDialog stories (packages/axo/src/dialogs/AxoAlertDialog.dom.stories.tsx).
 
 import SwiftUI
 import Testing

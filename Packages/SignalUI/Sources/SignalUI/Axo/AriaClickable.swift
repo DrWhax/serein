@@ -1,4 +1,4 @@
-// Port of ts/axo/AriaClickable.dom.tsx: a card-like region that acts as one clickable
+// Port of packages/axo/src/AriaClickable.dom.tsx: a card-like region that acts as one clickable
 // control. A `HiddenTrigger` (named by visible text, upstream aria-labelledby) is the
 // accessible button and is stretched over the `Root`; clicking anywhere in the Root runs
 // it, except inside a `DeadArea`, where `SubWidget`s (buttons, links) work on their own.

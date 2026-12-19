@@ -1,4 +1,4 @@
-// Port of ts/axo/chatList/_AxoBaseChatItem.dom.tsx (+ _AxoBaseChatItem.css): the parts
+// Port of packages/axo/src/chatList/_AxoBaseChatItem.dom.tsx (+ _AxoBaseChatItem.css): the parts
 // shared by AxoChatItem and AxoChatItemCompact — a clickable row (AriaClickable: a hidden
 // trigger button covers it) with a curved-2xl inner box that fills on hover, the avatar,
 // and the unread / mention badges.

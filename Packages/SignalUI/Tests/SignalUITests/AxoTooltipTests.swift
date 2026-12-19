@@ -1,4 +1,4 @@
-// AxoTooltip stories (ts/axo/AxoTooltip.dom.stories.tsx). The stories force tooltips open.
+// AxoTooltip stories (packages/axo/src/AxoTooltip.dom.stories.tsx). The stories force tooltips open.
 
 import SwiftUI
 import Testing

@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoMediaButton.dom.tsx: round play / pause / download button for media
+// Port of packages/axo/src/AxoMediaButton.dom.tsx: round play / pause / download button for media
 // attachments, with a progress ring while downloading.
 
 import SwiftUI

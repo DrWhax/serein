@@ -1,4 +1,4 @@
-// AxoMessage, AxoExpireTimer and AxoOutgoingStatus stories (ts/axo/message/*.dom.stories.tsx).
+// AxoMessage, AxoExpireTimer and AxoOutgoingStatus stories (packages/axo/src/message/*.dom.stories.tsx).
 
 import Foundation
 import SwiftUI

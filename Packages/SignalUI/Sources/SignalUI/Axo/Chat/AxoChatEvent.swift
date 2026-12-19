@@ -1,4 +1,4 @@
-// Port of ts/axo/chat/AxoChatEvent.dom.tsx (+ AxoChatEvent.css): a timeline event — a
+// Port of packages/axo/src/chat/AxoChatEvent.dom.tsx (+ AxoChatEvent.css): a timeline event — a
 // centred line of secondary (or destructive) text led by a symbol, with optional inline
 // actions (contact names) and a timestamp, and an optional action button below.
 //

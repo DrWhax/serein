@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoDialog.dom.tsx (Radix Dialog): Content (sm 320 / md 400 / lg 720),
+// Port of packages/axo/src/dialogs/AxoDialog.dom.tsx (Radix Dialog): Content (sm 320 / md 400 / lg 720),
 // Header (grid: back | title | close), Title, Back, Close, Body (scrolling, max 440),
 // Description, Footer, FooterContent, Actions, Action, IconAction. ContentPosition (center,
 // bottom-end) is applied by `AxoBaseDialog.Host`.

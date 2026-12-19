@@ -1,5 +1,5 @@
 // Twins of upstream's Storybook helpers used by the items stories
-// (ts/axo/_storybook-helpers/Story.dom.tsx: Story.Callout, Story.Legend) plus the block
+// (packages/axo/src/_storybook-helpers/Story.dom.tsx: Story.Callout, Story.Legend) plus the block
 // flow (collapsing vertical margins) and mixed-style text their markup needs.
 // Candidates for StoryKit.swift.
 

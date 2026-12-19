@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoTokens.std.ts lookups over the generated tables.
+// Port of packages/axo/src/AxoTokens.std.ts lookups over the generated tables.
 
 import SwiftUI
 

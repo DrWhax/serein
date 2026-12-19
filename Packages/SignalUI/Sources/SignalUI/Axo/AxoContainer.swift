@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoContainer.dom.tsx: centred content column,
+// Port of packages/axo/src/AxoContainer.dom.tsx: centred content column,
 // `mx-auto w-full min-w-[320px] max-w-[750px] px-4 pt-2 pb-4`.
 
 import SwiftUI

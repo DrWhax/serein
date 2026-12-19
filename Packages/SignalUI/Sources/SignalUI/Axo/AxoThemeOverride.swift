@@ -1,4 +1,4 @@
-// Port of ts/axo/AxoTheme.dom.tsx: `AxoTheme.Override` sets (or forces) the colour scheme
+// Port of packages/axo/src/AxoTheme.dom.tsx: `AxoTheme.Override` sets (or forces) the colour scheme
 // of a subtree; `AxoTheme.Inherit` re-applies the nearest override's scheme to content
 // presented elsewhere (upstream: portals; here: popovers, sheets, windows).
 //

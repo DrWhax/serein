@@ -1,4 +1,4 @@
-// Port of ts/axo/fields/AxoTextField.dom.tsx: a text field (variant "text") built from
+// Port of packages/axo/src/fields/AxoTextField.dom.tsx: a text field (variant "text") built from
 // AxoBaseField parts.
 //
 //   AxoTextField.Root(value: $value, maxGraphemes: 200, maxBytes: 800) {

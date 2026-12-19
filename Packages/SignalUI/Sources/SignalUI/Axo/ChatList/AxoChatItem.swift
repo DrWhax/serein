@@ -1,4 +1,4 @@
-// Port of ts/axo/chatList/AxoChatItem.dom.tsx: a full chat list row (68pt with a 48pt
+// Port of packages/axo/src/chatList/AxoChatItem.dom.tsx: a full chat list row (68pt with a 48pt
 // avatar): label (+ icon) and timestamp over a two-line description, outgoing status and
 // badges; or a label with a count / accessory.
 //
