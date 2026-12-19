@@ -239,6 +239,9 @@ public actor SignalClient {
                                        groupRefresher: {
                                            await groups.refreshForMessage(masterKey: $0, revision: $1, groupChange: $2, timestamp: $3, deleteData: $4)
                                        })
+        await groups.setOnChangeMessages { ids, conversationId in
+            for id in ids { receiver.emit(.groupChange(messageId: id, conversationId: conversationId)) }
+        }
         let params = config.serverPublicParams
         await groups.configure(credentials: { aci in try await profiles.expiringCredential(aci, serverPublicParams: params) },
                                sender: messenger.groupSender)

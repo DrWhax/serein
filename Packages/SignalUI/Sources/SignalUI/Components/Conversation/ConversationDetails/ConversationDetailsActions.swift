@@ -17,7 +17,7 @@ public struct ConversationDetailsActions: View {
         public var onLeave: () -> Void = {}
         public var onReportSpam: () -> Void = {}
         public var onReportSpamAndBlock: () -> Void = {}
-        public var onTerminateGroup: () -> Void = {}
+        public var onTerminateGroup: (_ deleteData: Bool) -> Void = { _ in }
         public init() {}
     }
 
@@ -25,29 +25,35 @@ public struct ConversationDetailsActions: View {
     let conversationTitle: String
     let cannotLeaveBecauseYouAreLastAdmin: Bool
     let canTerminateGroup: Bool
+    let canSuperRemoveGroup: Bool
     let isArchived: Bool
     let isBlocked: Bool
     let isGroup: Bool
     let isGroupTerminated: Bool
+    let isGroupDataDeleted: Bool
     let isSignalConversation: Bool
     let left: Bool
+    let memberships: [GroupV2Membership]
     let callbacks: Callbacks
     @Environment(\.i18n) var i18n
     @Environment(\.axoModalStack) var modals
 
     public init(conversationId: String, conversationTitle: String, cannotLeaveBecauseYouAreLastAdmin: Bool = false, canTerminateGroup: Bool = false,
-                isArchived: Bool = false, isBlocked: Bool = false, isGroup: Bool, isGroupTerminated: Bool = false, isSignalConversation: Bool = false,
-                left: Bool = false, callbacks: Callbacks = Callbacks()) {
+                canSuperRemoveGroup: Bool = false, isArchived: Bool = false, isBlocked: Bool = false, isGroup: Bool, isGroupTerminated: Bool = false,
+                isGroupDataDeleted: Bool = false, isSignalConversation: Bool = false, left: Bool = false, memberships: [GroupV2Membership] = [], callbacks: Callbacks = Callbacks()) {
         self.conversationId = conversationId
         self.conversationTitle = conversationTitle
         self.cannotLeaveBecauseYouAreLastAdmin = cannotLeaveBecauseYouAreLastAdmin
         self.canTerminateGroup = canTerminateGroup
+        self.canSuperRemoveGroup = canSuperRemoveGroup
         self.isArchived = isArchived
         self.isBlocked = isBlocked
         self.isGroup = isGroup
         self.isGroupTerminated = isGroupTerminated
+        self.isGroupDataDeleted = isGroupDataDeleted
         self.isSignalConversation = isSignalConversation
         self.left = left
+        self.memberships = memberships
         self.callbacks = callbacks
     }
 
@@ -112,15 +118,18 @@ public struct ConversationDetailsActions: View {
         }
     }
 
+    /// An ended group, or one whose data was deleted here, can be archived or deleted.
+    var isOver: Bool { isGroupTerminated || isGroupDataDeleted }
+
     @ViewBuilder var archiveRow: some View {
-        if isGroupTerminated {
+        if isOver {
             AxoClickableItem.Root(symbol: "archive", label: i18n(isArchived ? "icu:ConversationDetailsActions--unarchive" : "icu:ConversationDetailsActions--archive"),
                                   onClick: isArchived ? callbacks.onUnarchive : callbacks.onArchive) { EmptyView() }
         }
     }
 
     @ViewBuilder var deleteRow: some View {
-        if isGroupTerminated {
+        if isOver {
             AxoClickableItem.Root(variant: .destructive, symbol: "trash", label: i18n("icu:ConversationDetailsActions--delete")) {
                 guard let modals else { return }
                 let id = "conversation-details-\(conversationId)-delete"
@@ -152,29 +161,98 @@ public struct ConversationDetailsActions: View {
         }
     }
 
-    /// Ending a group asks twice.
+    /// `membershipsWithoutSuperRemove`: whose apps cannot delete the messages, us first, then by name.
+    var membersWithoutDeletion: [GroupV2Membership] {
+        memberships.filter { !$0.canDeleteGroupData }
+            .sorted { $0.isMe != $1.isMe ? $0.isMe : $0.avatar.title.localizedCompare($1.avatar.title) == .orderedAscending }
+    }
+
+    /// Ending a group asks twice, with its messages deleted or not.
     func promptTerminateGroup() {
-        confirm("terminate-prompt", title: i18n("icu:ConversationDetailsActions--prompt-terminate-group-modal-title", ["groupName": .string(conversationTitle)]),
-                description: i18n("icu:ConversationDetailsActions--prompt-terminate-group-modal-content"),
-                actions: [(i18n("icu:ConversationDetailsActions--terminate-group-modal-confirm"), .strongDestructive, {
-                    confirm("terminate", title: nil, description: i18n("icu:ConversationDetailsActions--confirm-terminate-group-confirm-modal-content"),
-                            actions: [(i18n("icu:ConversationDetailsActions--terminate-group-modal-confirm"), .strongDestructive, callbacks.onTerminateGroup)])
-                })])
+        let title = i18n("icu:ConversationDetailsActions--prompt-terminate-group-modal-title", ["groupName": .string(conversationTitle)])
+        var actions: [(String, AxoDialog.ActionVariant, () -> Void)] = []
+        if canSuperRemoveGroup {
+            let label = i18n("icu:ConversationDetailsActions--terminate-group-modal-end-and-delete")
+            actions.append((label, .subtleDestructive, {
+                confirm("super-remove", title: i18n("icu:ConversationDetailsActions--terminate-group-modal-end-and-delete-title",
+                                                    ["groupName": .string(conversationTitle)]),
+                        description: i18n("icu:ConversationDetailsActions--super-remove-group-confirm-modal-content"),
+                        actions: [(label, .subtleDestructive, {
+                            if membersWithoutDeletion.isEmpty { callbacks.onTerminateGroup(true) } else { promptMembersWithoutDeletion() }
+                        })])
+            }))
+        }
+        actions.append((i18n("icu:ConversationDetailsActions--terminate-group-modal-confirm"), .subtleDestructive, {
+            confirm("terminate", title: title, description: i18n("icu:ConversationDetailsActions--confirm-terminate-group-confirm-modal-content"),
+                    actions: [(i18n("icu:ConversationDetailsActions--terminate-group-modal-confirm"), .subtleDestructive,
+                               { callbacks.onTerminateGroup(false) })])
+        }))
+        confirm("terminate-prompt", title: title, description: i18n("icu:ConversationDetailsActions--prompt-terminate-group-modal-content"), actions: actions)
+    }
+
+    /// "Some members cannot delete messages": who, and whether to go on for everybody else.
+    func promptMembersWithoutDeletion() {
+        guard let modals else { return }
+        let id = "conversation-details-\(conversationId)-super-remove-no-capability"
+        modals.present(id: id) {
+            MembersWithoutDeletionDialog(members: membersWithoutDeletion, onCancel: {
+                modals.dismiss(id: id)
+                promptTerminateGroup()
+            }, onConfirm: {
+                modals.dismiss(id: id)
+                callbacks.onTerminateGroup(true)
+            })
+        }
     }
 
     public var body: some View {
         VStack(spacing: 0) {
+            if isOver {
+                ConversationDetailsList {
+                    archiveRow
+                    deleteRow
+                }
+            }
             ConversationDetailsList {
                 leaveRow
                 blockRow
-                archiveRow
-                deleteRow
                 reportSpamRow
             }
             if canTerminateGroup {
                 ConversationDetailsList {
                     AxoClickableItem.Root(variant: .destructive, symbol: "x-circle", label: i18n("icu:ConversationDetailsActions--terminate-group"),
                                           onClick: promptTerminateGroup) { EmptyView() }
+                }
+            }
+        }
+    }
+}
+
+struct MembersWithoutDeletionDialog: View {
+    let members: [GroupV2Membership]
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+    @Environment(\.i18n) var i18n
+    var body: some View {
+        let p = "icu:ConversationDetailsActions--super-remove-group-no-capability-confirm-modal-"
+        AxoDialog.Content(size: .md, hasHeader: false) {
+            AxoDialog.Body {
+                VStack(alignment: .leading, spacing: 0) {
+                    AxoDialog.BodyTitle(i18n(p + "title"))
+                    AxoDialog.Description(i18n(p + "content"))
+                    AxoContactList.Root {
+                        ForEach(members) { m in
+                            AxoContactList.Item(title: m.isMe ? i18n("icu:you") : m.avatar.title) { ListAvatar(data: m.avatar, size: 36) }
+                        }
+                    }
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
+                }
+            }
+            AxoDialog.Footer {
+                AxoDialog.Actions {
+                    AxoDialog.Action(i18n("icu:AxoAlertDialog.Cancel"), variant: .subtleSecondary, action: onCancel)
+                    AxoDialog.Action(i18n(p + "delete"), variant: .subtleDestructive, action: onConfirm)
                 }
             }
         }

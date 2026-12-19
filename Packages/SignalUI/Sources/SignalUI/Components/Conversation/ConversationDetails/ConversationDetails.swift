@@ -39,6 +39,9 @@ public struct ConversationDetailsModel {
     public var hasActiveCall = false
     public var isEditMemberLabelEnabled = true
     public var isTerminateGroupEnabled = true
+    public var isGroupSuperRemoveEnabled = false
+    /// An admin removed us, or ended the group, and the group's data was deleted here.
+    public var deleteData = false
     /// `canHaveNicknameAndNote(conversation)`
     public var canHaveNicknameAndNote = false
     public var selectedNavTab: NavTab = .chats
@@ -109,7 +112,7 @@ public struct ConversationDetails: View {
             if m.selectedNavTab == .calls {
                 AxoStackedButton.Root(symbol: "message", label: i18n("icu:ConversationDetails__HeaderButton--Message")) { callbacks.showConversation(m.conversationId) }
             }
-            if !m.isMe && !m.isSignalConversation {
+            if !m.isMe && !m.isSignalConversation && !m.deleteData {
                 if !m.terminated {
                     AxoStackedButton.Root(symbol: "videocamera", label: i18n("icu:video"), discouraged: m.hasActiveCall, onClick: callbacks.onOutgoingVideoCall)
                 }
@@ -255,6 +258,7 @@ public struct ConversationDetails: View {
         AxoContainer.Root {
             ConversationDetailsHeader(avatar: m.avatar, title: m.title, canEdit: m.canEditGroupInfo, isGroup: m.isGroup, isMe: m.isMe,
                                       isSignalConversation: m.isSignalConversation, isInSystemContacts: m.isInSystemContacts, terminated: m.terminated,
+                                      left: m.left, deleteData: m.deleteData,
                                       groupDescription: m.groupDescription, about: m.about, membersCount: m.membersCount,
                                       showAvatar: callbacks.showAvatar, startEditing: { _ in callbacks.editGroup() },
                                       toggleAboutContactModal: callbacks.toggleAboutContactModal)
@@ -263,21 +267,22 @@ public struct ConversationDetails: View {
                 if m.isSignalConversation { signalConversationLists }
                 if let group = m.callHistoryGroup { CallHistoryGroupPanelSection(callHistoryGroup: group) }
                 if !m.isSignalConversation { settingsList }
-                if m.isGroup {
+                if m.isGroup && !m.memberships.isEmpty {
                     ConversationDetailsMembershipList(memberships: m.memberships, canAddNewMembers: m.canAddNewMembers, canAddLabel: m.canAddLabel,
                                                       isEditMemberLabelEnabled: m.isEditMemberLabelEnabled, isTerminated: m.terminated,
                                                       showContactModal: callbacks.showContactModal,
                                                       showLabelEditor: { callbacks.pushPanel("GroupMemberLabelEditor") },
                                                       startAddingNewMembers: callbacks.addMembers)
                 }
-                if m.isGroup && !m.terminated { groupList }
+                if m.isGroup && !m.terminated && !m.deleteData { groupList }
                 if !m.isGroup && !m.isMe && !m.isSignalConversation { groupsInCommon }
                 if !m.isMe {
                     ConversationDetailsActions(conversationId: m.conversationId, conversationTitle: m.title,
                                                cannotLeaveBecauseYouAreLastAdmin: m.cannotLeaveBecauseYouAreLastAdmin,
-                                               canTerminateGroup: m.isTerminateGroupEnabled && !m.terminated && m.isAdmin, isArchived: m.isArchived,
-                                               isBlocked: m.isBlocked, isGroup: m.isGroup, isGroupTerminated: m.terminated,
-                                               isSignalConversation: m.isSignalConversation, left: m.left, callbacks: callbacks.actions)
+                                               canTerminateGroup: m.isTerminateGroupEnabled && !m.terminated && m.isAdmin,
+                                               canSuperRemoveGroup: m.isGroupSuperRemoveEnabled && !m.terminated && m.isAdmin, isArchived: m.isArchived,
+                                               isBlocked: m.isBlocked, isGroup: m.isGroup, isGroupTerminated: m.terminated, isGroupDataDeleted: m.deleteData,
+                                               isSignalConversation: m.isSignalConversation, left: m.left, memberships: m.memberships, callbacks: callbacks.actions)
                 }
             }
         }

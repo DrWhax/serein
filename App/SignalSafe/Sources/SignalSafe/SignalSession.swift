@@ -16,6 +16,7 @@ import MessageParsing
 import Observation
 import UniformTypeIdentifiers
 import SignalCore
+import SignalI18n
 import SignalRingRTC
 import SignalUI
 
@@ -307,6 +308,9 @@ import SignalUI
     var hidingStickerPacksEnabled = false
     /// Admins may end a group for everyone (upstream's version-gated `desktop.groupTerminate.send`).
     var terminateGroupEnabled = false
+    /// Admins may have a removed member's, or an ended group's, messages deleted
+    /// (`desktop.groupSuperRemove.send`).
+    var groupSuperRemoveEnabled = false
     /// Muting others in a group call (`desktop.remoteMute.send`).
     var remoteMuteSendEnabled = false
     /// The call slot (demux id) of the person whose ContactModal was opened from a call's
@@ -1537,12 +1541,21 @@ import SignalUI
 
     /// A received message's notification (upstream maybeNotify): nil when the policy says
     /// none (muted, profile, read already, our own, a story we do not show…).
-    func notification(for messageId: String) async -> (PendingNotification, SignalCore.NotificationSettings)? {
+    func notification(for messageId: String, i18n: Localizer) async -> (PendingNotification, SignalCore.NotificationSettings)? {
         guard let db = client?.database, let aci = ourAci else { return nil }
-        return try? await db.pool.read { db -> (PendingNotification, SignalCore.NotificationSettings)? in
+        let found = try? await db.pool.read { db -> (PendingNotification, SignalCore.NotificationSettings, GroupV2State?)? in
             guard let p = try NotificationPolicy.pending(db, messageId: messageId, ourAci: aci) else { return nil }
-            return (p, try SignalCore.NotificationSettings.load(db))
+            let group = p.groupChange == nil ? nil : try GroupStore.load(db, conversationId: p.conversationId)?.state
+            return (p, try SignalCore.NotificationSettings.load(db), group)
         }
+        guard let (stored, settings, group) = found else { return nil }
+        var pending = stored
+        if let json = pending.groupChange, let change = try? JSONDecoder().decode(GroupV2ChangeModel.self, from: json) {
+            let renderer = GroupChangeRenderer(i18n: i18n, ourAci: aci, ourPni: nil, areWeAdmin: group?.isAdmin(aci) ?? false,
+                                               renderContact: { CSSTextRun(bidiIsolate(self.contactTitle($0))) })
+            pending.body = renderer.render(change).map { $0.text.map(\.text).joined() }.joined(separator: " ")
+        }
+        return (pending, settings)
     }
 
     /// The Dock badge (upstream getUnreadCountForBadge), live.

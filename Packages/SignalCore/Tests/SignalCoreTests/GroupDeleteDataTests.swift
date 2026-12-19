@@ -156,4 +156,18 @@ private let us = "11111111-2222-4111-8111-111111111111", alice = "22222222-2222-
             #expect(try await Self.texts(c, chat).contains("outgoing:secret"))
         }
     }
+
+    /// `doesGroupUpdateWarrantNotification`: removed by someone else, or the group ended.
+    @Test func notifies() throws {
+        func change(from: String?, _ details: [[String: Any]]) throws -> Bool {
+            var c: [String: Any] = ["details": details]
+            c["from"] = from
+            return try NotificationPolicy.notifyingGroupChange(["groupV2Change": c], ourAci: us) != nil
+        }
+        let removed: [String: Any] = ["type": "member-remove", "aci": us], ended: [String: Any] = ["type": "terminated"]
+        #expect(try change(from: alice, [removed]) && change(from: nil, [removed]) && change(from: alice, [ended]))
+        #expect(try !change(from: us, [removed]) && !change(from: us, [ended]))
+        #expect(try !change(from: alice, [["type": "member-remove", "aci": bob]]))
+        #expect(try !change(from: alice, [removed, ["type": "title", "newTitle": "x"]]) && !change(from: alice, []))
+    }
 }

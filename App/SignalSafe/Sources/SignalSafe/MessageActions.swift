@@ -262,6 +262,7 @@ struct PinMessageRequest {
                                        hidePacks: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.stickerPackHiding.prod", version: version),
                                        shareContact: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.shareContact.prod", version: version),
                                        terminateGroup: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.groupTerminate.send.prod", version: version),
+                                       groupSuperRemove: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.groupSuperRemove.send.prod", version: version),
                                        remoteMute: try RemoteConfig.isFeatureEnabled(db, prodKey: "desktop.remoteMute.send.prod", version: version),
                                        groupSizeRecommended: try RemoteConfig.int(db, "global.groupsv2.maxGroupSize"),
                                        groupSizeHard: try RemoteConfig.int(db, "global.groupsv2.groupSizeHardLimit"))
@@ -273,6 +274,7 @@ struct PinMessageRequest {
                     self?.privateReplySendEnabled = o.privateReply
                     self?.hidingStickerPacksEnabled = o.hidePacks
                     self?.terminateGroupEnabled = o.terminateGroup
+                    self?.groupSuperRemoveEnabled = o.groupSuperRemove
                     self?.remoteMuteSendEnabled = o.remoteMute
                     let limits = GroupAddition.limits(recommended: o.groupSizeRecommended, hard: o.groupSizeHard)
                     self?.groupSizeRecommendedLimit = limits.recommended
@@ -635,6 +637,8 @@ struct StickerObservation: Equatable, Sendable {
     var shareContact: Bool
     /// Ending a group for everyone (`desktop.groupTerminate.send`).
     var terminateGroup: Bool
+    /// Deleting a removed member's, or an ended group's, messages (`desktop.groupSuperRemove.send`).
+    var groupSuperRemove: Bool
     /// Muting someone else in a call (`desktop.remoteMute.send`).
     var remoteMute: Bool
     /// `global.groupsv2.maxGroupSize` / `global.groupsv2.groupSizeHardLimit`

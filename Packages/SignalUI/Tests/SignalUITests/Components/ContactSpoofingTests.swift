@@ -27,7 +27,7 @@ import Testing
     }
 
     static func many(admin: Bool) -> ContactSpoofingReviewDialog {
-        ContactSpoofingReviewDialog(kind: .multipleGroupMembersWithSameTitle(areWeAdmin: admin, addFromInviteLinkNeedsApproval: false, collisions: [
+        ContactSpoofingReviewDialog(kind: .multipleGroupMembersWithSameTitle(areWeAdmin: admin, hasGroupLink: false, collisions: [
             ("Alice", [c("Alice", 1, oldName: "Alicia"), c("Alice", 2, oldName: "Alicia")]),
             ("Bob", [c("Bob", 3), c("Bob", 1), c("Bob", 2)]),
             ("Charlie", (0..<5).map { _ in c("Charlie", 1) }),
@@ -35,7 +35,7 @@ import Testing
     }
 
     static func one(admin: Bool) -> ContactSpoofingReviewDialog {
-        ContactSpoofingReviewDialog(kind: .multipleGroupMembersWithSameTitle(areWeAdmin: admin, addFromInviteLinkNeedsApproval: false, collisions: [
+        ContactSpoofingReviewDialog(kind: .multipleGroupMembersWithSameTitle(areWeAdmin: admin, hasGroupLink: false, collisions: [
             ("Alice", [c("Alice", 1, oldName: "Alicia"), c("Alice", 2, oldName: admin ? nil : "Alice", connection: true)]),
         ]))
     }

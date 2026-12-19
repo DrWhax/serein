@@ -22,6 +22,8 @@ public struct ContactSpoofingReviewDialog: View {
         public var isBlocked = false
         public var isReported = false
         public var isInSystemContacts = false
+        /// `capabilities.adminRemoveAndDelete`
+        public var canDeleteGroupData = false
         public init(id: String, conversation: Person, isSignalConnection: Bool = false, sharedGroupNames: [String] = [], oldName: String? = nil) {
             self.id = id
             self.conversation = conversation
@@ -34,9 +36,9 @@ public struct ContactSpoofingReviewDialog: View {
     /// `ContactSpoofingType`
     public enum Kind: Sendable {
         case directConversationWithSameTitle(possiblyUnsafe: Candidate, safe: Candidate)
-        /// `collisionInfoByTitle`, in title order; `addFromInviteLinkNeedsApproval`: the group
-        /// link requires admin approval (changes the remove confirmation's text).
-        case multipleGroupMembersWithSameTitle(areWeAdmin: Bool, addFromInviteLinkNeedsApproval: Bool, collisions: [(title: String, members: [Candidate])])
+        /// `collisionInfoByTitle`, in title order; `hasGroupLink`: the group link is on (changes
+        /// the remove confirmation's text).
+        case multipleGroupMembersWithSameTitle(areWeAdmin: Bool, hasGroupLink: Bool, collisions: [(title: String, members: [Candidate])])
     }
 
     enum Confirmation { case delete(Candidate), block(Candidate), remove(Candidate) }
@@ -47,7 +49,9 @@ public struct ContactSpoofingReviewDialog: View {
     let blockAndReportSpam: (String) -> Void
     let blockConversation: (String) -> Void
     let deleteConversation: (String) -> Void
-    let removeMember: (String) -> Void
+    let removeMember: (_ id: String, _ deleteData: Bool) -> Void
+    let groupTitle: String
+    let isGroupSuperRemoveEnabled: Bool
     let showContactModal: (String) -> Void
     let toggleSignalConnectionsModal: () -> Void
     let onClose: () -> Void
@@ -56,7 +60,8 @@ public struct ContactSpoofingReviewDialog: View {
 
     public init(kind: Kind, acceptConversation: @escaping (String) -> Void = { _ in }, reportSpam: @escaping (String) -> Void = { _ in },
                 blockAndReportSpam: @escaping (String) -> Void = { _ in }, blockConversation: @escaping (String) -> Void = { _ in },
-                deleteConversation: @escaping (String) -> Void = { _ in }, removeMember: @escaping (String) -> Void = { _ in },
+                deleteConversation: @escaping (String) -> Void = { _ in }, removeMember: @escaping (_ id: String, _ deleteData: Bool) -> Void = { _, _ in },
+                groupTitle: String = "", isGroupSuperRemoveEnabled: Bool = false,
                 showContactModal: @escaping (String) -> Void = { _ in }, toggleSignalConnectionsModal: @escaping () -> Void = {},
                 onClose: @escaping () -> Void = {}) {
         self.kind = kind
@@ -66,6 +71,8 @@ public struct ContactSpoofingReviewDialog: View {
         self.blockConversation = blockConversation
         self.deleteConversation = deleteConversation
         self.removeMember = removeMember
+        self.groupTitle = groupTitle
+        self.isGroupSuperRemoveEnabled = isGroupSuperRemoveEnabled
         self.showContactModal = showContactModal
         self.toggleSignalConnectionsModal = toggleSignalConnectionsModal
         self.onClose = onClose
@@ -104,15 +111,10 @@ public struct ContactSpoofingReviewDialog: View {
 
     /// RemoveGroupMemberConfirmationDialog
     func removeConfirmation(_ c: Candidate) -> some View {
-        let needsApproval: Bool = if case .multipleGroupMembersWithSameTitle(_, let a, _) = kind { a } else { false }
-        let key = needsApproval ? "icu:RemoveGroupMemberConfirmation__description__with-link" : "icu:RemoveGroupMemberConfirmation__description"
-        return AxoConfirmDialog.Root(title: i18n.richText(key, ["name": .element("name")]).plain(["name": c.conversation.title]), description: nil) {
-            AxoConfirmDialog.Cancel(i18n("icu:cancel")) { confirmation = nil }
-            AxoConfirmDialog.Action(i18n("icu:RemoveGroupMemberConfirmation__remove-button"), variant: .strongDestructive) {
-                confirmation = nil
-                removeMember(c.id)
-            }
-        }
+        let hasGroupLink: Bool = if case .multipleGroupMembersWithSameTitle(_, let link, _) = kind { link } else { false }
+        return RemoveGroupMemberConfirmationDialog(name: c.conversation.title, groupName: groupTitle, hasGroupLink: hasGroupLink,
+                                                   isGroupSuperRemoveEnabled: isGroupSuperRemoveEnabled, memberCanDeleteData: c.canDeleteGroupData,
+                                                   onClose: { confirmation = nil }, onRemove: { removeMember(c.id, $0) })
     }
 
     var title: String {

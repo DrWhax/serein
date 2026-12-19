@@ -386,6 +386,8 @@ public struct ContactInfo: Sendable, Equatable {
     public var conversationId: String
     public var isUnregistered: Bool
     public var supportsPrivateReplies: Bool
+    /// Their apps delete a group's messages when an admin asks (`capabilities.adminRemoveAndDelete`).
+    public var canDeleteGroupData = false
 }
 
 public enum ConversationQueries {
@@ -539,7 +541,8 @@ public enum ConversationQueries {
                                          avatar: LocalFile.from(json["profileAvatar"]), hasRemoteAvatar: json["remoteAvatarUrl"] is String,
                                          conversationId: row["id"],
                                          isUnregistered: SharedContacts.isUnregistered(serviceId: serviceId, json, now: MessageStore.now()),
-                                         supportsPrivateReplies: (json["capabilities"] as? [String: Any])?["replyPrivately"] as? Bool == true)
+                                         supportsPrivateReplies: (json["capabilities"] as? [String: Any])?["replyPrivately"] as? Bool == true,
+                                         canDeleteGroupData: (json["capabilities"] as? [String: Any])?["adminRemoveAndDelete"] as? Bool == true)
         }
         return out
     }

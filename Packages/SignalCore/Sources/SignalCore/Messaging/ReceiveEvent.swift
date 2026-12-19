@@ -36,6 +36,8 @@ public enum ReceiveEvent: Sendable, Equatable {
     case groupCallUpdate(conversationId: String)
     /// A message carried a Groups v2 context: bring the group up to `revision` (GroupsService.update).
     case groupContext(masterKey: Data, revision: Int, groupChange: Data?, deleteData: GroupDeleteData?, sender: String, timestamp: UInt64)
+    /// A group change was stored as the notice `messageId`.
+    case groupChange(messageId: String, conversationId: String)
     /// Envelope dropped (decryption or validation failed); state changes were rolled back.
     case failed(serverGuid: String, reason: String)
     case queueEmpty

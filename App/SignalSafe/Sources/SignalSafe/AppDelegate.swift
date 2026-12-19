@@ -59,14 +59,15 @@ import SwiftUI
             case .typing(let sender, let started, _, let groupId):
                 session.receivedTyping(sender: sender, started: started, groupId: groupId)
                 return
-            case .message(let messageId, let conversationId, _, _, _, _, _, _), .storyReply(let messageId, _, let conversationId, _):
+            case .message(let messageId, let conversationId, _, _, _, _, _, _), .storyReply(let messageId, _, let conversationId, _),
+                 .groupChange(let messageId, let conversationId):
                 // Visible in the open chat of the focused window: read now, no notification.
                 if NSApp.isActive, conversationId == session.selectedConversationId, model.selectedTab == .chats {
                     session.markRead(conversationId, force: true)
                     return
                 }
                 Task {
-                    guard let (pending, settings) = await session.notification(for: messageId) else { return SignalSession.trace("notifications: none for this message (policy)") }
+                    guard let (pending, settings) = await session.notification(for: messageId, i18n: self.i18n) else { return SignalSession.trace("notifications: none for this message (policy)") }
                     self.notifications.add(pending, settings: settings)
                 }
             default:

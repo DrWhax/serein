@@ -178,8 +178,8 @@ import SignalUI
 
     /// `terminateGroup`: an admin ends the group for everyone (after ConversationDetailsActions'
     /// confirmation).
-    func terminateGroup() {
-        group("terminate") { try await $0.terminate($1) }
+    func terminateGroup(deleteData: Bool) {
+        group("terminate") { try await $0.terminate($1, deleteData: deleteData) }
     }
 
     /// `toggleAdmin`
@@ -188,8 +188,8 @@ import SignalUI
         group("role") { try await $0.setRole($1, aci, role: admin ? GroupRole.default : GroupRole.administrator) }
     }
 
-    func removeMember(_ aci: String) {
-        group("remove member") { try await $0.removeMember($1, aci) }
+    func removeMember(_ aci: String, deleteData: Bool) {
+        group("remove member") { try await $0.removeMember($1, aci, deleteData: deleteData) }
     }
 
     func approveRequest(_ aci: String) {

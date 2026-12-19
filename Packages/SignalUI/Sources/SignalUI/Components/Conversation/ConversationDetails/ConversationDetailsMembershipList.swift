@@ -20,6 +20,8 @@ public struct GroupV2Membership: Identifiable {
     /// The member's conversation for search (profile name, username, e164, activeAt…); nil
     /// searches the title alone.
     public var searchable: SearchableConversation?
+    /// `capabilities.adminRemoveAndDelete`
+    public var canDeleteGroupData = false
     public init(id: String, avatar: ConversationAvatarData, isMe: Bool = false, isAdmin: Bool = false, isInSystemContacts: Bool = false,
                 label: ContactLabel? = nil, contactNameColor: String? = nil) {
         self.id = id

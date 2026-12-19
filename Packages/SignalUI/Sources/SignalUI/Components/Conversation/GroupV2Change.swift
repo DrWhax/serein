@@ -26,10 +26,13 @@ public struct GroupV2ChangeDetail: Sendable, Hashable, Codable {
     public var isApprovalPending: Bool?
     public var description: String?
     public var announcementsOnly: Bool?
+    /// member-remove, terminated: their devices deleted the group's messages (super remove).
+    public var deleteData: Bool?
 
     public init(type: String, aci: String? = nil, pni: String? = nil, inviter: String? = nil, serviceId: String? = nil, newTitle: String? = nil,
                 removed: Bool? = nil, newPrivilege: Int? = nil, privilege: Int? = nil, count: Int? = nil, times: Int? = nil,
-                isApprovalPending: Bool? = nil, description: String? = nil, announcementsOnly: Bool? = nil) {
+                isApprovalPending: Bool? = nil, description: String? = nil, announcementsOnly: Bool? = nil,
+                deleteData: Bool? = nil) {
         self.type = type
         self.aci = aci
         self.pni = pni
@@ -44,6 +47,7 @@ public struct GroupV2ChangeDetail: Sendable, Hashable, Codable {
         self.isApprovalPending = isApprovalPending
         self.description = description
         self.announcementsOnly = announcementsOnly
+        self.deleteData = deleteData
     }
 }
 
@@ -77,12 +81,14 @@ public struct GroupChangeRenderer {
     let i18n: Localizer
     let ourAci: String?
     let ourPni: String?
+    let areWeAdmin: Bool
     let renderContact: (String) -> CSSTextRun
 
-    public init(i18n: Localizer, ourAci: String?, ourPni: String?, renderContact: @escaping (String) -> CSSTextRun) {
+    public init(i18n: Localizer, ourAci: String?, ourPni: String?, areWeAdmin: Bool = false, renderContact: @escaping (String) -> CSSTextRun) {
         self.i18n = i18n
         self.ourAci = ourAci
         self.ourPni = ourPni
+        self.areWeAdmin = areWeAdmin
         self.renderContact = renderContact
     }
 
@@ -200,11 +206,15 @@ public struct GroupChangeRenderer {
             let k = p + "member-remove"
             if isOurs(d.aci) {
                 if fromYou { return [say(k + "--you--you")] }
-                if let from { return [say(k + "--you--other", ["adminName": .contact(from)])] }
+                if let from { return [say(k + (d.deleteData == true ? "-super" : "") + "--you--other", ["adminName": .contact(from)])] }
                 return [say(k + "--you--unknown")]
             }
-            if fromYou { return [say(k + "--other--you", ["memberName": .contact(aci)])] }
+            if fromYou { return [say(k + (d.deleteData == true ? "-super" : "") + "--other--you", ["memberName": .contact(aci)])] }
             if let from, from == aci { return [say(k + "--other--self", ["memberName": .contact(from)])] }
+            // Only admins learn that the other's messages were deleted.
+            if let from, d.deleteData == true, areWeAdmin {
+                return [say(p + "member-super-remove--other--other", ["adminName": .contact(from), "memberName": .contact(aci)])]
+            }
             if let from { return [say(k + "--other--other", ["adminName": .contact(from), "memberName": .contact(aci)])] }
             return [say(k + "--other--unknown", ["memberName": .contact(aci)])]
         case "member-privilege":
@@ -277,7 +287,7 @@ public struct GroupChangeRenderer {
         case "announcements-only":
             return [byWho(p + (d.announcementsOnly == true ? "announcements--admin" : "announcements--member"), from: from)]
         case "terminated":
-            return [byWho(p + "terminated", from: from)]
+            return [byWho(p + (d.deleteData == true && from != nil ? "terminated-super" : "terminated"), from: from)]
         case "summary":
             return [say(p + "summary")]
         default:
@@ -385,7 +395,7 @@ public struct GroupV2Change: View {
     }
 
     public var body: some View {
-        let results = GroupChangeRenderer(i18n: i18n, ourAci: ourAci, ourPni: ourPni, renderContact: renderContact).render(change)
+        let results = GroupChangeRenderer(i18n: i18n, ourAci: ourAci, ourPni: ourPni, areWeAdmin: areWeAdmin, renderContact: renderContact).render(change)
         VStack(spacing: 0) {
             ForEach(results.indices, id: \.self) { i in
                 let r = results[i]

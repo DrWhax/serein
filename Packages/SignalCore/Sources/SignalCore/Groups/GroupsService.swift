@@ -22,6 +22,10 @@ public actor GroupsService {
     var running: [String: Task<Void, Never>] = [:]
     var credentialProvider: CredentialProvider?
     var groupSender: GroupSender?
+    /// Told of the notices a group change left in the chat (id, conversation).
+    var onChangeMessages: (@Sendable ([String], String) -> Void)?
+
+    func setOnChangeMessages(_ f: @escaping @Sendable ([String], String) -> Void) { onChangeMessages = f }
 
     public init(account: Account, database: SignalDatabase, api: GroupsAPI, store: AttachmentStore?) {
         self.account = account
@@ -106,11 +110,13 @@ public actor GroupsService {
             var removed = current
             removed.membersV2.removeAll { $0.aci == ourAci }
             let left = removed, ourAci = self.ourAci, ourPni = self.ourPni
-            return try await database.pool.write { db in
+            let ids = try await database.pool.write { db in
                 try GroupStore.save(db, conversationId: stored.conversationId, state: left, ourAci: ourAci)
                 let messages = GroupDiff.extract(old: current, current: left, ourAci: ourAci, ourPni: ourPni, source: nil)
                 return try GroupStore.appendChangeMessages(db, conversationId: stored.conversationId, messages, timestamp: ts)
             }
+            onChangeMessages?(ids, stored.conversationId)
+            return ids
         }
     }
 
@@ -258,6 +264,7 @@ public actor GroupsService {
             }
             return ids
         }
+        onChangeMessages?(ids, stored.conversationId)
         if deleting { return ids }
         if final.avatarUrl != previousAvatar { try? await refreshAvatar(stored.keys, conversationId: stored.conversationId, url: final.avatarUrl) }
         // Endorsements decode only against the exact member list they were issued for; a

@@ -22,6 +22,7 @@ struct ChatDialogs: View {
                                                             avatar: session.avatarImage(p.avatar)),
                 isSignalConnection: p.isSignalConnection, sharedGroupNames: p.sharedGroupNames)
             c.isBlocked = p.isBlocked
+            c.canDeleteGroupData = p.serviceId.flatMap { session.contacts[$0]?.canDeleteGroupData } ?? false
             return c
         }
         let kind: ContactSpoofingReviewDialog.Kind? = switch check {
@@ -30,7 +31,7 @@ struct ChatDialogs: View {
         case .multipleGroupMembersWithSameTitle(let collisions, _):
             .multipleGroupMembersWithSameTitle(
                 areWeAdmin: session.details?.group?.isAdmin(session.ourAci ?? "") ?? false,
-                addFromInviteLinkNeedsApproval: session.details?.group?.accessControl.addFromInviteLink == GroupAccess.administrator,
+                hasGroupLink: session.details?.group.map { [GroupAccess.any, GroupAccess.administrator].contains($0.accessControl.addFromInviteLink) } ?? false,
                 collisions: collisions.keys.sorted().map { title in (title: title, members: (collisions[title] ?? []).compactMap(candidate)) })
         }
         let close = { session.nameCollisionReview = nil }
@@ -43,10 +44,11 @@ struct ChatDialogs: View {
                 kind: kind, acceptConversation: { respond($0, .accept) }, reportSpam: { respond($0, .spam) },
                 blockAndReportSpam: { respond($0, .blockAndSpam) }, blockConversation: { respond($0, .block) },
                 deleteConversation: { respond($0, .delete) },
-                removeMember: { id in
+                removeMember: { id, deleteData in
                     close()
-                    if let aci = byId[id]?.serviceId { session.removeMember(aci) }
+                    if let aci = byId[id]?.serviceId { session.removeMember(aci, deleteData: deleteData) }
                 },
+                groupTitle: session.selectedConversation?.title ?? "", isGroupSuperRemoveEnabled: session.groupSuperRemoveEnabled,
                 showContactModal: { id in
                     close()
                     session.contactModalId = id

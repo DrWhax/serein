@@ -18,6 +18,8 @@ public struct ConversationDetailsHeader: View {
     let isSignalConversation: Bool
     let isInSystemContacts: Bool
     let terminated: Bool
+    let left: Bool
+    let deleteData: Bool
     let groupDescription: String?
     let about: String?
     let membersCount: Int?
@@ -30,7 +32,8 @@ public struct ConversationDetailsHeader: View {
     @Environment(\.i18n) var i18n
 
     public init(avatar: ConversationAvatarData, title: String, canEdit: Bool = false, isGroup: Bool, isMe: Bool = false,
-                isSignalConversation: Bool = false, isInSystemContacts: Bool = false, terminated: Bool = false, groupDescription: String? = nil,
+                isSignalConversation: Bool = false, isInSystemContacts: Bool = false, terminated: Bool = false, left: Bool = false, deleteData: Bool = false,
+                groupDescription: String? = nil,
                 about: String? = nil, membersCount: Int? = nil, pendingAvatarDownload: Bool = false, startAvatarDownload: @escaping () -> Void = {},
                 showAvatar: @escaping () -> Void = {}, startEditing: @escaping (Bool) -> Void = { _ in },
                 toggleAboutContactModal: @escaping () -> Void = {}, onReadMoreDescription: @escaping () -> Void = {}) {
@@ -42,6 +45,8 @@ public struct ConversationDetailsHeader: View {
         self.isSignalConversation = isSignalConversation
         self.isInSystemContacts = isInSystemContacts
         self.terminated = terminated
+        self.left = left
+        self.deleteData = deleteData
         self.groupDescription = groupDescription
         self.about = about
         self.membersCount = membersCount
@@ -86,7 +91,7 @@ public struct ConversationDetailsHeader: View {
                     .modifier(SubtitleBox())
             } else if canEdit {
                 subtitleText(i18n("icu:ConversationDetailsHeader--add-group-description"))
-            } else {
+            } else if !deleteData {
                 subtitleText(i18n("icu:ConversationDetailsHeader--members", ["number": .number(Double(membersCount ?? 0))]))
             }
         } else if !isMe, let about, !about.isEmpty {
@@ -103,12 +108,14 @@ public struct ConversationDetailsHeader: View {
         func body(content: Content) -> some View { content.padding(.bottom, 12) }
     }
 
-    /// The "group has ended" banner: mb-3 px-2 py-[5px] curved-xl bg-primary, type-body-small.
-    var terminatedBanner: some View {
+    /// The "group has ended" and "no longer a member" banners: mb-3 px-2 py-1.25 curved-xl
+    /// bg-primary, type-body-small.
+    func banner(_ key: String, symbol: AxoSymbol.Name? = nil) -> some View {
         HStack(spacing: 4) {
-            AxoSymbol.InlineGlyph("group-x", size: 12, weight: 400)
-            CSSText(i18n("icu:ConversationDetails__GroupTerminatedBanner"), type: AxoType.bodySmall, color: .labelPrimary)
+            if let symbol { AxoSymbol.InlineGlyph(symbol, size: 12, weight: 400) }
+            CSSText(i18n(key), type: AxoType.bodySmall, color: .labelPrimary)
         }
+        .padding(.leading, symbol == nil ? 4 : 0)
         .cssTextColor(.labelPrimary)
         .padding(.horizontal, 8).padding(.vertical, 5)
         .background(AxoColor.fillPrimary, in: RoundedRectangle(cornerRadius: 12))
@@ -146,7 +153,11 @@ public struct ConversationDetailsHeader: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if terminated { terminatedBanner }
+                if terminated {
+                    banner("icu:ConversationDetails__GroupTerminatedBanner", symbol: "group-x")
+                } else if left {
+                    banner("icu:ConversationDetails__NoLongerMemberBanner")
+                }
                 subtitle
             }
         }

@@ -23,6 +23,8 @@ public struct ContactModal: View {
         public var isInSystemContacts = false
         /// `canHaveNicknameAndNote`: a direct conversation that isn't us or the Signal chat.
         public var canHaveNicknameAndNote = true
+        /// `capabilities.adminRemoveAndDelete`
+        public var canDeleteGroupData = false
         public init(id: String, title: String) {
             self.id = id
             self.title = title
@@ -34,6 +36,10 @@ public struct ContactModal: View {
         public var terminated = false
         /// `accessControlAttributes == ADMINISTRATOR`
         public var attributesAdminOnly = false
+        public var title = ""
+        /// The group link is on (`isAccessControlEnabled(accessControlAddFromInviteLink)`).
+        public var hasGroupLink = false
+        public var isSuperRemoveEnabled = false
         public init(id: String) { self.id = id }
     }
 
@@ -49,7 +55,7 @@ public struct ContactModal: View {
         public var toggleSafetyNumberModal: (String) -> Void = { _ in }
         public var toggleAddUserToAnotherGroupModal: (String) -> Void = { _ in }
         public var toggleAdmin: (String, String) -> Void = { _, _ in }
-        public var removeMemberFromGroup: (String, String) -> Void = { _, _ in }
+        public var removeMemberFromGroup: (_ conversationId: String, _ contactId: String, _ deleteData: Bool) -> Void = { _, _, _ in }
         public var sendRemoteMute: (Int) -> Void = { _ in }
         public var blockClientFromCall: (Int) -> Void = { _ in }
         public var removeClientFromCall: (Int) -> Void = { _ in }
@@ -136,13 +142,10 @@ public struct ContactModal: View {
             }
         case .memberRemove:
             if let conversation {
-                AxoConfirmDialog.Root(title: i18n.richText("icu:RemoveGroupMemberConfirmation__description", ["name": .element("name")]).plain(["name": name]),
-                                      description: nil) {
-                    cancel
-                    AxoConfirmDialog.Action(i18n("icu:RemoveGroupMemberConfirmation__remove-button"), variant: .strongDestructive) {
-                        subModal = nil; actions.removeMemberFromGroup(conversation.id, contact.id)
-                    }
-                }
+                RemoveGroupMemberConfirmationDialog(name: name, groupName: conversation.title, hasGroupLink: conversation.hasGroupLink,
+                                                    isGroupSuperRemoveEnabled: conversation.isSuperRemoveEnabled,
+                                                    memberCanDeleteData: contact.canDeleteGroupData, onClose: { subModal = nil },
+                                                    onRemove: { actions.removeMemberFromGroup(conversation.id, contact.id, $0) })
             }
         case .confirmingBlock:
             AxoConfirmDialog.Root(title: i18n("icu:MessageRequests--block-direct-confirm-title", ["title": .string(name)]),

@@ -141,19 +141,16 @@ public struct CompositionArea: View {
         if m.isSignalConversation {
             EmptyView()
         } else if m.terminated {
-            // border-t border-primary py-[16px] text-center type-body-small text-secondary
-            CSSText(i18n("icu:CompositionArea--group-terminated"), type: AxoType.bodySmall, alignment: .center, color: .labelSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .overlay(alignment: .top) { Rectangle().fill(AxoColor.borderPrimary).frame(height: 1).offset(y: -1) }
-                .padding(.top, 1)
+            notice("icu:CompositionArea--group-terminated")
         } else if m.isBlocked || m.areWePending || (!m.acceptedMessageRequest && !m.removalStageJustNotification) {
             MessageRequestActions(model: m.messageRequest)
         } else if m.conversationType == .direct && m.isSmsOnlyOrUnregistered {
             smsOnly
-        } else if !m.left && (m.conversationType == .direct || (m.conversationType == .group && m.groupVersion == 1)) && m.isMissingMandatoryProfileSharing {
+        } else if m.left {
+            notice("icu:CompositionArea--group-no-longer-member")
+        } else if (m.conversationType == .direct || (m.conversationType == .group && m.groupVersion == 1)) && m.isMissingMandatoryProfileSharing {
             MandatoryProfileSharingActions(model: m.messageRequest)
-        } else if !m.left && m.isGroupV1AndDisabled {
+        } else if m.isGroupV1AndDisabled {
             GroupV1DisabledActions(showGV2MigrationDialog: actions.showGV2MigrationDialog)
         } else if m.areWePendingApproval {
             GroupV2PendingApprovalActions(cancelJoinRequest: actions.cancelJoinRequest)
@@ -166,6 +163,15 @@ public struct CompositionArea: View {
         } else {
             composer
         }
+    }
+
+    /// border-t border-primary py-4 text-center type-body-small text-secondary
+    func notice(_ key: String) -> some View {
+        CSSText(i18n(key), type: AxoType.bodySmall, alignment: .center, color: .labelSecondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .overlay(alignment: .top) { Rectangle().fill(AxoColor.borderPrimary).frame(height: 1).offset(y: -1) }
+            .padding(.top, 1)
     }
 
     /// `.CompositionArea--sms-only`: 14px / 18px padding, a 1px top border, centred.

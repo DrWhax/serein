@@ -122,9 +122,11 @@ struct ConversationPanelView: View {
     var memberships: [GroupV2Membership] {
         guard let group else { return [] }
         let colors = ContactNameColors.colors(group)
-        return group.membersV2.map { m in
-            GroupV2Membership(id: m.aci, avatar: memberAvatar(m.aci), isMe: m.aci == me, isAdmin: m.role == GroupRole.administrator,
+        return group.membersV2.map { m -> GroupV2Membership in
+            var membership = GroupV2Membership(id: m.aci, avatar: memberAvatar(m.aci), isMe: m.aci == me, isAdmin: m.role == GroupRole.administrator,
                               isInSystemContacts: false, label: label(m), contactNameColor: colors[m.aci])
+            membership.canDeleteGroupData = session.contacts[m.aci]?.canDeleteGroupData ?? false
+            return membership
         }
         .sorted { a, b in a.isMe != b.isMe ? a.isMe : a.isAdmin != b.isAdmin ? a.isAdmin : a.avatar.title.localizedCompare(b.avatar.title) == .orderedAscending }
     }
@@ -158,6 +160,8 @@ struct ConversationPanelView: View {
         // Ending a group follows upstream's version-gated remote config (`desktop.groupTerminate.send`,
         // against the Desktop version Serein tracks).
         m.isTerminateGroupEnabled = session.terminateGroupEnabled
+        m.isGroupSuperRemoveEnabled = session.groupSuperRemoveEnabled
+        m.deleteData = group?.deleteData ?? false
         m.isSignalConversation = conversation.kind == .private && ReleaseNotesChat.isSignalChat(serviceId: conversation.serviceId)
         m.hasActiveCall = session.activeCall != nil && session.activeCall?.conversationId != conversation.id
         m.groupsInCommon = (d?.groupsInCommon ?? []).compactMap { id in session.conversation(id).map { avatar($0) } }
@@ -217,7 +221,7 @@ struct ConversationPanelView: View {
         c.actions.onUnarchive = { session.setArchived(false) }
         c.actions.onDelete = { session.deleteChat() }
         c.actions.onLeave = { session.leaveGroup() }
-        c.actions.onTerminateGroup = { session.terminateGroup() }
+        c.actions.onTerminateGroup = { session.terminateGroup(deleteData: $0) }
         c.actions.onReportSpam = { session.reportSpam(block: false) }
         c.actions.onReportSpamAndBlock = { session.reportSpam(block: true) }
         c.actions.acceptConversation = { session.respond(conversation.id, .accept) }
@@ -359,10 +363,14 @@ struct MemberContactModal: View {
         contact.isBlocked = session.blockedConversationIds.contains { session.conversation($0)?.serviceId == serviceId }
         // canHaveNicknameAndNote: anyone but ourselves.
         contact.canHaveNicknameAndNote = serviceId != me
+        contact.canDeleteGroupData = session.contacts[serviceId]?.canDeleteGroupData ?? false
         let conversation: ContactModal.Group? = group.map { g in
             var c = ContactModal.Group(id: session.selectedConversationId ?? "")
             c.terminated = g.terminated
             c.attributesAdminOnly = g.accessControl.attributes == GroupAccess.administrator
+            c.title = session.selectedConversation?.title ?? ""
+            c.hasGroupLink = [GroupAccess.any, GroupAccess.administrator].contains(g.accessControl.addFromInviteLink)
+            c.isSuperRemoveEnabled = session.groupSuperRemoveEnabled
             return c
         }
         let member = group?.member(serviceId)
@@ -378,9 +386,9 @@ struct MemberContactModal: View {
             session.openDirect(serviceId: serviceId)
         }
         actions.toggleAdmin = { _, _ in session.toggleAdmin(serviceId) }
-        actions.removeMemberFromGroup = { _, _ in
+        actions.removeMemberFromGroup = { _, _, deleteData in
             session.contactModalId = nil
-            session.removeMember(serviceId)
+            session.removeMember(serviceId, deleteData: deleteData)
         }
         actions.blockConversation = { _ in session.blockContact(serviceId) }
         actions.onOutgoingVideoCall = { _ in session.callContact(serviceId, video: true) }

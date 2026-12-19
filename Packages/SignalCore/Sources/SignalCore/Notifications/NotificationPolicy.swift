@@ -108,6 +108,8 @@ public struct PendingNotification: Sendable, Hashable {
     /// A message shown as a notice (a session reset, one needing a newer app): its text's key
     /// in place of the body (getNotificationDataForMessage).
     public var noticeTextKey: String?
+    /// A group notice's change (upstream's `groupV2Change` as JSON): its text is `body`'s place.
+    public var groupChange: Data?
 
     public init(kind: Kind, conversationId: String, messageId: String, storyId: String? = nil, senderName: String?, groupTitle: String? = nil,
                 body: String, content: MessageContentKind = .text, text: String? = nil, isExpiringMessage: Bool = false, sentAt: UInt64) {
@@ -152,8 +154,15 @@ public enum NotificationPolicy {
         guard let row = try Row.fetchOne(db, sql: """
             SELECT conversationId, type, readStatus, sourceServiceId, sent_at, storyId, mentionsMe, expireTimer, json FROM messages WHERE id = ?
             """, arguments: [messageId]) else { return nil }
-        // doesMessageWarrantNotification: incoming, unread.
-        guard row["type"] as String? == "incoming", (row["readStatus"] as Int?) == ReadStatus.unread.rawValue else { return nil }
+        let groupChange: Data?
+        if row["type"] as String? == "group-v2-change" {
+            guard let change = try notifyingGroupChange(MessageStore.jsonObject(row["json"]), ourAci: ourAci) else { return nil }
+            groupChange = change
+        } else {
+            // doesMessageWarrantNotification: incoming, unread.
+            guard row["type"] as String? == "incoming", (row["readStatus"] as Int?) == ReadStatus.unread.rawValue else { return nil }
+            groupChange = nil
+        }
         let conversationId: String = row["conversationId"]
         guard let conv = try conversation(db, id: conversationId) else { return nil }
         let isGroup = conv.type == "group"
@@ -182,8 +191,21 @@ public enum NotificationPolicy {
                                     body: notificationText(json, content: content), content: content, text: json["body"] as? String ?? "",
                                     isExpiringMessage: (row["expireTimer"] as Int? ?? 0) > 0,
                                     sentAt: UInt64(row["sent_at"] as Int64))
+        p.groupChange = groupChange
         p.noticeTextKey = TimelineNotice(type: "incoming", json: json, source: nil)?.textKey
         return p
+    }
+
+    /// `doesGroupUpdateWarrantNotification`: someone else removed us, or ended the group.
+    static func notifyingGroupChange(_ json: [String: Any], ourAci: String) throws -> Data? {
+        guard let change = json["groupV2Change"] as? [String: Any], (change["from"] as? String) != ourAci,
+              let details = change["details"] as? [[String: Any]], details.count == 1, let first = details.first else { return nil }
+        switch first["type"] as? String {
+        case "member-remove": guard first["aci"] as? String == ourAci else { return nil }
+        case "terminated": break
+        default: return nil
+        }
+        return try JSONSerialization.data(withJSONObject: change)
     }
 
     /// `shouldStoryReplyNotifyUser` (groups): replies to our story, or one we replied to.
