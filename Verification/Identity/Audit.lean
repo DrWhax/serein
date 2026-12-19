@@ -6,7 +6,7 @@ import Lean
 
 1. the definitions the properties are written in, readably (`#print`);
 2. every definition the theorem statements depend on, transitively, through definition bodies
-   (not proofs) within the Identity modules, each with a hash of its type and value;
+   (not proofs) within the Identity and Queue modules, each with a hash of its type and value;
 3. the statement of every theorem;
 4. the axioms each theorem depends on, one theorem per line (the script accepts only `propext`,
    `Classical.choice` and `Quot.sound`). -/
@@ -36,16 +36,21 @@ open Identity
 #print storageNoSubstitute
 #print Inv
 #print GrantOk
+#print Retained.Action
+#print Retained.Action.reviews
+#print Retained.current
+#print Retained.commit
+#print Retained.Authorized
 
 
 open Lean Elab Command in
-/-- Every constant of the Identity modules that the statements of `roots` use, following
+/-- Every constant of the Identity and Queue modules that the statements of `roots` use, following
 types and definition bodies (theorems' proofs are not followed), sorted, with hashes. -/
 elab "#audit_closure " roots:ident* : command => do
   let env ← getEnv
   let ours (c : Name) : Bool :=
     match env.getModuleIdxFor? c with
-    | some i => (env.header.moduleNames[i.toNat]!).getRoot == `Identity
+    | some i => [`Identity, `Queue].contains (env.header.moduleNames[i.toNat]!).getRoot
     | none => false
   let mut todo : Array Name := #[]
   for r in roots do
@@ -76,6 +81,7 @@ elab "#audit_closure " roots:ident* : command => do
     logInfo m!"{c} {ci.type.hash} {v}"
 
 #audit_closure staleNoChange_holds targets_holds grantShown_holds syncShown_holds syncExact_holds keyChangeRevokes_holds storageNoSubstitute_holds Inv.reach
+  Retained.peer_iff Retained.authorized_iff Retained.outcome_iff Retained.refused_unchanged Retained.empty_noop Retained.approved_rows Retained.toggle_sync Retained.inactive_refused Retained.unlink_refused Retained.replacement_refused Retained.handoff_refused Retained.same_identity_relink
 
 #check @staleNoChange_holds
 #check @targets_holds
@@ -85,6 +91,18 @@ elab "#audit_closure " roots:ident* : command => do
 #check @keyChangeRevokes_holds
 #check @storageNoSubstitute_holds
 #check @Inv.reach
+#check @Retained.peer_iff
+#check @Retained.authorized_iff
+#check @Retained.outcome_iff
+#check @Retained.refused_unchanged
+#check @Retained.empty_noop
+#check @Retained.approved_rows
+#check @Retained.toggle_sync
+#check @Retained.inactive_refused
+#check @Retained.unlink_refused
+#check @Retained.replacement_refused
+#check @Retained.handoff_refused
+#check @Retained.same_identity_relink
 
 open Lean Elab Command in
 /-- `collectAxioms` for each theorem, on one line each. -/
@@ -96,3 +114,4 @@ elab "#audit_axioms " roots:ident* : command => do
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
 #audit_axioms staleNoChange_holds targets_holds grantShown_holds syncShown_holds syncExact_holds keyChangeRevokes_holds storageNoSubstitute_holds Inv.reach
+  Retained.peer_iff Retained.authorized_iff Retained.outcome_iff Retained.refused_unchanged Retained.empty_noop Retained.approved_rows Retained.toggle_sync Retained.inactive_refused Retained.unlink_refused Retained.replacement_refused Retained.handoff_refused Retained.same_identity_relink

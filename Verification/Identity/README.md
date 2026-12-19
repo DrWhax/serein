@@ -114,6 +114,8 @@ sends. Capturing the key during encryption remains a caller obligation.
 
 ## 5. Assumptions and limitations
 
+- The retained-review model in section 7 checks the identity tuple at the transaction
+  boundary. A change of password or device number alone does not invalidate this tuple.
 - The rig's random traces use three peers, four keys and two ACIs × two keys of ours. The proofs
   are for any numbers.
 - `recent` is wall-clock time in production (5 s, upstream's `TIMESTAMP_THRESHOLD`); the rig moves
@@ -152,3 +154,48 @@ lake build
 Trace notation: `show.p`, `confirm.i.j…` (held indices), `commit.k`, `race.k.p.key`,
 `verify.i.b`, `key.p.k`, `acct.a.k`, `win.p`, `store.p.k.{D,V,U}.{0,1}` (state, first sync),
 `sync.j`.
+
+## 7. Retained safety-number reviews
+
+The original traces replace the active Messenger on an account change. A task may
+instead keep the original Messenger, along with one or more safety numbers. In
+[Retained.lean](Identity/Retained.lean) the caller's ACI and public identity key are
+fixed. The active account and peer rows are read when the write transaction runs.
+The proof allows arbitrary differences between those values and the UI snapshots.
+
+| Theorem | What it establishes |
+|---|---|
+| `outcome_iff` | Each reviewed entry must agree with the retained caller, the caller must match the active account and the peer key must match its stored row. Meeting all conditions is sufficient. |
+| `refused_unchanged` | A refused action changes only the result in the model. This includes a batch with a stale last entry. Rows, grants, notices and queued syncs remain unchanged. |
+| `empty_noop` | An empty approval succeeds without writing trust state, even while unlinked. |
+| `approved_rows` | Successful batch approval changes only the named peers according to the existing approval rule. |
+| `toggle_sync` | A change of verification status queues exactly one sync with the reviewed peer, key and setting. An unchanged setting adds none. |
+| `handoff_refused` | After the Queue model successfully unlinks a reachable worker, the loop is gone and the next nonempty review is refused while the account remains unlinked. |
+| `replacement_refused`, `same_identity_relink` | Replacing the ACI or our identity key invalidates the old caller. Reusing both after relinking preserves the ordinary peer validation rules. |
+
+### Swift comparison
+
+`RetainedIdentityConformanceTests.retainedReviews` suspends an action before its public
+Messenger call. A database write completes before the action resumes. The test compares
+the result, identity rows, key-change and verification notices, and queued syncs against
+the [Lean cases](Identity/RetainedCases.lean). The 150 combinations use these dimensions.
+
+- Five account states cover the original account, unlink, same-key relink with new
+  credentials, relink with a new identity key, and a fixture with a different active ACI.
+- Five review states cover an unchanged peer, a replaced or missing peer key, and a
+  second review from a caller with a different ACI or local key.
+- Six actions cover approval in either order, a repeated contact, both verification
+  settings and an empty batch.
+
+The different-ACI fixture writes a replacement account directly. The real linker's
+account check has its own Queue tests. The model assumes a consistent transaction,
+correct account loading and key comparisons. It does not prove Swift scheduling,
+UI cancellation, storage-service writes, or delivery of sync jobs. The generation
+in the Queue model is a label, and the identity checks do not compare generations.
+
+Run `Tools/verify-identity.sh` for the whole suite. To inspect individual observations
+after a build, run this from `Verification/Identity`.
+
+```sh
+printf 'active same approve\nunlink same verify\nsame same verify\n' | .lake/build/bin/oracle retained
+```

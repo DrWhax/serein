@@ -38,7 +38,7 @@ Packages/SignalCore/Sources/SignalCore/Account/Account.swift  - DatabaseTests Gr
 Packages/SignalCore/Sources/SignalCore/Account/AccountSettings.swift  - DataUsageSettingsTests IdentityTests
 Packages/SignalCore/Sources/SignalCore/Account/PasswordRotation.swift  - PasswordRotationTests LinkAndSealedSenderRuleTests
 Packages/SignalCore/Sources/SignalCore/Account/ServerAlerts.swift  - AnnouncementTests SocketRecoveryTests
-Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue
+Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue Identity
 
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentCipher.swift  Attachments Crypto
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift  Attachments
@@ -120,7 +120,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver+GroupCallUpdate
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSearch.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift  Group Send Crypto Resend
-Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  Send
+Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  Send Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift  Modifiers
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift  Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+LongText.swift  - AttachmentTests Upstream839RuleTests

@@ -82,6 +82,7 @@ struct IdentityTrace {
 /// same database.
 final class IdentityRig: @unchecked Sendable {   // used by one serialized test at a time
     let db: SignalDatabase
+    private let databaseURL: URL
     let jobs: JobQueue
     let socket: SocketManager
     let peers = (0..<3).map { _ in UUID().uuidString.lowercased() }
@@ -96,11 +97,16 @@ final class IdentityRig: @unchecked Sendable {   // used by one serialized test 
     var last = "-"
 
     init() throws {
-        (db, _) = try LinkedClient.temporaryDatabase()
+        (db, databaseURL) = try LinkedClient.temporaryDatabase()
         jobs = JobQueue(database: db)
         socket = SocketManager(net: Net(env: .staging, userAgent: "SignalSafe-Tests", buildVariant: .production))
         let peers = self.peers
         try db.pool.write { db in for p in peers { _ = try MessageStore.privateConversation(db, serviceId: p) } }
+    }
+
+    func close() {
+        try? db.pool.close()
+        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: databaseURL.path + suffix) }
     }
 
     func account(_ a: Int, _ k: Int) -> Account {
@@ -267,7 +273,9 @@ final class IdentityRig: @unchecked Sendable {   // used by one serialized test 
 struct IdentityConformanceTests {
     func check(_ traces: [IdentityTrace]) async throws {
         let rig = try IdentityRig()
+        defer { rig.close() }
         let model = try IdentityOracle.replay(traces)
+        try #require(model.count == traces.count)
         var reported = 0
         for (t, m) in zip(traces, model) {
             let swift = try await rig.run(t)

@@ -8,7 +8,7 @@ proved, what is only tested, and what is assumed.
 | Slice | What it covers | Run |
 |---|---|---|
 | [CallCapture](CallCapture/README.md) | Call and capture lifecycle: call events, camera, screen sharing, under any main-actor schedule | `Tools/verify-calls.sh` |
-| [Identity](Identity/README.md) | Identity-key approval and verification: the reviewed key, stale reviews, one transaction, Verified syncs | `Tools/verify-identity.sh` |
+| [Identity](Identity/README.md) | Identity-key approval, verification and syncs, including [reviews held across account changes](Identity/README.md#7-retained-safety-number-reviews) | `Tools/verify-identity.sh` |
 | [Send](Send/README.md) | Send authorization, including [held encrypted sends and retries](Send/README.md#8-held-encrypted-sends-and-retries) across identity, membership, block, message and log changes | `Tools/verify-send.sh` |
 | [Media](Media/README.md) | Media revocation: message–attachment authorization, viewers closing, re-checks after decoding and the save panel | `Tools/verify-media.sh` |
 | [Queue](Queue/README.md) | Worker ownership, shutdown, [unlink and relink](Queue/README.md#6-account-lifecycle), and where jobs in the next session came from | `Tools/verify-queue.sh` |
@@ -38,13 +38,15 @@ the verification command. Oracle exit status is checked before output is filtere
 Receive and Modifiers both allow permissions to change between steps. Send now composes
 the authorization checks for one encrypted peer with Identity, Group and Resend. The
 [outgoing identity-store contract](Send/Send/LibsignalContract.lean) is the first
-interface checked here on a libsignal upgrade. The vendor binary is outside these proofs.
+interface checked here on a libsignal upgrade. Queue and Identity now cover successful
+unlink and relink for persisted jobs and retained safety-number reviews. The vendor
+binary is outside these proofs.
 
 Next steps, in suggested order:
 
-1. Queue now covers successful unlink and relink for persisted jobs. Extend account
-   ownership through the final read for retained asynchronous work outside the queue.
-   Compare with the existing logout and relink tests.
+1. Extend the account lifecycle model to other work outside the queue, starting with
+   active downloads. Specify which completed artifacts can still be published when
+   the owning session changes.
 2. Connect group fan-out and key rotation to the combined submission check. Keep group
    updates separate from ordinary content, since their permitted audiences differ.
 3. Relate receive decisions to their observable effects in the database, notifications

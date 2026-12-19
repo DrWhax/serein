@@ -10,6 +10,7 @@
 #   5. Swift: production SignalCore (approveIdentities, setVerified, safetyNumber, saveIdentity,
 #      mergeContact, the VerifiedSync job) against the Lean oracle on a real database, step by
 #      step, on the regression traces and random traces (SEREIN_IDENTITY_TRACES, default 2000).
+#      Also compare retained reviews across account changes and unlinking.
 #
 #   Tools/verify-identity.sh                    everything
 #   SKIP_SWIFT=1 Tools/verify-identity.sh       only the Lean side
@@ -67,6 +68,10 @@ cd "$root/Packages/SignalCore"
 echo "== 5. Swift: conformance with the oracle"
 status=0
 SEREIN_IDENTITY_ORACLE="$oracle" SEREIN_IDENTITY_TRACES="${SEREIN_IDENTITY_TRACES:-2000}" \
-  swift test --filter 'IdentityConformanceTests' > "$tmp/swift" 2>&1 || status=$?
+  swift test --filter 'IdentityConformanceTests|retainedMessengerCannotApproveAfterAccountReplacement' > "$tmp/swift" 2>&1 || status=$?
+if [ "$status" -ne 0 ]; then tail -80 "$tmp/swift" >&2; exit "$status"; fi
+if ! grep -q 'retainedReviews() passed' "$tmp/swift"; then
+  echo "error: retained identity conformance test did not pass" >&2
+  exit 1
+fi
 grep -E 'Test run|passed after|failed after|disagree|model |trace:' "$tmp/swift" | tail -40
-[ "$status" -eq 0 ] || exit "$status"

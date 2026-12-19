@@ -1,11 +1,13 @@
 import Identity.Model
 import Identity.Props
 import Identity.Trace
+import Identity.RetainedCases
 
 /-!
 # The oracle executable
 
 * `oracle replay`: trace lines on stdin; prints `T <n>`, then `<k> <observation>` per step.
+* `oracle retained`: a held safety-number review with separate caller and database accounts.
 * `oracle gen <seed> <traces> <length>`: random traces (for the Swift rig).
 * `oracle explore <seed> <traces> <length>`: every property after every step of random traces;
   `OK` or `FAIL` (with a minimised trace) per property.
@@ -114,6 +116,11 @@ def forLines (f : String → IO Bool) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["retained"] =>
+    forLines fun line => do
+      match Retained.scenario (line.splitOn " ") with
+      | none => IO.eprintln s!"bad retained review: {line}"; return false
+      | some state => IO.println (obs state); return true
   | ["replay"] =>
     let n ← IO.mkRef 0
     forLines fun line => do
@@ -140,4 +147,4 @@ def main (args : List String) : IO UInt32 := do
       r := r'
       IO.println (traceCode t)
     return 0
-  | _ => IO.eprintln "usage: oracle replay | check | explore|gen <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle retained | replay | check | explore|gen <seed> <traces> <length>"; return 2

@@ -352,7 +352,36 @@ fun s =>
     s.rows p = some r →
       r.approved = true ∨ r.verified = VS.verified →
         ∃ src, s.grant p = some (r.key, src) ∧ (src = Src.user → ∃ x, x ∈ s.shown ∧ x.peer = p ∧ x.key = r.key)
-141 definitions
+inductive Identity.Retained.Action : Type
+number of parameters: 0
+constructors:
+Identity.Retained.Action.approveBatch : List Snap → Retained.Action
+Identity.Retained.Action.toggle : Snap → Bool → Retained.Action
+def Identity.Retained.Action.reviews : Retained.Action → List Snap :=
+fun x =>
+  match x with
+  | Retained.Action.approveBatch xs => xs
+  | Retained.Action.toggle x verified => [x]
+def Identity.Retained.current : Queue.Lifecycle.Store → Nat → S → Bool :=
+fun disk key s => disk.credentials && disk.owner == s.aci && key == s.ourKey
+def Identity.Retained.commit : Queue.Lifecycle.Store → Nat → S → Retained.Action → S :=
+fun disk key s a =>
+  if (a.reviews.isEmpty || Retained.current disk key s) = true then
+    match a with
+    | Retained.Action.approveBatch xs => approve xs s
+    | Retained.Action.toggle x b => setVer x b s
+  else
+    { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
+      sent := s.sent, keyChanges := s.keyChanges, localNotices := s.localNotices, remoteNotices := s.remoteNotices,
+      last := Res.stale, shown := s.shown, grant := s.grant }
+def Identity.Retained.Authorized : Queue.Lifecycle.Store → Nat → S → Retained.Action → Prop :=
+fun disk key s a =>
+  ∀ (x : Snap),
+    x ∈ a.reviews →
+      disk.credentials = true ∧
+        disk.owner = s.aci ∧
+          key = s.ourKey ∧ x.aci = s.aci ∧ x.ourKey = s.ourKey ∧ ∃ r, s.rows x.peer = some r ∧ r.key = x.key
+242 definitions
 Identity.Ev 3931117990 9115643371063718813
 Identity.Ev.account 2410260345 -
 Identity.Ev.casesOn 2669765295 1474514647
@@ -377,6 +406,16 @@ Identity.Res 3931117990 2139073804888358748
 Identity.Res.none 89687032 -
 Identity.Res.ok 89687032 -
 Identity.Res.stale 89687032 -
+Identity.Retained.Action 3931117990 5085229400412707543
+Identity.Retained.Action.approveBatch 1143168849 -
+Identity.Retained.Action.casesOn 8364006 2406644666
+Identity.Retained.Action.rec 1087438836 -
+Identity.Retained.Action.reviews 1656813762 1790095906
+Identity.Retained.Action.reviews.match_1 3878439604 3721249449
+Identity.Retained.Action.toggle 945598535 -
+Identity.Retained.Authorized 57399983 1114922003
+Identity.Retained.commit 3690958324 3724277797
+Identity.Retained.current 407697052 2264674412
 Identity.Row 3931117990 14953826502650696778
 Identity.Row.approved 1122222354 3386506050
 Identity.Row.casesOn 4233942494 1959081222
@@ -429,6 +468,7 @@ Identity.VS.unverified 3541521056 -
 Identity.VS.verified 3541521056 -
 Identity.approve 3415290176 1043140763
 Identity.approveOne 2755473449 3225107980
+Identity.approveRow 3519494033 917983506
 Identity.bump 3882896259 1571822541
 Identity.commitAt 801029779 394051029
 Identity.commitAt.match_1 1926325423 1563251863
@@ -494,6 +534,96 @@ Identity.trust 1014060492 2202431815
 Identity.upd 1185834565 2932600256
 Identity.valid 2291728747 2643019009
 Identity.valid.match_1 3487359276 4044455144
+Queue.Ev 3931117990 12552972854093070031
+Queue.Ev.casesOn 214408952 6259105
+Queue.Ev.ctorIdx 3471252156 3175347168
+Queue.Ev.enqueue 1606165538 -
+Queue.Ev.handlerReturns 1766160501 -
+Queue.Ev.isDrain 639293207 99408714
+Queue.Ev.isDrain._sparseCasesOn_1 3860733278 1707419038
+Queue.Ev.isDrain.match_1 2883766538 1277189351
+Queue.Ev.rec 65587508 -
+Queue.Ev.runLoop 3590499790 -
+Queue.Ev.runReturn 1606165538 -
+Queue.Ev.runWake 3590499790 -
+Queue.Ev.start 3590499790 -
+Queue.Ev.stop 3590499790 -
+Queue.Ev.stopAndWait 3590499790 -
+Queue.Lifecycle.Exit 3931117990 7245316718104520223
+Queue.Lifecycle.Exit.casesOn 742666054 1229430976
+Queue.Lifecycle.Exit.rec 338845526 -
+Queue.Lifecycle.Exit.shutdown 213117043 -
+Queue.Lifecycle.Exit.unlink 213117043 -
+Queue.Lifecycle.Store 3931117990 4934165886975592281
+Queue.Lifecycle.Store.blocks 2559608360 1205178104
+Queue.Lifecycle.Store.credentials 1833988795 780375667
+Queue.Lifecycle.Store.generation 821322562 2632183962
+Queue.Lifecycle.Store.history 2559608360 846097675
+Queue.Lifecycle.Store.jobs 2559608360 3847249041
+Queue.Lifecycle.Store.mk 622404807 -
+Queue.Lifecycle.Store.owner 821322562 2647908023
+Queue.Lifecycle.clear 235385589 2848729957
+Queue.Lifecycle.finish 1778420203 697799858
+Queue.Lifecycle.handoff 21743268 3286270564
+Queue.Lifecycle.handoff.match_1 285914092 951291622
+Queue.Lifecycle.relink 2018511545 1642183057
+Queue.Outcome 3931117990 10991664775586494181
+Queue.Outcome.cancelled 712290417 -
+Queue.Outcome.casesOn 2133621447 3345137195
+Queue.Outcome.ctorIdx 3432433540 2721092086
+Queue.Outcome.ok 712290417 -
+Queue.Outcome.permanent 712290417 -
+Queue.Outcome.rec 972431869 -
+Queue.Outcome.retry 712290417 -
+Queue.Phase 3931117990 17098337040662336052
+Queue.Phase.after 1643977511 -
+Queue.Phase.casesOn 2512740843 1397905841
+Queue.Phase.ctorIdx 1463002103 953213403
+Queue.Phase.executing 2067024895 -
+Queue.Phase.rec 1933095010 -
+Queue.Phase.select 3181729543 -
+Queue.Phase.waiting 3181729543 -
+Queue.Reach 415135821 11383632260047905903
+Queue.Reach.init 3424867650 -
+Queue.Reach.step 2835446029 -
+Queue.S 3931117990 7348419591185749149
+Queue.S.cancelled 2524267041 970260269
+Queue.S.db 1238573164 1562670359
+Queue.S.done 1238573164 2895850432
+Queue.S.draining 1025414688 122738163
+Queue.S.init 4221805129 2396278723
+Queue.S.loop 800210530 345341398
+Queue.S.mk 2114638934 -
+Queue.S.returned 1238573164 3052720337
+Queue.S.returns 1238573164 2491194318
+Queue.S.stopNext 1025414688 3914983996
+Queue.S.stopWaiters 1238573164 3127386605
+Queue.S.wakes 1025414688 2034639512
+Queue.S.wantsRunning 2524267041 43426454
+Queue.instDecidableEqOutcome 3255642665 959354508
+Queue.instDecidableEqOutcome._proof_1 2078512485 -
+Queue.instDecidableEqOutcome._proof_2 175535714 -
+Queue.instReprEv.repr.match_1 4040854520 835893468
+Queue.instReprOutcome.repr.match_1 3842636430 3506587413
+Queue.loopEnds 4225362756 3609600432
+Queue.loopStep 4225362756 3116701098
+Queue.loopStep._sparseCasesOn_3 575800676 1593377987
+Queue.loopStep._sparseCasesOn_6 2334663261 1385501301
+Queue.loopStep._sparseCasesOn_7 3429994778 1606321516
+Queue.loopStep.match_1 2549865312 3610645720
+Queue.loopStep.match_3 3002463505 2163475846
+Queue.loopStep.match_6 1704000790 75798620
+Queue.run 583985998 2329778178
+Queue.run._f 1588397976 3280628535
+Queue.run.match_1 3675801073 1988495994
+Queue.start 4225362756 2958624241
+Queue.step 2212387062 514043003
+Queue.step._sparseCasesOn_1 1301947702 104797825
+Queue.step._sparseCasesOn_4 244227839 510196902
+Queue.step.match_1 2402845900 2315260509
+Queue.step.match_4 2631393983 297482475
+Queue.stop 4225362756 3835693786
+Queue.stopAndWait 4225362756 1507412249
 staleNoChange_holds : ∀ (ps : List Nat) (s : S) (e : Ev), staleNoChange ps s e (step s e) = true
 targets_holds : ∀ (ps : List Nat) (s : S) (e : Ev), targets ps s e (step s e) = true
 @grantShown_holds : ∀ {s : S}, Reach s → ∀ (ps : List Nat) (e : Ev), grantShown ps s e (step s e) = true
@@ -502,6 +632,74 @@ syncExact_holds : ∀ (s : S) (e : Ev), syncExact s e (step s e) = true
 keyChangeRevokes_holds : ∀ (s : S) (e : Ev), keyChangeRevokes s e (step s e) = true
 storageNoSubstitute_holds : ∀ (s : S) (e : Ev), storageNoSubstitute s e (step s e) = true
 @Inv.reach : ∀ {s : S}, Reach s → Identity.Inv s
+Retained.peer_iff : ∀ (s : S) (x : Snap),
+  valid s x = true ↔ x.aci = s.aci ∧ x.ourKey = s.ourKey ∧ ∃ r, s.rows x.peer = some r ∧ r.key = x.key
+Retained.authorized_iff : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : S) (a : Retained.Action),
+  Retained.Authorized disk key s a ↔
+    (a.reviews.isEmpty || Retained.current disk key s) = true ∧ a.reviews.all (valid s) = true
+Retained.outcome_iff : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : S) (a : Retained.Action),
+  (Retained.commit disk key s a).last = Res.ok ↔ Retained.Authorized disk key s a
+Retained.refused_unchanged : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : S) (a : Retained.Action),
+  ¬Retained.Authorized disk key s a →
+    Retained.commit disk key s a =
+      { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
+        sent := s.sent, keyChanges := s.keyChanges, localNotices := s.localNotices, remoteNotices := s.remoteNotices,
+        last := Res.stale, shown := s.shown, grant := s.grant }
+Retained.empty_noop : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : S),
+  Retained.commit disk key s (Retained.Action.approveBatch []) =
+    { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
+      sent := s.sent, keyChanges := s.keyChanges, localNotices := s.localNotices, remoteNotices := s.remoteNotices,
+      last := Res.ok, shown := s.shown, grant := s.grant }
+Retained.approved_rows : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : S) (xs : List Snap) (q : Nat),
+  (Retained.commit disk key s (Retained.Action.approveBatch xs)).last = Res.ok →
+    (Retained.commit disk key s (Retained.Action.approveBatch xs)).rows q =
+      if (xs.any fun x => x.peer == q) = true then Option.map approveRow (s.rows q) else s.rows q
+Retained.toggle_sync : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : S) (x : Snap) (b : Bool),
+  (Retained.commit disk key s (Retained.Action.toggle x b)).last = Res.ok →
+    ∃ r,
+      s.rows x.peer = some r ∧
+        r.key = x.key ∧
+          (Retained.commit disk key s (Retained.Action.toggle x b)).jobs =
+            if (r.verified == if b = true then VS.verified else VS.dflt) = true then s.jobs
+            else s.jobs ++ [{ peer := x.peer, key := x.key, verified := b }]
+Retained.inactive_refused : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : S) (a : Retained.Action),
+  a.reviews ≠ [] →
+    Retained.current disk key s = false →
+      Retained.commit disk key s a =
+        { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
+          sent := s.sent, keyChanges := s.keyChanges, localNotices := s.localNotices, remoteNotices := s.remoteNotices,
+          last := Res.stale, shown := s.shown, grant := s.grant }
+Retained.unlink_refused : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : S) (a : Retained.Action),
+  a.reviews ≠ [] →
+    Retained.commit (Queue.Lifecycle.clear disk) key s a =
+      { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
+        sent := s.sent, keyChanges := s.keyChanges, localNotices := s.localNotices, remoteNotices := s.remoteNotices,
+        last := Res.stale, shown := s.shown, grant := s.grant }
+Retained.replacement_refused : ∀ (next : Queue.Lifecycle.Store) (key : Nat) (s : S) (a : Retained.Action),
+  next.owner ≠ s.aci ∨ key ≠ s.ourKey →
+    a.reviews ≠ [] →
+      Retained.commit next key s a =
+        { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
+          sent := s.sent, keyChanges := s.keyChanges, localNotices := s.localNotices, remoteNotices := s.remoteNotices,
+          last := Res.stale, shown := s.shown, grant := s.grant }
+Retained.handoff_refused : ∀ (d next : Queue.Lifecycle.Store) (q : Queue.S) (es : List Queue.Ev),
+  Queue.Reach q →
+    Queue.Lifecycle.handoff d q es Queue.Lifecycle.Exit.unlink = some next →
+      ∀ (key : Nat) (s : S) (a : Retained.Action),
+        a.reviews ≠ [] →
+          (Queue.run (Queue.stopAndWait q) es).loop = none ∧
+            Retained.commit next key s a =
+              { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
+                sent := s.sent, keyChanges := s.keyChanges, localNotices := s.localNotices,
+                remoteNotices := s.remoteNotices, last := Res.stale, shown := s.shown, grant := s.grant }
+Retained.same_identity_relink : ∀ (disk : Queue.Lifecycle.Store) (s : S) (a : Retained.Action),
+  disk.owner = s.aci →
+    ∀ (next : Queue.Lifecycle.Store),
+      Queue.Lifecycle.relink disk disk.owner = some next →
+        Retained.commit next s.ourKey s a =
+          match a with
+          | Retained.Action.approveBatch xs => approve xs s
+          | Retained.Action.toggle x b => setVer x b s
 Identity.staleNoChange_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Identity.targets_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Identity.grantShown_holds depends on axioms: [Classical.choice, Quot.sound, propext]
@@ -510,3 +708,15 @@ Identity.syncExact_holds depends on axioms: [Quot.sound, propext]
 Identity.keyChangeRevokes_holds depends on axioms: [Quot.sound, propext]
 Identity.storageNoSubstitute_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Identity.Inv.reach depends on axioms: [Quot.sound, propext]
+Identity.Retained.peer_iff depends on axioms: [Quot.sound, propext]
+Identity.Retained.authorized_iff depends on axioms: [Quot.sound, propext]
+Identity.Retained.outcome_iff depends on axioms: [Classical.choice, Quot.sound, propext]
+Identity.Retained.refused_unchanged depends on axioms: [Quot.sound, propext]
+Identity.Retained.empty_noop depends on axioms: [propext]
+Identity.Retained.approved_rows depends on axioms: [Classical.choice, Quot.sound, propext]
+Identity.Retained.toggle_sync depends on axioms: [Classical.choice, Quot.sound, propext]
+Identity.Retained.inactive_refused depends on axioms: [propext]
+Identity.Retained.unlink_refused depends on axioms: [propext]
+Identity.Retained.replacement_refused depends on axioms: [Quot.sound, propext]
+Identity.Retained.handoff_refused depends on axioms: [Quot.sound, propext]
+Identity.Retained.same_identity_relink depends on axioms: [Classical.choice, Quot.sound, propext]
