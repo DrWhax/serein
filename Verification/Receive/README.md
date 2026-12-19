@@ -110,7 +110,7 @@ Blocked sync), the group contexts without a key, and the quotes.
 
 `Receive/Model.lean`, `Receive/Props.lean`, `Receive/Proofs.lean`, `Receive/Regression.lean` and
 `Receive/Nonvacuity.lean` (cases the kernel evaluates), `Receive/Trace.lean`, `Main.lean` (the
-`oracle` modes include `judge`, `run`, `effects`, `delayed` and `explore`), `Audit.lean`,
+`oracle` modes include `judge`, `run`, `effects`, `delayed`, `preview` and `explore`), `Audit.lean`,
 `audit-expected.txt`, `explore-expected.txt`.
 
 ## 7. Committed message effects
@@ -166,3 +166,57 @@ Cache updates, acknowledgements, retry timers, group refresh requests, protocol-
 changes and diagnostic reporting can still occur independently of these effects.
 The uniqueness proof concerns one cached envelope ID, not application-level deduplication
 of separately delivered envelopes.
+
+## 8. Notification preview privacy
+
+[Preview.lean](Receive/Preview.lean) models the visible title and body chosen by
+[`NotificationContent.content`](../../App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift).
+It represents localized text by the selected template and its arguments. The proof
+compares two pending messages at the same privacy setting.
+
+| Setting | Visible title | Visible body | What can change without altering the display |
+|---|---|---|---|
+| Off | No notification | No notification | Every field |
+| Count | Serein | Localized new-message label | Every field, including names |
+| Name | Sender and optional group | Localized new-message label | Every field except the sender and group names |
+| Message | Sender and optional group | Notice, story, reaction, text or media description | Full content can change the display |
+
+The formatter also accepts `hideExpiringMessageBody`. With it enabled, an expiring message
+in Message mode has the same output as Name mode. The macOS `flush()` call uses the default
+value of **false**. Expiration alone does not hide a preview in Message mode.
+
+### Proofs
+
+- `noninterference` and `localized_equal` prove equal visible output for arbitrary private
+  inputs when both previews are redacted and the permitted names agree. The localization
+  result assumes the same deterministic formatter and locale for both messages.
+- `off_iff`, `count_constant`, `name_only`, `expiring_hidden`, `visible_body` and
+  `generic_iff` pin the policy in both directions. Full previews keep their content
+  selection even if a literal message happens to read like a generic notification.
+- `preview_authorized`, `rejected_no_preview` and `preview_noninterference` connect the
+  formatter to section 7. A preview in that model has an authorized, notification-eligible
+  source. The assumption is that the caller associates the pending data with that source.
+- [PreviewQueue.lean](Receive/PreviewQueue.lean) models the one-item queue. `newest_wins`
+  and `clear_forgets` cover replacement and clearing. A flush consumes the item even when
+  focus or permissions suppress it. `trace_equal` proves that two redacted sequences
+  produce identical observations at every step given the same schedule, focus, permission
+  and mode choices. Each item carries the setting captured when queued.
+
+### Swift comparison
+
+Run `Tools/verify-receive.sh` to include the app's notification tests. The
+[preview oracle](Receive/PreviewCases.lean) takes the setting, content kind, and flags
+for sender, group, notice, story, reaction, caption, expiration and optional expiry
+redaction. The oracle returns the title and body selection. No message text is sent to it.
+
+[`NotificationPrivacyTests`](../../App/SignalSafe/Tests/SignalSafeSystemTests/NotificationPrivacyTests.swift)
+compares 9,216 cases in every bundled locale. It checks UTF-8 bytes so that differences
+in direction controls or normalization are observable. The paired test also runs
+without Lean. It changes message text, captions, reaction and story data, notice keys
+and routing IDs. Count and Off comparisons also change the names. The default expiry
+test separately checks the production call convention.
+
+These are local formatter tests. They do not post system notifications. The proof covers
+the selected visible strings. Click destinations, thread identifiers, notification timing,
+badges, sounds, calls to the raw posting API and macOS presentation are outside its scope.
+The queue proof assumes serialized method calls and treats flush timing as an input.

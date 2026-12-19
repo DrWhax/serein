@@ -1,0 +1,324 @@
+structure SereinSystem.Disk : Type
+number of parameters: 0
+fields:
+  SereinSystem.Disk.account : Account
+  SereinSystem.Disk.message : Message
+constructor:
+  SereinSystem.Disk.mk (account : Account) (message : Message) : Disk
+inductive SereinSystem.Stage : Type
+number of parameters: 0
+constructors:
+SereinSystem.Stage.idle : Stage
+SereinSystem.Stage.decoding : Stage
+SereinSystem.Stage.ready : Stage
+SereinSystem.Stage.granted : Stage
+SereinSystem.Stage.visible : Stage
+structure SereinSystem.State : Type
+number of parameters: 0
+fields:
+  SereinSystem.State.disk : Disk
+  SereinSystem.State.stage : Stage
+  SereinSystem.State.token : Nat
+  SereinSystem.State.shown : Nat
+constructor:
+  SereinSystem.State.mk (disk : Disk) (stage : Stage) (token shown : Nat) : State
+inductive SereinSystem.Result : Type
+number of parameters: 0
+constructors:
+SereinSystem.Result.rollback : Result
+SereinSystem.Result.crashBefore : Result
+SereinSystem.Result.crashAfter : Result
+SereinSystem.Result.committed : Result
+inductive SereinSystem.Event : Type
+number of parameters: 0
+constructors:
+SereinSystem.Event.begin : Event
+SereinSystem.Event.decoded : Nat → Bool → Event
+SereinSystem.Event.write : Nat → Result → Event
+SereinSystem.Event.present : Nat → Event
+SereinSystem.Event.close : Event
+SereinSystem.Event.restart : Event
+SereinSystem.Event.unlink : Event
+SereinSystem.Event.relink : Nat → Event
+SereinSystem.Event.syncOpen : Event
+SereinSystem.Event.remove : Event
+SereinSystem.Event.advance : Nat → Event
+def SereinSystem.initial : Disk → State :=
+fun d => { disk := d, stage := Stage.idle, token := 0, shown := 0 }
+def SereinSystem.eligible : Disk → Bool :=
+fun d =>
+  d.account.credentials && d.message.phase == Media.Lifetime.Phase.unopened &&
+    Media.permits (Media.Lifetime.db d.message) 0 0
+def SereinSystem.consumed : Disk → Disk :=
+fun d =>
+  { account := d.account,
+    message := Media.Lifetime.step d.message (Media.Lifetime.Event.openOnce Media.Lifetime.Source.local) }
+def SereinSystem.write : State → Result → State :=
+fun s result =>
+  if eligible s.disk = true then
+    match result with
+    | Result.rollback => { disk := s.disk, stage := Stage.idle, token := s.token, shown := s.shown }
+    | Result.crashBefore => { disk := s.disk, stage := Stage.idle, token := s.token, shown := s.shown }
+    | Result.crashAfter => { disk := consumed s.disk, stage := Stage.idle, token := s.token, shown := s.shown }
+    | Result.committed => { disk := consumed s.disk, stage := Stage.granted, token := s.token, shown := s.shown }
+  else { disk := s.disk, stage := Stage.idle, token := s.token, shown := s.shown }
+def SereinSystem.step : State → Event → State :=
+fun s x =>
+  match x with
+  | Event.begin =>
+    if (s.stage == Stage.idle && eligible s.disk) = true then
+      { disk := s.disk, stage := Stage.decoding, token := s.token + 1, shown := s.shown }
+    else s
+  | Event.decoded t ok =>
+    if (s.stage == Stage.decoding && t == s.token) = true then
+      { disk := s.disk, stage := if ok = true then Stage.ready else Stage.idle, token := s.token, shown := s.shown }
+    else s
+  | Event.write t r => if (s.stage == Stage.ready && t == s.token) = true then write s r else s
+  | Event.present t =>
+    if (s.stage == Stage.granted && t == s.token) = true then
+      if (s.disk.account.credentials && !Media.Lifetime.due s.disk.message) = true then
+        { disk := s.disk, stage := Stage.visible, token := s.token, shown := s.shown + 1 }
+      else { disk := s.disk, stage := Stage.idle, token := s.token, shown := s.shown }
+    else s
+  | Event.close => { disk := s.disk, stage := Stage.idle, token := s.token, shown := s.shown }
+  | Event.restart => { disk := s.disk, stage := Stage.idle, token := s.token, shown := s.shown }
+  | Event.unlink =>
+    {
+      disk :=
+        have __src := s.disk;
+        { account := Queue.Lifecycle.clear s.disk.account, message := __src.message },
+      stage := Stage.idle, token := s.token, shown := s.shown }
+  | Event.relink a =>
+    match Queue.Lifecycle.relink s.disk.account a with
+    | none => s
+    | some account =>
+      {
+        disk :=
+          have __src := s.disk;
+          { account := account, message := __src.message },
+        stage := Stage.idle, token := s.token, shown := s.shown }
+  | Event.syncOpen =>
+    {
+      disk :=
+        have __src := s.disk;
+        { account := __src.account,
+          message := Media.Lifetime.step s.disk.message (Media.Lifetime.Event.openOnce Media.Lifetime.Source.linked) },
+      stage := s.stage, token := s.token, shown := s.shown }
+  | Event.remove =>
+    {
+      disk :=
+        have __src := s.disk;
+        { account := __src.account, message := Media.Lifetime.step s.disk.message Media.Lifetime.Event.delete },
+      stage := Stage.idle, token := s.token, shown := s.shown }
+  | Event.advance n =>
+    {
+      disk :=
+        have __src := s.disk;
+        { account := __src.account, message := Media.Lifetime.step s.disk.message (Media.Lifetime.Event.advance n) },
+      stage := s.stage, token := s.token, shown := s.shown }
+def SereinSystem.run : State → List Event → State :=
+fun s es => List.foldl step s es
+inductive SereinSystem.Reach : State → Prop
+number of parameters: 0
+constructors:
+SereinSystem.Reach.init : ∀ (d : Disk), Reach (initial d)
+SereinSystem.Reach.next : ∀ {s : State} (e : Event), Reach s → Reach (step s e)
+def SereinSystem.Safe : State → Prop :=
+fun s =>
+  s.shown ≤ 1 ∧
+    (s.shown = 1 → s.disk.message.phase ≠ Media.Lifetime.Phase.unopened) ∧
+      (s.stage = Stage.granted → s.shown = 0 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed) ∧
+        (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
+def SereinSystem.Retired : State → Nat → Prop :=
+fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
+117 definitions
+Media.Db 3931117990 1336385436704099376
+Media.Db.mk 3427712000 -
+Media.Db.now 1938727245 149762440
+Media.Db.rel 35129396 2806489660
+Media.Db.rows 4033245197 2502890968
+Media.Lifetime.Event 3931117990 12846396422163806078
+Media.Lifetime.Event.advance 3539098787 -
+Media.Lifetime.Event.casesOn 1784076214 1473613803
+Media.Lifetime.Event.delete 2693009462 -
+Media.Lifetime.Event.openOnce 3615292776 -
+Media.Lifetime.Event.rec 2725151918 -
+Media.Lifetime.Event.restart 2693009462 -
+Media.Lifetime.Event.startTimer 2693009462 -
+Media.Lifetime.Event.sweep 2693009462 -
+Media.Lifetime.Phase 3931117990 568892769699823253
+Media.Lifetime.Phase.casesOn 1346348143 3475253624
+Media.Lifetime.Phase.consumed 2537899021 -
+Media.Lifetime.Phase.ctorIdx 3470063245 1040605354
+Media.Lifetime.Phase.deleted 2537899021 -
+Media.Lifetime.Phase.ordinary 2537899021 -
+Media.Lifetime.Phase.rec 976089841 -
+Media.Lifetime.Phase.unopened 2537899021 -
+Media.Lifetime.Source 3931117990 17330768399555017042
+Media.Lifetime.Source.linked 2169237282 -
+Media.Lifetime.Source.local 2169237282 -
+Media.Lifetime.State 3931117990 11338783466114076486
+Media.Lifetime.State.mk 389032092 -
+Media.Lifetime.State.now 443206977 1617185286
+Media.Lifetime.State.phase 1419135447 4062650170
+Media.Lifetime.State.seconds 443206977 164408859
+Media.Lifetime.State.shared 1235368682 3242320134
+Media.Lifetime.State.started 1297284304 1173232474
+Media.Lifetime.attached 1235368682 6255872
+Media.Lifetime.db 3688836147 3267669066
+Media.Lifetime.deadline 1297284304 475818188
+Media.Lifetime.due 1235368682 1482267571
+Media.Lifetime.instDecidableEqPhase 1643471903 1623766882
+Media.Lifetime.instDecidableEqPhase._proof_1 796884714 -
+Media.Lifetime.instDecidableEqPhase._proof_2 368329421 -
+Media.Lifetime.instReprEvent.repr.match_1 3332464650 986492063
+Media.Lifetime.step 3911485517 11409199
+Media.Row 3931117990 18262352753000364926
+Media.Row.erased 1270362506 1370607212
+Media.Row.expires 2536916395 1995012794
+Media.Row.mk 804342424 -
+Media.live 1113639291 2710105485
+Media.live.match_1 276797149 4147062414
+Media.permits 2405896160 1948053889
+Queue.Lifecycle.Store 3931117990 4934165886975592281
+Queue.Lifecycle.Store.blocks 2559608360 1205178104
+Queue.Lifecycle.Store.credentials 1833988795 780375667
+Queue.Lifecycle.Store.generation 821322562 2632183962
+Queue.Lifecycle.Store.history 2559608360 846097675
+Queue.Lifecycle.Store.jobs 2559608360 3847249041
+Queue.Lifecycle.Store.mk 622404807 -
+Queue.Lifecycle.Store.owner 821322562 2647908023
+Queue.Lifecycle.clear 235385589 2848729957
+Queue.Lifecycle.relink 2018511545 1642183057
+SereinSystem.Account 3931117990 3744442406
+SereinSystem.Disk 3931117990 1902064297958014174
+SereinSystem.Disk.account 2708328892 3267632149
+SereinSystem.Disk.message 1157996425 3377187443
+SereinSystem.Disk.mk 237986304 -
+SereinSystem.Event 3931117990 10107198096173405762
+SereinSystem.Event.advance 300018916 -
+SereinSystem.Event.begin 3067269105 -
+SereinSystem.Event.casesOn 3392465653 742410695
+SereinSystem.Event.close 3067269105 -
+SereinSystem.Event.decoded 3895986798 -
+SereinSystem.Event.present 300018916 -
+SereinSystem.Event.rec 3678094166 -
+SereinSystem.Event.relink 300018916 -
+SereinSystem.Event.remove 3067269105 -
+SereinSystem.Event.restart 3067269105 -
+SereinSystem.Event.syncOpen 3067269105 -
+SereinSystem.Event.unlink 3067269105 -
+SereinSystem.Event.write 916678096 -
+SereinSystem.Message 3931117990 1223280093
+SereinSystem.Reach 3237812542 12622948425403839289
+SereinSystem.Reach.init 190194139 -
+SereinSystem.Reach.next 2617255378 -
+SereinSystem.Result 3931117990 1136877249748552851
+SereinSystem.Result.casesOn 660942383 3147007206
+SereinSystem.Result.committed 1119195736 -
+SereinSystem.Result.crashAfter 1119195736 -
+SereinSystem.Result.crashBefore 1119195736 -
+SereinSystem.Result.rec 3824230334 -
+SereinSystem.Result.rollback 1119195736 -
+SereinSystem.Retired 3660572535 1017641087
+SereinSystem.Safe 3237812542 2784162469
+SereinSystem.Stage 3931117990 16590556022147877840
+SereinSystem.Stage.casesOn 1041098384 3553121458
+SereinSystem.Stage.ctorIdx 2179400125 924128575
+SereinSystem.Stage.decoding 352156960 -
+SereinSystem.Stage.granted 352156960 -
+SereinSystem.Stage.idle 352156960 -
+SereinSystem.Stage.ready 352156960 -
+SereinSystem.Stage.rec 1992648905 -
+SereinSystem.Stage.visible 352156960 -
+SereinSystem.State 3931117990 3904373407196752436
+SereinSystem.State.disk 2630722880 3913471645
+SereinSystem.State.mk 3115090446 -
+SereinSystem.State.shown 3841647453 4274977667
+SereinSystem.State.stage 3331739278 127894327
+SereinSystem.State.token 3841647453 2407578279
+SereinSystem.consumed 2467374462 1086684229
+SereinSystem.eligible 1916364013 2646938432
+SereinSystem.initial 1097297629 330013943
+SereinSystem.instDecidableEqStage 2294805782 953927886
+SereinSystem.instDecidableEqStage._proof_1 3104742991 -
+SereinSystem.instDecidableEqStage._proof_2 625994220 -
+SereinSystem.instReprEvent.repr.match_1 2431082005 2060418272
+SereinSystem.instReprResult.repr.match_1 4165714731 4265409409
+SereinSystem.run 2712388980 4135937872
+SereinSystem.step 2433147528 1786881150
+SereinSystem.step.match_1 2784539099 2996407935
+SereinSystem.write 2661974275 197755746
+step_safe : ∀ (s : State), Safe s → ∀ (e : Event), Safe (step s e)
+@reachable_safe : ∀ {s : State}, Reach s → Safe s
+@run_reachable : ∀ {s : State}, Reach s → ∀ (es : List Event), Reach (run s es)
+at_most_one : ∀ (d : Disk) (es : List Event), (run (initial d) es).shown ≤ 1
+presentation_origin : ∀ (s : State) (e : Event),
+  Reach s →
+    (step s e).shown ≠ s.shown →
+      e = Event.present s.token ∧
+        s.stage = Stage.granted ∧
+          s.shown = 0 ∧
+            s.disk.message.phase = Media.Lifetime.Phase.consumed ∧
+              s.disk.account.credentials = true ∧
+                Media.Lifetime.due s.disk.message = false ∧ (step s e).stage = Stage.visible
+write_atomic : ∀ (s : State) (r : Result), (write s r).disk = s.disk ∨ (write s r).disk = consumed s.disk
+interrupted : ∀ (s : State) (r : Result),
+  r ≠ Result.committed → (write s r).stage = Stage.idle ∧ (write s r).shown = s.shown
+crash_boundaries : ∀ (s : State),
+  eligible s.disk = true →
+    (write s Result.crashBefore).disk = s.disk ∧
+      (write s Result.rollback).disk = s.disk ∧
+        (write s Result.crashAfter).disk = (write s Result.committed).disk ∧
+          (write s Result.crashAfter).disk.message.phase = Media.Lifetime.Phase.consumed
+grant_iff : ∀ (s : State) (r : Result),
+  (write s r).stage = Stage.granted ↔ r = Result.committed ∧ eligible s.disk = true
+grant_origin : ∀ (s : State) (e : Event),
+  s.stage ≠ Stage.granted →
+    (step s e).stage = Stage.granted →
+      e = Event.write s.token Result.committed ∧
+        s.stage = Stage.ready ∧ eligible s.disk = true ∧ (step s e).disk = consumed s.disk
+consumed_stays_closed : ∀ (s : State) (e : Event),
+  s.disk.message.phase ≠ Media.Lifetime.Phase.unopened → (step s e).disk.message.phase ≠ Media.Lifetime.Phase.unopened
+crash_after_no_retry : ∀ (s : State),
+  eligible s.disk = true → ∀ (es : List Event), (run (write s Result.crashAfter) es).shown = s.shown
+no_access_after_commit : ∀ (s : State),
+  eligible s.disk = true →
+    ∀ (es : List Media.Lifetime.Event),
+      Media.permits (Media.Lifetime.db (List.foldl Media.Lifetime.step (write s Result.committed).disk.message es)) 0
+          0 =
+        false
+retire_close : ∀ (s : State), Retired (step s Event.close) s.token
+retire_unlink : ∀ (s : State),
+  Retired (step s Event.unlink) s.token ∧ (step s Event.unlink).disk.account.credentials = false
+retired_step : ∀ (s : State) (e : Event) (t : Nat), Retired s t → Retired (step s e) t
+retired_run : ∀ (s : State) (es : List Event) (t : Nat), Retired s t → Retired (run s es) t
+retired_ignored : ∀ (s : State) (t : Nat),
+  Retired s t →
+    ∀ (ok : Bool) (r : Result),
+      step s (Event.decoded t ok) = s ∧ step s (Event.write t r) = s ∧ step s (Event.present t) = s
+progress : ∀ (s : State),
+  s.stage = Stage.idle →
+    eligible s.disk = true →
+      have t := s.token + 1;
+      have final := run s [Event.begin, Event.decoded t true, Event.write t Result.committed, Event.present t];
+      final.stage = Stage.visible ∧ final.shown = s.shown + 1
+SereinSystem.step_safe depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.reachable_safe depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.run_reachable depends on axioms: []
+SereinSystem.at_most_one depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.presentation_origin depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.write_atomic depends on axioms: [propext]
+SereinSystem.interrupted depends on axioms: [propext]
+SereinSystem.crash_boundaries depends on axioms: [propext]
+SereinSystem.grant_iff depends on axioms: [propext]
+SereinSystem.grant_origin depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.consumed_stays_closed depends on axioms: [propext]
+SereinSystem.crash_after_no_retry depends on axioms: [Quot.sound, propext]
+SereinSystem.no_access_after_commit depends on axioms: [Quot.sound, propext]
+SereinSystem.retire_close depends on axioms: [propext]
+SereinSystem.retire_unlink depends on axioms: [propext]
+SereinSystem.retired_step depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.retired_run depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.retired_ignored depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.progress depends on axioms: [Classical.choice, Quot.sound, propext]

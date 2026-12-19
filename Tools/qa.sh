@@ -21,7 +21,7 @@ cd "$root" || exit 1
 logs="$root/.build/qa"
 mkdir -p "$logs"
 
-slices="attachments broker callboundary calls codecs crypto group identity media modifiers queue receive resend send"
+slices="attachments broker callboundary calls codecs crypto group identity media modifiers queue receive resend send system"
 all="models interop:prepare"
 for s in $slices; do all="$all lean:$s"; done
 all="$all lean:runners"

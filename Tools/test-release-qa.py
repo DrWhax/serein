@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The release gate's failure paths, on a small repository with one slice: what must be refused is."""
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +14,12 @@ spec = importlib.util.spec_from_file_location("release_qa", TOOLS / "release-qa.
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 FILES = {
+    "Verification/assumptions.json": json.dumps([
+        {"id": "Foo.atomic", "model": "Foo", "owner": "Core", "claim": "One atomic write",
+         "enforcement": "Database transaction", "test": "FooConformanceTests"},
+        {"id": "Foo.clock", "model": "Foo", "owner": "Core", "claim": "Monotone time",
+         "enforcement": "Model input", "test": None},
+    ]),
     "QA.md": "`lean:foo`\n",
     "App/SignalSafe/VERSION": "1.0\n",
     ".gitignore": ".build/\ndist/\n",
@@ -104,6 +111,45 @@ class ReleaseQATests(unittest.TestCase):
         code, out = self.run_tool("release-binary.sh", "v1.0", "--no-upload")
         self.assertEqual(code, 0, out)
         self.assertTrue((self.root / "dist/Serein-1.0.dmg").exists())
+        data = json.loads((self.root / "dist/Serein-1.0.verification.json").read_text())
+        self.assertTrue(data["release_ready"])
+        self.assertEqual(data["commit"], self.git("rev-parse", "HEAD"))
+        self.assertEqual(set(data["records"]), set(LOGS))
+        self.assertTrue(data["models"]["Foo"]["model_and_swift_recorded"])
+        self.assertEqual(data["assumptions_without_test"], ["Foo.clock"])
+        self.assertEqual(data["machine_code_verification"], "not established")
+
+    def test_assumptions_are_checked(self):
+        path = "Verification/assumptions.json"
+        row = json.loads(FILES[path])[0]
+        for value, reason in [
+            ([], "no obligations listed"), ([row, row], "duplicate id"),
+            ([dict(row, owner="")], "expected nonempty"), ([dict(row, test="MissingTests")], "unknown Swift test"),
+            ([dict(row, model="Bar")], "unknown model"), ([dict(row, proved=True)], "expected nonempty"),
+        ]:
+            with self.subTest(reason=reason):
+                self.write(path, json.dumps(value))
+                code, out = self.tool("models")
+                self.assertEqual(code, 1, out)
+                self.assertIn(reason, out)
+        self.write(path, "broken")
+        self.refused("missing or invalid JSON")
+
+    def test_report_does_not_reuse_records_after_an_assumption_change(self):
+        self.record_all()
+        path = "Verification/assumptions.json"
+        self.write(path, FILES[path].replace("Monotone time", "Fixed time"))
+        for clean in (False, True):
+            if clean:
+                self.commit()
+            code, out = self.tool("report")
+            self.assertEqual(code, 0, out)
+            data = json.loads(out)
+            self.assertEqual(data["clean"], clean)
+            self.assertFalse(data["release_ready"])
+            self.assertFalse(data["records"])
+            self.assertFalse(data["models"]["Foo"]["model_and_swift_recorded"])
+            self.assertEqual(set(data["missing_steps"]), set(LOGS))
 
     def test_nothing_is_built_without_qa(self):
         code, out = self.run_tool("release-binary.sh", "v1.0", "--no-upload")
@@ -164,7 +210,7 @@ class ReleaseQATests(unittest.TestCase):
         self.refused("not committed: ?? Packages/Core/Sources/New.swift")
 
     def test_weakened_runs_do_not_count(self):
-        for name in ["SKIP_SWIFT", "UPDATE_EXPECTED", "SEREIN_FOO_CASES", "SEREIN_FOO_ORACLE", "SEREIN_TEST_CALLING_APP"]:
+        for name in ["SKIP_SWIFT", "UPDATE_EXPECTED", "SEREIN_FOO_CASES", "SEREIN_FOO_TRACES", "SEREIN_FOO_ORACLE", "SEREIN_TEST_CALLING_APP"]:
             with self.subTest(name):
                 self.assertIn("not counted", self.record("lean:foo", **{name: "1"})[1])
         self.refused("3 of 3")

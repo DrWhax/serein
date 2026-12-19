@@ -1,0 +1,18 @@
+name = "System"
+version = "0.1.0"
+defaultTargets = ["System", "oracle"]
+
+[[require]]
+name = "Media"
+path = "../Media"
+
+[[require]]
+name = "Queue"
+path = "../Queue"
+
+[[lean_lib]]
+name = "System"
+
+[[lean_exe]]
+name = "oracle"
+root = "Main"

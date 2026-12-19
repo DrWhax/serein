@@ -166,7 +166,89 @@ fun _s e s' =>
           s'.u.audio &&
       s'.u.cache.all (permitsAny s'.d)
   | x => true
-86 definitions
+inductive Media.Lifetime.Phase : Type
+number of parameters: 0
+constructors:
+Media.Lifetime.Phase.ordinary : Lifetime.Phase
+Media.Lifetime.Phase.unopened : Lifetime.Phase
+Media.Lifetime.Phase.consumed : Lifetime.Phase
+Media.Lifetime.Phase.deleted : Lifetime.Phase
+structure Media.Lifetime.State : Type
+number of parameters: 0
+fields:
+  Media.Lifetime.State.phase : Lifetime.Phase
+  Media.Lifetime.State.seconds : Nat
+  Media.Lifetime.State.started : Option Nat
+  Media.Lifetime.State.now : Nat
+  Media.Lifetime.State.shared : Bool
+constructor:
+  Media.Lifetime.State.mk (phase : Lifetime.Phase) (seconds : Nat) (started : Option Nat) (now : Nat) (shared : Bool) :
+    Lifetime.State
+inductive Media.Lifetime.Event : Type
+number of parameters: 0
+constructors:
+Media.Lifetime.Event.startTimer : Lifetime.Event
+Media.Lifetime.Event.advance : Nat → Lifetime.Event
+Media.Lifetime.Event.openOnce : Lifetime.Source → Lifetime.Event
+Media.Lifetime.Event.sweep : Lifetime.Event
+Media.Lifetime.Event.delete : Lifetime.Event
+Media.Lifetime.Event.restart : Lifetime.Event
+def Media.Lifetime.deadline : Lifetime.State → Option Nat :=
+fun s => if (s.seconds == 0) = true then none else Option.map (fun x => x + s.seconds * 1000) s.started
+def Media.Lifetime.due : Lifetime.State → Bool :=
+fun s => Option.any (fun x => decide (x ≤ s.now)) (Lifetime.deadline s)
+def Media.Lifetime.attached : Lifetime.State → Bool :=
+fun s => s.phase == Lifetime.Phase.ordinary || s.phase == Lifetime.Phase.unopened
+def Media.Lifetime.db : Lifetime.State → Db :=
+fun s =>
+  {
+    rows := fun m =>
+      if (m == 0) = true then
+        if (s.phase == Lifetime.Phase.deleted) = true then none
+        else some { erased := s.phase == Lifetime.Phase.consumed, expires := Lifetime.deadline s }
+      else if (m == 1 && s.shared) = true then some { erased := false, expires := none } else none,
+    rel := (if Lifetime.attached s = true then [(0, 0)] else []) ++ if s.shared = true then [(1, 0)] else [],
+    now := s.now }
+def Media.Lifetime.step : Lifetime.State → Lifetime.Event → Lifetime.State :=
+fun s x =>
+  match x with
+  | Lifetime.Event.startTimer =>
+    if (s.phase != Lifetime.Phase.deleted && decide (s.seconds > 0) && s.started.isNone) = true then
+      { phase := s.phase, seconds := s.seconds, started := some s.now, now := s.now, shared := s.shared }
+    else s
+  | Lifetime.Event.advance ms =>
+    { phase := s.phase, seconds := s.seconds, started := s.started, now := s.now + ms, shared := s.shared }
+  | Lifetime.Event.openOnce source =>
+    if (s.phase == Lifetime.Phase.unopened) = true then
+      { phase := Lifetime.Phase.consumed, seconds := s.seconds, started := s.started, now := s.now, shared := s.shared }
+    else s
+  | Lifetime.Event.sweep =>
+    if Lifetime.due s = true then
+      { phase := Lifetime.Phase.deleted, seconds := s.seconds, started := s.started, now := s.now, shared := s.shared }
+    else s
+  | Lifetime.Event.delete =>
+    { phase := Lifetime.Phase.deleted, seconds := s.seconds, started := s.started, now := s.now, shared := s.shared }
+  | Lifetime.Event.restart => s
+def Media.Lifetime.wins : Lifetime.State → Lifetime.Event → Bool :=
+fun s e => s.phase == Lifetime.Phase.unopened && (Lifetime.step s e).phase == Lifetime.Phase.consumed
+def Media.Lifetime.successes : Lifetime.State → List Lifetime.Event → Nat :=
+fun s x => List.brecOn (motive := fun x => Lifetime.State → Nat) x Lifetime.successes._f s
+def Media.ViewOnceSend.prepare : Bool →
+  Bool → List ViewOnceSend.FileKind → ViewOnceSend.Draft → Option ViewOnceSend.Draft :=
+fun once quoted files draft =>
+  if once = true then
+    match files with
+    | [ViewOnceSend.FileKind.image] => if quoted = true then none else some ViewOnceSend.blank
+    | [ViewOnceSend.FileKind.video] => if quoted = true then none else some ViewOnceSend.blank
+    | x => none
+  else some draft
+def Media.ViewOnceSend.transcript : Bool → List Nat → List Nat :=
+fun once pointers => if once = true then [] else pointers
+def Media.ViewOnceSend.retryable : ViewOnceSend.Status → Bool :=
+fun x => x == ViewOnceSend.Status.pending || x == ViewOnceSend.Status.failed
+def Media.ViewOnceSend.erased : Bool → Bool → List ViewOnceSend.Status → Bool :=
+fun once already states => if (once && !already) = true then !states.any ViewOnceSend.retryable else already
+160 definitions
 Media.Db 3931117990 1336385436704099376
 Media.Db.mk 3427712000 -
 Media.Db.now 1938727245 149762440
@@ -189,6 +271,46 @@ Media.Ev.rec 794697878 -
 Media.Ev.ref 3811792881 -
 Media.Ev.tick 2068104071 -
 Media.Ev.update 2068104071 -
+Media.Lifetime.Event 3931117990 12846396422163806078
+Media.Lifetime.Event.advance 3539098787 -
+Media.Lifetime.Event.casesOn 1784076214 1473613803
+Media.Lifetime.Event.delete 2693009462 -
+Media.Lifetime.Event.openOnce 3615292776 -
+Media.Lifetime.Event.rec 2725151918 -
+Media.Lifetime.Event.restart 2693009462 -
+Media.Lifetime.Event.startTimer 2693009462 -
+Media.Lifetime.Event.sweep 2693009462 -
+Media.Lifetime.Phase 3931117990 568892769699823253
+Media.Lifetime.Phase.casesOn 1346348143 3475253624
+Media.Lifetime.Phase.consumed 2537899021 -
+Media.Lifetime.Phase.ctorIdx 3470063245 1040605354
+Media.Lifetime.Phase.deleted 2537899021 -
+Media.Lifetime.Phase.ordinary 2537899021 -
+Media.Lifetime.Phase.rec 976089841 -
+Media.Lifetime.Phase.unopened 2537899021 -
+Media.Lifetime.Source 3931117990 17330768399555017042
+Media.Lifetime.Source.linked 2169237282 -
+Media.Lifetime.Source.local 2169237282 -
+Media.Lifetime.State 3931117990 11338783466114076486
+Media.Lifetime.State.mk 389032092 -
+Media.Lifetime.State.now 443206977 1617185286
+Media.Lifetime.State.phase 1419135447 4062650170
+Media.Lifetime.State.seconds 443206977 164408859
+Media.Lifetime.State.shared 1235368682 3242320134
+Media.Lifetime.State.started 1297284304 1173232474
+Media.Lifetime.attached 1235368682 6255872
+Media.Lifetime.db 3688836147 3267669066
+Media.Lifetime.deadline 1297284304 475818188
+Media.Lifetime.due 1235368682 1482267571
+Media.Lifetime.instDecidableEqPhase 1643471903 1623766882
+Media.Lifetime.instDecidableEqPhase._proof_1 796884714 -
+Media.Lifetime.instDecidableEqPhase._proof_2 368329421 -
+Media.Lifetime.instReprEvent.repr.match_1 3332464650 986492063
+Media.Lifetime.step 3911485517 11409199
+Media.Lifetime.successes 965794414 1310466439
+Media.Lifetime.successes._f 2063284562 106222720
+Media.Lifetime.successes.match_1 2177568733 1906266842
+Media.Lifetime.wins 616293107 2229409561
 Media.Playback.Ev 3931117990 16870088125428427824
 Media.Playback.Ev.casesOn 736861398 2043541816
 Media.Playback.Ev.erase 1655365138 -
@@ -229,6 +351,40 @@ Media.UI.cache 3349342607 3201456331
 Media.UI.lightbox 2666357597 2358419057
 Media.UI.mk 900815728 -
 Media.UI.video 124567384 1102324270
+Media.ViewOnceSend.Draft 3931117990 3000281263003257018
+Media.ViewOnceSend.Draft.body 4250324352 4068977723
+Media.ViewOnceSend.Draft.mk 1285136442 -
+Media.ViewOnceSend.Draft.preview 277219717 4022819320
+Media.ViewOnceSend.Draft.ranges 2588366386 214069230
+Media.ViewOnceSend.FileKind 3931117990 17502336829063960106
+Media.ViewOnceSend.FileKind.casesOn 1856620829 3980016796
+Media.ViewOnceSend.FileKind.ctorIdx 486480000 3273991422
+Media.ViewOnceSend.FileKind.image 2004704429 -
+Media.ViewOnceSend.FileKind.other 2004704429 -
+Media.ViewOnceSend.FileKind.rec 297751435 -
+Media.ViewOnceSend.FileKind.video 2004704429 -
+Media.ViewOnceSend.Status 3931117990 1974426444140087614
+Media.ViewOnceSend.Status.casesOn 1671960222 1969831206
+Media.ViewOnceSend.Status.ctorIdx 2432363932 4288227991
+Media.ViewOnceSend.Status.delivered 3164829081 -
+Media.ViewOnceSend.Status.failed 3164829081 -
+Media.ViewOnceSend.Status.pending 3164829081 -
+Media.ViewOnceSend.Status.read 3164829081 -
+Media.ViewOnceSend.Status.rec 2834392241 -
+Media.ViewOnceSend.Status.sent 3164829081 -
+Media.ViewOnceSend.Status.viewed 3164829081 -
+Media.ViewOnceSend.blank 3794769187 822913022
+Media.ViewOnceSend.erased 3254317869 1248737506
+Media.ViewOnceSend.instDecidableEqStatus 667970027 2451215155
+Media.ViewOnceSend.instDecidableEqStatus._proof_1 1046380089 -
+Media.ViewOnceSend.instDecidableEqStatus._proof_2 749319148 -
+Media.ViewOnceSend.prepare 3861487557 1045017940
+Media.ViewOnceSend.prepare._sparseCasesOn_1 232071730 1208867370
+Media.ViewOnceSend.prepare._sparseCasesOn_2 2026912537 2920848784
+Media.ViewOnceSend.prepare._sparseCasesOn_3 2511927106 3287480023
+Media.ViewOnceSend.prepare.match_1 701984833 321866377
+Media.ViewOnceSend.retryable 4281592420 1812674764
+Media.ViewOnceSend.transcript 1832109159 2746098817
 Media.apply 1396523787 4236230224
 Media.apply.match_1 497114619 2458269878
 Media.avail 35129396 3884110421
@@ -276,4 +432,113 @@ Media.handedOutPermitted_holds depends on axioms: [Quot.sound, propext]
 Media.decodePermitted_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Media.updateRevokes_holds depends on axioms: [Quot.sound, propext]
 Media.Playback.completion_authorized depends on axioms: [Quot.sound, propext]
+Media.Lifetime.first_read depends on axioms: [Quot.sound, propext]
+Media.Lifetime.disabled depends on axioms: [Classical.choice, Quot.sound, propext]
+Media.Lifetime.timer_fixed depends on axioms: [propext]
+Media.Lifetime.no_extension depends on axioms: [Quot.sound, propext]
+Media.Lifetime.available_iff depends on axioms: [Quot.sound, propext]
+Media.Lifetime.sharing depends on axioms: [Classical.choice, Quot.sound, propext]
+Media.Lifetime.deadline_revokes depends on axioms: [Quot.sound, propext]
+Media.Lifetime.sweep_iff depends on axioms: [Quot.sound, propext]
+Media.Lifetime.sweep_idempotent depends on axioms: [propext]
+Media.Lifetime.wins_iff depends on axioms: [Quot.sound, propext]
+Media.Lifetime.open_erases depends on axioms: [Quot.sound, propext]
+Media.Lifetime.no_rearm depends on axioms: [propext]
+Media.Lifetime.spent_stays_spent depends on axioms: [Quot.sound, propext]
+Media.Lifetime.at_most_once depends on axioms: [Quot.sound, propext]
+Media.Lifetime.time_monotone depends on axioms: [Quot.sound, propext]
+Media.Lifetime.due_stays_due depends on axioms: [Quot.sound, propext]
+Media.Lifetime.detached_forever depends on axioms: [propext]
+Media.Lifetime.revoked_forever depends on axioms: [Quot.sound, propext]
+Media.Lifetime.delayed_export_refused depends on axioms: [Quot.sound, propext]
+Media.Lifetime.first_open_wins depends on axioms: [Quot.sound, propext]
+Media.ViewOnceSend.eligible_iff depends on axioms: [propext]
+Media.ViewOnceSend.draft_private depends on axioms: [propext]
+Media.ViewOnceSend.ordinary_unchanged depends on axioms: [propext]
+Media.ViewOnceSend.sent_projection depends on axioms: [propext]
+Media.ViewOnceSend.erase_iff depends on axioms: [Quot.sound, propext]
+Media.ViewOnceSend.retry_keeps_copy depends on axioms: [Quot.sound, propext]
+Media.ViewOnceSend.erase_final depends on axioms: [propext]
+Media.ViewOnceSend.no_restore depends on axioms: [propext]
 Playback.completion_authorized : ∀ (s : Playback.S) (e : Playback.Ev), Playback.safe s (Playback.step s e)
+Lifetime.first_read : ∀ (s : Lifetime.State),
+  s.phase ≠ Lifetime.Phase.deleted →
+    s.seconds > 0 →
+      s.started = none →
+        Lifetime.deadline s = none ∧
+          Lifetime.deadline (Lifetime.step s Lifetime.Event.startTimer) = some (s.now + s.seconds * 1000)
+Lifetime.disabled : ∀ (s : Lifetime.State),
+  s.seconds = 0 →
+    Lifetime.deadline s = none ∧
+      Lifetime.step s Lifetime.Event.startTimer = s ∧ Lifetime.step s Lifetime.Event.sweep = s
+Lifetime.timer_fixed : ∀ (s : Lifetime.State) (es : List Lifetime.Event) (t : Nat),
+  s.started = some t →
+    (List.foldl Lifetime.step s es).started = some t ∧ (List.foldl Lifetime.step s es).seconds = s.seconds
+Lifetime.no_extension : ∀ (s : Lifetime.State) (es : List Lifetime.Event) (t : Nat),
+  s.started = some t → Lifetime.deadline (List.foldl Lifetime.step s es) = Lifetime.deadline s
+Lifetime.available_iff : ∀ (s : Lifetime.State),
+  permits (Lifetime.db s) 0 0 = true ↔ Lifetime.attached s = true ∧ Lifetime.due s = false
+Lifetime.sharing : ∀ (s : Lifetime.State),
+  permits (Lifetime.db s) 1 0 = s.shared ∧ permitsAny (Lifetime.db s) 0 = (permits (Lifetime.db s) 0 0 || s.shared)
+Lifetime.deadline_revokes : ∀ (s : Lifetime.State) (t : Nat),
+  Lifetime.deadline s = some t →
+    t ≤ s.now →
+      permits (Lifetime.db s) 0 0 = false ∧ (Lifetime.step s Lifetime.Event.sweep).phase = Lifetime.Phase.deleted
+Lifetime.sweep_iff : ∀ (s : Lifetime.State),
+  s.phase ≠ Lifetime.Phase.deleted →
+    ((Lifetime.step s Lifetime.Event.sweep).phase = Lifetime.Phase.deleted ↔
+      ∃ t, Lifetime.deadline s = some t ∧ t ≤ s.now)
+Lifetime.sweep_idempotent : ∀ (s : Lifetime.State),
+  Lifetime.step (Lifetime.step s Lifetime.Event.sweep) Lifetime.Event.sweep = Lifetime.step s Lifetime.Event.sweep
+Lifetime.wins_iff : ∀ (s : Lifetime.State) (e : Lifetime.Event),
+  Lifetime.wins s e = true ↔ s.phase = Lifetime.Phase.unopened ∧ ∃ src, e = Lifetime.Event.openOnce src
+Lifetime.open_erases : ∀ (s : Lifetime.State) (src : Lifetime.Source),
+  s.phase = Lifetime.Phase.unopened →
+    have after := Lifetime.step s (Lifetime.Event.openOnce src);
+    after.phase = Lifetime.Phase.consumed ∧ Lifetime.attached after = false ∧ permits (Lifetime.db after) 0 0 = false
+Lifetime.no_rearm : ∀ (s : Lifetime.State) (e : Lifetime.Event),
+  s.phase ≠ Lifetime.Phase.unopened → (Lifetime.step s e).phase ≠ Lifetime.Phase.unopened
+Lifetime.spent_stays_spent : ∀ (s : Lifetime.State) (es : List Lifetime.Event),
+  s.phase ≠ Lifetime.Phase.unopened → Lifetime.successes s es = 0
+Lifetime.at_most_once : ∀ (s : Lifetime.State) (es : List Lifetime.Event), Lifetime.successes s es ≤ 1
+Lifetime.time_monotone : ∀ (s : Lifetime.State) (es : List Lifetime.Event), s.now ≤ (List.foldl Lifetime.step s es).now
+Lifetime.due_stays_due : ∀ (s : Lifetime.State) (es : List Lifetime.Event),
+  Lifetime.due s = true → Lifetime.due (List.foldl Lifetime.step s es) = true
+Lifetime.detached_forever : ∀ (s : Lifetime.State) (es : List Lifetime.Event),
+  Lifetime.attached s = false → Lifetime.attached (List.foldl Lifetime.step s es) = false
+Lifetime.revoked_forever : ∀ (s : Lifetime.State) (es : List Lifetime.Event),
+  permits (Lifetime.db s) 0 0 = false → permits (Lifetime.db (List.foldl Lifetime.step s es)) 0 0 = false
+Lifetime.delayed_export_refused : ∀ (s : Lifetime.State) (es : List Lifetime.Event),
+  permits (Lifetime.db s) 0 0 = false →
+    ∀ (session : S),
+      have updated :=
+        { d := Lifetime.db (List.foldl Lifetime.step s es), u := session.u, decodes := session.decodes,
+          save := some (0, 0), out := session.out };
+      (step updated Ev.confirmSave).out = session.out
+Lifetime.first_open_wins : ∀ (s : Lifetime.State) (src : Lifetime.Source) (es : List Lifetime.Event),
+  s.phase = Lifetime.Phase.unopened →
+    Lifetime.successes s (Lifetime.Event.openOnce src :: es) = 1 ∧
+      permits (Lifetime.db (List.foldl Lifetime.step (Lifetime.step s (Lifetime.Event.openOnce src)) es)) 0 0 = false
+ViewOnceSend.eligible_iff : ∀ (quoted : Bool) (files : List ViewOnceSend.FileKind) (draft out : ViewOnceSend.Draft),
+  ViewOnceSend.prepare true quoted files draft = some out ↔
+    quoted = false ∧
+      (files = [ViewOnceSend.FileKind.image] ∨ files = [ViewOnceSend.FileKind.video]) ∧ out = ViewOnceSend.blank
+ViewOnceSend.draft_private : ∀ (quoted : Bool) (files : List ViewOnceSend.FileKind) (left right : ViewOnceSend.Draft),
+  ViewOnceSend.prepare true quoted files left = ViewOnceSend.prepare true quoted files right
+ViewOnceSend.ordinary_unchanged : ∀ (quoted : Bool) (files : List ViewOnceSend.FileKind) (draft : ViewOnceSend.Draft),
+  ViewOnceSend.prepare false quoted files draft = some draft
+ViewOnceSend.sent_projection : ∀ (quoted : Bool) (files : List ViewOnceSend.FileKind) (draft out : ViewOnceSend.Draft),
+  ViewOnceSend.prepare true quoted files draft = some out →
+    ∀ (pointers : List Nat),
+      out.body = "" ∧ out.ranges = [] ∧ out.preview = none ∧ ViewOnceSend.transcript true pointers = []
+ViewOnceSend.erase_iff : ∀ (once : Bool) (states : List ViewOnceSend.Status),
+  ViewOnceSend.erased once false states = true ↔
+    once = true ∧
+      ∀ (x : ViewOnceSend.Status), x ∈ states → x ≠ ViewOnceSend.Status.pending ∧ x ≠ ViewOnceSend.Status.failed
+ViewOnceSend.retry_keeps_copy : ∀ (states : List ViewOnceSend.Status),
+  ViewOnceSend.Status.pending ∈ states ∨ ViewOnceSend.Status.failed ∈ states →
+    ViewOnceSend.erased true false states = false
+ViewOnceSend.erase_final : ∀ (once : Bool) (states : List ViewOnceSend.Status),
+  ViewOnceSend.erased once true states = true
+ViewOnceSend.no_restore : ∀ (once : Bool) (history : List (List ViewOnceSend.Status)),
+  List.foldl (ViewOnceSend.erased once) true history = true

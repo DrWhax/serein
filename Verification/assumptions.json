@@ -1,0 +1,202 @@
+[
+  {
+    "id": "System.viewer-grant",
+    "model": "System",
+    "owner": "SignalSession",
+    "claim": "Only the current operation with a successful local consume may present decoded media.",
+    "enforcement": "Requires a result-bearing handoff from the storage transaction to the viewer. This is a specification obligation.",
+    "test": null
+  },
+  {
+    "id": "System.session-retirement",
+    "model": "System",
+    "owner": "SignalSession",
+    "claim": "Close, unlink and session replacement retire all earlier viewer callbacks.",
+    "enforcement": "The contract uses non-reused operation tokens. End-to-end callback ownership needs an implementation check.",
+    "test": null
+  },
+  {
+    "id": "System.dismissal",
+    "model": "System",
+    "owner": "SignalSession",
+    "claim": "Closing a visible view-once viewer removes it from session state.",
+    "enforcement": "The main actor clears viewOnceViewer. The test starts with a seeded image.",
+    "test": "SystemViewerTests"
+  },
+  {
+    "id": "System.transaction-recovery",
+    "model": "System",
+    "owner": "SignalDatabase",
+    "claim": "An interrupted erasure recovers either the complete old row or the complete consumed row.",
+    "enforcement": "GRDB writes use SQLCipher transactions. Tests reopen a temporary database after process exit on either side of commit.",
+    "test": "SystemStoreConformanceTests"
+  },
+  {
+    "id": "System.clock",
+    "model": "System",
+    "owner": "SignalCore",
+    "claim": "The time used to authorize display is nondecreasing across the operation.",
+    "enforcement": "The model advances a logical millisecond clock. Real clock discontinuities require a separate check.",
+    "test": null
+  },
+  {
+    "id": "Media.fresh-target",
+    "model": "Media",
+    "owner": "MessageModifiers",
+    "claim": "Each open resolves the current row in a serialized writer.",
+    "enforcement": "The fixture resolves both local and linked-device opens inside the GRDB writer.",
+    "test": "MediaLifetimeConformanceTests"
+  },
+  {
+    "id": "Media.availability",
+    "model": "Media",
+    "owner": "MediaAvailability",
+    "claim": "A live message must own the path being authorized.",
+    "enforcement": "The per-message permission query and fetched path sets are compared on real rows.",
+    "test": "MediaAvailabilityConformanceTests"
+  },
+  {
+    "id": "Queue.handoff",
+    "model": "Queue",
+    "owner": "SignalClient",
+    "claim": "A retiring queue stops accepting work before another queue takes ownership of that partition.",
+    "enforcement": "The handoff fixture waits for stopAndWait before replacing a queue.",
+    "test": "AccountLifecycleConformanceTests"
+  },
+  {
+    "id": "Queue.returns",
+    "model": "Queue",
+    "owner": "JobQueue",
+    "claim": "A handler can eventually return during shutdown.",
+    "enforcement": "The progress proof exhibits one completing schedule. External tasks need their own termination guarantees.",
+    "test": null
+  },
+  {
+    "id": "Receive.writer",
+    "model": "Receive",
+    "owner": "MessageReceiver",
+    "claim": "The receive decision and associated message writes observe a consistent database state.",
+    "enforcement": "The dispatch and encrypted pipeline tests compare committed rows and events after the writer finishes.",
+    "test": "ReceiveConformanceTests"
+  },
+  {
+    "id": "Receive.localization",
+    "model": "Receive",
+    "owner": "SignalSafeSystem",
+    "claim": "A fixed locale and rendering recipe produce deterministic visible strings.",
+    "enforcement": "Localized title and body bytes are compared with the preview model.",
+    "test": "NotificationPrivacyTests"
+  },
+  {
+    "id": "Receive.system-presentation",
+    "model": "Receive",
+    "owner": "SignalSafeSystem",
+    "claim": "The message displayed by the OS corresponds to the submitted title and body.",
+    "enforcement": "The privacy proof ends before OS delivery and does not cover click routing.",
+    "test": null
+  },
+  {
+    "id": "Attachments.fresh-lease",
+    "model": "Attachments",
+    "owner": "AttachmentDownloads",
+    "claim": "Durable job leases and physical run IDs are fresh, including across relinking.",
+    "enforcement": "Production assigns UUIDs. The handoff suite checks equality and replacement of sampled leases.",
+    "test": "AttachmentHandoffConformanceTests"
+  },
+  {
+    "id": "Attachments.external-storage",
+    "model": "Attachments",
+    "owner": "AttachmentStore",
+    "claim": "Logical deletion of a reference and physical removal of file contents are separate operations.",
+    "enforcement": "The model does not establish physical deletion guarantees on a particular filesystem.",
+    "test": null
+  },
+  {
+    "id": "Group.membership",
+    "model": "Group",
+    "owner": "GroupStore",
+    "claim": "Authorization uses the membership committed in the local database at the decision point.",
+    "enforcement": "The fixture compares planning and submission on changing local membership.",
+    "test": "GroupConformanceTests"
+  },
+  {
+    "id": "Identity.review-snapshot",
+    "model": "Identity",
+    "owner": "Messenger",
+    "claim": "The identity snapshot passed to the writer represents the keys reviewed by the user.",
+    "enforcement": "Tests hold generated safety-number reviews across account and key changes.",
+    "test": "RetainedIdentityConformanceTests"
+  },
+  {
+    "id": "Send.captured-key",
+    "model": "Send",
+    "owner": "MessageSender",
+    "claim": "The key captured during encryption identifies the encrypted request at submission.",
+    "enforcement": "The rig checks authorization against matching and changed captured keys.",
+    "test": "SubmissionConformanceTests"
+  },
+  {
+    "id": "Send.generation",
+    "model": "Send",
+    "owner": "GroupSender",
+    "claim": "The generation carried to authorization names the key used for the group request.",
+    "enforcement": "The fixture holds the authorization closure across delivery and rotation.",
+    "test": "FanoutConformanceTests"
+  },
+  {
+    "id": "Resend.delivery-log",
+    "model": "Resend",
+    "owner": "SendLog",
+    "claim": "Recorded device deliveries represent actual prior delivery to those devices.",
+    "enforcement": "The log model takes deliveries as input and does not verify remote delivery.",
+    "test": null
+  },
+  {
+    "id": "Modifiers.row-identity",
+    "model": "Modifiers",
+    "owner": "MessageModifiers",
+    "claim": "A message occurrence is identified consistently across target lookup and revision changes.",
+    "enforcement": "Generated traces compare target resolution and updates with the database.",
+    "test": "ModifierConformanceTests"
+  },
+  {
+    "id": "Broker.peer-validation",
+    "model": "Broker",
+    "owner": "MediaXPCInterface",
+    "claim": "The application reaches the intended sandboxed helper.",
+    "enforcement": "Peer identity and sandbox deployment are external to the reply state machine.",
+    "test": null
+  },
+  {
+    "id": "CallBoundary.endpoint",
+    "model": "CallBoundary",
+    "owner": "SignalRingRTC",
+    "claim": "The endpoint preserves generation ownership when forwarding a service event.",
+    "enforcement": "The conformance rig compares endpoint and event decisions against the model.",
+    "test": "CallBoundaryConformanceTests"
+  },
+  {
+    "id": "CallCapture.callbacks",
+    "model": "CallCapture",
+    "owner": "SignalSafe",
+    "claim": "Camera and capture callbacks are serialized through the modeled main-actor operations.",
+    "enforcement": "Swift lifecycle comparisons exercise the modeled scheduling boundaries.",
+    "test": "CallCaptureConformanceTests"
+  },
+  {
+    "id": "Codecs.budget-accounting",
+    "model": "Codecs",
+    "owner": "SignalCodecs",
+    "claim": "Allocations represented by the model are charged to the configured limits.",
+    "enforcement": "The model covers selected decoder components. Total process memory is outside its scope.",
+    "test": null
+  },
+  {
+    "id": "Crypto.primitive-contract",
+    "model": "Crypto",
+    "owner": "SignalCore",
+    "claim": "The primitive implementations meet their specified functional contracts.",
+    "enforcement": "Primitive implementation correctness is external to the format proofs.",
+    "test": null
+  }
+]

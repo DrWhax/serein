@@ -14,7 +14,7 @@ use the real clock (the audio and video playback engines, the animated-image tes
 
 ## 1. What "everything passes" means
 
-**The Lean slices** (`lean:<slice>` = `Tools/verify-<slice>.sh`, fourteen of them; see
+**The Lean slices** (`lean:<slice>` = `Tools/verify-<slice>.sh`, fifteen of them; see
 [Verification/README.md](Verification/README.md)). Each script runs five steps, and all five must
 pass:
 1. no `sorry`, `admit`, `axiom` or other escape hatch in the Lean sources;
@@ -137,9 +137,11 @@ The slice's README says everything its rig covers.
 | `MessageSender`, `GroupSender`, `SocketManager` | `lean:send` `lean:group` `test:core` |
 | `MessageReceiver`, `GroupMessageGate`, `StoryReceiver`, `BlockedList`, `ConversationState` | `lean:receive` `test:core` |
 | Incoming message effects in `MessageStore+Attachments`, `AttachmentPolicy`, `NotificationPolicy` or delivery receipts | `lean:receive` `test:core`. The two effects tests compare persisted rows, message events, notification candidates and queued work. |
+| `SystemNotifications.swift`, notification preview settings or localized notification text | `lean:receive` `test:app`. The Receive step checks the title and body in every bundled locale. |
 | `MessageModifiers`, `MessageStore` | `lean:modifiers` `test:core` |
 | A new, renamed or deleted source file in SignalCore, SignalMediaService or SignalRingRTC; a Lean file; a verify script | `models` `lean:runners` |
-| View-once media: the app's `ViewOnce.swift`, `Messenger.openViewOnce`, `TimelineMessage.isViewOnce` | `lean:modifiers` `test:core` `test:app`, and one real view-once photo in the app |
+| View-once media, including `ViewOnce.swift`, `Messenger.openViewOnce`, `TimelineMessage.isViewOnce`, drafts and sender cleanup | `lean:system` `lean:media` `lean:modifiers` `test:core` `test:app`, and one real view-once photo in the app |
+| Disappearing messages, including `ConversationState.startTimers`, `deleteExpired` and the generated `expiresAt` column | `lean:media` `test:core` |
 | `SendLog` | `lean:resend` `lean:send` `test:core` |
 | `JobQueue`, `SignalClient` worker handoff, `Unlinking`, `DeviceLinker` relink policy | `lean:queue` `lean:identity` `test:core`. The Identity audit includes the Queue handoff definitions. |
 | `Identity`, `ProtocolStore`, `Messenger+IdentityApproval`, `StorageRecords+Conversations` | `lean:identity` `lean:send` `test:core` |
@@ -211,6 +213,28 @@ Update this table when the counts change on purpose.
 
 ## 7. Releases
 
+### Reading the evidence
+
+Run `Tools/release-qa.py report` to print the JSON report for this checkout. For a local
+copy after QA, use `Tools/release-qa.py report > .build/qa/verification-report.json`.
+The report lists the commit, tree, required steps still missing, recorded log hashes,
+audited theorem names and [assumptions](Verification/assumptions.json) for each model.
+A dirty checkout reports no release records, even after successful development tests.
+The `release_ready` field concerns the existing QA gate. A passing gate cannot establish
+the assumptions, refinement of Swift to Lean or verification of compiled machine code.
+
+The `models` step checks the assumption IDs, responsible components, statements,
+enforcement descriptions and Swift test references. Every model needs at least one entry.
+Use `null` for obligations without a supporting test. Review the referenced file and
+the model README to establish which behavior was exercised. A change to this JSON
+inventory changes the recorded code key. Changes to ordinary Markdown do not.
+
+`Tools/release-binary.sh` writes a local `dist/Serein-<version>.verification.json`
+next to the image and checksum. The existing upload still includes only the image
+and checksum. The report describes the source checkout and the gate's records.
+
+### Running the release gate
+
 `Tools/release-binary.sh <tag>` builds and uploads nothing until the QA has passed on exactly the
 commit that is checked out. There is no option to skip that. For a build to try out, use
 `Tools/make-installer.sh`.
@@ -231,7 +255,7 @@ code of the commit. It doesn't count a step when:
 - something was uncommitted before or after it, an untracked source file included, or libsignal or
   GRDB is not at its pinned commit;
 - it did less than it should: `SKIP_…`, `UPDATE_EXPECTED`, a
-  `SEREIN_…_CASES` or an oracle of your own was set, its log says something was skipped, or no test ran.
+  `SEREIN_…_CASES`, `SEREIN_…_TRACES` or an oracle of your own was set, its log says something was skipped, or no test ran.
 
 A failure takes an earlier pass back. A step that has passed on the commit is not run again, so after
 a failure only what is left runs. After any change to the sources, the models or the scripts

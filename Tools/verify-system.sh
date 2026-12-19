@@ -1,0 +1,55 @@
+#!/bin/sh
+# Composed view-once contract. The Swift comparison covers the storage projection
+# and a separate app close check. It does not attest to the open/presentation bridge.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+dir="$root/Verification/System"
+cd "$dir"
+if ! command -v lake >/dev/null 2>&1 && [ -f "$HOME/.elan/env" ]; then . "$HOME/.elan/env"; fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
+
+echo "== 1. check sources"
+if grep -rnE '\b(sorry|admit|native_decide|implemented_by|extern|unsafe|axiom)\b|skipKernelTC|ofReduceBool|debug\.' \
+    --include='*.lean' System Main.lean System.lean Audit.lean; then
+  echo "error: forbidden construct" >&2
+  exit 1
+fi
+echo "== 2. lake build"
+lake build > "$tmp/build" 2>&1 || { tail -80 "$tmp/build" >&2; exit 1; }
+
+echo "== 3. audit"
+lake env lean Audit.lean > "$tmp/audit" 2>&1 || { tail -80 "$tmp/audit" >&2; exit 1; }
+total=$(grep -c ' depends on axioms: ' "$tmp/audit")
+bad=$(grep ' depends on axioms: ' "$tmp/audit" | sed 's/.* depends on axioms: \[\(.*\)\]$/\1/' | tr ',' '\n' | tr -d ' ' \
+      | grep -vxE '(propext|Classical\.choice|Quot\.sound)?' || true)
+if [ -n "$bad" ] || [ "$total" -eq 0 ]; then
+  echo "error: unexpected axioms: $bad" >&2
+  exit 1
+fi
+if [ "${UPDATE_EXPECTED:-}" = 1 ]; then cp "$tmp/audit" audit-expected.txt; fi
+diff -u audit-expected.txt "$tmp/audit"
+echo "$total theorems; $(grep -m1 ' definitions$' "$tmp/audit") in the audited closure"
+
+echo "== 4. explorer (40000 schedules of 50 events)"
+./.lake/build/bin/oracle explore 2026 40000 50 > "$tmp/raw"
+grep -E '^(OK|FAIL) ' "$tmp/raw" | sed -E 's/^(OK|FAIL) ([A-Za-z0-9-]+).*/\2 \1/' > "$tmp/explore"
+diff -u explore-expected.txt "$tmp/explore"
+if grep -q ' FAIL$' "$tmp/explore"; then exit 1; fi
+cat "$tmp/explore"
+
+if [ "${SKIP_SWIFT:-}" = 1 ]; then echo "== 5. Swift: skipped"; exit 0; fi
+echo "== 5. Swift: transaction recovery and viewer dismissal"
+export SEREIN_SYSTEM_ORACLE="$dir/.lake/build/bin/oracle"
+swift test --package-path "$root/Packages/SignalCore" --filter SystemStoreConformanceTests > "$tmp/store" 2>&1 ||
+  { tail -80 "$tmp/store" >&2; exit 1; }
+swift test --package-path "$root/App/SignalSafe" --filter SystemViewerTests > "$tmp/viewer" 2>&1 ||
+  { tail -80 "$tmp/viewer" >&2; exit 1; }
+for name in durableHandoffs abruptRecovery closeDropsViewer; do
+  if ! grep -Fq "$name() passed" "$tmp/store" "$tmp/viewer"; then
+    echo "error: $name did not pass" >&2
+    exit 1
+  fi
+done
+cat "$tmp/store" "$tmp/viewer" | grep -E 'Test run|passed after'

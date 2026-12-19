@@ -6,6 +6,7 @@
   Tools/release-qa.py state              (Tools/qa.sh) the tree checked out, or why it does not count
   Tools/release-qa.py record <step> <log> <state>   (Tools/qa.sh) the step passed; <state> was before it
   Tools/release-qa.py gate               did every release step pass on exactly this commit?
+  Tools/release-qa.py report             emit a JSON inventory and current release evidence
 
 `models` reads the sources only (no build, a few seconds). It fails when a slice is incomplete
 (a file, its script, its place in Tools/qa.sh or in the READMEs, its Swift conformance suite),
@@ -32,7 +33,7 @@ RECORDS = ROOT / ".build/qa/records"
 # What ships from vendor/; the rest is reference material for tests.
 SHIPPED = ["vendor/libsignal", "vendor/GRDB.swift"]
 # With any of these set a step checks less, or accepts what it should compare.
-WEAKENING = re.compile(r"^(SKIP_\w+|UPDATE_EXPECTED|SEREIN_\w+_CASES|SEREIN_\w+_ORACLE|SEREIN_TEST_CALLING_APP)$")
+WEAKENING = re.compile(r"^(SKIP_\w+|UPDATE_EXPECTED|SEREIN_\w+_(CASES|TRACES|ORACLE)|SEREIN_TEST_CALLING_APP)$")
 
 
 def git(*args):
@@ -118,6 +119,38 @@ def coverage():
     return folders, skipped, rows, problems
 
 
+def assumptions(slices, tests):
+    """Checked-in obligations. A test reference is supporting evidence, never a proof."""
+    path = ROOT / "Verification/assumptions.json"
+    try:
+        rows = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return [], ["assumptions.json: missing or invalid JSON"]
+    if not isinstance(rows, list):
+        return [], ["assumptions.json: expected a list"]
+    problems, ids, covered = [], set(), set()
+    fields = {"id", "model", "owner", "claim", "enforcement", "test"}
+    suites = {Path(t).stem for t in tests}
+    for n, row in enumerate(rows, 1):
+        where = f"assumptions.json entry {n}"
+        if not isinstance(row, dict) or set(row) != fields or not all(
+                isinstance(row[k], str) and row[k].strip() for k in fields - {"test"}):
+            problems.append(f"{where}: expected nonempty id, model, owner, claim, enforcement and a test or null")
+            continue
+        model, name, test = row["model"], row["id"], row["test"]
+        if model not in slices or not re.fullmatch(re.escape(model) + r"\.[a-z][a-z0-9-]*", name):
+            problems.append(f"{where}: unknown model or invalid id {name}")
+        if name in ids:
+            problems.append(f"{where}: duplicate id {name}")
+        ids.add(name)
+        if test is not None and (not isinstance(test, str) or test not in suites):
+            problems.append(f"{where}: unknown Swift test file {test}")
+        covered.add(model)
+    for name in sorted(set(slices) - covered):
+        problems.append(f"assumptions.json: no obligations listed for {name}")
+    return rows if not problems else [], problems
+
+
 def check_models():
     problems = []
     say = problems.append
@@ -132,6 +165,7 @@ def check_models():
     release = qa_steps("--release")
     readme, qa = (verification / "README.md").read_text(), (ROOT / "QA.md").read_text()
     sources, tests = sources_and_tests()
+    problems += assumptions(slices, tests)[1]
     rig = {t: (ROOT / t).read_text() for t in tests}
     toolchains = {}
     for s in slices:
@@ -327,6 +361,40 @@ def passed(step):
     return read_record(RECORDS / key(step) / f"{step}.json") is not None
 
 
+def report():
+    """Use only the gate's code-keyed records. Old development logs are not evidence."""
+    tree, dirt = state()
+    release = qa_steps("--release")
+    scripts_by_model = scripts()
+    problems, summary = check_models()
+    rows, _ = assumptions(scripts_by_model, sources_and_tests()[1])
+    records = {}
+    for step in release:
+        record = None if dirt else read_record(RECORDS / key(step) / f"{step}.json")
+        if record:
+            records[step] = record
+    missing = [step for step in release if step not in records]
+    models = {}
+    for name, paths in sorted(scripts_by_model.items()):
+        step = "lean:" + paths[0].stem.removeprefix("verify-")
+        audit = ROOT / "Verification" / name / "audit-expected.txt"
+        checks = [line.split(" depends on axioms: ")[0] for line in audit.read_text().splitlines()
+                  if " depends on axioms: " in line] if audit.is_file() else []
+        models[name] = {
+            "step": step, "scope": f"Verification/{name}/README.md",
+            "audited_statements": checks, "model_and_swift_recorded": step in records,
+            "obligations": [row["id"] for row in rows if row["model"] == name],
+        }
+    return {
+        "schema": 1, "commit": git("rev-parse", "HEAD").strip(), "tree": tree, "clean": not dirt,
+        "release_ready": bool(release) and not (dirt or missing or problems),
+        "inventory": summary, "inventory_errors": problems, "models": models,
+        "records": records, "missing_steps": missing, "assumptions": rows,
+        "assumptions_without_test": [row["id"] for row in rows if row["test"] is None],
+        "implementation_refinement": "not established", "machine_code_verification": "not established",
+    }
+
+
 def gate():
     tree, dirt = state()
     problems = [f"not committed: {d.strip()}" for d in dirt]
@@ -365,6 +433,10 @@ def stale(tree):
 
 
 def main(args):
+    if args == ["report"]:
+        data = report()
+        print(json.dumps(data, indent=2, sort_keys=True))
+        return 1 if data["inventory_errors"] else 0
     if args == ["models"]:
         problems, summary = check_models()
         for p in problems:

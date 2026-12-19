@@ -40,6 +40,18 @@ open Receive
 #print Effects.project
 #print Effects.outputs
 #print Effects.delta
+#print Preview.Mode
+#print Preview.Pending
+#print Preview.Display
+#print Preview.fullBody
+#print Preview.render
+#print Preview.hidden
+#print Preview.agrees
+#print Preview.previews
+#print Preview.advance
+#print Preview.trace
+#print Preview.Related
+#print Preview.Paired
 
 
 open Lean Elab Command in
@@ -81,6 +93,7 @@ elab "#audit_closure " roots:ident* : command => do
 
 #audit_closure judge_authorized judge_current step_done ended_authorized ended_current waiting_holds run_done blocked_stays_out shut_stays_out reach_once ended_not_again
   Effects.rejected_silent Effects.project_iff Effects.network_effects Effects.request_private Effects.muted_silent Effects.step_origin Effects.ledger_step Effects.unique_effects Effects.effect_authorized Effects.waiting_silent Effects.rejected_step Effects.never_again Effects.blocked_run Effects.closed_group_run
+  Preview.off_iff Preview.count_constant Preview.name_only Preview.expiring_hidden Preview.visible_body Preview.full_not_generic Preview.generic_iff Preview.noninterference Preview.localized_equal Preview.preview_authorized Preview.rejected_no_preview Preview.preview_noninterference Preview.newest_wins Preview.clear_forgets Preview.flush_consumes Preview.skipped_flush Preview.step_equal Preview.trace_equal
 
 #check @judge_authorized
 #check @judge_current
@@ -107,6 +120,24 @@ elab "#audit_closure " roots:ident* : command => do
 #check @Effects.never_again
 #check @Effects.blocked_run
 #check @Effects.closed_group_run
+#check @Preview.off_iff
+#check @Preview.count_constant
+#check @Preview.name_only
+#check @Preview.expiring_hidden
+#check @Preview.visible_body
+#check @Preview.full_not_generic
+#check @Preview.generic_iff
+#check @Preview.noninterference
+#check @Preview.localized_equal
+#check @Preview.preview_authorized
+#check @Preview.rejected_no_preview
+#check @Preview.preview_noninterference
+#check @Preview.newest_wins
+#check @Preview.clear_forgets
+#check @Preview.flush_consumes
+#check @Preview.skipped_flush
+#check @Preview.step_equal
+#check @Preview.trace_equal
 
 open Lean Elab Command in
 /-- `collectAxioms` for each theorem, on one line each. -/
@@ -119,3 +150,4 @@ elab "#audit_axioms " roots:ident* : command => do
 
 #audit_axioms judge_authorized judge_current step_done ended_authorized ended_current waiting_holds run_done blocked_stays_out shut_stays_out reach_once ended_not_again
   Effects.rejected_silent Effects.project_iff Effects.network_effects Effects.request_private Effects.muted_silent Effects.step_origin Effects.ledger_step Effects.unique_effects Effects.effect_authorized Effects.waiting_silent Effects.rejected_step Effects.never_again Effects.blocked_run Effects.closed_group_run
+  Preview.off_iff Preview.count_constant Preview.name_only Preview.expiring_hidden Preview.visible_body Preview.full_not_generic Preview.generic_iff Preview.noninterference Preview.localized_equal Preview.preview_authorized Preview.rejected_no_preview Preview.preview_noninterference Preview.newest_wins Preview.clear_forgets Preview.flush_consumes Preview.skipped_flush Preview.step_equal Preview.trace_equal

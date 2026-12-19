@@ -17,6 +17,20 @@ open Media
 #print handedOutPermitted
 #print decodePermitted
 #print updateRevokes
+#print Lifetime.Phase
+#print Lifetime.State
+#print Lifetime.Event
+#print Lifetime.deadline
+#print Lifetime.due
+#print Lifetime.attached
+#print Lifetime.db
+#print Lifetime.step
+#print Lifetime.wins
+#print Lifetime.successes
+#print ViewOnceSend.prepare
+#print ViewOnceSend.transcript
+#print ViewOnceSend.retryable
+#print ViewOnceSend.erased
 
 
 open Lean Elab Command in
@@ -57,6 +71,8 @@ elab "#audit_closure " roots:ident* : command => do
     logInfo m!"{c} {ci.type.hash} {v}"
 
 #audit_closure permits_other_ref deleted_permits_nothing erased_permits_nothing expired_permits_nothing avail_mem out_step handedOutPermitted_holds decodePermitted_holds updateRevokes_holds Playback.completion_authorized
+  Lifetime.first_read Lifetime.disabled Lifetime.timer_fixed Lifetime.no_extension Lifetime.available_iff Lifetime.sharing Lifetime.deadline_revokes Lifetime.sweep_iff Lifetime.sweep_idempotent Lifetime.wins_iff Lifetime.open_erases Lifetime.no_rearm Lifetime.spent_stays_spent Lifetime.at_most_once Lifetime.time_monotone Lifetime.due_stays_due Lifetime.detached_forever Lifetime.revoked_forever Lifetime.delayed_export_refused Lifetime.first_open_wins
+  ViewOnceSend.eligible_iff ViewOnceSend.draft_private ViewOnceSend.ordinary_unchanged ViewOnceSend.sent_projection ViewOnceSend.erase_iff ViewOnceSend.retry_keeps_copy ViewOnceSend.erase_final ViewOnceSend.no_restore
 
 #check @permits_other_ref
 #check @deleted_permits_nothing
@@ -78,4 +94,34 @@ elab "#audit_axioms " roots:ident* : command => do
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
 #audit_axioms permits_other_ref deleted_permits_nothing erased_permits_nothing expired_permits_nothing avail_mem out_step handedOutPermitted_holds decodePermitted_holds updateRevokes_holds Playback.completion_authorized
+  Lifetime.first_read Lifetime.disabled Lifetime.timer_fixed Lifetime.no_extension Lifetime.available_iff Lifetime.sharing Lifetime.deadline_revokes Lifetime.sweep_iff Lifetime.sweep_idempotent Lifetime.wins_iff Lifetime.open_erases Lifetime.no_rearm Lifetime.spent_stays_spent Lifetime.at_most_once Lifetime.time_monotone Lifetime.due_stays_due Lifetime.detached_forever Lifetime.revoked_forever Lifetime.delayed_export_refused Lifetime.first_open_wins
+  ViewOnceSend.eligible_iff ViewOnceSend.draft_private ViewOnceSend.ordinary_unchanged ViewOnceSend.sent_projection ViewOnceSend.erase_iff ViewOnceSend.retry_keeps_copy ViewOnceSend.erase_final ViewOnceSend.no_restore
 #check @Playback.completion_authorized
+#check @Lifetime.first_read
+#check @Lifetime.disabled
+#check @Lifetime.timer_fixed
+#check @Lifetime.no_extension
+#check @Lifetime.available_iff
+#check @Lifetime.sharing
+#check @Lifetime.deadline_revokes
+#check @Lifetime.sweep_iff
+#check @Lifetime.sweep_idempotent
+#check @Lifetime.wins_iff
+#check @Lifetime.open_erases
+#check @Lifetime.no_rearm
+#check @Lifetime.spent_stays_spent
+#check @Lifetime.at_most_once
+#check @Lifetime.time_monotone
+#check @Lifetime.due_stays_due
+#check @Lifetime.detached_forever
+#check @Lifetime.revoked_forever
+#check @Lifetime.delayed_export_refused
+#check @Lifetime.first_open_wins
+#check @ViewOnceSend.eligible_iff
+#check @ViewOnceSend.draft_private
+#check @ViewOnceSend.ordinary_unchanged
+#check @ViewOnceSend.sent_projection
+#check @ViewOnceSend.erase_iff
+#check @ViewOnceSend.retry_keeps_copy
+#check @ViewOnceSend.erase_final
+#check @ViewOnceSend.no_restore

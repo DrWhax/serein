@@ -2,6 +2,7 @@ import Receive.Model
 import Receive.Props
 import Receive.Trace
 import Receive.EffectCases
+import Receive.PreviewCases
 
 /-!
 # The oracle executable
@@ -9,6 +10,7 @@ import Receive.EffectCases
 * `oracle judge | run`: cases on stdin (see `Trace.lean`), one answer per line.
 * `oracle effects`: ordinary message outcomes and their dependent work.
 * `oracle delayed`: effects across a paused group refresh and restart.
+* `oracle preview`: title and body selection under the notification privacy settings.
 * `oracle explore <seed> <traces> <length>`: random runs (envelopes of every kind arriving, processed
   in any order, waiting for their groups, refreshes answered or failing, restarts, and permissions
   of every sort changing in between), every property after every step.
@@ -137,6 +139,7 @@ def main (args : List String) : IO UInt32 := do
   | ["judge"] => forLines judgeAnswer
   | ["effects"] => forLines Effects.answer
   | ["delayed"] => forLines Effects.delayed
+  | ["preview"] => forLines fun line => Preview.answer (words line)
   | ["run"] => forLines runAnswer
   | ["explore", seed, count, len] => explore seed.toNat! count.toNat! len.toNat!; return 0
-  | _ => IO.eprintln "usage: oracle judge | effects | delayed | run | explore <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle judge | effects | delayed | preview | run | explore <seed> <traces> <length>"; return 2

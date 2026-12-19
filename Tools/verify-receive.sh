@@ -1,6 +1,6 @@
 #!/bin/sh
 # Verifies the model of incoming messages under changing permissions (Verification/Receive) and its
-# conformance with the production SignalCore, in one go:
+# conformance with SignalCore and the app notification formatter, in one go:
 #   1. no `sorry`, `admit`, axioms or other escape hatches in the Lean sources;
 #   2. `lake build`: the kernel checks every proof;
 #   3. the audit: property definitions, a hash of every definition the theorem statements depend
@@ -12,6 +12,8 @@
 #      oracle (SEREIN_RECEIVE_CASES decisions, default 3000, and a fifteenth as many runs), and the
 #      permission changes the app makes (ReceivePermissionTests). Compare committed
 #      effects in 1,536 dispatch cases and 224 delayed encrypted-envelope cases.
+#   6. Swift app: compare the visible notification title and body with the oracle
+#      across 9,216 cases in every bundled locale, plus paired privacy checks.
 #
 #   Tools/verify-receive.sh                    everything
 #   SKIP_SWIFT=1 Tools/verify-receive.sh       only the Lean side
@@ -78,3 +80,15 @@ for test in committedEffects delayedEffects incomingMessageNotifiesUnlessMutedOr
   fi
 done
 grep -E 'Test run|passed after|failed after|disagree|model |no run had' "$tmp/swift" | tail -40
+
+echo "== 6. Swift app: notification preview privacy"
+cd "$root/App/SignalSafe"
+SEREIN_RECEIVE_ORACLE="$oracle" swift test --filter 'NotificationContentTests|NotificationPrivacyTests' > "$tmp/app" 2>&1 || status=$?
+if [ "$status" -ne 0 ]; then tail -80 "$tmp/app" >&2; exit "$status"; fi
+for test in previewRecipes hiddenTextAcrossLocales expiringPreviewDefault; do
+  if ! grep -Fq "$test() passed" "$tmp/app"; then
+    echo "error: $test notification test did not pass" >&2
+    exit 1
+  fi
+done
+grep -E 'Test run|passed after|notification (privacy|recipes) checked' "$tmp/app"

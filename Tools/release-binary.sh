@@ -46,6 +46,9 @@ dmg="$root/dist/Serein-$version.dmg"
 (cd "$root/dist" && shasum -a 256 "Serein-$version.dmg" > "Serein-$version.dmg.sha256")
 cat "$dmg.sha256"
 
+# Local release evidence only. The published assets remain the DMG and checksum.
+python3 "$root/Tools/release-qa.py" report > "$root/dist/Serein-$version.verification.json"
+
 if [ "$upload" = 1 ]; then
   gh release upload "$tag" "$dmg" "$dmg.sha256" --clobber
   echo "release-binary: attached Serein-$version.dmg to $tag"

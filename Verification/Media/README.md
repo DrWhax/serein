@@ -100,11 +100,81 @@ queued resume actions recheck their reference when they actually run.
   `NSSavePanel`).
 - The lightbox's open check covers the shown item (as production); its other attachments belong to
   the same message.
-- Message rows store expiry as `expirationStartTimestamp + expireTimer`; the rig sets those columns.
+- The database computes expiry in milliseconds as `expirationStartTimestamp + 1000 * expireTimer`.
+  The original availability comparison sets those columns. Section 7 also tests starting timers.
 
 ## 6. Files
 
 `Media/Playback.lean` (await boundaries), `Media/Nonvacuity.lean` (positive behavior),
 `Media/Model.lean` (the model), `Media/Props.lean`, `Media/Proofs.lean`, `Media/Trace.lean`,
-`Main.lean` (the `oracle`: `db`, `apply`, `explore`), `Audit.lean`, `audit-expected.txt`,
+`Main.lean` (the `oracle` modes include `db`, `apply`, `lifetime`, `outgoing` and `explore`), `Audit.lean`, `audit-expected.txt`,
 `explore-expected.txt`.
+
+## 7. View-once and disappearing messages
+
+[Lifetime.lean](Media/Lifetime.lean) follows one incoming message from insertion through
+timer starts, local and linked-device opens, cleanup, deletion and restart. A second live
+message can share the same file. The model projects both references into `Media.Db` to
+reuse the permission and viewer rules.
+
+### Storage guarantees
+
+| Theorem | Guarantee |
+|---|---|
+| `first_read`, `disabled`, `timer_fixed`, `no_extension` | A positive timer starts at the first read. Later reads cannot extend it. A disabled timer creates no deadline. |
+| `available_iff`, `deadline_revokes` | The message can authorize its attachment while it has a reference and the deadline has not arrived. At the exact deadline permission ends even before cleanup. |
+| `sweep_iff`, `sweep_idempotent` | Cleanup removes a present row exactly when due. Repeating the sweep has the same result. |
+| `wins_iff`, `open_erases`, `first_open_wins`, `at_most_once` | The first open transaction on an unopened view-once row erases it. Across any schedule of local and sync opens at most one transaction reports a new erasure. |
+| `revoked_forever`, `delayed_export_refused` | Further lifecycle events cannot restore a revoked reference. An ordinary export returning from its save panel cannot use that reference. |
+| `sharing` | Another live message can retain its own access to the shared file without restoring the first message's permission. |
+
+[LifetimeCases.lean](Media/LifetimeCases.lean) checks exact deadline examples in the
+kernel. `MediaLifetimeConformanceTests` compares the real database after every event in
+192 schedules. Twelve event sequences run with timers of 0, 1, 2 and 60 seconds,
+ordinary and view-once rows, and private or shared references. A restart closes and
+reopens the encrypted database. Each observation includes row state, start and expiry,
+erasure success, attachment presence and the three permission queries. The test also
+compares fetched availability and checks the viewed and seen flags on erased rows.
+In 16 additional trials, four local and four sync writers compete for one row.
+
+The local comparison calls `MessageModifiers.eraseViewOnce` after looking up the current
+target inside the writer. The sync path uses `MessageModifiers.apply`. The timer event
+invokes `ConversationState.startTimers` directly. A successful erasure means that a
+transaction removed the stored content. It does not count how many times decoded pixels
+were displayed. The view-once lightbox holds an in-memory copy, and its presentation and
+closing are outside the storage proof. An expired row may remain until the next sweep.
+
+### Sender copy and transcript
+
+[ViewOnceSend.lean](Media/ViewOnceSend.lean) models the outgoing draft fields, the
+attachment list in the sent transcript, and cleanup of a stored sender copy.
+
+- `eligible_iff` and `draft_private` require one image or video, no quote, and removal
+  of the caption, body ranges and link preview. `ordinary_unchanged` preserves normal drafts.
+- `sent_projection` specifies that the view-once transcript carries no attachment pointers.
+  The existing mock-server test checks a direct send and the linked-device transcript.
+- `erase_iff` and `retry_keeps_copy` preserve an unerased sender copy while any recorded
+  recipient is pending or failed. `no_restore` proves that subsequent cleanup decisions
+  cannot restore erased contents. The recipient list is the set of recorded statuses.
+  The model assumes the caller supplied that set correctly.
+
+`ViewOnceSenderConformanceTests` compares 52 draft combinations and 1,036 sender states.
+The latter cover all lists of zero through three recorded statuses from the six supported
+values, with both view-once settings and both initial erasure states.
+
+### Running the checks
+
+Run `Tools/verify-media.sh` for Lean, the database comparisons, the mock-server tests,
+file cleanup, composer and viewer checks. After building, examples from `Verification/Media` are
+
+```sh
+printf '%s\n' 'once 2 1 | read +1999 read +1 sweep' 'once 0 0 | sync restart local' | .lake/build/bin/oracle lifetime
+printf '%s\n' 'draft 1 0 image' 'erase 1 0 Sent Failed' | .lake/build/bin/oracle outgoing
+```
+
+The proofs assume serialized database writes with fresh target lookup, a fixed timer
+duration, nondecreasing modeled time and representable dates below the database's
+no-expiry sentinel. They do not model message reinsertion, syncs arriving before a
+target, operating-system file disposal, or delivery of the queued receipts. On-disk
+deletion and preservation of files with other references are checked separately by
+`DisappearingMessageDeletionTests`.

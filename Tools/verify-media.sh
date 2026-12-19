@@ -9,7 +9,8 @@
 #   4. the explorer's verdict per property (fixed seed) must equal explore-expected.txt;
 #   5. Swift: MediaAvailability.permits / fetch on random states of a real database, and the
 #      session's applyMediaAvailability on random viewers, against the Lean oracle
-#      (SEREIN_MEDIA_CASES, default 3000 each); the export's re-check after the save panel.
+#      (SEREIN_MEDIA_CASES, default 3000 each), the export's re-check after the save panel,
+#      incoming lifetimes, view-once drafts, sender cleanup and real deletion tests.
 #
 #   Tools/verify-media.sh                    everything
 #   SKIP_SWIFT=1 Tools/verify-media.sh       only the Lean side
@@ -67,12 +68,18 @@ oracle="$dir/.lake/build/bin/oracle"
 swift_tests() {
   (cd "$root/$1" && SEREIN_MEDIA_ORACLE="$oracle" SEREIN_MEDIA_CASES="${4:-${SEREIN_MEDIA_CASES:-3000}}" swift test --filter "$2") > "$3" 2>&1
 }
-echo "== 5. Swift: decisions and viewers against the oracle, the export's re-check"
+echo "== 5. Swift: media decisions, lifetimes, view-once sends and viewer revocation"
 status=0
-swift_tests Packages/SignalCore 'MediaAvailabilityConformanceTests' "$tmp/core" || status=$?
-grep -E 'Test run|passed after|failed after|disagree|model ' "$tmp/core" | tail -10
-[ "$status" -eq 0 ] || exit "$status"
-swift_tests App/SignalSafe 'MediaApplyConformanceTests' "$tmp/app" || status=$?
+swift_tests Packages/SignalCore 'MediaAvailabilityConformanceTests|MediaLifetimeConformanceTests|ViewOnceSenderConformanceTests|DisappearingMessageDeletionTests|ViewOnceSendTests|viewOnceAndDeleteForMe|disappearingMessages' "$tmp/core" || status=$?
+if [ "$status" -ne 0 ]; then tail -80 "$tmp/core" >&2; exit "$status"; fi
+for test in storedLifetimes competingOpens outgoingDrafts senderCopyRetention viewOnceAndDeleteForMe aViewOncePhotoIsSentAndOurCopyErased expiredMessageIsGoneFromTheDatabaseAndDisk; do
+  if ! grep -Fq "$test() passed" "$tmp/core"; then
+    echo "error: $test media test did not pass" >&2
+    exit 1
+  fi
+done
+grep -E 'Test run|passed after|failed after|disagree|model ' "$tmp/core" | tail -35
+swift_tests App/SignalSafe 'MediaApplyConformanceTests|ComposerViewOnceTests' "$tmp/app" || status=$?
 grep -E 'Test run|passed after|failed after|disagree|model ' "$tmp/app" | tail -10
 [ "$status" -eq 0 ] || exit "$status"
 

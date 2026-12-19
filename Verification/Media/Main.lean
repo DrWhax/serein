@@ -1,6 +1,8 @@
 import Media.Model
 import Media.Props
 import Media.Trace
+import Media.LifetimeCases
+import Media.ViewOnceSend
 
 /-!
 # The oracle executable
@@ -9,6 +11,8 @@ import Media.Trace
   paths 0–2, `permits` without a message per path, and the fetched references.
 * `oracle apply`: `avail | lightbox video audio cache` on stdin; prints the viewers after
   `applyMediaAvailability`.
+* `oracle lifetime`: storage and authorization after each view-once or timer event.
+* `oracle outgoing`: view-once draft and sender-copy decisions.
 * `oracle explore <seed> <traces> <length>`: random sessions, every property after every step.
 -/
 
@@ -90,6 +94,14 @@ def forLines (f : String → IO Bool) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["outgoing"] => forLines fun line => do
+      match ViewOnceSend.answer line with
+      | some state => IO.println state; return true
+      | none => IO.eprintln s!"bad outgoing case: {line}"; return false
+  | ["lifetime"] => forLines fun line => do
+      match Lifetime.answer line with
+      | some state => IO.println state; return true
+      | none => IO.eprintln s!"bad lifetime: {line}"; return false
   | ["db"] => forLines fun line => do
       match parseDb line with
       | some d => IO.println (dbAnswer d); return true
@@ -99,4 +111,4 @@ def main (args : List String) : IO UInt32 := do
       | some (a, u) => IO.println (uiCode (apply a u)); return true
       | none => IO.eprintln s!"bad case: {line}"; return false
   | ["explore", seed, count, len] => explore seed.toNat! count.toNat! len.toNat!; return 0
-  | _ => IO.eprintln "usage: oracle db | apply | explore <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle db | apply | lifetime | outgoing | explore <seed> <traces> <length>"; return 2

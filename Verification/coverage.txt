@@ -16,6 +16,8 @@ except Packages/SignalRingRTC/Sources/SwiftCalling  the media engine, behind Cal
 App/SignalSafe/Sources/SignalSafe/CallLinksAndPresenting.swift  CallCapture
 App/SignalSafe/Sources/SignalSafe/Calls.swift  CallCapture
 App/SignalSafe/Sources/SignalSafe/MediaAvailability.swift  Media
+App/SignalSafe/Sources/SignalSafe/ViewOnce.swift  System
+App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift  Receive
 
 Packages/SignalCodecs/Sources/CodecCore/Bits/MSBBitReader.swift  Codecs
 
@@ -38,7 +40,7 @@ Packages/SignalCore/Sources/SignalCore/Account/Account.swift  - DatabaseTests Gr
 Packages/SignalCore/Sources/SignalCore/Account/AccountSettings.swift  - DataUsageSettingsTests IdentityTests
 Packages/SignalCore/Sources/SignalCore/Account/PasswordRotation.swift  - PasswordRotationTests LinkAndSealedSenderRuleTests
 Packages/SignalCore/Sources/SignalCore/Account/ServerAlerts.swift  - AnnouncementTests SocketRecoveryTests
-Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue Identity Attachments
+Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue Identity Attachments System
 
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentCipher.swift  Attachments Crypto
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift  Attachments
@@ -109,13 +111,13 @@ Packages/SignalCore/Sources/SignalCore/Messaging/ContactSpoofing.swift  - Contac
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationDetailsQuery.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationJob.swift  - CrossSliceSendTests IdentityConformanceTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationQueries.swift  - MessageActionsTests ChatEventNoticeTests
-Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift  Receive Send
-Packages/SignalCore/Sources/SignalCore/Messaging/DeleteForMe.swift  Modifiers
+Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift  Receive Send Media
+Packages/SignalCore/Sources/SignalCore/Messaging/DeleteForMe.swift  Modifiers Media
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupMessageGate.swift  Receive
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender+CallLinks.swift  - CallLinkEndorsementTests MediaAvailabilityConformanceTests
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift  Group Send Resend
 Packages/SignalCore/Sources/SignalCore/Messaging/InboundTimestamps.swift  - ParserSemanticSecurityTests
-Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift  Modifiers
+Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift  Modifiers Media System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver+GroupCallUpdate.swift  - CallingTests GroupCallUpdateTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSearch.swift  - MessageActionsTests
@@ -127,7 +129,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+LongText.swift  - Att
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift  - ModifierTests MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Quotes.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+RetryRequests.swift  Resend
-Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift  - ViewOnceSendTests CrossSliceSendTests
+Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift  Media
 Packages/SignalCore/Sources/SignalCore/Messaging/ReceiveEvent.swift  - ReceiveConformanceTests ReceiveMessageTests
 Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift  Resend Send
 Packages/SignalCore/Sources/SignalCore/Messaging/SenderCertificates.swift  - SendMessageTests

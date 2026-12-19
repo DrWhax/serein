@@ -1,0 +1,4 @@
+single OK
+authorized OK
+atomic OK
+progress-example OK

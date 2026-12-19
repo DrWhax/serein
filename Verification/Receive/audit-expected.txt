@@ -351,7 +351,97 @@ def Receive.Effects.outputs : (Nat → Effects.Input) → List Done → List Eff
 fun input ds => List.filterMap (fun d => Effects.project (input d.msg.id) d) ds
 def Receive.Effects.delta : (Nat → Effects.Input) → S → Ev → List Effects.Output :=
 fun input s e => Effects.outputs input (newDone s (step s e))
-169 definitions
+inductive Receive.Preview.Mode : Type
+number of parameters: 0
+constructors:
+Receive.Preview.Mode.off : Preview.Mode
+Receive.Preview.Mode.count : Preview.Mode
+Receive.Preview.Mode.name : Preview.Mode
+Receive.Preview.Mode.message : Preview.Mode
+structure Receive.Preview.Pending : Type
+number of parameters: 0
+fields:
+  Receive.Preview.Pending.names : Preview.Names
+  Receive.Preview.Pending.body : String
+  Receive.Preview.Pending.text : String
+  Receive.Preview.Pending.content : Preview.Content
+  Receive.Preview.Pending.notice : Option String
+  Receive.Preview.Pending.story : Bool
+  Receive.Preview.Pending.reaction : Option String
+  Receive.Preview.Pending.expiring : Bool
+constructor:
+  Receive.Preview.Pending.mk (names : Preview.Names) (body text : String) (content : Preview.Content)
+    (notice : Option String) (story : Bool) (reaction : Option String) (expiring : Bool) : Preview.Pending
+structure Receive.Preview.Display : Type
+number of parameters: 0
+fields:
+  Receive.Preview.Display.title : Preview.Title
+  Receive.Preview.Display.body : Preview.Body
+constructor:
+  Receive.Preview.Display.mk (title : Preview.Title) (body : Preview.Body) : Preview.Display
+def Receive.Preview.fullBody : Preview.Pending → Preview.Body :=
+fun p =>
+  match p.notice with
+  | some key => Preview.Body.notice key
+  | x =>
+    if p.story = true then Preview.Body.literal p.body
+    else
+      match p.reaction with
+      | some emoji => Preview.Body.reaction p.names.sender emoji p.body
+      | x =>
+        match p.content with
+        | Preview.Content.text => Preview.Body.literal p.body
+        | Preview.Content.media kind => Preview.Body.media kind (if p.text.isEmpty = true then none else some p.text)
+        | Preview.Content.sticker emoji => Preview.Body.sticker emoji
+def Receive.Preview.render : Preview.Mode → Bool → Preview.Pending → Option Preview.Display :=
+fun m hideExpiring p =>
+  match m with
+  | Preview.Mode.off => none
+  | Preview.Mode.count => some { title := Preview.Title.app, body := Preview.Body.generic }
+  | Preview.Mode.name =>
+    have hide := p.expiring && hideExpiring || m == Preview.Mode.name;
+    some
+      { title := Preview.Title.named p.names, body := if hide = true then Preview.Body.generic else Preview.fullBody p }
+  | Preview.Mode.message =>
+    have hide := p.expiring && hideExpiring || m == Preview.Mode.name;
+    some
+      { title := Preview.Title.named p.names, body := if hide = true then Preview.Body.generic else Preview.fullBody p }
+def Receive.Preview.hidden : Preview.Mode → Bool → Preview.Pending → Bool :=
+fun m flag p => m != Preview.Mode.message || flag && p.expiring
+def Receive.Preview.agrees : Preview.Mode → Preview.Pending → Preview.Pending → Prop :=
+fun m p q => m = Preview.Mode.off ∨ m = Preview.Mode.count ∨ p.names = q.names
+def Receive.Preview.previews : (Nat → Effects.Input) →
+  (Effects.Output → Preview.Pending) → Preview.Mode → S → Ev → List Preview.Display :=
+fun input pending m s e =>
+  List.filterMap (fun o => if o.notify = true then Preview.render m false (pending o) else none)
+    (Effects.delta input s e)
+def Receive.Preview.advance : Option Preview.Item → Preview.Event → Option Preview.Item × Option Preview.Display :=
+fun q x =>
+  match x with
+  | Preview.Event.add item => (some item, none)
+  | Preview.Event.clear => (none, none)
+  | Preview.Event.flush focused enabled =>
+    (none,
+      if (focused || !enabled) = true then none else q.bind fun item => Preview.render item.mode false item.pending)
+def Receive.Preview.trace : Option Preview.Item → List Preview.Event → List (Option Preview.Display) :=
+fun q x => List.brecOn (motive := fun x => Option Preview.Item → List (Option Preview.Display)) x Preview.trace._f q
+inductive Receive.Preview.Related : Preview.Event → Preview.Event → Prop
+number of parameters: 0
+constructors:
+Receive.Preview.Related.add : ∀ (m : Preview.Mode) (p q : Preview.Pending),
+  m ≠ Preview.Mode.message →
+    Preview.agrees m p q →
+      Preview.Related (Preview.Event.add { mode := m, pending := p }) (Preview.Event.add { mode := m, pending := q })
+Receive.Preview.Related.clear : Preview.Related Preview.Event.clear Preview.Event.clear
+Receive.Preview.Related.flush : ∀ (focused enabled : Bool),
+  Preview.Related (Preview.Event.flush focused enabled) (Preview.Event.flush focused enabled)
+inductive Receive.Preview.Paired : List Preview.Event → List Preview.Event → Prop
+number of parameters: 0
+constructors:
+Receive.Preview.Paired.nil : Preview.Paired [] []
+Receive.Preview.Paired.cons : ∀ {x y : Preview.Event} {xs ys : List Preview.Event},
+  Preview.Related x y → Preview.Paired xs ys → Preview.Paired (x :: xs) (y :: ys)
+252 definitions
 Receive.Conv 3931117990 13072177415636252859
 Receive.Conv.casesOn 810688892 3390049317
 Receive.Conv.direct 3319395613 -
@@ -454,6 +544,89 @@ Receive.Perms.groups 1253508346 530175884
 Receive.Perms.mk 3625001799 -
 Receive.Perms.shares 1142382323 469692004
 Receive.Perms.storiesOff 373932856 3900302966
+Receive.Preview.Body 3931117990 10079879996384403052
+Receive.Preview.Body.generic 3412903016 -
+Receive.Preview.Body.literal 395018869 -
+Receive.Preview.Body.media 756237170 -
+Receive.Preview.Body.notice 395018869 -
+Receive.Preview.Body.reaction 2318658210 -
+Receive.Preview.Body.sticker 2897380097 -
+Receive.Preview.Content 3931117990 4882431680630960151
+Receive.Preview.Content.casesOn 785842928 1655097549
+Receive.Preview.Content.media 532757985 -
+Receive.Preview.Content.rec 2925358597 -
+Receive.Preview.Content.sticker 1762901714 -
+Receive.Preview.Content.text 2633270331 -
+Receive.Preview.Display 3931117990 11673403582679756375
+Receive.Preview.Display.body 3474079248 2128778882
+Receive.Preview.Display.mk 1460617415 -
+Receive.Preview.Event 3931117990 8744541868086331572
+Receive.Preview.Event.add 2455812025 -
+Receive.Preview.Event.casesOn 1263172910 4165481024
+Receive.Preview.Event.clear 301817382 -
+Receive.Preview.Event.flush 3362242075 -
+Receive.Preview.Event.rec 917994380 -
+Receive.Preview.Item 3931117990 16879308587196484531
+Receive.Preview.Item.mk 997804341 -
+Receive.Preview.Item.mode 3280062804 3793408707
+Receive.Preview.Item.pending 3761512402 3211388500
+Receive.Preview.Media 3931117990 17562420203801346150
+Receive.Preview.Media.audio 2176341933 -
+Receive.Preview.Media.file 2176341933 -
+Receive.Preview.Media.gif 2176341933 -
+Receive.Preview.Media.photo 2176341933 -
+Receive.Preview.Media.video 2176341933 -
+Receive.Preview.Media.voice 2176341933 -
+Receive.Preview.Mode 3931117990 13848143740651078312
+Receive.Preview.Mode.casesOn 678259538 4259668591
+Receive.Preview.Mode.count 3098986821 -
+Receive.Preview.Mode.ctorIdx 934170301 1044389616
+Receive.Preview.Mode.message 3098986821 -
+Receive.Preview.Mode.name 3098986821 -
+Receive.Preview.Mode.off 3098986821 -
+Receive.Preview.Mode.rec 1191780341 -
+Receive.Preview.Names 3931117990 4792037721960610259
+Receive.Preview.Names.mk 378154706 -
+Receive.Preview.Names.sender 3048615833 845486842
+Receive.Preview.Paired 1990055478 11922557759629714013
+Receive.Preview.Paired.cons 584556324 -
+Receive.Preview.Paired.nil 2670547158 -
+Receive.Preview.Pending 3931117990 13064756995194068633
+Receive.Preview.Pending.body 326285 962290975
+Receive.Preview.Pending.content 731570344 3635489584
+Receive.Preview.Pending.expiring 2415078268 3210568089
+Receive.Preview.Pending.mk 3128524493 -
+Receive.Preview.Pending.names 3916178765 1945343444
+Receive.Preview.Pending.notice 3482188301 3777759541
+Receive.Preview.Pending.reaction 3482188301 635682166
+Receive.Preview.Pending.story 2415078268 3697953659
+Receive.Preview.Pending.text 326285 447229895
+Receive.Preview.Related 3126083896 17065183346650867678
+Receive.Preview.Related.add 2505734577 -
+Receive.Preview.Related.clear 1439506401 -
+Receive.Preview.Related.flush 1951411494 -
+Receive.Preview.Title 3931117990 12478475693645000677
+Receive.Preview.Title.app 2326791670 -
+Receive.Preview.Title.named 3600117993 -
+Receive.Preview.advance 2814577114 242060557
+Receive.Preview.agrees 409163764 2070319723
+Receive.Preview.fullBody 450255561 2564075861
+Receive.Preview.fullBody._sparseCasesOn_1 2334663261 1385501301
+Receive.Preview.fullBody.match_1 4204471747 724743033
+Receive.Preview.hidden 2140273761 2821658191
+Receive.Preview.instDecidableEqMode 3654485123 3835585808
+Receive.Preview.instDecidableEqMode._proof_1 1066218582 -
+Receive.Preview.instDecidableEqMode._proof_2 3758673509 -
+Receive.Preview.instReprContent.repr.match_1 2592680703 3744058953
+Receive.Preview.instReprEvent.repr.match_1 2493236308 3670767708
+Receive.Preview.instReprMode.repr.match_1 3509715197 2733617210
+Receive.Preview.previews 3559127812 3165787779
+Receive.Preview.queuedText 2489265644 1578634669
+Receive.Preview.render 1877173837 4092823864
+Receive.Preview.trace 1120648775 2209830709
+Receive.Preview.trace._f 927441993 539959604
+Receive.Preview.trace.match_1 1270817972 3052703615
+Receive.Preview.trace.match_3 4045754303 1498622414
 Receive.Reach 189921155 17611476609060754048
 Receive.Reach.init 2424510564 -
 Receive.Reach.step 3188462512 -
@@ -623,6 +796,65 @@ Effects.closed_group_run : ∀ (input : Nat → Effects.Input) (g a : Nat) (s : 
       ∃ new,
         (run s es).done = new ++ s.done ∧
           ∀ (o : Effects.Output), o ∈ Effects.outputs input new → o.sender = a → o.chat ≠ Conv.group g
+Preview.off_iff : ∀ (m : Preview.Mode) (flag : Bool) (p : Preview.Pending),
+  Preview.render m flag p = none ↔ m = Preview.Mode.off
+Preview.count_constant : ∀ (p : Preview.Pending) (flag : Bool),
+  Preview.render Preview.Mode.count flag p = some { title := Preview.Title.app, body := Preview.Body.generic }
+Preview.name_only : ∀ (p : Preview.Pending) (flag : Bool),
+  Preview.render Preview.Mode.name flag p = some { title := Preview.Title.named p.names, body := Preview.Body.generic }
+Preview.expiring_hidden : ∀ (p : Preview.Pending),
+  p.expiring = true → Preview.render Preview.Mode.message true p = Preview.render Preview.Mode.name true p
+Preview.visible_body : ∀ (p : Preview.Pending) (flag : Bool),
+  Preview.hidden Preview.Mode.message flag p = false →
+    Preview.render Preview.Mode.message flag p =
+      some { title := Preview.Title.named p.names, body := Preview.fullBody p }
+Preview.full_not_generic : ∀ (p : Preview.Pending), Preview.fullBody p ≠ Preview.Body.generic
+Preview.generic_iff : ∀ (p : Preview.Pending) (flag : Bool) (m : Preview.Mode) (d : Preview.Display),
+  Preview.render m flag p = some d → (d.body = Preview.Body.generic ↔ Preview.hidden m flag p = true)
+Preview.noninterference : ∀ (m : Preview.Mode) (f g : Bool) (p q : Preview.Pending),
+  Preview.hidden m f p = true →
+    Preview.hidden m g q = true → Preview.agrees m p q → Preview.render m f p = Preview.render m g q
+Preview.localized_equal : ∀ (format : Preview.Display → String × String) (m : Preview.Mode) (f g : Bool)
+  (p q : Preview.Pending),
+  Preview.hidden m f p = true →
+    Preview.hidden m g q = true →
+      Preview.agrees m p q → Option.map format (Preview.render m f p) = Option.map format (Preview.render m g q)
+Preview.preview_authorized : ∀ (input : Nat → Effects.Input) (pending : Effects.Output → Preview.Pending)
+  (m : Preview.Mode) (s : S) (e : Ev) (d : Preview.Display),
+  d ∈ Preview.previews input pending m s e →
+    m ≠ Preview.Mode.off ∧
+      ∃ o,
+        o ∈ Effects.delta input s e ∧
+          o.notify = true ∧
+            Preview.render m false (pending o) = some d ∧
+              ∃ env,
+                env ∈ s.queue ∧
+                  env.msg.id = o.id ∧ env.msg.src = o.sender ∧ authorized s.perms env.msg o.chat o.receipt = true
+Preview.rejected_no_preview : ∀ (input : Nat → Effects.Input) (pending : Effects.Output → Preview.Pending)
+  (m : Preview.Mode) (s : S) (e : Ev) (d : Done),
+  (step s e).done = d :: s.done → d.verdict.accepted = false → Preview.previews input pending m s e = []
+Preview.preview_noninterference : ∀ (input : Nat → Effects.Input) (p q : Effects.Output → Preview.Pending)
+  (m : Preview.Mode) (s : S) (e : Ev),
+  m ≠ Preview.Mode.message →
+    (∀ (o : Effects.Output), Preview.agrees m (p o) (q o)) →
+      Preview.previews input p m s e = Preview.previews input q m s e
+Preview.newest_wins : ∀ (q : Option Preview.Item) (x y : Preview.Item) (es : List Preview.Event),
+  Preview.trace q (Preview.Event.add x :: Preview.Event.add y :: es) = none :: none :: Preview.trace (some y) es
+Preview.clear_forgets : ∀ (q : Option Preview.Item) (es : List Preview.Event),
+  Preview.trace q (Preview.Event.clear :: es) = none :: Preview.trace none es
+Preview.flush_consumes : ∀ (q : Option Preview.Item) (focused enabled : Bool),
+  (Preview.advance q (Preview.Event.flush focused enabled)).fst = none
+Preview.skipped_flush : ∀ (q : Option Preview.Item) (focused enabled : Bool),
+  focused = true ∨ enabled = false → Preview.advance q (Preview.Event.flush focused enabled) = (none, none)
+@Preview.step_equal : ∀ {x y : Preview.Event},
+  Preview.Related x y →
+    ∀ (a b : Option Preview.Item),
+      Preview.queuedText a = Preview.queuedText b →
+        (Preview.advance a x).snd = (Preview.advance b y).snd ∧
+          Preview.queuedText (Preview.advance a x).fst = Preview.queuedText (Preview.advance b y).fst
+@Preview.trace_equal : ∀ {xs ys : List Preview.Event},
+  Preview.Paired xs ys →
+    ∀ (a b : Option Preview.Item), Preview.queuedText a = Preview.queuedText b → Preview.trace a xs = Preview.trace b ys
 Receive.judge_authorized depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.judge_current depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.step_done depends on axioms: [Quot.sound, propext]
@@ -648,3 +880,21 @@ Receive.Effects.rejected_step depends on axioms: [propext]
 Receive.Effects.never_again depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.Effects.blocked_run depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.Effects.closed_group_run depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Preview.off_iff depends on axioms: [propext]
+Receive.Preview.count_constant depends on axioms: [propext]
+Receive.Preview.name_only depends on axioms: [propext]
+Receive.Preview.expiring_hidden depends on axioms: [propext]
+Receive.Preview.visible_body depends on axioms: [propext]
+Receive.Preview.full_not_generic depends on axioms: [propext]
+Receive.Preview.generic_iff depends on axioms: [propext]
+Receive.Preview.noninterference depends on axioms: [propext]
+Receive.Preview.localized_equal depends on axioms: [propext]
+Receive.Preview.preview_authorized depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Preview.rejected_no_preview depends on axioms: [propext]
+Receive.Preview.preview_noninterference depends on axioms: [Quot.sound, propext]
+Receive.Preview.newest_wins depends on axioms: [propext]
+Receive.Preview.clear_forgets depends on axioms: [propext]
+Receive.Preview.flush_consumes depends on axioms: [propext]
+Receive.Preview.skipped_flush depends on axioms: [propext]
+Receive.Preview.step_equal depends on axioms: [Quot.sound, propext]
+Receive.Preview.trace_equal depends on axioms: [Quot.sound, propext]

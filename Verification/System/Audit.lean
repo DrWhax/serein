@@ -1,0 +1,89 @@
+import System
+import Lean
+
+open SereinSystem
+
+#print Disk
+#print Stage
+#print State
+#print Result
+#print Event
+#print initial
+#print eligible
+#print consumed
+#print write
+#print step
+#print run
+#print Reach
+#print Safe
+#print Retired
+
+open Lean Elab Command in
+/-- Every constant of the System, Media and Queue modules that the statements of `roots` use, following
+types and definition bodies (theorems' proofs are not followed), sorted, with hashes. -/
+elab "#audit_closure " roots:ident* : command => do
+  let env ← getEnv
+  let ours (c : Name) : Bool :=
+    match env.getModuleIdxFor? c with
+    | some i => [`System, `Media, `Queue].contains (env.header.moduleNames[i.toNat]!).getRoot
+    | none => false
+  let mut todo : Array Name := #[]
+  for r in roots do
+    let n ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo r
+    let some ci := env.find? n | throwError "unknown {n}"
+    todo := todo ++ ci.type.getUsedConstants
+  let mut seen : NameSet := {}
+  while h : todo.size > 0 do
+    let c := todo[todo.size - 1]
+    todo := todo.pop
+    if seen.contains c || !ours c then continue
+    seen := seen.insert c
+    let some ci := env.find? c | continue
+    todo := todo ++ ci.type.getUsedConstants
+    match ci with
+    | .defnInfo v => todo := todo ++ v.value.getUsedConstants
+    | .inductInfo v => todo := todo ++ v.ctors.toArray
+    | .ctorInfo v => todo := todo.push v.induct
+    | _ => pure ()
+  let names := seen.toArray.qsort (fun a b => a.toString < b.toString)
+  logInfo m!"{names.size} definitions"
+  for c in names do
+    let some ci := env.find? c | continue
+    let v := match ci with
+      | .defnInfo v => toString v.value.hash
+      | .inductInfo v => toString (hash (v.ctors.map toString))
+      | _ => "-"
+    logInfo m!"{c} {ci.type.hash} {v}"
+
+#audit_closure step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress
+
+#check @step_safe
+#check @reachable_safe
+#check @run_reachable
+#check @at_most_one
+#check @presentation_origin
+#check @write_atomic
+#check @interrupted
+#check @crash_boundaries
+#check @grant_iff
+#check @grant_origin
+#check @consumed_stays_closed
+#check @crash_after_no_retry
+#check @no_access_after_commit
+#check @retire_close
+#check @retire_unlink
+#check @retired_step
+#check @retired_run
+#check @retired_ignored
+#check @progress
+
+open Lean Elab Command in
+/-- `collectAxioms` for each theorem, on one line each. -/
+elab "#audit_axioms " roots:ident* : command => do
+  for r in roots do
+    let n ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo r
+    let axs ← liftCoreM <| collectAxioms n
+    let axs := axs.qsort (fun a b => a.toString < b.toString)
+    logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
+
+#audit_axioms step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress

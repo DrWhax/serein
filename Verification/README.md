@@ -7,13 +7,14 @@ proved, what is only tested, and what is assumed.
 
 | Slice | What it covers | Run |
 |---|---|---|
+| [System](System/README.md) | View-once storage and viewer contract, revocation, transaction interruption and restart | `Tools/verify-system.sh` |
 | [CallCapture](CallCapture/README.md) | Call and capture lifecycle: call events, camera, screen sharing, under any main-actor schedule | `Tools/verify-calls.sh` |
 | [Identity](Identity/README.md) | Identity-key approval, verification and syncs, including [reviews held across account changes](Identity/README.md#7-retained-safety-number-reviews) | `Tools/verify-identity.sh` |
 | [Send](Send/README.md) | [Held sends and retries](Send/README.md#8-held-encrypted-sends-and-retries), [group fan-out and rotation](Send/README.md#9-group-fan-out-and-rotation), and authorization at the final transport read | `Tools/verify-send.sh` |
-| [Media](Media/README.md) | Media revocation: message–attachment authorization, viewers closing, re-checks after decoding and the save panel | `Tools/verify-media.sh` |
+| [Media](Media/README.md) | Media authorization and revocation, viewer updates, export checks, [view-once and disappearing messages](Media/README.md#7-view-once-and-disappearing-messages) | `Tools/verify-media.sh` |
 | [Queue](Queue/README.md) | Worker ownership, shutdown, [unlink and relink](Queue/README.md#6-account-lifecycle), and where jobs in the next session came from | `Tools/verify-queue.sh` |
 | [Group](Group/README.md) | Group authorization and sender-key rotation: when a membership change takes effect, who gets content and our key, rotation after removals | `Tools/verify-group.sh` |
-| [Receive](Receive/README.md) | Incoming permissions across refresh and restart, plus [committed message effects](Receive/README.md#7-committed-message-effects) on chats, receipts, notification eligibility and downloads | `Tools/verify-receive.sh` |
+| [Receive](Receive/README.md) | Permissions across refresh and restart, [committed message effects](Receive/README.md#7-committed-message-effects) and [notification preview privacy](Receive/README.md#8-notification-preview-privacy) | `Tools/verify-receive.sh` |
 | [Modifiers](Modifiers/README.md) | Edits, deletes and replay: the right author, message and conversation, newest revision shown, no resurrection, modifiers before their target, a fair waiting list | `Tools/verify-modifiers.sh` |
 | [Resend](Resend/README.md) | Retry and resend: the send log as a boundary, only what that device was delivered goes back, a day, story lists, the retry limit | `Tools/verify-resend.sh` |
 | [Attachments](Attachments/README.md) | Attachment authentication, bounded transfers and [download publication across unlink and relink](Attachments/README.md#7-downloads-across-unlink-and-relink) | `Tools/verify-attachments.sh` |
@@ -42,9 +43,29 @@ interface checked here on a libsignal upgrade. Queue, Identity and Attachments c
 successful unlink and relink for persisted jobs, retained safety-number reviews and leased
 downloads. The vendor binary is outside these proofs.
 
-Receive now covers ordinary chat effects through the notification eligibility decision.
-The next step is to prove that changing private message text leaves a hidden-preview
-notification unchanged and compare the property with the app's notification-content tests.
+Receive now connects notification eligibility to visible title and body selection.
+The privacy proofs cover hidden previews and the abstract queue. The app tests compare
+the formatter with Lean across all bundled locales. Actual OS delivery and click routing
+remain outside these checks.
+
+Media connects view-once storage and disappearing-message timers to permission
+checks. [System](System/README.md) composes those rules with session replacement,
+transaction recovery and a proposed viewer contract for one stored message.
+The Swift comparisons cover the durable state and viewer dismissal. End-to-end
+enforcement of the presentation grant is still open.
+
+## Assumptions and release evidence
+
+[assumptions.json](assumptions.json) is a starting inventory of cross-component
+obligations across all models. It is intentionally selective. The individual READMEs
+remain the detailed list of limitations. Each entry has a stable ID, model, component
+owner, claim, enforcement description and the stem of a supporting Swift test file,
+or `null` when none is linked. A test reference is not proof of the assumption.
+
+`Tools/release-qa.py report` lists the obligations without a linked test separately,
+alongside the checked-in audit statements and any current clean-tree records.
+Read the [release notes in QA.md](../QA.md#reading-the-evidence) before using the report
+to assess a build. No record here establishes binary-level verification.
 
 ## Missing and stale models
 
