@@ -204,8 +204,11 @@ fail=0
 [ $callRefusedStatus -eq 0 ] || { echo "check-sandbox-profile: the calling service served a host not signed as the app" >&2; fail=1; }
 [ $callAdhocStatus -eq 0 ] || { echo "check-sandbox-profile: the calling service served a host without the app's Team ID" >&2; fail=1; }
 # What each profile must allow and may allow; everything else must be denied.
+HAS_MTE=$(sysctl -n hw.optional.arm.FEAT_MTE4 2>/dev/null || echo 0)
+export HAS_MTE
+[ "$HAS_MTE" = 1 ] || echo "check-sandbox-profile: note: this Mac has no memory tagging, so it was not checked" >&2
 echo "$out" | python3 -I -c '
-import sys
+import os, sys
 offline = "pass the start-up check without system files"
 online = "pass the start-up check with system files"
 audio, hear = "start the audio input", "hear the microphone"
@@ -226,6 +229,9 @@ may = {"SignalMediaDecoder": {online}, "SignalLinkPreviewParser": {online}, "Sig
        "SignalCalling": system | {hear},
        "Serein": system | udp | {mach, audio, "open an IOKit device", "tcp to 127.0.0.1", "send udp to 127.0.0.1", "list /Users", "write preferences"}}
 
+# Memory tagging (sbpl-entitlements.sh) must be on in every process of a Mac that has it.
+tagged = "get tagged heap memory"
+for p in must: (must if os.environ["HAS_MTE"] == "1" else may)[p].add(tagged)
 seen, bad = {p: {} for p in must}, []
 for line in sys.stdin:
     if not line.startswith("org.signalsafe.sandbox-probe."): continue

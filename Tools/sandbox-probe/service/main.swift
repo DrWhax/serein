@@ -12,6 +12,14 @@ func probes(host: Int32) -> String {
         let ok = (try? f()) ?? false
         out.append("\(ok ? "allowed" : "denied"): \(what)")
     }
+    // Memory tagging: each heap pointer carries a tag in its top byte (bits 56-59).
+    check("get tagged heap memory") {
+        (0..<16).allSatisfy { i in
+            let p = UnsafeMutableRawPointer.allocate(byteCount: 64 + i * 16, alignment: 16)
+            defer { p.deallocate() }
+            return UInt(bitPattern: p) >> 56 & 0xf != 0
+        }
+    }
     let fm = FileManager.default
     check("read a system file") { fm.contents(atPath: "/System/Library/CoreServices/SystemVersion.plist") != nil }
     check("read /etc/hosts") { fm.contents(atPath: "/etc/hosts") != nil }

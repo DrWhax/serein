@@ -75,6 +75,7 @@ Pages are fetched directly from the site, as Signal Desktop does. Unlike Signal 
 **Memory safety.**
 - Every package and the app are compiled with Swift's strict memory safety checking (`-strict-memory-safety`), with its warnings treated as errors.
 - The codec libraries contain no `unsafe` code. `Tools/lint-codecs.sh` enforces this, along with their ban on Foundation and on Apple's media frameworks.
+- The app, every service and the message parser's child run with Apple's Enhanced Security entitlements. On a Mac with hardware memory tagging (M5 and later), a heap use-after-free or overflow in C or C++ code (Apple's frameworks, SQLCipher) or in libsignal ends the process. `Tools/check-sandbox-profile.sh` checks that each process gets tagged memory.
 
 **Calling.** The app sends commands, signaling and video frames over XPC. Each call’s network transport and media engine run inside the calling service. [Service boundary](Packages/SignalRingRTC/Sources/CallXPC)
 

@@ -153,7 +153,7 @@ service SignalGifSearch SignalGifSearchService '  <key>NSAppTransportSecurity</k
     </dict>
   </dict>'
 # The keyless message parser (SignalCore's package: it reads Signal's protobufs), and the child
-# it starts for each session, next to it. The child has no entitlements: the kernel gives it the
+# it starts for each session, next to it. The child has no sandbox entitlements: the kernel gives it the
 # service's sandbox as it starts, and it checks that before reading anything. (App Sandbox's
 # com.apple.security.inherit makes its start-up ask secinitd, a Mach service the inherited rules
 # deny, and it aborts.)
@@ -195,8 +195,10 @@ elif security find-identity -v -p codesigning | grep -F -- "$sign" | grep -q '"D
 fi
 hardened="$hardened $timestamp"
 codesign --force --sign "$sign" $hardened "$app/Contents/Frameworks/SQLCipher.framework"
-# The parser's child first (no entitlements): the service's signature seals it.
-codesign --force --sign "$sign" $timestamp --options runtime "$parserxpc/Contents/MacOS/SignalMessageParserChild"
+# The parser's child first (memory tagging only, see below): the service's signature seals it.
+"$root/Tools/sbpl-entitlements.sh" --hardening-only > "$pkg/.build/SignalMessageParserChild.entitlements"
+plutil -lint -s "$pkg/.build/SignalMessageParserChild.entitlements"
+codesign --force --sign "$sign" $timestamp --options runtime --entitlements "$pkg/.build/SignalMessageParserChild.entitlements" "$parserxpc/Contents/MacOS/SignalMessageParserChild"
 for name in $services; do
   codesign --force --sign "$sign" $timestamp --options runtime --entitlements "$pkg/.build/$name.entitlements" "$app/Contents/XPCServices/$name.xpc"
 done
@@ -231,9 +233,11 @@ for pbin in SignalMessageParser SignalMessageParserChild; do
   fi
   links "$parserxpc/Contents/MacOS/$pbin" "13RingRTCNative|11CallService|12SwiftCalling|26SwiftCallingServiceAdapter" "calling backend linked into $pbin"
 done
-# The child carries no entitlements at all (nothing to widen the sandbox it is started in).
-if codesign -d --entitlements - "$parserxpc/Contents/MacOS/SignalMessageParserChild" 2>/dev/null | grep -q "<key>"; then
-  echo "error: the parser child has entitlements" >&2; exit 1
+# The child carries the hardening entitlements and no others (nothing to widen the sandbox it is
+# started in).
+if codesign -d --entitlements - --xml "$parserxpc/Contents/MacOS/SignalMessageParserChild" 2>/dev/null \
+  | grep -oE "<key>[^<]*" | grep -v "<key>com\.apple\.security\.hardened-process"; then
+  echo "error: the parser child has other entitlements" >&2; exit 1
 fi
 # The calling backend belongs in the calling service.
 for name in SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalMessageParser; do
@@ -380,6 +384,10 @@ appent="$pkg/.build/SignalSafe.entitlements"
 "$root/Tools/sbpl-entitlements.sh" "$svcpkg/Sandbox/Serein.sb" "$adhoc_ent" > "$appent"
 plutil -lint -s "$appent"
 codesign --force --sign "$sign" $hardened --entitlements "$appent" "$app"
+for target in "$app" "$parserxpc/Contents/MacOS/SignalMessageParserChild" $(for n in $services; do echo "$app/Contents/XPCServices/$n.xpc"; done); do
+  codesign -d --entitlements - --xml "$target" 2>/dev/null | grep -q "com.apple.security.hardened-process.checked-allocations</key><true/>" \
+    || { echo "error: $target does not ask for memory tagging" >&2; exit 1; }
+done
 for target in "$app" $(for n in $services; do echo "$app/Contents/XPCServices/$n.xpc"; done); do
   codesign -d --entitlements - "$target" 2>/dev/null | grep -q "com.apple.security.app-sandbox" || { echo "error: $target not sandboxed" >&2; exit 1; }
   codesign -d --entitlements - "$target" 2>/dev/null | grep -q "com.apple.security.temporary-exception.sbpl" || { echo "error: $target lacks its Seatbelt profile" >&2; exit 1; }
