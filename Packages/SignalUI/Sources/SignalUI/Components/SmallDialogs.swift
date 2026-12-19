@@ -211,7 +211,7 @@ public struct WhatsNewModal: View {
     @Environment(\.i18n) var i18n
 
     /// The current Signal Desktop release notes.
-    public static let featureKeys = ["icu:WhatsNew__8.36--0--fix"]
+    public static let featureKeys = ["icu:WhatsNew__bugfixes--3"]
 
     public init(date: Date, version: String, features: [String]? = nil, onClose: @escaping () -> Void = {}) {
         self.date = date

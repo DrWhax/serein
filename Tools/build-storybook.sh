@@ -25,7 +25,9 @@ if [ "$(pnpm --version 2>/dev/null)" != "$pnpm_version" ]; then
 fi
 
 work=$cache/storybook-desktop
-rsync -a --delete --exclude .git --exclude node_modules --exclude storybook-static --exclude '*.tsbuildinfo' Signal-Desktop/ "$work/"
+# Set when Signal-Desktop/ is a sparse checkout: a full export (git archive) of the same version.
+desktop_checkout=${SIGNAL_DESKTOP_CHECKOUT:-Signal-Desktop}
+rsync -a --delete --exclude .git --exclude node_modules --exclude storybook-static --exclude '*.tsbuildinfo' "$desktop_checkout/" "$work/"
 cd "$work"
 # Storybook needs no Electron binary; everything else installs as upstream's CI does.
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1 CI=1
