@@ -126,5 +126,6 @@ extension MessageStore {
             }
         }
         try db.execute(sql: "UPDATE messages SET body = ? WHERE id = ?", arguments: [body, messageId])
+        try revalidatePreviews(db, messageId: messageId, body: body)
     }
 }

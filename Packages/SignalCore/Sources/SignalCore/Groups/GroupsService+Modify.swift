@@ -30,12 +30,14 @@ extension GroupsService {
 
     /// `modifyGroupV2`
     @discardableResult
-    public func modify(_ keys: GroupKeys, inviteLinkPassword: Data? = nil, knownState: GroupV2State? = nil,
+    public func modify(_ keys: GroupKeys, inviteLinkPassword: Data? = nil, knownState: GroupV2State? = nil, syncOnly: Bool = false,
                        build: @escaping @Sendable (GroupActionBuilder) async throws -> GroupActions?) async throws -> [String] {
-        try await serialized(keys.groupIdBase64) { try await self.modifyNow(keys, inviteLinkPassword: inviteLinkPassword, knownState: knownState, build: build) }
+        try await serialized(keys.groupIdBase64) {
+            try await self.modifyNow(keys, inviteLinkPassword: inviteLinkPassword, knownState: knownState, syncOnly: syncOnly, build: build)
+        }
     }
 
-    func modifyNow(_ keys: GroupKeys, inviteLinkPassword: Data?, knownState: GroupV2State?,
+    func modifyNow(_ keys: GroupKeys, inviteLinkPassword: Data?, knownState: GroupV2State?, syncOnly: Bool = false,
                    build: @escaping @Sendable (GroupActionBuilder) async throws -> GroupActions?) async throws -> [String] {
         for attempt in 0..<Self.maxModifyAttempts {
             if knownState == nil || attempt > 0 { _ = try? await updateNow(keys, newRevision: nil, groupChange: nil, timestamp: nil) }
@@ -50,13 +52,14 @@ extension GroupsService {
             } catch HTTPError.status(409, _) where attempt + 1 < Self.maxModifyAttempts {
                 continue
             }
-            return try await applyOwnChange(response, keys: keys, before: state, stored: stored)
+            return try await applyOwnChange(response, keys: keys, before: state, stored: stored, syncOnly: syncOnly)
         }
         throw GroupsServiceError.badChange("conflict")
     }
 
     /// Applies the signed change from our own PATCH, then announces it.
-    func applyOwnChange(_ response: Signalservice_GroupChangeResponse, keys: GroupKeys, before: GroupV2State, stored: GroupStore.Stored) async throws -> [String] {
+    func applyOwnChange(_ response: Signalservice_GroupChangeResponse, keys: GroupKeys, before: GroupV2State, stored: GroupStore.Stored,
+                        syncOnly: Bool = false) async throws -> [String] {
         let signed = response.groupChange
         let actions = try GroupCipher(keys).decryptActions(try GroupActions(serializedBytes: signed.actions))
         let timestamp = UInt64(MessageStore.now())
@@ -66,13 +69,15 @@ extension GroupsService {
                                                                                     left: stored.left),
                                       timestamp: timestamp, endorsements: response.groupSendEndorsementsResponse.isEmpty ? nil : response.groupSendEndorsementsResponse)
         let after = try await database.pool.read { try GroupStore.load($0, conversationId: stored.conversationId)?.state } ?? before
-        try await sendUpdate(keys, revision: after.revision, groupChange: try signed.serializedData(), before: before, after: after, timestamp: timestamp)
+        try await sendUpdate(keys, revision: after.revision, groupChange: try signed.serializedData(), before: before, after: after, timestamp: timestamp,
+                             syncOnly: syncOnly)
         return ids
     }
 
     /// The group update DataMessage (`sendGroupUpdate`): to members before and after, invited
-    /// ACIs and requesters affected, and a transcript to our devices.
-    func sendUpdate(_ keys: GroupKeys, revision: Int, groupChange: Data?, before: GroupV2State?, after: GroupV2State, timestamp: UInt64) async throws {
+    /// ACIs and requesters affected, and a transcript to our devices (`syncOnly`: only that).
+    func sendUpdate(_ keys: GroupKeys, revision: Int, groupChange: Data?, before: GroupV2State?, after: GroupV2State, timestamp: UInt64,
+                    syncOnly: Bool = false) async throws {
         guard let groupSender else { return }
         var context = Signalservice_GroupContextV2()
         context.masterKey = keys.masterKey
@@ -83,15 +88,20 @@ extension GroupsService {
         var data = Signalservice_DataMessage()
         data.groupV2 = context
         data.timestamp = timestamp
-        if let pk = account.profileKey { data.profileKey = pk }
-        var content = Signalservice_Content()
-        content.dataMessage = data
         var recipients = Set(after.membersV2.map(\.aci) + (before?.membersV2.map(\.aci) ?? []))
         recipients.formUnion(after.pendingMembersV2.map(\.serviceId).filter { !$0.hasPrefix("PNI:") })
         recipients.formUnion((before?.pendingAdminApprovalV2 ?? []).map(\.aci))
         recipients.remove(ourAci)
-        _ = try await groupSender.send(OutgoingPayload(content: content, timestamp: timestamp, contentHint: .resendable), keys: keys,
-                                       recipients: Array(recipients))
+        let sharing = try await database.pool.read { db in
+            try Bool.fetchOne(db, sql: "SELECT json ->> '$.profileSharing' FROM conversations WHERE groupId = ?", arguments: [keys.groupIdBase64]) ?? false
+        }
+        if sharing, Self.areAllInGroup(recipients, after), let pk = account.profileKey { data.profileKey = pk }
+        var content = Signalservice_Content()
+        content.dataMessage = data
+        if !syncOnly {
+            _ = try await groupSender.send(OutgoingPayload(content: content, timestamp: timestamp, contentHint: .resendable), keys: keys,
+                                           recipients: Array(recipients))
+        }
         var sent = Signalservice_SyncMessage.Sent()
         sent.timestamp = timestamp
         sent.message = data
@@ -100,6 +110,12 @@ extension GroupsService {
         var syncContent = Signalservice_Content()
         syncContent.syncMessage = sync
         _ = try? await groupSender.sender.send(OutgoingPayload(content: syncContent, timestamp: timestamp), to: ourAci)
+    }
+
+    /// `areAllInGroup`: removed members, revoked invitees and denied requesters still get the
+    /// update, but then it does not carry our profile key.
+    static func areAllInGroup(_ recipients: Set<String>, _ state: GroupV2State) -> Bool {
+        recipients.isSubset(of: state.membersV2.map(\.aci) + state.pendingMembersV2.map(\.serviceId))
     }
 
     func credential(_ aci: String) async throws -> ExpiringProfileKeyCredential? {
@@ -134,6 +150,7 @@ extension GroupsService {
         let conversationId = try await database.pool.write { db -> String in
             let stored = try GroupStore.conversation(db, keys: keys)
             try GroupStore.save(db, conversationId: stored.conversationId, state: state, ourAci: ourAci)
+            try MessageStore.updateConversationJSON(db, conversationId: stored.conversationId) { $0["profileSharing"] = true }
             try GroupStore.saveProfileKeys(db, profileKeys, ourAci: ourAci)
             let messages = GroupDiff.extract(old: nil, current: state, ourAci: ourAci, ourPni: ourPni, source: ourAci)
             try GroupStore.appendChangeMessages(db, conversationId: stored.conversationId, messages, timestamp: timestamp)
@@ -181,7 +198,14 @@ extension GroupsService {
     /// Leaving: as an admin with other members, upstream requires promoting someone first.
     public func leave(_ keys: GroupKeys) async throws {
         let ourAci = self.ourAci
-        try await modify(keys) { b in
+        // Taking back a request to join: our saved member list may be stale, so only our own
+        // devices hear of it from us.
+        let state = try await database.pool.read { db in
+            try String.fetchOne(db, sql: "SELECT id FROM conversations WHERE groupId = ?", arguments: [keys.groupIdBase64])
+                .flatMap { try GroupStore.load(db, conversationId: $0)?.state }
+        }
+        let requesting = state.map { !$0.isMember(ourAci) && $0.isPendingApproval(ourAci) } ?? false
+        try await modify(keys, syncOnly: requesting) { b in
             if b.state.isMember(ourAci) { return try b.deleteMember(ourAci) }
             if b.state.isPending(ourAci) { return try b.deletePending([ourAci]) }
             if b.state.isPendingApproval(ourAci) { return try b.denyRequest(ourAci) }

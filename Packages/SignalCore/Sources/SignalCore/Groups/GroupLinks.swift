@@ -104,10 +104,11 @@ extension GroupsService {
             let stored = try GroupStore.conversation(db, keys: keys)
             try MessageStore.updateConversationJSON(db, conversationId: stored.conversationId) { json in
                 if json["name"] == nil { json["name"] = info.title }
+                json["profileSharing"] = true
                 json["groupInviteLinkPassword"] = link.inviteLinkPassword.base64EncodedString()
             }
         }
-        try await modify(keys, inviteLinkPassword: link.inviteLinkPassword, knownState: known) { b in
+        try await modify(keys, inviteLinkPassword: link.inviteLinkPassword, knownState: known, syncOnly: approval) { b in
             approval ? try b.requestToJoin(ours) : try b.joinFromLink(ours)
         }
         if !approval {

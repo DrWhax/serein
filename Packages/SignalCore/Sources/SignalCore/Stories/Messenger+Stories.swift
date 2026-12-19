@@ -102,7 +102,9 @@ extension Messenger {
             for listId in listIds {
                 guard let list = try StoryDistributionLists.list(db, id: listId), list.deletedAt == nil else { continue }
                 let recipients = try StoryDistributionLists.recipients(db, list: list, signalConnections: connections)
-                    .filter { r in try r != ourAci && !StoryDistributionLists.everUnregistered(db, serviceId: r) }
+                    .filter { r in
+                        try r != ourAci && !StoryDistributionLists.everUnregistered(db, serviceId: r) && !MessageSender.isBlocked(db, serviceId: r)
+                    }
                 var s = draft
                 s.allowsReplies = list.allowsReplies
                 var states: [String: Any] = [:]
@@ -116,7 +118,7 @@ extension Messenger {
                 let keys = try GroupKeys(masterKey: masterKey)
                 let group = try GroupStore.conversation(db, keys: keys)
                 guard let state = group.state, state.isMember(ourAci) else { throw GroupsServiceError.notAMember }
-                let members = state.membersV2.map(\.aci).filter { $0 != ourAci }
+                let members = try state.membersV2.map(\.aci).filter { try $0 != ourAci && !MessageSender.isBlocked(db, serviceId: $0) }
                 var s = draft
                 s.allowsReplies = true
                 var context = Signalservice_GroupContextV2()

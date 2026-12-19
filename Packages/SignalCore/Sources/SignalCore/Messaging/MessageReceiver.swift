@@ -942,7 +942,7 @@ extension MessageReceiver {
         // processQuote keeps the first quoted attachment.
         let attachments: [[String: Any]] = q.attachments.prefix(1).map { a in
             var o: [String: Any] = ["contentType": MessageAttachment.contentTypeOrOctetStream(a.contentType)]
-            if a.hasFileName { o["fileName"] = a.fileName }
+            if a.hasFileName { o["fileName"] = MessageAttachment.safeFileName(a.fileName) }
             return o
         }
         var out: [String: Any] = ["id": q.id, "authorAci": author, "attachments": attachments, "isGiftBadge": q.type == .giftBadge]

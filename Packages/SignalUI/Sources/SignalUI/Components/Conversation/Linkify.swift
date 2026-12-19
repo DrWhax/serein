@@ -46,7 +46,7 @@ public struct Linkify: View {
             for m in LinkifyIt.match(segment) {
                 if cursor < m.index { out.append(plain(ns.substring(with: NSRange(location: cursor, length: m.index - cursor)))) }
                 var run = CSSTextRun(m.text)
-                if LinkPreviewRules.isSupportedProtocol(m.url), LinkPreviewRules.isLinkSneaky(m.url) != .yes {
+                if LinkPreviewRules.isSupportedProtocol(m.url), !LinkPreviewRules.isLinkSneaky(m.url) {
                     run.action = m.url
                     run.color = Linkify.uaLinkColor
                     run.underline = true

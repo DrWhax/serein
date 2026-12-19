@@ -23,7 +23,7 @@ extension LinkPreviewRules {
     /// `shouldPreviewHref`: https, not an excluded domain, not sneaky.
     public static func shouldPreviewHref(_ href: String) -> Bool {
         guard let url = parse(href), url.scheme?.lowercased() == "https", let host = url.host(), !isDomainExcluded(host) else { return false }
-        return isLinkSneaky(href) == .no
+        return !isLinkSneaky(href)
     }
 
     /// `findLinks` (no caret: every link in the text).

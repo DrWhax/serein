@@ -26,13 +26,13 @@ struct LinkifyOracleCase: Decodable {
     }
 
     @Test func sneakyLinks() {
-        #expect(LinkPreviewRules.isLinkSneaky("https://signal.org/download") == .no)
-        #expect(LinkPreviewRules.isLinkSneaky("https://user:pw@signal.org") == .yes)
-        #expect(LinkPreviewRules.isLinkSneaky("https://localhost/") == .yes)
-        #expect(LinkPreviewRules.isLinkSneaky("https://xn--80ak6aa92e.com/") == .yes)      // Cyrillic + ".com": mixed
-        #expect(LinkPreviewRules.isLinkSneaky("https://xn--e1afmkfd.xn--p1ai/") == .no)    // all Cyrillic
-        #expect(LinkPreviewRules.isLinkSneaky("https://xn--pple-43d.com/") == .yes)       // mixed ASCII / Cyrillic
-        #expect(LinkPreviewRules.isLinkSneaky("https://example.com/aquí") == .maybe)
+        #expect(!LinkPreviewRules.isLinkSneaky("https://signal.org/download"))
+        #expect(LinkPreviewRules.isLinkSneaky("https://user:pw@signal.org"))
+        #expect(LinkPreviewRules.isLinkSneaky("https://localhost/"))
+        #expect(LinkPreviewRules.isLinkSneaky("https://xn--80ak6aa92e.com/"))      // Cyrillic + ".com": mixed
+        #expect(!LinkPreviewRules.isLinkSneaky("https://xn--e1afmkfd.xn--p1ai/"))    // all Cyrillic
+        #expect(LinkPreviewRules.isLinkSneaky("https://xn--pple-43d.com/"))       // mixed ASCII / Cyrillic
+        #expect(!LinkPreviewRules.isLinkSneaky("https://example.com/aquí"))
         #expect(Punycode.toUnicode("xn--e1afmkfd") == "пример")
         #expect(Punycode.toUnicode("xn--p1ai") == "рф")
         #expect(Punycode.toUnicode("xn--pple-43d") == "аpple")

@@ -155,6 +155,22 @@ public struct MessageAttachment: Codable, Sendable, Equatable {
     }
 
     /// `processAttachment`: an incoming pointer.
+    /// `replaceUnicodeV2`: text direction controls in a file name, which could make its extension
+    /// look like another, show as U+FFFD.
+    static func safeFileName(_ name: String) -> String {
+        guard name.unicodeScalars.contains(where: isDirectionControl) else { return name }
+        var out = String.UnicodeScalarView()
+        for s in name.unicodeScalars { out.append(isDirectionControl(s) ? "\u{FFFD}" : s) }
+        return String(out)
+    }
+
+    private static func isDirectionControl(_ s: Unicode.Scalar) -> Bool {
+        switch s.value {
+        case 0x202A...0x202E, 0x2066...0x2069, 0x200E, 0x200F, 0x061C: true
+        default: false
+        }
+    }
+
     public init(pointer p: Signalservice_AttachmentPointer) {
         self.init(contentType: Self.contentTypeOrOctetStream(p.hasContentType ? p.contentType : nil), size: Int(p.size))
         switch p.attachmentIdentifier {
@@ -168,7 +184,7 @@ public struct MessageAttachment: Codable, Sendable, Equatable {
         incrementalMac = p.hasIncrementalMac && !p.incrementalMac.isEmpty ? p.incrementalMac.base64EncodedString() : nil
         chunkSize = p.hasChunkSize && p.chunkSize > 0 ? Int(p.chunkSize) : nil
         uploadTimestamp = p.hasUploadTimestamp ? p.uploadTimestamp : nil
-        fileName = p.hasFileName ? p.fileName : nil
+        fileName = p.hasFileName ? Self.safeFileName(p.fileName) : nil
         flags = p.hasFlags ? Int(p.flags) : nil
         width = p.hasWidth ? Int(p.width) : nil
         height = p.hasHeight ? Int(p.height) : nil

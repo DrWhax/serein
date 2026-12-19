@@ -33,6 +33,25 @@ import Testing
         }
     }
 
+    /// `replaceUnicodeV2`
+    @Test func fileNamesLoseDirectionControls() {
+        #expect(MessageAttachment.safeFileName("photo\u{202E}gpj.exe") == "photo\u{FFFD}gpj.exe")
+        #expect(MessageAttachment.safeFileName("\u{200F}a\u{2067}b\u{061C}c") == "\u{FFFD}a\u{FFFD}b\u{FFFD}c")
+        #expect(MessageAttachment.safeFileName("שלום مرحبا 👩‍🚀.pdf") == "שלום مرحبا 👩‍🚀.pdf")
+        var p = Signalservice_AttachmentPointer()
+        p.fileName = "a\u{202E}b"
+        #expect(MessageAttachment(pointer: p).fileName == "a\u{FFFD}b")
+    }
+
+    /// `areAllInGroup`: our profile key goes with a group update only to members and invitees.
+    @Test func groupUpdateProfileKeyAudience() {
+        var state = GroupV2State()
+        state.membersV2 = [GroupMember(aci: "a", role: GroupRole.default, joinedAtVersion: 0), GroupMember(aci: "b", role: GroupRole.default, joinedAtVersion: 0)]
+        #expect(GroupsService.areAllInGroup(["a", "b"], state))
+        #expect(GroupsService.areAllInGroup([], state))
+        #expect(!GroupsService.areAllInGroup(["a", "removed"], state))
+    }
+
     @Test func mentionsNeedAnACI() {
         let uuid = "6b8ae5a6-2a3e-4b2c-8b44-2b3f1d0c9a11"
         func json(_ set: (inout Signalservice_BodyRange) -> Void) -> [[String: Any]] {
@@ -81,6 +100,34 @@ import Testing
 }
 
 @Suite(.serialized) struct Upstream839FlowTests {
+    /// A preview matched only the cut-off link of a trimmed body: gone once the whole text is here.
+    @Test func previewsAreCheckedAgainAgainstTheWholeBody() async throws {
+        try await LinkedClient.with { c in
+            let alice = c.aliceAci
+            for (whole, kept) in [("see https://signal.org/donate-not", false), ("see https://signal.org/do and more", true)] {
+                let ts = TestClock.next()
+                let left = try await c.database.pool.write { db -> Int in
+                    let chat = try MessageStore.privateConversation(db, serviceId: alice)
+                    let id = try MessageStore.insert(db, .init(conversationId: chat, type: "incoming", body: "see https://signal.org/do", sentAt: ts,
+                                                               source: alice, sourceDevice: 1, serverGuid: nil, serverTimestamp: ts, unidentified: true, extra: [:]))
+                    var p = Signalservice_Preview()
+                    p.url = "https://signal.org/do"
+                    p.title = "Signal"
+                    p.image.contentType = "image/jpeg"
+                    #expect(try MessageStore.storePreviews(db, messageId: id, conversationId: chat, sentAt: Int64(ts), messageType: "incoming",
+                                                           body: "see https://signal.org/do", [p]) == 1)
+                    try MessageStore.applyLongBody(db, messageId: id, Data(whole.utf8))
+                    let json = try MessageStore.jsonObject(String.fetchOne(db, sql: "SELECT json FROM messages WHERE id = ?", arguments: [id]) ?? "{}")
+                    let images = try Int.fetchOne(db, sql: "SELECT count(*) FROM message_attachments WHERE messageId = ? AND attachmentType = 'preview'",
+                                                  arguments: [id]) ?? -1
+                    #expect((json["preview"] != nil) == (images == 1))
+                    return images
+                }
+                #expect(left == (kept ? 1 : 0), "\(whole)")
+            }
+        }
+    }
+
     /// A sender-key distribution that does not parse is skipped; the message with it still goes
     /// through the checks and arrives (upstream #decryptAndProcess).
     @Test func badSenderKeyDistributionDoesNotDropTheMessage() async throws {

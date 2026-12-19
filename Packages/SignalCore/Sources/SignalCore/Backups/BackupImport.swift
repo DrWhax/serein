@@ -715,7 +715,7 @@ struct BackupImporter {
             a.cdnNumber = Int(l.transitCdnNumber)
             if l.transitTierUploadTimestamp > 0 { a.uploadTimestamp = l.transitTierUploadTimestamp }
         }
-        if p.hasFileName { a.fileName = p.fileName }
+        if p.hasFileName { a.fileName = MessageAttachment.safeFileName(p.fileName) }
         if p.hasWidth { a.width = Int(p.width) }
         if p.hasHeight { a.height = Int(p.height) }
         if p.hasCaption { a.caption = p.caption }
@@ -766,7 +766,7 @@ struct BackupImporter {
                                         "isViewOnce": q.type == .viewOnce, "isGiftBadge": q.type == .giftBadge,
                                         "attachments": q.attachments.map { qa -> [String: Any] in
                                             ["contentType": qa.hasContentType ? qa.contentType : "application/octet-stream",
-                                             "fileName": qa.hasFileName ? qa.fileName : NSNull()]
+                                             "fileName": qa.hasFileName ? MessageAttachment.safeFileName(qa.fileName) : NSNull()]
                                         }]
             quote["id"] = q.hasTargetSentTimestamp ? (Self.ms(q.targetSentTimestamp) as Any) : NSNull()
             if author.conversationId == ourId { quote["authorAci"] = account.aci }

@@ -19,6 +19,23 @@ extension MessageStore {
         return p
     }
 
+    /// `getValidLinkPreviewsForFullBody`: on receipt the previews were checked against a trimmed
+    /// body, whose last link may have been cut short; one not in the whole body goes.
+    static func revalidatePreviews(_ db: Database, messageId: String, body: String) throws {
+        guard let row = try Row.fetchOne(db, sql: "SELECT type, json FROM messages WHERE id = ?", arguments: [messageId]),
+              let previews = try jsonObject(row["json"])["preview"] as? [[String: Any]], !previews.isEmpty else { return }
+        let urls = LinkPreviewRules.findLinks(body), isStory = row["type"] as String? == "story"
+        // Only one preview is kept (storePreviews), so it goes or stays with its image.
+        guard !previews.allSatisfy({ LinkPreviewRules.isValidLinkPreview(url: $0["url"] as? String ?? "", urlsInBody: urls, isStory: isStory) })
+        else { return }
+        SignalClient.diagnose("dropped \(previews.count) link previews not in the whole message text")
+        try updateJSON(db, messageId: messageId) { $0["preview"] = nil }
+        for table in ["message_attachments", "attachment_downloads"] {
+            try db.execute(sql: "DELETE FROM \(table) WHERE messageId = ? AND attachmentType = 'preview'", arguments: [messageId])
+        }
+        try MessageAttachments.updateMessageFlags(db, messageId: messageId)
+    }
+
     @discardableResult
     static func storePreviews(_ db: Database, messageId: String, conversationId: String, sentAt: Int64, messageType: String, body: String,
                               _ previews: [Signalservice_Preview], isStory: Bool = false) throws -> Int {

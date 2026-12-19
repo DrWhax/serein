@@ -207,31 +207,23 @@ public enum LinkPreviewRules {
         return !message.unicodeScalars.contains { (0x202C...0x202E).contains($0.value) }
     }
 
-    public enum Sneaky: Sendable { case yes, maybe, no }
-
     /// `isLinkSneaky`
-    public static func isLinkSneaky(_ href: String) -> Sneaky {
-        if (href as NSString).length > 4096 { return .yes }
-        if href.unicodeScalars.contains(where: { (0x2500...0x25FF).contains($0.value) }) { return .yes }
-        guard let components = URLComponents(string: href), let scheme = components.scheme else { return .yes }
-        if components.user != nil || components.password != nil { return .yes }
-        guard let hostname = components.host?.lowercased(), !hostname.isEmpty else { return .yes }
-        if (hostname as NSString).length > 2048 { return .yes }
-        if hostname.contains("%") { return .yes }
+    public static func isLinkSneaky(_ href: String) -> Bool {
+        if (href as NSString).length > 4096 { return true }
+        if href.unicodeScalars.contains(where: { (0x2500...0x25FF).contains($0.value) }) { return true }
+        guard let components = URLComponents(string: href), components.scheme != nil else { return true }
+        if components.user != nil || components.password != nil { return true }
+        guard let hostname = components.host?.lowercased(), !hostname.isEmpty else { return true }
+        if (hostname as NSString).length > 2048 { return true }
+        if hostname.contains("%") { return true }
         let labels = hostname.split(separator: ".", omittingEmptySubsequences: false)
-        if labels.count < 2 || labels.contains(where: \.isEmpty) { return .yes }
+        if labels.count < 2 || labels.contains(where: \.isEmpty) { return true }
         let unicodeDomain = labels.map { Punycode.toUnicode(String($0)) }.joined(separator: ".")
         let withoutPeriods = unicodeDomain.replacingOccurrences(of: ".", with: "")
         let hasASCII = withoutPeriods.unicodeScalars.contains { (0x20...0x7F).contains($0.value) }
         let withoutASCII = withoutPeriods.unicodeScalars.filter { !(0x20...0x7F).contains($0.value) }
-        if hasASCII && !withoutASCII.isEmpty { return .yes }
-        let ns = href as NSString
-        let searchFrom = min(ns.length, scheme.count + 1 + 4)
-        let slash = ns.range(of: "/", range: NSRange(location: searchFrom, length: ns.length - searchFrom))
-        let pathAndHash = slash.location == NSNotFound ? "" : ns.substring(from: slash.location)
-        let valid = Set("%:/?#[]@!$&'()*+,;=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        if !pathAndHash.allSatisfy({ valid.contains($0) }) { return .maybe }
-        return .no
+        if hasASCII && !withoutASCII.isEmpty { return true }
+        return false
     }
 }
 

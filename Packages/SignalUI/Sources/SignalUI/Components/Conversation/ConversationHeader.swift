@@ -443,7 +443,7 @@ struct ConversationHeaderMenu: View {
                 }
             }
             AxoDropdownMenu.Item(i18n("icu:deleteConversation"), symbol: "trash", action: actions.onDeleteMessages)
-            if isGroup && !conversation.terminated {
+            if isGroup && !conversation.terminated && !conversation.left {
                 AxoDropdownMenu.Item(i18n("icu:ConversationHeader__ContextMenu__LeaveGroupAction__title"), symbol: "leave", action: actions.onLeaveGroup)
             }
         }

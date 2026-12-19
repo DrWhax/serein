@@ -123,7 +123,7 @@ public enum MessageTextRenderer {
             fontName = AxoFonts.interName(weight: bold ? 700 : c.style.weight, italic: node.isItalic)
         }
         let transparent = AxoColor(RGBA(0, 0, 0, 0))
-        let isLink = node.url.map { LinkPreviewRules.isSupportedProtocol($0) && LinkPreviewRules.isLinkSneaky($0) != .yes } ?? false
+        let isLink = node.url.map { LinkPreviewRules.isSupportedProtocol($0) && !LinkPreviewRules.isLinkSneaky($0) } ?? false
         var color: AxoColor? = node.isKeywordHighlight ? AxoColor(light: LegacyColor.black, dark: LegacyColor.white) : nil
         if isLink { color = c.linkColor ?? uaLinkColor }
         if invisible { color = transparent }

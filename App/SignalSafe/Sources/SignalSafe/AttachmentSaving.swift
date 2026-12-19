@@ -85,7 +85,7 @@ import SignalUI
             targets = [url]
         } else {
             guard let dir = DesktopActions.chooseFiles(directory: downloads, folders: true).first else { return }
-            targets = names.map { Self.unusedURL(dir.appendingPathComponent($0)) }
+            targets = names.map { Self.unusedURL(dir.appendingPathComponent(Self.visibleFilename($0))) }
         }
         guard let store = signalSession?.attachmentStore, let db = clientDatabase else { return }
         var saved = 0
@@ -104,6 +104,11 @@ import SignalUI
         } else {
             toast = .error
         }
+    }
+
+    /// `replaceLeadingDotsInFileName`: no hidden files among those saved to a folder.
+    static func visibleFilename(_ name: String) -> String {
+        name.hasPrefix(".") ? "_" + name.drop { $0 == "." } : name
     }
 
     /// `getUnusedFilename`: "name (1).ext", "name (2).ext", … when the name is taken.
