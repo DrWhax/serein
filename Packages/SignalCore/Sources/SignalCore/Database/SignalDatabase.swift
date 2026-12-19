@@ -75,6 +75,20 @@ public final class SignalDatabase: Sendable {
                 ) STRICT
                 """)
         }
+        // Upstream 1910-profiles (8.39): the etag of a profile fetched as v2.
+        m.registerMigration("upstream-1910-profiles") { db in
+            try db.execute(sql: """
+                CREATE TABLE profiles (
+                  conversationId TEXT NOT NULL
+                    REFERENCES conversations(id) ON DELETE CASCADE,
+                  etag BLOB,
+                  etagProfileKeyVersion TEXT,
+                  etagStateHash BLOB,
+
+                  PRIMARY KEY (conversationId)
+                ) STRICT
+                """)
+        }
         return m
     }
 

@@ -1,8 +1,9 @@
 --- a/src/server/ws/connection.ts
 +++ b/src/server/ws/connection.ts
-@@ -357,3 +357,29 @@
+@@ -349,6 +349,68 @@
+         ];
+       }),
      );
--
 +
 +    // Serein uses the WebSocket API for the same key stores as grpc/keys.ts.
 +    this.router.put('/v2/keys', requireAuth(async (_params, raw, _headers, query) => {
@@ -30,4 +31,41 @@
 +      }];
 +    }));
 +
-     this.router.get('/v2/keys/:serviceId/:deviceId', async (params) => {
++    // Removed in mock 30, where Desktop asks with gRPC PreKeysAnonymous/GetPreKeys. The server
++    // keeps it for clients that do not.
++    const getKeys = async (serviceId: ServiceIdString, devices: ReadonlyArray<Device>): Promise<[number, any]> => {
++      const [first] = devices;
++      if (first == null) return [404, { error: 'Not found' }];
++      const kind = first.getServiceIdKind(serviceId);
++      const base64 = (key: { serialize(): Uint8Array }) => Buffer.from(key.serialize()).toString('base64');
++      return [200, {
++        identityKey: base64(await first.getIdentityKey(kind)),
++        devices: await Promise.all(devices.map(async (device) => {
++          const { signedPreKey, preKey, pqPreKey } = await device.popSingleUseKey(kind);
++          const signed = (key: typeof signedPreKey | typeof pqPreKey) => ({
++            keyId: key.keyId, publicKey: base64(key.publicKey), signature: Buffer.from(key.signature).toString('base64'),
++          });
++          return {
++            deviceId: device.deviceId,
++            registrationId: device.getCheckedRegistrationId(kind),
++            signedPreKey: signed(signedPreKey),
++            pqPreKey: signed(pqPreKey),
++            preKey: preKey ? { keyId: preKey.keyId, publicKey: base64(preKey.publicKey) } : null,
++          };
++        })),
++      }];
++    };
++    this.router.get('/v2/keys/:serviceId/:deviceId', async (params) => {
++      const serviceId = params.serviceId as ServiceIdString;
++      const deviceId = parseInt(params.deviceId ?? '', 10) as Parameters<typeof server.getDeviceByServiceId>[1];
++      const device = await server.getDeviceByServiceId(serviceId, deviceId);
++      return getKeys(serviceId, device ? [device] : []);
++    });
++    this.router.get('/v2/keys/:serviceId(/\\*)', async (params) => {
++      const serviceId = params.serviceId as ServiceIdString;
++      return getKeys(serviceId, await server.getAllDevicesByServiceId(serviceId));
++    });
++
+ 
+     this.router.put('/v1/devices/link', async (_params, body, headers) => {
+       const { error, username, password } = parseAuthHeader(

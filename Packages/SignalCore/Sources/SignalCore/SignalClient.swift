@@ -84,6 +84,7 @@ public actor SignalClient {
 
     private var preKeyTask: Task<Void, Never>?
     private var capabilitiesTask: Task<Void, Never>?
+    private var remoteConfigTask: Task<Void, Never>?
 
     public init(config: Config, directory: URL, keyStore: any DatabaseKeyStore = KeychainDatabaseKeyStore(), media: any MediaProcessing,
                 parser: any StructuredMessageParser) throws {
@@ -92,7 +93,7 @@ public actor SignalClient {
         self.directory = directory
         database = try SignalDatabase(url: directory.appendingPathComponent("db.sqlite"), key: try keyStore.loadOrCreateKey())
         net = config.net
-        socket = SocketManager(net: net)
+        socket = SocketManager(net: net, passwords: DevicePasswords(database: database))
         self.media = media
         self.parser = parser
         endpoints = config.endpoints
@@ -174,6 +175,9 @@ public actor SignalClient {
         preKeys?.cancel()
         capabilitiesTask?.cancel()
         capabilitiesTask = nil
+        let remoteConfig = remoteConfigTask
+        remoteConfigTask = nil
+        remoteConfig?.cancel()
         if let session {
             await session.maintenance.stopAndWait()
             await session.jobs.stopAndWait()
@@ -181,6 +185,7 @@ public actor SignalClient {
             await session.downloads.stopAndWait()
         }
         await preKeys?.value
+        await remoteConfig?.value
     }
 
     /// Starts the stored account's session. A link and sync the app quit during goes on first
@@ -190,6 +195,7 @@ public actor SignalClient {
                        control: LinkAndSyncControl = LinkAndSyncControl()) async throws -> Session? {
         guard let account = try await storedAccount() else { return nil }
         await socket.setCredentials(account.credentials)
+        try? await RemoteConfig.applyToLibsignal(net, db: database.pool)
         if try await hasLinkAndSync() {
             try await socket.connect(listener: HoldingListener())
             try await linkAndSync(account, control: control, progress: onSync)
@@ -228,7 +234,7 @@ public actor SignalClient {
         let storage = StorageService(account: account, database: database, socket: socket, http: http, endpoints: endpoints)
         let contactSync = ContactSync(database: database, http: http, endpoints: endpoints, parser: parser)
         let stickers = StickerService(account: account, database: database, http: http, endpoints: endpoints, store: store, media: media, parser: parser)
-        let profiles = ProfileService(account: account, database: database, socket: socket, http: http, cdn0: endpoints.cdnURLs[0], store: store)
+        let profiles = ProfileService(account: account, database: database, socket: socket, cdnURLs: endpoints.cdnURLs, http: http, store: store)
         await messenger.register()
         await stickers.register(on: stickerJobs, notify: jobs)
         await storage.register(on: jobs)
@@ -292,8 +298,11 @@ public actor SignalClient {
         await maintenance.start()
         if let linker { try await linker.uploadOneTimePreKeys(for: account) }
         registerCapabilities(optionalPhoneNumber: account.number.isEmpty)
+        startRemoteConfig()
         // UpdateKeysListener: now if a run is due, then checked hourly (a run is due every two days).
         let preKeys = PreKeyMaintenance(account: account, database: database, socket: socket)
+        // The device password's weekly change is checked with them.
+        let rotation = PasswordRotation(database: database, socket: socket)
         preKeyTask?.cancel()
         preKeyTask = Task.detached(priority: .utility) {
             while !Task.isCancelled {
@@ -302,10 +311,44 @@ public actor SignalClient {
                 } catch {
                     Self.diagnose("pre-key update failed: \(String(describing: error).prefix(120))")
                 }
+                do {
+                    if try await rotation.runIfDue() { Self.diagnose("device password changed") }
+                } catch {
+                    Self.diagnose("device password not changed: \(String(describing: error).prefix(120))")
+                }
                 try? await Task.sleep(for: .seconds(3600))
             }
         }
         try await downloads.start()
+    }
+
+    /// `refreshRemoteConfig`: at every start, then every two hours; a failed fetch is tried again
+    /// after a minute. The values for libsignal apply to the connections opened after it, and our
+    /// profile is written again as v2 once the server asks for that.
+    func startRemoteConfig() {
+        guard let writer = session?.profileWriter else { return }
+        let socket = socket, net = net, pool = database.pool
+        remoteConfigTask?.cancel()
+        remoteConfigTask = Task.detached(priority: .utility) {
+            var migrated = false
+            while !Task.isCancelled {
+                var wait: Duration = .seconds(2 * 3600)
+                do {
+                    let changed = try await RemoteConfig.refresh(socket: socket, db: pool)
+                    try await RemoteConfig.applyToLibsignal(net, db: pool)
+                    Self.diagnose("remote config: \(changed.count) changed")
+                } catch {
+                    Self.diagnose("remote config not refreshed: \(String(describing: error).prefix(120))")
+                    wait = .seconds(60)
+                }
+                if !migrated, !Task.isCancelled {
+                    do { migrated = try await writer.migrateToV2() } catch {
+                        Self.diagnose("profile not written as v2: \(String(describing: error).prefix(120))")
+                    }
+                }
+                try? await Task.sleep(for: wait)
+            }
+        }
     }
 
     /// `afterEveryLinkedStartup` → `updateCapabilities`: the server keeps the capabilities a
@@ -314,8 +357,8 @@ public actor SignalClient {
     /// after the first connection; until then, and on a network error, this retries.
     func registerCapabilities(optionalPhoneNumber: Bool) {
         let socket = socket
-        // libsignal's typed setCapabilities needs gRPC (`require_grpc`), which Serein does not
-        // open, so this is the REST route with the same map as at link time.
+        // The REST route with the same map as at link time: libsignal's typed setCapabilities
+        // works over HTTP/2 only, so not through its fallback proxies.
         let body = try? JSONSerialization.data(withJSONObject: DeviceLinker.capabilities(optionalPhoneNumber: optionalPhoneNumber),
                                                options: .sortedKeys)
         capabilitiesTask?.cancel()

@@ -89,7 +89,7 @@ struct LinkedClient: Sendable {
         let (database, url) = try temporaryDatabase()
         let net = Net.localTestServer(userAgent: "SignalSafe-Tests", chatPort: UInt16(server.ready.port),
                                       rootCertificateDer: server.ready.certificateAuthorityDER)
-        let socket = SocketManager(net: net)
+        let socket = SocketManager(net: net, passwords: DevicePasswords(database: database))
         let linker = DeviceLinker(net: net, socket: socket, database: database)
 
         // The QR URL goes to the mock "phone", which completes provisioning while link() waits.
@@ -156,7 +156,7 @@ struct LinkedClient: Sendable {
         // The mock primary reports completion once the new device has uploaded keys for ACI and PNI.
         _ = try await primary.value
         try await downloads.start()
-        let profileService = ProfileService(account: account, database: database, socket: socket)
+        let profileService = ProfileService(account: account, database: database, socket: socket, cdnURLs: endpoints.cdnURLs)
         let params = Data(base64Encoded: server.ready.serverPublicParams)!
         await groups.configure(credentials: { aci in try await profileService.expiringCredential(aci, serverPublicParams: params) },
                                sender: messenger.groupSender)
@@ -166,7 +166,7 @@ struct LinkedClient: Sendable {
                          })
         return LinkedClient(server: server, database: database, databaseURL: url, socket: socket, linker: linker, account: account,
                             receiver: receiver, log: log, net: net, jobs: jobs, messenger: messenger,
-                            profiles: ProfileService(account: account, database: database, socket: socket),
+                            profiles: ProfileService(account: account, database: database, socket: socket, cdnURLs: endpoints.cdnURLs),
                             storage: storage, contactSync: contactSync, endpoints: endpoints, attachmentStore: attachmentStore, downloads: downloads,
                             groups: groups, stickers: stickers, groupCredentials: groupCredentials)
     }

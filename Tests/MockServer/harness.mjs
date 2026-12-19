@@ -45,6 +45,23 @@ const cdn3Path = mkdtempSync(join(tmpdir(), 'signalsafe-cdn3-'));
 process.on('exit', () => { try { rmSync(cdn3Path, { recursive: true, force: true }); } catch {} });
 const server = new Server({ cdn3Path });
 await server.listen(0);
+// Signal's server answers a chat connection with a wrong password (or of an unlinked device)
+// with 403 in the handshake; the mock completes the handshake and then closes the socket.
+const [openSocket] = server.https.listeners('connect');
+server.https.removeListener('connect', openSocket);
+server.https.on('connect', async (req, res) => {
+  const basic = /^Basic (.+)$/.exec(req.headers.authorization ?? '');
+  if (req.method === 'CONNECT' && basic) {
+    const text = Buffer.from(basic[1], 'base64').toString();
+    const colon = text.indexOf(':');
+    if (!(await server.auth(text.slice(0, colon), text.slice(colon + 1)))) {
+      res.writeHead(403, { 'x-signal-timestamp': String(Date.now()) });
+      res.end();
+      return;
+    }
+  }
+  openSocket(req, res);
+});
 const { port } = server.address();
 // alice first, so the phone's contact-sync blob can list her (as in Desktop's test bootstrap).
 const alice = await server.createPrimaryDevice({ profileName: 'Alice' });
@@ -220,7 +237,8 @@ async function backupMediaForPhone(plaintext) {
   const day = Math.floor(Date.now() / 86_400_000) * 86_400;
   const { media } = await server.getBackupCredentials(phone.device, { from: day, to: day });
   const params = new zk.GenericServerPublicParams(Buffer.from(certs.backupServerPublicParams, 'base64'));
-  const credential = context.receive(new zk.BackupAuthCredentialResponse(Buffer.from(media[0].credential, 'base64')), media[0].redemptionTime, params);
+  const credential = context.receive(new zk.BackupAuthCredentialResponse(Buffer.from(media[0].credential, 'base64')), media[0].redemptionTime,
+    zk.BackupCredentialType.Media, params);
   const presentation = credential.present(params).serialize();
   const signing = backupKey.deriveEcKey(aci);
   const signed = { presentation, presentationSignature: signing.sign(presentation) };
@@ -576,6 +594,24 @@ const commands = {
       if (desktop) await accounts[name].addSingleUseKey(desktop, await desktop.popSingleUseKey(ServiceIdKind.ACI), ServiceIdKind.ACI);
     }
     return { aci: accounts[name].device.aci };
+  },
+  // GET /v2/config values (a null value turns the flag off).
+  async setRemoteConfig({ values }) {
+    for (const [key, value] of Object.entries(values)) {
+      server.setRemoteConfig(key, value == null ? { enabled: false } : { enabled: true, value });
+    }
+  },
+  // The linked device's password as the server has it.
+  async setDesktopPassword({ password }) {
+    server.setDeviceAuthPassword(desktop, password);
+  },
+  // What an account's current profile version holds on the server.
+  async profileState({ name }) {
+    const { aci } = account(name).device;
+    const version = server.getCurrentProfileVersion(aci);
+    const v1 = version == null ? undefined : server.getProfile(aci, version);
+    return { version: version ?? null, hasV2: version != null && server.getProfileData(aci, version) != null,
+             avatar: v1?.avatar ?? null, paymentAddress: v1?.paymentAddress ? b64(v1.paymentAddress) : null };
   },
   async accountInfo({ name }) {
     const a = account(name);

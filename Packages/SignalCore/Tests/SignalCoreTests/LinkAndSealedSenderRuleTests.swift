@@ -31,10 +31,10 @@ import Testing
         // generateRegistrationId: randomInt(1, 16383), ends included (never 0, 14 bits).
         #expect(smallest == 1 && largest == 16383)
 
-        let passwords = (0..<50).map { _ in DeviceLinker.newPassword() }
+        let passwords = (0..<50).map { _ in DevicePasswords.generate() }
         #expect(Set(passwords).count == 50)
-        // 16 random bytes, base64, without its "==".
-        #expect(passwords.allSatisfy { $0.count == 22 && !$0.contains("=") && Data(base64Encoded: $0 + "==")?.count == 16 })
+        // generatePassword (8.39): 24 random bytes in base64, the 32 characters a change needs.
+        #expect(passwords.allSatisfy { $0.count == 32 && Data(base64Encoded: $0)?.count == 24 })
     }
 }
 

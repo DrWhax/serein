@@ -46,10 +46,13 @@ public actor SocketManager {
     /// The current reconnect task's number: a superseded task does not clear its successor.
     var reconnectGeneration = 0
     var stopped = false
+    /// Told which password the server accepts or refuses (PasswordRotation).
+    let passwords: DevicePasswords?
 
-    public init(net: Net, credentials: ChatCredentials? = nil) {
+    public init(net: Net, credentials: ChatCredentials? = nil, passwords: DevicePasswords? = nil) {
         self.net = net
         self.credentials = credentials
+        self.passwords = passwords
     }
 
     public func setCredentials(_ c: ChatCredentials) { credentials = c }
@@ -129,8 +132,24 @@ public actor SocketManager {
         }
     }
 
+    var isConnected: Bool { authenticated != nil }
+
+    /// Connects; a password the server refuses is replaced by the other one a change left
+    /// behind, if there is one (`onUnlinkRequested`).
     func connectAuthenticated() async throws {
-        guard let c = credentials, let l = listener else { throw ChatRequestError.notConnected }
+        guard let used = credentials else { throw ChatRequestError.notConnected }
+        do {
+            try await connectOnce(used)
+        } catch SignalError.deviceDeregistered(let message) {
+            guard let next = try? await passwords?.refused(used.password) else { throw SignalError.deviceDeregistered(message) }
+            try Task.checkCancellation()
+            credentials?.password = next
+            try await connectOnce(ChatCredentials(username: used.username, password: next))
+        }
+    }
+
+    func connectOnce(_ c: ChatCredentials) async throws {
+        guard let l = listener else { throw ChatRequestError.notConnected }
         let chat = try await net.connectAuthenticatedChat(username: c.username, password: c.password, receiveStories: true)
         // A reconnect superseded while it was connecting (reconnectNow) leaves its connection.
         if Task.isCancelled {
@@ -139,6 +158,7 @@ public actor SocketManager {
         }
         chat.start(listener: ReconnectingListener(inner: l, manager: self))
         authenticated = chat
+        try? await passwords?.accepted(c.password)
     }
 
     nonisolated func connectionInterrupted(_ chat: AuthenticatedChatConnection) {
@@ -190,6 +210,30 @@ public actor SocketManager {
         scheduleReconnect(immediately: true)
     }
 
+    /// `changeDevicePassword`. The server closes the connection, so a transport error does not
+    /// mean that nothing changed.
+    func changeDevicePassword(to new: String) async throws {
+        try await withAuthenticated { chat in try await chat.changeDevicePassword(to: new) }
+    }
+
+    /// Connects again with `password`.
+    func changePassword(to password: String) {
+        credentials?.password = password
+        guard !stopped, listener != nil else { return }
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        if let a = authenticated { Task { try? await a.disconnect() } }
+        scheduleReconnect(immediately: true)
+    }
+
+    /// Whether libsignal turned a typed (gRPC) request down because the connection is HTTP/1.1.
+    /// Direct connections are HTTP/2; those through libsignal's fallback proxies are not, and
+    /// `require_grpc` panics there, which its bridge reports as an internal error. The request
+    /// was not sent.
+    static func needsHTTP2(_ error: any Error) -> Bool {
+        guard case SignalError.internalError(let message) = error else { return false }
+        return message.contains("requires an H2 connection")
+    }
 
     public func authenticatedRequest(_ method: String, _ path: String, json: Data? = nil, authorize: @Sendable () throws -> Void = {}) async throws -> Data {
         let response = try await withAuthenticated { chat in

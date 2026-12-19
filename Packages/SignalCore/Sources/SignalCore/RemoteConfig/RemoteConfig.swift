@@ -4,6 +4,7 @@
 
 import Foundation
 import GRDB
+import LibSignalClient
 
 public enum RemoteConfig {
     public struct Value: Codable, Equatable, Sendable {
@@ -45,6 +46,21 @@ public enum RemoteConfig {
             if let hash { try Items.set(db, "remoteConfigHash", hash) }
             return changed
         }
+    }
+
+    /// `bindRemoteConfigToLibsignalNet`: the values meant for libsignal, under its own names.
+    /// Connections opened from now on use them.
+    static let libsignalPrefix = "desktop.libsignalNet."
+    static func libsignalValues(_ db: Database) throws -> [String: String] {
+        let config: [String: Value] = try Items.get(db, "remoteConfig") ?? [:]
+        return config.reduce(into: [:]) { out, item in
+            guard item.key.hasPrefix(libsignalPrefix), item.value.enabled, let value = item.value.value else { return }
+            out[String(item.key.dropFirst(libsignalPrefix.count))] = value
+        }
+    }
+
+    public static func applyToLibsignal(_ net: Net, db: DatabaseReader) async throws {
+        net.setRemoteConfig(try await db.read { try libsignalValues($0) }, buildVariant: .production)
     }
 
     public static func value(_ db: Database, _ name: String) throws -> String? {

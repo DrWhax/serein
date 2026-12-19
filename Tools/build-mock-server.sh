@@ -43,7 +43,7 @@ openssl x509 -req -in "$certs/csr.pem" -CA "$certs/ca-cert.pem" -CAkey "$certs/c
 # ringrtc reads a call link with GET {sfu}/v1/call-link (no trailing slash); the mock
 # registers '/v1/call-link/', so such reads fell through to the storage routes' auth (401).
 sed -i '' "s|get('/v1/call-link/'|get('/v1/call-link'|" "$dst/src/server/http.ts"
-# Desktop's mock now registers only the gRPC pre-key upload/count endpoints.
+# Desktop's mock now registers only gRPC pre-key endpoints.
 # Restore the WebSocket routes used by Serein on the disposable test copy.
 if ! grep -q "'/v2/keys'" "$dst/src/server/ws/connection.ts"; then
     patch -d "$dst" -p1 < Tests/MockServer/prekey-routes.patch

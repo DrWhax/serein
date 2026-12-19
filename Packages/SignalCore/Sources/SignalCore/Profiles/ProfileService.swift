@@ -5,7 +5,8 @@
 //   GET v1/profile/<serviceId>                 (otherwise: identity key and capabilities only)
 //
 // Sent unauthenticated with the Unidentified-Access-Key when we have one (falls back to
-// the authenticated socket on 401). Encrypted fields are AES-256-GCM under the profile key;
+// the authenticated socket on 401). With profiles v2 on, a fetch with a profile key goes
+// through libsignal instead (ProfilesV2.swift). Encrypted fields are AES-256-GCM under the profile key;
 // names are `given ‖ 0x00 ‖ family` zero-padded. The access-key verifier tells whether
 // sealed sender works for this contact.
 
@@ -40,24 +41,31 @@ public final class ProfileService: Sendable {
     let account: Account
     let database: SignalDatabase
     let socket: SocketManager
-    /// Where profile avatars come from (CDN0) and go (the local store, encrypted at rest).
+    /// Where profile avatars go (the local store, encrypted at rest).
     struct Avatars: Sendable {
         var http: HTTPClient
-        var cdn0: URL
         var store: AttachmentStore
     }
     let avatars: Avatars?
+    /// Where they come from: a v1 profile names a path on CDN0, a v2 profile a whole URL, which
+    /// must be on one of these.
+    let cdnURLs: [Int: URL]
+    /// `getAvatarCdnUrlPrefixes`
+    var avatarPrefixes: [String] {
+        [0, 2, 3].compactMap { cdnURLs[$0]?.absoluteString }.map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+    }
     /// When each chat last had its members' profiles refetched on open (`throttledGetProfiles`).
     let openRefreshes = Mutex<[String: ContinuousClock.Instant]>([:])
     /// Avatars larger than this are not downloaded (upstream caps uploads at 5 MiB).
     static let maxAvatarBytes = 10 << 20
 
-    public init(account: Account, database: SignalDatabase, socket: SocketManager, http: HTTPClient? = nil, cdn0: URL? = nil,
+    public init(account: Account, database: SignalDatabase, socket: SocketManager, cdnURLs: [Int: URL], http: HTTPClient? = nil,
                 store: AttachmentStore? = nil) {
         self.account = account
         self.database = database
         self.socket = socket
-        if let http, let cdn0, let store { avatars = Avatars(http: http, cdn0: cdn0, store: store) } else { avatars = nil }
+        self.cdnURLs = cdnURLs
+        if let http, let store { avatars = Avatars(http: http, store: store) } else { avatars = nil }
     }
 
     struct Response: Decodable {
@@ -78,15 +86,32 @@ public final class ProfileService: Sendable {
 
     @discardableResult
     public func fetch(_ serviceId: String) async throws -> Profile {
-        let profileKey: Data? = try await database.pool.read { db in
-            if serviceId == self.account.aci {
-                if let key = self.account.profileKey { return key }
-                return (try Items.get(db, "profileKey", as: String.self)).flatMap { Data(base64Encoded: $0) }
-            }
-            guard let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE serviceId = ? AND type = 'private'", arguments: [serviceId])
-            else { return nil }
-            return (try MessageStore.jsonObject(json)["profileKey"] as? String).flatMap { Data(base64Encoded: $0) }
+        let (profileKey, useV2): (Data?, Bool) = try await database.pool.read { db in
+            (try self.storedProfileKey(db, serviceId: serviceId), try Self.isV2Enabled(db))
         }
+        if useV2, let profileKey, profileKey.count == 32, let aci = try? Aci.parseFrom(serviceIdString: serviceId) {
+            let key = try ProfileKey(contents: profileKey)
+            let version = String(decoding: try key.getProfileKeyVersion(userId: aci).serialize(), as: UTF8.self)
+            switch try await fetchV2(serviceId, profileKey: profileKey, accessKey: key.deriveAccessKey(), keyVersion: version) {
+            case .profile(let profile): return profile
+            case .useREST: break
+            case .withoutKey: return try await fetchREST(serviceId, profileKey: nil)
+            }
+        }
+        return try await fetchREST(serviceId, profileKey: profileKey)
+    }
+
+    func storedProfileKey(_ db: Database, serviceId: String) throws -> Data? {
+        if serviceId == self.account.aci {
+            // The stored one first: the phone may have changed it since we started.
+            return try Items.get(db, "profileKey", as: String.self).flatMap { Data(base64Encoded: $0) } ?? account.profileKey
+        }
+        guard let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE serviceId = ? AND type = 'private'", arguments: [serviceId])
+        else { return nil }
+        return (try MessageStore.jsonObject(json)["profileKey"] as? String).flatMap { Data(base64Encoded: $0) }
+    }
+
+    func fetchREST(_ serviceId: String, profileKey: Data?) async throws -> Profile {
         var path = "/v1/profile/\(serviceId)"
         var accessKey: Data? = nil
         if let profileKey, profileKey.count == 32, let aci = try? Aci.parseFrom(serviceIdString: serviceId) {
@@ -203,7 +228,8 @@ public final class ProfileService: Sendable {
             else { return nil }
             let id: String = row["id"]
             let json = try MessageStore.jsonObject(row["json"])
-            if let existing = json["profileAvatar"] as? [String: Any], existing["url"] as? String == url, existing["localKey"] != nil {
+            if let existing = json["profileAvatar"] as? [String: Any], let known = existing["url"] as? String,
+               ProfileAvatarURL.record(known).path == ProfileAvatarURL.record(url).path, existing["localKey"] != nil {
                 return (id, false)
             }
             let accepted = try ConversationState.isAccepted(db, conversationId: id, ourAci: ourAci, ignoreEmptyConvo: true)
@@ -218,7 +244,8 @@ public final class ProfileService: Sendable {
             return (id, inGroup)
         }
         guard let decision, decision.download else { return }
-        let (_, blob) = try await avatars.http.send("GET", avatars.cdn0.appendingPathComponent(url))
+        guard let source = avatarURL(url) else { throw ProfileError.invalidResponse("avatar URL") }
+        let (_, blob) = try await avatars.http.send("GET", source)
         guard blob.count <= Self.maxAvatarBytes else { throw ProfileError.invalidResponse("avatar too large") }
         let image = try SignalCrypto.aes256GCMDecrypt(key: profileKey, blob)
         let saved = try avatars.store.storeLocally(image)
@@ -232,6 +259,13 @@ public final class ProfileService: Sendable {
             return previous
         }
         if let old, old != saved.path { try? avatars.store.delete(old) }
+    }
+
+    /// `getAvatar`: a path is on CDN0; a whole URL is only followed to one of Signal's CDNs.
+    func avatarURL(_ stored: String) -> URL? {
+        guard stored.hasPrefix("https://") || stored.hasPrefix("http://") else { return cdnURLs[0]?.appendingPathComponent(stored) }
+        guard let url = URL(string: stored), avatarPrefixes.contains(where: { stored.hasPrefix($0) }) else { return nil }
+        return url
     }
 
     /// A member's ExpiringProfileKeyCredential (needed to add them to a group with a
@@ -311,9 +345,9 @@ public final class ProfileService: Sendable {
         }
         let full = p.givenName.map { [$0, p.familyName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
         try db.execute(sql: """
-            UPDATE conversations SET profileName = coalesce(?, profileName), profileFamilyName = ?, profileFullName = coalesce(?, profileFullName),
-              profileLastFetchedAt = ? WHERE id = ?
-            """, arguments: [p.givenName, p.familyName, full, now, conversationId])
+            UPDATE conversations SET profileName = coalesce(?, profileName), profileFamilyName = iif(? IS NULL, profileFamilyName, ?),
+              profileFullName = coalesce(?, profileFullName), profileLastFetchedAt = ? WHERE id = ?
+            """, arguments: [p.givenName, p.givenName, p.familyName, full, now, conversationId])
     }
 
     // MARK: crypto

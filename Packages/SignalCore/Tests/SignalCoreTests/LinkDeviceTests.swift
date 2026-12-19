@@ -13,10 +13,10 @@ import Testing
         let ready = server.ready
         let account = client.account
 
-        // Tools/build-mock-server.sh uses Signal Desktop 8.38's mock and its pinned
+        // Tools/build-mock-server.sh uses Signal Desktop 8.39's mock and its pinned
         // libsignal version, independently of Serein's native libsignal checkout.
         #expect(ready.mockServer.path.hasSuffix("/Tests/MockServer/.mock-server"))
-        #expect(ready.mockServer.version == "29.0.0" && ready.mockServer.libsignal == "0.108.8")
+        #expect(ready.mockServer.version == "30.0.0" && ready.mockServer.libsignal == "0.109.3")
 
         // Identity matches the primary's account.
         #expect(account.aci == ready.phone.aci.lowercased())

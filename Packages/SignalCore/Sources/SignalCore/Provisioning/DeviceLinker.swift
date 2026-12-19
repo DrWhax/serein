@@ -73,7 +73,7 @@ public final class DeviceLinker: Sendable {
         let pniIdentity = m.hasPniIdentityKeyPrivate && !m.pniIdentityKeyPrivate.isEmpty ? try Self.identity(privateKey: m.pniIdentityKeyPrivate) : nil
         let pni = Self.pni(from: m)
 
-        let password = Self.newPassword()
+        let password = DevicePasswords.generate()
         let aciReg = Self.registrationId()
         let pniReg = Self.registrationId()
         let aciKeys = KeyBundle.generate(identity: aciIdentity, oneTimeCount: options.oneTimePreKeyCount)
@@ -113,6 +113,8 @@ public final class DeviceLinker: Sendable {
         // Persist account and every private key before using the new credentials.
         try await database.pool.write { db in
             try account.save(db)
+            // `onRegistrationDone`: the first password change is a week from now.
+            try Items.set(db, PasswordRotation.changedAtKey, MessageStore.now())
             if m.hasEphemeralBackupKey, m.ephemeralBackupKey.count == 32 {
                 try Items.set(db, LinkAndSync.ephemeralKeyItem, m.ephemeralBackupKey.base64EncodedString())
             }
@@ -174,9 +176,6 @@ public final class DeviceLinker: Sendable {
         let privateKey = try PrivateKey(bytes)
         return IdentityKeyPair(publicKey: privateKey.publicKey, privateKey: privateKey)
     }
-
-    /// Upstream: 16 random bytes in base64 without the two padding characters.
-    static func newPassword() -> String { String(SignalCrypto.randomBytes(16).base64EncodedString().dropLast(2)) }
 }
 
 /// Freshly generated pre-keys for one identity.
