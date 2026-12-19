@@ -8,14 +8,12 @@ The fifth verification slice: SignalCore's `JobQueue` actor. It contains:
   handler runs outside the actor and returns when the environment says, however it says;
 - machine-checked proofs of shutdown's postcondition and of the other properties below, and an
   existence theorem constructing one terminating drain schedule;
-- a Swift test that runs the real `JobQueue` on a real database with handlers held at gates, and
-  mutants.
+- a Swift test that runs the real `JobQueue` on a real database with handlers held at gates.
 
 **The app is not formally verified.** The proofs are about the model.
 
 ```
 Tools/verify-queue.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-queue.sh
 SKIP_SWIFT=1 Tools/verify-queue.sh    # the Lean side only
 ```
 
@@ -72,9 +70,6 @@ returned or still waiting for a live loop) and compares: the loop's state, `want
 `draining`, the persisted jobs, the jobs finished, and how many `stopAndWait` calls returned; and that
 no two handlers ever ran at once. The conformance is for this settled schedule; the safety proofs cover any schedule.
 Traces: `traces/regressions.txt` (11) and 300 random traces of 16 events.
-
-Mutants (step 6): `start` ignores a pending drain; `stopAndWait` does not wait for the loop; the loop
-restarts after a stop; a cancelled handler's job is discarded; a permanent failure is retried.
 
 ## 5. Assumptions and limitations
 

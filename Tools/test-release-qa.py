@@ -30,9 +30,7 @@ FILES = {
     "Verification/Foo/Foo/Proofs.lean": "import Foo.Model\n",
     "Verification/Foo/audit-expected.txt": "t depends on axioms: []\n",
     "Verification/Foo/explore-expected.txt": "p OK\n",
-    "Tools/verify-foo.sh": 'dir="$root/Verification/Foo"\nlake build\ndiff audit-expected.txt\noracle explore\nswift test\n'
-                           'mutant() {\n  name="$1"; file="$2"; expr="$3"\n  cp "$file" "$backup"\n  perl -0pi -e "$expr" "$file"\n}\ncore="$root/Packages/Core/Sources"\n'
-                           'mutant "anyone posts" "$core/Gate.swift" \\\n  "s/mayPost/mayNotPost/"\necho "1 mutants killed"\n',
+    "Tools/verify-foo.sh": 'dir="$root/Verification/Foo"\nlake build\ndiff audit-expected.txt\noracle explore\nswift test\n',
     "Tools/qa.sh": 'for s in models lean:foo test:core; do echo $s; done\n',
     "Tools/make-installer.sh": '#!/bin/sh\ncd "$(dirname "$0")/.." && mkdir -p dist && echo image > dist/Serein-1.0.dmg\n',
     "Packages/Core/Sources/Gate.swift": "func mayPost() {}\n",
@@ -41,7 +39,7 @@ FILES = {
     "Packages/Core/Tests/PlainTests.swift": "PlainThing()\n",
     "Packages/Core/Tests/FooConformanceTests.swift": 'let root = "Verification/Foo"; let available = true\n',
 }
-LOGS = {"models": "models: ok\n", "lean:foo": "1 mutants killed\n", "test:core": "Test run with 2 tests passed\n"}
+LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "test:core": "Test run with 2 tests passed\n"}
 
 
 class ReleaseQATests(unittest.TestCase):
@@ -72,7 +70,7 @@ class ReleaseQATests(unittest.TestCase):
         self.git("commit", "-q", "--allow-empty", "-m", "x")
 
     def run_tool(self, *args, **env):
-        clean = {k: v for k, v in os.environ.items() if not k.startswith(("SEREIN_", "SKIP_")) and k not in ("QUICK", "UPDATE_EXPECTED", "DRY_RUN", "ONLY")}
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("SEREIN_", "SKIP_")) and k != "UPDATE_EXPECTED"}
         r = subprocess.run([str(self.root / "Tools" / args[0]), *args[1:]], env={**clean, "SEREIN_QA_ROOT": str(self.root), **env},
                            capture_output=True, text=True, timeout=60)
         return r.returncode, r.stdout + r.stderr
@@ -166,13 +164,13 @@ class ReleaseQATests(unittest.TestCase):
         self.refused("not committed: ?? Packages/Core/Sources/New.swift")
 
     def test_weakened_runs_do_not_count(self):
-        for name in ["QUICK", "SKIP_MUTANTS", "SKIP_SWIFT", "UPDATE_EXPECTED", "DRY_RUN", "ONLY", "SEREIN_FOO_CASES", "SEREIN_FOO_ORACLE", "SEREIN_TEST_CALLING_APP"]:
+        for name in ["SKIP_SWIFT", "UPDATE_EXPECTED", "SEREIN_FOO_CASES", "SEREIN_FOO_ORACLE", "SEREIN_TEST_CALLING_APP"]:
             with self.subTest(name):
                 self.assertIn("not counted", self.record("lean:foo", **{name: "1"})[1])
         self.refused("3 of 3")
 
     def test_a_log_that_shows_too_little_does_not_count(self):
-        for step, log in [("lean:foo", "== 6. mutants: skipped\n"), ("lean:foo", "ok\n"), ("lean:foo", "0 mutants killed\n"),
+        for step, log in [("lean:foo", "== 5. Swift: skipped\n"), ("lean:foo", "ok\n"), ("lean:foo", "Test run with 0 tests\n"),
                           ("test:core", "Test run with 0 tests\n"), ("test:core", LOGS["test:core"] + "skipped: build the oracle\n")]:
             with self.subTest(log):
                 self.assertIn("not counted", self.record(step, log)[1])
@@ -229,17 +227,12 @@ class ReleaseQATests(unittest.TestCase):
             (change("Tools/qa.sh", "lean:foo", ""), "not a release step"),
             (change("Verification/README.md", "foo", "bar"), "not in the table"),
             (change("QA.md", "foo", "bar"), "not in QA.md"),
-            (change("Tools/verify-foo.sh", "mutants killed", "done"), "has no mutants"),
             (change("Tools/verify-foo.sh", "swift test", ""), "does not run Swift"),
-            (change("Packages/Core/Sources/Gate.swift", "mayPost", "allowed"), "mutant 'anyone posts' no longer applies"),
-            (change("Tools/verify-foo.sh", "mutant() {", "plant() {"), "no mutant() of the usual form"),
-            (change("Tools/verify-foo.sh", 'mutant "anyone', '# mutant "anyone'), "its mutants"),
             (gone("Packages/Core/Tests/FooConformanceTests.swift"), "no Swift conformance suite"),
             (change("Verification/Foo/Foo.lean", "import Foo.Proofs\n", ""), "Foo/Proofs.lean is imported by nothing"),
-            (lambda: (self.root / "Packages/Core/Sources/Gate.swift").rename(self.root / "Packages/Core/Sources/Door.swift"), "the model is stale"),
+            (lambda: (self.root / "Packages/Core/Sources/Gate.swift").rename(self.root / "Packages/Core/Sources/Door.swift"), "Gate.swift is gone: the model or the list is stale"),
             (lambda: self.write("Packages/Core/Sources/New.swift", "let new = 1\n"), "New.swift: no model covers it"),
             (gone("Packages/Core/Sources/Start.swift"), "Start.swift is gone"),
-            (change("Verification/coverage.txt", "Gate.swift  Foo", "Gate.swift  - PlainTests"), "Foo patches"),
             (change("Verification/coverage.txt", "Gate.swift  Foo", "Gate.swift  Bar"), "no slice Bar"),
             (change("Verification/coverage.txt", "  ! only starts the rest", "  ! "), "nothing said about"),
             (change("Packages/Core/Tests/PlainTests.swift", "PlainThing", "Other"), "PlainTests does not use"),

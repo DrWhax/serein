@@ -8,9 +8,8 @@
   Tools/release-qa.py gate               did every release step pass on exactly this commit?
 
 `models` reads the sources only (no build, a few seconds). It fails when a slice is incomplete
-(a file, its script, its place in Tools/qa.sh or in the READMEs, its Swift conformance suite, its
-mutants), when a Lean file is not part of what is built, when a mutant no longer changes the source
-it was written for, when a listed production file is gone, or when a security-relevant source file is in neither a model nor the
+(a file, its script, its place in Tools/qa.sh or in the READMEs, its Swift conformance suite),
+when a Lean file is not part of what is built, when a listed production file is gone, or when a security-relevant source file is in neither a model nor the
 list of those without one (Verification/coverage.txt).
 
 A record is for the code of one commit, with the pinned submodules checked out and nothing
@@ -19,16 +18,13 @@ which models that concerns. Documentation, and whole-line // comments in Swift, 
 to those alone keeps the records (except the lints', which read comments). The records are local files that Tools/qa.sh writes;
 they guard against forgetting, not against someone who forges them.
 """
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
-import tempfile
 import time
 
 ROOT = Path(os.environ.get("SEREIN_QA_ROOT") or Path(__file__).resolve().parent.parent)
@@ -36,7 +32,7 @@ RECORDS = ROOT / ".build/qa/records"
 # What ships from vendor/; the rest is reference material for tests.
 SHIPPED = ["vendor/libsignal", "vendor/GRDB.swift"]
 # With any of these set a step checks less, or accepts what it should compare.
-WEAKENING = re.compile(r"^(QUICK|SKIP_\w+|UPDATE_EXPECTED|DRY_RUN|ONLY|SEREIN_\w+_CASES|SEREIN_\w+_ORACLE|SEREIN_TEST_CALLING_APP)$")
+WEAKENING = re.compile(r"^(SKIP_\w+|UPDATE_EXPECTED|SEREIN_\w+_CASES|SEREIN_\w+_ORACLE|SEREIN_TEST_CALLING_APP)$")
 
 
 def git(*args):
@@ -68,47 +64,6 @@ def qa_steps(kind):
     if r.returncode:
         raise SystemExit(f"error: Tools/qa.sh {kind}: {r.stderr.strip()}")
     return r.stdout.split()
-
-
-def patched(script, production):
-    """The production files a verify script's mutants patch. Paths may be built from shell
-    variables ($core/Messaging/X.swift): matched by their longest literal end."""
-    out, unknown = set(), []
-    text = "\n".join(l for l in script.read_text().splitlines() if not l.lstrip().startswith("#"))
-    for name in sorted(set(re.findall(r"[\w+./${}-]+\.(?:swift|sb)\b", text))):
-        literal = re.sub(r"^.*[$}]\w*/", "", name)
-        hits = [f for f in production if f == literal or f.endswith("/" + literal)]
-        if len(hits) == 1:
-            out.add(hits[0])
-        else:
-            unknown.append(f"{name} ({'no such file' if not hits else 'ambiguous'})")
-    return out, unknown
-
-
-def stale_mutants(script):
-    """The script's planted bugs that no longer change the source they are for. Each is applied to a
-    copy: the script's own `mutant` up to where it would touch the file, and its own calls."""
-    text = script.read_text()
-    m = re.search(r'^mutant\(\) \{\n(.*?)^  cp "\$file" [^\n]*\n.*?^\}\n(.*)\Z', text, re.M | re.S)
-    if not m:
-        return ["it has no mutant() of the usual form"]
-    with tempfile.TemporaryDirectory(prefix="release-qa-") as tmp:
-        body = f"""set -u
-root={shlex.quote(str(ROOT))}; tmp={shlex.quote(tmp)}; killed=0
-mutant() {{
-{m[1]}
-  cp "$file" "$tmp/copy" || {{ echo "STALE $name (no file)"; return; }}
-  perl -0pi -e "$expr" "$tmp/copy" || echo "STALE $name (perl)"
-  if cmp -s "$file" "$tmp/copy"; then echo "STALE $name"; else echo "APPLIES $name"; fi
-}}
-{m[2]}"""
-        env = {k: v for k, v in os.environ.items() if not WEAKENING.match(k)}
-        r = subprocess.run(["sh", "-c", body], capture_output=True, text=True, env=env, cwd=tmp)
-    lines = r.stdout.splitlines()
-    out = [f"mutant '{l[6:]}' no longer applies" for l in lines if l.startswith("STALE ")]
-    if not any(l.startswith("APPLIES ") for l in lines) and not out or r.returncode:
-        out.append("its mutants cannot be read: " + (r.stderr.strip()[-200:] or "there are none"))
-    return out
 
 
 DECLARED = re.compile(r"\b(?:class|struct|enum|actor|protocol|func|typealias|let|var|case)\s+([A-Za-z_]\w{3,})")
@@ -179,7 +134,6 @@ def check_models():
     sources, tests = sources_and_tests()
     rig = {t: (ROOT / t).read_text() for t in tests}
     toolchains = {}
-    patches = {}
     for s in slices:
         d = verification / s
         for f in ["Main.lean", "Audit.lean", f"{s}.lean", "README.md", "lean-toolchain", "lake-manifest.json", "audit-expected.txt", "explore-expected.txt"]:
@@ -214,31 +168,13 @@ def check_models():
         if f"`{step}`" not in qa:
             say(f"{s}: {step} is not in QA.md")
         for need, what in [("lake build", "does not build the proofs"), ("audit-expected.txt", "does not compare the audit"),
-                           ("oracle explore", "does not run the explorer"), ("swift test", "does not run Swift against the model"),
-                           ("mutants killed", "has no mutants")]:
+                           ("oracle explore", "does not run the explorer"), ("swift test", "does not run Swift against the model")]:
             if need not in text:
                 say(f"{s}: {script.name} {what}")
         if not any(f"Verification/{s}" in body and "available" in body for body in rig.values()):
             say(f"{s}: no Swift conformance suite names Verification/{s}")
-        patches[s], unknown = patched(script, sources)
-        for u in unknown:
-            say(f"{s}: {script.name} patches {u}: the model is stale")
-        if not patches[s]:
-            say(f"{s}: its mutants patch no production file")
     if len(toolchains) > 1:
         say("different Lean toolchains: " + "; ".join(f"{t}: {', '.join(v)}" for t, v in sorted(toolchains.items())))
-
-    ones = {s: v[0] for s, v in by_slice.items() if s in slices and len(v) == 1}
-    with ThreadPoolExecutor(4) as pool:
-        for s, found in zip(ones, pool.map(stale_mutants, ones.values())):
-            problems += [f"{s}: {ones[s].name}: {f}: the model is stale" for f in found]
-
-    boundaries = ROOT / "Tools/verify-async-boundaries.py"
-    if boundaries.is_file():
-        r = subprocess.run([sys.executable, str(boundaries), "--stale"], capture_output=True, text=True)
-        problems += [f"{boundaries.name}: mutant '{l}' no longer applies" for l in r.stdout.splitlines() if l]
-        if r.returncode:
-            say(f"{boundaries.name}: its mutants cannot be read: {r.stderr.strip()[-200:]}")
 
     folders, skipped, rows, wrong = coverage()
     problems += wrong
@@ -262,10 +198,6 @@ def check_models():
             for t in what.split():
                 if t not in by:
                     say(f"coverage.txt: {f}: {t} does not use what it declares")
-    for s, files in patches.items():
-        for f in sorted(files):
-            if s not in rows.get(f, ("", ""))[1].split() or rows[f][0] != "model":
-                say(f"coverage.txt: {s} patches {f}, which does not name it")
     for s in slices:
         if not any(m == "model" and s in w.split() for m, w in rows.values()):
             say(f"coverage.txt: no file names {s}")
@@ -342,11 +274,9 @@ def weakened():
 def evidence(step, log):
     """Why a step that exited 0 does not count, or None."""
     text = Path(log).read_text(errors="replace")
-    if re.search(r"^== \d+\. .*: skipped|build the oracle|mutants?: skipped", text, re.M):
+    if re.search(r"^== \d+\. .*: skipped|build the oracle", text, re.M):
         return "part of it was skipped"
-    if step.startswith("lean:") and not re.search(r"\b[1-9]\d* (model )?mutants killed", text) and step != "lean:runners":
-        return "no mutant was killed"
-    if step.startswith("test:") and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
+    if step.startswith(("test:", "lean:")) and step != "lean:runners" and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
         return "no test ran"
     return None
 

@@ -3,8 +3,7 @@
 The ninth verification slice: what an attachment's bytes must pass before anything decodes,
 displays or exports them. It contains a Lean 4 model of decryption (`AttachmentCipher.decrypt`)
 and of the download pipeline (`AttachmentDownloadManager`, `AttachmentStore`, the response bound
-of `HTTPClient`), machine-checked proofs, Swift tests comparing production with the model, and
-mutants.
+of `HTTPClient`), machine-checked proofs, and Swift tests comparing production with the model.
 
 **The app is not formally verified.** The proofs are about the model. **The cryptographic
 primitives are assumed to meet their contracts**: HMAC-SHA256 is unforgeable without the key,
@@ -12,7 +11,6 @@ SHA-256 is collision resistant, and AES-256-CBC and the incremental MAC do what 
 
 ```
 Tools/verify-attachments.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-attachments.sh
 SKIP_SWIFT=1 Tools/verify-attachments.sh    # the Lean side only
 ```
 
@@ -110,15 +108,7 @@ bytes already passed the authentication model; composition with Swift is tested,
 
 `BoundaryReviewRegressionTests` covers overlapping requeues and shutdown, duplicate references
 with distinct metadata, and references sharing a signature but requiring different plaintext
-trimming. Completion cannot change a replacement's lease. These regression tests are also run by
-`Tools/verify-async-boundaries.py` with targeted mutants.
-
-Mutants (step 6), each of which must fail step 5:
-- decryption: no MAC check; no digest check; empty digest accepted; no plaintext-hash check; no
-  incremental-MAC check; huge chunk sizes trapping; no shape check; padding not trimmed;
-- the download: the incoming limit ignored; the response unbounded; pointers without digest or
-  hash accepted; unverified blobs stored as received;
-- the transfer: not stopped at the limit; streamed responses skipping pinning.
+trimming. Completion cannot change a replacement's lease.
 
 ## 5. Assumptions and limitations
 

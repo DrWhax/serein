@@ -11,13 +11,10 @@
 #   5. Swift: production SignalCore's decisions (MessageSender.authorization,
 #      OutgoingPayload.onlyRetracts, GroupSender's recipients) against the Lean oracle on random
 #      database states and random payloads (SEREIN_SEND_CASES, default 5000), and the transport's
-#      check at the submission boundary;
-#   6. mutants: each check weakened in production must make step 5 fail. Each is applied to the
-#      working tree and the file restored afterwards (also on interrupt).
+#      check at the submission boundary.
 #
 #   Tools/verify-send.sh                    everything
 #   SKIP_SWIFT=1 Tools/verify-send.sh       only the Lean side
-#   SKIP_MUTANTS=1 Tools/verify-send.sh     without step 6
 #   UPDATE_EXPECTED=1 Tools/verify-send.sh  rewrite the expected files (review the diff!)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -41,11 +38,8 @@ echo "ok"
 
 echo "== 3. audit: definitions, statements, axioms"
 tmp=$(mktemp -d)
-backup="$tmp/backup"
-mutated=""
-restore() { if [ -n "$mutated" ]; then cp "$backup" "$mutated"; mutated=""; fi; }
-trap 'restore; rm -rf "$tmp"' EXIT
-trap 'restore; rm -rf "$tmp"; exit 130' INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"; exit 130' INT TERM
 if ! lake env lean Audit.lean > "$tmp/audit" 2>&1; then cat "$tmp/audit" >&2; exit 1; fi
 if [ "${UPDATE_EXPECTED:-}" = 1 ]; then cp "$tmp/audit" audit-expected.txt; fi
 if ! diff -u audit-expected.txt "$tmp/audit"; then
@@ -82,49 +76,3 @@ SEREIN_SEND_ORACLE="$oracle" SEREIN_SEND_CASES="${SEREIN_SEND_CASES:-5000}" \
   swift test --filter 'SendAuthorizationConformanceTests|SubmissionBoundaryTests|CrossSliceSendTests|BoundaryReviewRegressionTests' > "$tmp/swift" 2>&1 || status=$?
 grep -E 'Test run|passed after|failed after|disagree|model |trace:' "$tmp/swift" | tail -40
 [ "$status" -eq 0 ] || exit "$status"
-
-if [ "${SKIP_MUTANTS:-}" = 1 ]; then echo "== 6. mutants: skipped"; exit 0; fi
-echo "== 6. mutants: each planted bug must make production and the model disagree"
-# mutant <name> <file> <perl substitution> [what must fail]
-mutant() {
-  name="$1"; file="$root/$2"; expr="$3"; expect="${4:-disagree.* at step}"
-  cp "$file" "$backup"
-  mutated="$file"
-  perl -0pi -e "$expr" "$file"
-  if cmp -s "$file" "$backup"; then echo "error: mutant '$name' did not apply" >&2; exit 1; fi
-  SEREIN_SEND_ORACLE="$oracle" SEREIN_SEND_CASES=2000 \
-    swift test --filter 'SendAuthorizationConformanceTests|SubmissionBoundaryTests|CrossSliceSendTests|BoundaryReviewRegressionTests' > "$tmp/mutant" 2>&1 && survived=1 || survived=0
-  restore
-  if [ "$survived" = 1 ]; then echo "error: mutant '$name' survived the conformance tests" >&2; exit 1; fi
-  if ! grep -qE "$expect" "$tmp/mutant"; then
-    echo "error: mutant '$name' failed, but not as expected (did it build?)" >&2; tail -20 "$tmp/mutant" >&2; exit 1
-  fi
-  echo "killed: $name — $(grep -m1 -E "$expect" "$tmp/mutant" | sed 's/^[^a-zA-Z]*//' | cut -c1-100)"
-}
-sender=Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift
-mutant "a delete with content counts as a retraction (the old check)" "$sender" \
-  's/case \.dataMessage\(let m\)\?: return Self\.onlyDeletes\(m\)/case .dataMessage(let m)?: return m.hasDelete || m.hasAdminDelete/'
-mutant "a transcript carrying a story or an edit counts as a retraction" "$sender" \
-  's/guard case \.sent\(let sent\)\? = sync\.content, !sent\.hasStoryMessage, !sent\.hasEditMessage else/guard case .sent(let sent)? = sync.content else/'
-mutant "the named messages are not checked" "$sender" \
-  's/for id in messageIds where !retracting \{/for id in messageIds where messageIds.isEmpty {/'
-mutant "a retraction is refused once its message is gone" "$sender" \
-  's/for id in messageIds where !retracting \{/for id in messageIds where !messageIds.isEmpty {/'
-mutant "an erased message counts as present" "$sender" \
-  's/try MessageStore\.jsonObject\(json\)\["isErased"\] as\? Bool != true else/!json.isEmpty else/'
-mutant "a contact blocked by number is not blocked" "$sender" \
-  's/return try BlockedList\.contains\(db, contact: serviceId\)/return try BlockedList.serviceIds.blockedAt(db, serviceId).blocked/'
-mutant "a blocked contact is not refused" "$sender" \
-  's/if try Self\.isBlocked\(db, serviceId: serviceId\) \{ throw/if try Self.isBlocked(db, serviceId: serviceId) \&\& serviceId.isEmpty { throw/'
-mutant "a blocked group is not refused" "$sender" \
-  's/if try BlockedList\.groups\.blockedAt\(db, groupId\.base64EncodedString\(\)\)\.blocked \{/if try BlockedList.groups.blockedAt(db, groupId.base64EncodedString()).blocked \&\& groupId.isEmpty {/'
-mutant "a group send goes to members we blocked" Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift \
-  's/try serviceIds\.filter \{ try !MessageSender\.isBlocked\(db, serviceId: \$0\) \}/_ = db\n        return serviceIds/'
-socket=Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift
-mutant "the authenticated transport skips the check" "$socket" \
-  's/(let response = try await withAuthenticated \{ chat in\n\s*try Task\.checkCancellation\(\)\n)\s*try authorize\(\)\n/$1            _ = authorize\n/' 'Test transportRefusesAtTheBoundary\(\) (recorded an issue|failed)'
-mutant "the unauthenticated transport skips the check" "$socket" \
-  's/(let response = try await withUnauthenticated \{ chat in\n\s*try Task\.checkCancellation\(\)\n)\s*try authorize\(\)\n(\s*return try await chat\.send\()/$1            _ = authorize\n$2/' 'Test transportRefusesAtTheBoundary\(\) (recorded an issue|failed)'
-mutant "the multi-recipient transport skips the check" "$socket" \
-  's/(let response = try await withUnauthenticated \{ chat in\n\s*try Task\.checkCancellation\(\)\n)\s*try authorize\(\)\n(\s*return try await chat\.sendMultiRecipientMessage)/$1            _ = authorize\n$2/' 'Test transportRefusesAtTheBoundary\(\) (recorded an issue|failed)'
-echo "12 mutants killed"

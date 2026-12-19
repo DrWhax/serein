@@ -5,13 +5,12 @@ while the permissions it depends on change. Contacts and groups are blocked and 
 join and leave groups, administrators change, stories are turned off, message requests are
 accepted. The envelope may be cached, waiting for its group, put off after a failed refresh, or
 tried again after a restart when that happens. It contains a Lean 4 model of `MessageReceiver`,
-machine-checked proofs, Swift tests that compare production with the model, and mutants.
+machine-checked proofs, and Swift tests that compare production with the model.
 
 **The app is not formally verified.** The proofs are about the model.
 
 ```
 Tools/verify-receive.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-receive.sh
 SKIP_SWIFT=1 Tools/verify-receive.sh    # the Lean side only
 ```
 
@@ -87,10 +86,6 @@ Upstream (Signal-Desktop) is the reference.
 
 `ReceivePermissionTests`: the permission changes as the app makes them (a block, an unblock, a
 Blocked sync), the group contexts without a key, and the quotes.
-
-30 mutants (step 6), each of which must fail step 5: every check in the table removed or weakened,
-blocks read once, envelopes kept, dropped, reordered or processed too early, and the changes of §3
-undone.
 
 ## 5. Assumptions and limitations
 

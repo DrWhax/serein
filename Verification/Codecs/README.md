@@ -3,7 +3,7 @@
 The tenth verification slice, and the first in SignalCodecs: the parts every decoder is built on.
 It contains a Lean 4 model of `ByteCursor`, the grammar combinators, the MP4/HEIF box walker and
 the MSB-first bit reader, machine-checked proofs of bounds and budget preservation, Swift tests
-comparing production with the model, and mutants. It also models the one decoder that does not
+comparing production with the model. It also models the one decoder that does not
 use the grammar combinators, so their budget proof does not cover it: the TIFF decoder's
 directory, raster and strips (`ImageTIFF`, reached only by `convertTIFF`, a pasted bitmap's
 conversion to PNG).
@@ -13,7 +13,6 @@ behaves like them is tested.
 
 ```
 Tools/verify-codecs.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-codecs.sh
 SKIP_SWIFT=1 Tools/verify-codecs.sh    # the Lean side only
 ```
 
@@ -80,26 +79,6 @@ behaviour is unchanged.
   (byte order, raster, every strip's offset and size) and the pixels (their count and a hash),
   or the failure's offset and kind, are compared. About one in six is accepted.
 
-Mutants (step 6), each of which must fail step 5:
-- the cursor: reads checked against the storage instead of the region; negative lengths accepted;
-  `u16le` read big-endian; `u64be` halves swapped; literals never mismatching; `rest` not moving
-  the cursor;
-- the combinators: regions not consumed completely; length limits ignored; length-prefixed bodies
-  reading past their length; repeat counts and repeat-to-end limits ignored; rules that consume
-  nothing accepted; choices reporting the nearest failure;
-- the box walker: boxes smaller than their header; size 0 inside a container; `uuid` not
-  skipped; the truncated `mdat` not counted (C1 undone); the box budget unchecked;
-- the bit reader: the fail policy filling zeros; zero fill one bit short; alignment dropping a
-  byte too many;
-- the TIFF decoder: a repeated tag, a field of another type or with no values accepted; the next
-  directory's offset not required; a field's value count not checked; the input's size or the
-  dimensions not checked against the limits; compressed strips, mixed bit depths, signed samples
-  or a fourth kind of extra sample accepted; zero rows per strip accepted; the strip count rounded
-  down; a strip's byte count not checked; the last strip required to be whole; 16-bit samples
-  keeping their low byte; white-is-zero not inverted; associated alpha not divided out.
-
-All 39 are killed.
-
 ## 5. Assumptions and limitations
 
 - Only these components and the TIFF layout are modelled. The decoders built on them (PNG, JPEG,
@@ -107,8 +86,8 @@ All 39 are killed.
   modelled. Their own arithmetic (sample tables, pixel budgets in `DecodeLimits`, entropy
   decoding) is tested elsewhere (the codec tests and the differential tests), not here.
 - TIFF: the theorems are about the model. That production follows it (accepts and refuses the
-  same bitmaps, at the same offsets, with the same strips and pixels) is tested by `randomTIFFs`
-  and its mutants. That production allocates only what the model accounts for (the directory's
+  same bitmaps, at the same offsets, with the same strips and pixels) is tested by `randomTIFFs`.
+  That production allocates only what the model accounts for (the directory's
   dictionary of at most fifteen tags; `values` arrays, made only after their count matches; the
   strips; then the output) is read from the code, not tested. The pixel conversion (16-bit
   samples, white-is-zero, dividing out alpha) is compared with the model, not proved correct

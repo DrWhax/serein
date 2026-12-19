@@ -9,15 +9,13 @@ The second verification slice: what changes trust in a contact's identity key. I
   (`StorageRecords.mergeContact`, identity part), and of the Verified syncs they queue;
 - machine-checked proofs of the properties below, for every peer and every reachable state;
 - a Swift test that drives the **production** SignalCore APIs on a real (temporary, encrypted)
-  GRDB database and compares them with the model after every step, and mutants that must be
-  caught.
+  GRDB database and compares them with the model after every step.
 
 **The app is not formally verified.** The proofs are about the model. That production behaves
 like the model is tested on many traces, not proved.
 
 ```
-Tools/verify-identity.sh                 # everything (about 20 minutes: step 6 rebuilds per mutant)
-SKIP_MUTANTS=1 Tools/verify-identity.sh  # a few minutes
+Tools/verify-identity.sh                 # everything
 SKIP_SWIFT=1 Tools/verify-identity.sh    # the Lean side only
 ```
 
@@ -25,7 +23,7 @@ The script checks, in order: no escape hatches (`sorry`, `axiom`, `native_decide
 build` (the kernel checks every proof); the audit (`Audit.lean` against `audit-expected.txt`:
 the property definitions, every definition the theorem statements depend on with a hash, the
 statements, and only `propext`, `Classical.choice`, `Quot.sound` as axioms); the explorer's
-verdicts; the Swift conformance tests; the mutants.
+verdicts; the Swift conformance tests.
 
 ## 1. What is modelled
 
@@ -67,8 +65,7 @@ list (so for every peer). Statements are in `audit-expected.txt`.
 **Validation and mutation are one transaction.** In the model `approve` and `setVer` are one
 step by construction; `staleNoChange` and `targets` together say its effect is all or nothing,
 judged on the state before any change. That production's transaction is atomic is tested: the
-`race` event starts the commit while a key change holds the writer, and the "validates outside
-its transaction" mutant must be caught.
+`race` event starts the commit while a key change holds the writer.
 
 ## 3. Production change made for this slice
 
@@ -94,19 +91,6 @@ both sides print the account, each peer's row (key, first use, recent, state, ap
 key-change and verified-change notices (ours and from storage), the held and pending reviews,
 the queued and sent syncs, and the result of the user action. Traces: `traces/regressions.txt`
 (22), and 2,000 random traces of 40 events.
-
-Mutants (step 6), each of which must make a trace disagree:
-
-| Mutant |
-|---|
-| The review's peer key is not checked. |
-| Our account's identity key is not checked. |
-| Our ACI is not checked. |
-| Approval validates in a read before its write transaction (a split transaction). |
-| Verification is not validated. |
-| The sync job looks its key up again when it runs. |
-| The storage merge ignores the key match. |
-| A new key keeps the old key's approval. |
 
 ### Async review and send boundary
 

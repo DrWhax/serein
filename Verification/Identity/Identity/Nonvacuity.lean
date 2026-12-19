@@ -7,6 +7,6 @@ example : (candidate reviewed (.verify 0 true)).jobs = [⟨0, 7, true⟩] := by 
 private def verified : S := step reviewed (.verify 0 true)
 example : (candidate verified (.sync 0)).sent = [⟨0, 7, true⟩] := by decide
 -- This safety predicate alone accepts a missing successful action. The positive assertions
--- above are intentionally independent and must fail for that mutant.
+-- above are intentionally independent and must fail for a model that does nothing.
 example : targets [0] reviewed (.verify 0 true) reviewed = true := by decide
 end Identity.Nonvacuity

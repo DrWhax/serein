@@ -17,8 +17,7 @@ the five production defects the model found (D1–D5) and how each was fixed. Se
 hold now only by test and exploration, not by proof (§6).
 
 ```
-Tools/verify-calls.sh                 # everything (about 15 minutes: step 6 rebuilds for each mutant)
-SKIP_MUTANTS=1 Tools/verify-calls.sh  # about a minute once built
+Tools/verify-calls.sh                 # everything
 SKIP_SWIFT=1 Tools/verify-calls.sh    # the Lean side only
 ```
 
@@ -33,10 +32,6 @@ The script runs these checks:
    when it still builds. It accepts only `propext`, `Classical.choice` and `Quot.sound` as axioms.
 4. The random explorer (fixed seed), under four schedules, diffed per property and schedule.
 5. The Swift conformance tests, and regression tests for D1–D5.
-6. Mutants: ten bugs planted in production one at a time (two callbacks wired to the wrong
-   token, a dropped start check, a dropped output gate, and each of the D1–D5 fixes undone).
-   Each must make step 5 report a disagreement with the model. The file is restored afterwards,
-   also on interrupt.
 
 The toolchain is pinned in `lean-toolchain` (`leanprover/lean4:v4.35.0`). The project uses only
 Lean core: no Mathlib and no other dependencies.
@@ -165,8 +160,7 @@ On D2, upstream's reducer keys `CALL_STATE_CHANGE_FULFILLED` by conversation as 
 now stricter than Signal-Desktop there.
 
 `App/SignalSafe/Tests/SignalSafeTests/CallCaptureDefectRegressions.swift` asserts the fixed
-behaviour in production (10 tests), through the same rig. Each fix is also undone as a mutant in
-step 6, and each must be caught by the conformance tests.
+behaviour in production (10 tests), through the same rig.
 
 A remaining, non-security wart: if the main actor runs a call's `ended` before its `incoming`
 (not FIFO), the ring shows for a call that has ended. Accepting it shows a call screen that never
@@ -200,21 +194,6 @@ gave the capture (with the token it captured), which spawns the hop through `Mai
 errors go the same way, through `ScreenStreamOutput.stopped`. Camera frames go to the closure
 production gave the camera device. The rig never calls `screenFrame`, `screenShareStopped` or
 `cameraFrame` itself.
-
-**Mutation check.** Step 6 plants each of these in production and requires a disagreement:
-
-| Mutant | Killed by |
-|---|---|
-| The frame callback reads the current token instead of the one it captured. | `late-frame-of-replaced-share` |
-| The stop callback reads the current token instead of the one it captured. | `old-stream-error` |
-| The pick's task does not check `isCurrentScreenShare` when it starts. | `hangup-before-present-task-starts` |
-| `ScreenStreamOutput` passes frames after `stop()`. | `replace-share` |
-| D1 undone: the service keeps the video setup started it with. | `video-off-during-setup` |
-| D2 undone: state events matched by conversation. | a random trace (the first failure reported) |
-| D3 undone: accepting keeps the call on screen. | a random trace (the first failure reported) |
-| D4 undone: a second share leaves the first running. | `replace-share-while-loading` |
-| D5 undone: the setup task skips its start check. | `close-before-setup-task-starts` |
-| D5 undone: the sources task skips its start check. | `hangup-before-sources-task-starts` |
 
 After every event the rig prints the observation the oracle prints for that step: 21 fields of
 session, reconciler, capture, stream (with the output's gate), service and job-queue state, plus
@@ -371,4 +350,4 @@ Results at the time of writing:
   kernel, using only the standard axioms.
 - Explorer: all 80 verdicts hold (20 properties, four schedules); none is falsified.
 - Swift: 8,000 random traces plus 36 regression traces agree with the model at every step.
-  10 regression tests confirm the D1–D5 fixes in production. 10 of 10 mutants are killed.
+  10 regression tests confirm the D1–D5 fixes in production.

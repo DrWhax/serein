@@ -2,7 +2,7 @@
 
 The twelfth verification slice: the cryptographic constructions SignalCore puts together itself
 around the primitives. It contains a Lean 4 model of four parts, machine-checked proofs, Swift
-tests comparing production with the model, and mutants:
+tests comparing production with the model:
 
 1. **Transport padding** around every message (`MessageSender.pad`, `MessageReceiver.unpad`).
 2. **Key separation**: every key, MAC and identifier SignalCore derives, with the exact HMAC or
@@ -23,7 +23,6 @@ Desktop's own code by `Tools/crypto-vectors/check.sh`.
 
 ```
 Tools/verify-crypto.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-crypto.sh
 SKIP_SWIFT=1 Tools/verify-crypto.sh    # the Lean side only
 ```
 
@@ -114,25 +113,7 @@ answers with the oracle's:
 ignores the rest, and X25519 ignores the top bit. A key changed only there gives the same secret,
 so production rightly accepts it; the rig treats it as the same key.
 
-## 4. Mutants
-
-Each must make the conformance tests fail: 24 bugs planted in production.
-
-- **Transport padding:** a 64-byte block; no room for the extra byte; a zero terminator; any
-  non-zero terminator accepted; input without a terminator handed back (upstream's behaviour);
-  the terminator kept.
-- **Key separation:** manifest keys from the last three digits; legacy item keys from 8 bytes of
-  the id; record-IKM item keys without the id; an empty IKM used as one; another sticker salt;
-  call link room ids from the whole root key; the provisioning MAC under the AES half; device
-  names checked with the cipher key.
-- **Profile padding:** the last length that fits; no NUL between the name's parts; nonce and tag
-  alone accepted.
-- **Encrypted formats:** the manifest's own version not checked; the current manifest accepted
-  again; unrequested records accepted; a sticker decrypted before its MAC; a provisioning
-  envelope decrypted before its MAC; the provisioning version not checked; a device name's
-  synthetic IV not checked.
-
-## 5. Production changes made for this slice
+## 4. Production changes made for this slice
 
 None to behaviour. `StorageService.verifyManifest` (decryption, the manifest's own version, no
 rollback) and `StorageService.requestedOnly` (the unrequested-record check) were moved out of
@@ -140,7 +121,7 @@ rollback) and `StorageService.requestedOnly` (the unrequested-record check) were
 Reading the code against upstream found no bugs: the checks are already in upstream's order, MACs
 come before decryption, and rollback is refused.
 
-## 6. Not covered
+## 5. Not covered
 
 - The primitives, and the Signal protocol itself (X3DH/PQXDH, the ratchets, sealed sender,
   sender keys, zkgroup), are libsignal's.

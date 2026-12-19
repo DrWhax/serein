@@ -5,13 +5,12 @@ edit, a reaction, a poll vote or termination, a pin or unpin — may do to a sto
 arrives before its target, late, out of order or more than once. It contains a Lean 4 model of
 `MessageModifiers` (target lookup, every decision, the waiting list and its application when a
 message or a revision arrives), machine-checked proofs, Swift tests comparing production with the
-model on a real database, and mutants.
+model on a real database.
 
 **The app is not formally verified.** The proofs are about the model.
 
 ```
 Tools/verify-modifiers.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-modifiers.sh
 SKIP_SWIFT=1 Tools/verify-modifiers.sh    # the Lean side only
 ```
 
@@ -112,19 +111,6 @@ Upstream (Signal-Desktop) is the reference. The changes marked *stricter* go bey
   terminated. So is the waiting list. Each message must show exactly the body of the revision it
   reports.
 - **`randomKept`**: 3,000 waiting lists (ages, senders, limits) against `kept`.
-
-Mutants (step 6), each of which must fail step 5:
-- conversation and edit checks: any conversation for modifiers or for edits; deleted, view-once
-  or voice messages editable; older edits overwriting; first edits not compared with the
-  original; waiting edits for a revision not applied; blocked-group edits accepted;
-- author and admin checks: deletes needing no author; admin deletes needing no administrator;
-- sent-to and block checks: reactions or votes on our message from someone it was not sent to;
-  votes in a blocked conversation;
-- pins: unpins validated as before; the old attribute rule; a non-member pinning;
-- the waiting list: oldest-first eviction; old entries not dropped; duplicates stored again;
-- changing permissions: blocks read once; membership not asked when a modifier is applied.
-
-All 22 are killed.
 
 ## 5. Assumptions and limitations
 

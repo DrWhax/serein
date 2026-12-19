@@ -8,6 +8,6 @@ example : (candidate initial (.playVideo 0 7)).out = [("video", 0, 7)] := by dec
 example : (candidate (step initial (.decode 0 7)) (.decoded 0)).u.cache = [7] := by decide
 example : (candidate (step initial (.openSave 0 7)) .confirmSave).out = [("export", 0, 7)] := by decide
 -- This safety predicate alone accepts a missing successful action. The positive assertions
--- above are intentionally independent and must fail for that mutant.
+-- above are intentionally independent and must fail for a model that does nothing.
 example : handedOutPermitted initial (.playAudio 0 7) initial = true := by decide
 end Media.Nonvacuity

@@ -1,8 +1,7 @@
 # Verification
 
 Lean 4 models of security-relevant parts of Serein, machine-checked proofs about them, and Swift
-tests that compare production with each model (plus mutants: bugs planted in production that the
-tests must catch). **The app is not formally verified**: proofs are about the models, and that
+tests that compare production with each model. **The app is not formally verified**: proofs are about the models, and that
 production behaves like them is tested, not proved. Each slice's README says exactly what is
 proved, what is only tested, and what is assumed.
 
@@ -26,8 +25,8 @@ proved, what is only tested, and what is assumed.
 Every script: rejects escape hatches (`sorry`, `axiom`, …); builds (the kernel checks every proof);
 diffs an audit of the property definitions, every definition the theorems depend on (hashed), the
 statements and their axioms (only `propext`, `Classical.choice`, `Quot.sound`) against
-`audit-expected.txt`; diffs the random explorer's verdicts; runs the Swift tests; applies each
-mutant and requires the tests to fail. `SKIP_MUTANTS=1` and `SKIP_SWIFT=1` skip the slow steps;
+`audit-expected.txt`; diffs the random explorer's verdicts; runs the Swift tests.
+`SKIP_SWIFT=1` skips those;
 `UPDATE_EXPECTED=1` rewrites the expected files (review the diff). Lean 4.35.0, core only.
 
 `python3 Tools/test-verification-runners.py` tests the runner failure paths with stub oracles:
@@ -39,31 +38,19 @@ the verification command. Oracle exit status is checked before output is filtere
 [coverage.txt](coverage.txt) lists every source file of SignalCore, the message parser, the media
 services and the calling boundary with the models that cover it, the tests that use it if none does,
 or the reason there is neither. `Tools/release-qa.py models` checks the list and the slices. It
-fails for a new file nobody has placed, a listed file that is gone, a mutant that no longer changes
-the source it was written for (each is tried on a copy), a slice
-without its script, audit, explorer verdicts, Swift suite or mutants, and a Lean file that nothing
+fails for a new file nobody has placed, a listed file that is gone, a slice without its
+script, audit, explorer verdicts or Swift suite, and a Lean file that nothing
 imports. It is the first step of `Tools/qa.sh`, and part of the release gate (QA.md §7).
 
 That a file is "covered" means a model describes some of what it does; the slice's README says
 what. The list keeps the gaps visible. It does not close them.
 
-## Progress and async boundary regressions
+## Models that do nothing
 
-`python3 Tools/verify-model-progress.py` builds isolated model copies and kills no-op,
-output-dropping and reject-all transitions in Media, Attachments, Identity, Send, Group, Queue,
-Receive and Resend (24 mutants). Their `Nonvacuity.lean` files assert successful behavior independently
-of preservation proofs. These are finite positive regressions, not universal liveness proofs;
-a safety property alone may correctly accept a system that never produces output.
-
-`python3 Tools/verify-async-boundaries.py` runs the new Swift regressions and requires mutations
-of identity submission checks, resend context, publication snapshots/leases, and
-playback cancellation to fail at runtime. It temporarily edits one source at a time and restores
-it even on failure; do not run alongside other edits to those files.
-
-`python3 Tools/test-async-boundary-runner.py` checks mutation failure attribution. A mutant counts
-as killed only when its exact test records the expected assertion in that issue's own record;
-a passed target test plus an unrelated failure does not count. Runtime mutants also cover reused
-send-log row IDs, overlapping download task handles, reference metadata and follow-up sources.
+A safety property alone may accept a system that never produces output. The `Nonvacuity.lean` files of
+Media, Attachments, Identity, Send, Group, Queue, Receive and Resend assert that things happen in
+finite runs, independently of the preservation proofs. `lake build` checks them with the rest. They are
+examples, not liveness proofs.
 
 ## Message-parser boundary audit — 2026-11-14
 

@@ -1,6 +1,5 @@
 # Which model covers each security-relevant source file. Tools/release-qa.py checks it: every
-# file in the folders below is listed, every file a slice's mutants patch names that slice, and
-# nothing listed is gone. A new file fails the check until someone decides what covers it.
+# file in the folders below is listed, every slice is named, and nothing listed is gone. A new file fails the check until someone decides what covers it.
 #
 #   <file>  <Slice> …       modelled, in part or whole: the slice's README says what of it
 #   <file>  - <TestFile> …  not modelled; test files that use what it declares

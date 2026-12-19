@@ -3,8 +3,7 @@ import Receive.Props
 /-! # Successful behaviour, checked by the kernel
 
 The safety theorems alone would accept a receiver that lets nothing in. These are finite runs in
-which things must happen (`Tools/verify-model-progress.py` breaks `candidate` in three ways and
-requires them to fail). -/
+which things must happen. -/
 
 namespace Receive.Nonvacuity
 

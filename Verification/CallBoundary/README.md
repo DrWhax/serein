@@ -14,14 +14,12 @@ The slice has three parts:
   RingRTC's handling of the service's events (`RingRTC.swift`, `RingRTC+Events.swift`, `Call`,
   `GroupCall`), with machine-checked proofs;
 - a Swift rig that runs the production Swift `RingRTC` API, over production `RemoteCallEndpoint`, against a
-  hostile calling service;
-- mutants.
+  hostile calling service.
 
 **The app is not formally verified.** The proofs are about the model.
 
 ```
 Tools/verify-callboundary.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-callboundary.sh
 SKIP_SWIFT=1 Tools/verify-callboundary.sh    # the Lean side only
 ```
 
@@ -123,28 +121,6 @@ Not exercised by the rig, only by the proofs and the explorer:
 - `Tools/check-sandbox-profile.sh` (a real call between two endpoints in the sandboxed service;
   the service gone once its host's session ends).
 
-Mutants (step 6), each of which must fail step 5:
-- **What the service may ask for:**
-  - signalling goes to anyone;
-  - signalling goes to the call's peer under any call id;
-  - an incoming call needs no offer;
-  - an incoming call is accepted for an offer from someone else;
-  - a Signal group call's participants count as members;
-  - call messages to ourselves are dropped;
-  - call messages go to anyone;
-  - group messages go to any group;
-  - a group message's recipients are not checked;
-  - rings come from anyone.
-- **Generations and losses:**
-  - a call's commands ignore its generation;
-  - a group call's commands ignore its generation;
-  - the endpoint does not check generations;
-  - a loss does not move the generation on;
-  - a loss is never reported;
-  - a reported loss leaves the call running;
-  - a reported loss leaves the group calls;
-  - a new endpoint does not get `setSelfUuid`.
-
 ## 4. Production changes made for this slice
 
 - **`mayMessage`:** call messages go to ourselves, to members for Signal group calls, and to
@@ -154,9 +130,9 @@ Mutants (step 6), each of which must fail step 5:
   devices pass. `RemoteCallEndpoint` records `setSelfUuid` for replay before running it.
 - **Losses:** a loss ends the group call clients in client order (it was dictionary order).
 
-The first run of the mutants found a gap in the model and rig, not in production. Only group
+Breaking production on purpose once showed a gap in the model and rig. Only group
 calls RingRTC still had could send commands, and a loss removes those. So no stale group call
-ever sent one, and the mutant that drops the group calls' generation survived. The model now
+ever sent one, and dropping the group calls' generation went unnoticed. The model now
 keeps every group call object the app made (`held`), and so does the rig.
 
 ## 5. Assumptions and limitations

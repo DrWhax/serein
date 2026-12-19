@@ -9,13 +9,12 @@ decrypted data. It contains:
   viewers are open, decodes are in flight, and the save panel is up;
 - machine-checked proofs of the properties below;
 - Swift tests that compare production's decisions (on a real database) and its viewers (on a
-  real `SignalSession`) with the model, a test of the export's re-check, and mutants.
+  real `SignalSession`) with the model, and a test of the export's re-check.
 
 **The app is not formally verified.** The proofs are about the model.
 
 ```
 Tools/verify-media.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-media.sh
 SKIP_SWIFT=1 Tools/verify-media.sh    # the Lean side only
 ```
 
@@ -93,12 +92,6 @@ queued resume actions recheck their reference when they actually run.
 
 - `PlaybackCancellationTests` (SignalUI): pause, unload and replacement during an awaited video
   rewind cannot restart playback; pausing a suspended audio load cannot install its late source.
-  `Tools/verify-async-boundaries.py` requires the old cancellation behaviors to fail these tests.
-
-Mutants (step 6), each of which must fail step 5: `permits` ignores which message, erasure, or
-expiry; `fetch` ignores erasure or expiry; the export does not check again; the lightbox, the inline
-video or the voice note kept by any message's reference to its file; the lightbox ignores whether
-its message is live; decoded pixels outliving the last reference.
 
 ## 5. Assumptions and limitations
 

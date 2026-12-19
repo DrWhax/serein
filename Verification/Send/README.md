@@ -8,14 +8,13 @@ The third verification slice: what may reach the transport. It contains:
   can happen between a send's start and its submission;
 - machine-checked proofs of the properties below;
 - Swift tests that compare production's decisions with the model on random database states and
-  random protobuf payloads, a test of the submission boundary in the transport, and mutants.
+  random protobuf payloads, and a test of the submission boundary in the transport.
 
 **The app is not formally verified.** The proofs are about the model; production's decisions
 are compared with it on many cases, not proved.
 
 ```
-Tools/verify-send.sh                 # everything (step 6 rebuilds per mutant)
-SKIP_MUTANTS=1 Tools/verify-send.sh  # about a minute once built
+Tools/verify-send.sh                 # everything
 SKIP_SWIFT=1 Tools/verify-send.sh    # the Lean side only
 ```
 
@@ -93,21 +92,6 @@ delete for everyone, an admin delete and a story recipient update qualify, and t
 with a body does not. `SubmissionBoundaryTests`: each transport path refuses when `authorize`
 throws.
 
-Mutants (step 6), each of which must fail step 5:
-
-| Mutant | Caught by |
-|---|---|
-| A delete with content counts as a retraction (the old check). | random decisions |
-| A transcript carrying a story or an edit counts as a retraction. | random decisions |
-| The named messages are not checked. | random decisions |
-| A retraction is refused once its message is gone. | random decisions |
-| An erased message counts as present. | random decisions |
-| A contact blocked by number is not blocked. | random decisions |
-| A blocked contact is not refused. | random decisions |
-| A blocked group is not refused. | random decisions |
-| A group send goes to members we blocked. | random decisions |
-| Each of the three transport paths skips the check. | the boundary test |
-
 ## 6. Assumptions and limitations
 
 - The pipeline (start, then submit, with anything in between) is modelled from the code; it is
@@ -142,5 +126,4 @@ also uses this direct-send boundary. Group-key generation/reset checks remain in
 
 The same suite tests real group sends followed by membership removal or group blocking before
 resend, and a retained Messenger after account replacement/logout. These composition tests are
-not implied by the separate Lean proofs. `Tools/verify-async-boundaries.py` runs targeted runtime
-mutants; `Send/Nonvacuity.lean` independently checks positive model behavior.
+not implied by the separate Lean proofs. `Send/Nonvacuity.lean` independently checks positive model behavior.

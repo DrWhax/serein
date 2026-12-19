@@ -3,13 +3,12 @@
 The sixth verification slice: who a group send reaches, and who holds our sender key, while the
 membership and members' device lists change, other sends run, sends stop part-way and are retried.
 It contains a Lean 4 model of `GroupSender.send` / `sendViaSenderKey` from planning to submission,
-machine-checked proofs, Swift tests comparing production's decisions with the model, and mutants.
+machine-checked proofs, and Swift tests comparing production's decisions with the model.
 
 **The app is not formally verified.** The proofs are about the model.
 
 ```
 Tools/verify-group.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-group.sh
 SKIP_SWIFT=1 Tools/verify-group.sh    # the Lean side only
 ```
 
@@ -90,13 +89,6 @@ holder invalidates an already-created authorization closure; a reset rejects sta
 and late completions; interrupted reservations still distribute on retry; legacy state migrates.
 `Group/Regression.lean` kernel-checks the adversarial interleavings and a fabricated bad output
 that the strengthened property must reject.
-
-Mutants (step 6): content plans include non-members; a group update no longer reaches those it
-removes; a removed account does not rotate our key; the key record replaced, not added to; the
-submission check skips membership; a one-recipient group send not checked; a group update with
-content counts as an update; a sender-key message counts as a group update; reservations count as completed delivery;
-completion replaces concurrent deliveries; generation checks are omitted; removed holders no
-longer block submission. All 12 must be killed.
 
 ## 5. Assumptions and limitations
 

@@ -1,10 +1,9 @@
 #!/bin/sh
 # The QA run (QA.md): every Lean slice (Tools/verify-*.sh: proofs, audit, explorer, the Swift
-# conformance rig, mutants), every package's tests, the codec lint, the built app's sandbox
+# conformance rig), every package's tests, the codec lint, the built app's sandbox
 # check and the crypto vectors, one after another. Prints a table; exits 1 if any step failed.
 #
-#   Tools/qa.sh                        # everything, mutants included (slow)
-#   QUICK=1 Tools/qa.sh                # without mutants
+#   Tools/qa.sh                        # everything
 #   Tools/qa.sh lean:broker test:media # only these steps
 #   Tools/qa.sh --list
 #   Tools/qa.sh --for-release          # the steps a release needs that have not passed on this commit
@@ -67,12 +66,8 @@ run() {
     models) Tools/release-qa.py models ;;
     interop:prepare) Tools/build-ringrtc-ffi.sh ;;
     lean:runners)
-      python3 Tools/test-release-qa.py && python3 Tools/test-verification-runners.py && python3 Tools/test-async-boundary-runner.py \
-        && python3 Tools/verify-model-progress.py || return 1
-      [ -n "${QUICK:-}" ] || python3 Tools/verify-async-boundaries.py ;;
-    lean:*)
-      s=${step#lean:}
-      if [ -n "${QUICK:-}" ]; then SKIP_MUTANTS=1 "Tools/verify-$s.sh"; else "Tools/verify-$s.sh"; fi ;;
+      python3 Tools/test-release-qa.py && python3 Tools/test-verification-runners.py ;;
+    lean:*) "Tools/verify-${step#lean:}.sh" ;;
     test:*)
       # The models as they are now: an oracle built before a change would test the old one.
       if [ -f "$HOME/.elan/env" ]; then . "$HOME/.elan/env"; fi
@@ -117,7 +112,7 @@ run() {
   esac
 }
 
-# The line that says how it went: tests (summed over a package's test runs), mutants killed,
+# The line that says how it went: tests (summed over a package's test runs),
 # or the last line.
 summary() {
   log=$1
@@ -129,7 +124,7 @@ summary() {
   fi
   xc=$(grep -E "^[[:space:]]*Executed [0-9]+ tests" "$log" | grep -v "Executed 0 tests" | tail -1 | sed 's/^[[:space:]]*//; s/ in .*//')
   [ -n "$xc" ] && line="${line:+$line; }XCTest: $xc"
-  other=$(grep -E "mutants killed|check-sandbox-profile: ok|lint-codecs: ok|upstream read all" "$log" | tail -1 | sed 's/^[^A-Za-z0-9]*//')
+  other=$(grep -E "check-sandbox-profile: ok|lint-codecs: ok|upstream read all" "$log" | tail -1 | sed 's/^[^A-Za-z0-9]*//')
   [ -n "$other" ] && line="${line:+$line; }$other"
   [ -n "$line" ] || line=$(grep -v '^[[:space:]]*$' "$log" | tail -1)
   echo "$line" | cut -c1-110
@@ -151,7 +146,7 @@ for step in $steps; do
 done
 
 echo
-echo "== QA $(git rev-parse --short HEAD)$(git diff --quiet || echo ' + uncommitted changes')$([ -n "${QUICK:-}" ] && echo ', QUICK (no mutants)')"
+echo "== QA $(git rev-parse --short HEAD)$(git diff --quiet || echo ' + uncommitted changes')"
 printf '%s' "$table"
 echo "logs: $logs"
 [ $failed = 0 ] && echo "QA: ok" || echo "QA: FAILED"

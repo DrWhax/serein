@@ -12,6 +12,6 @@ theorem stuttering_drain (n : Nat) : run draining (List.replicate n Ev.runLoop) 
   | succ n ih => simpa [List.replicate_succ, run, draining, step, stopAndWait, stop, S.init] using ih
 example : draining.returns = [0] := by decide
 -- This safety predicate alone accepts a missing successful action. The positive assertions
--- above are intentionally independent and must fail for that mutant.
+-- above are intentionally independent and must fail for a model that does nothing.
 example : shutdownClean draining (.runReturn 0) draining = true := by decide
 end Queue.Nonvacuity

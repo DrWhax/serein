@@ -6,14 +6,12 @@ parser and fetcher, and the GIF service. The calling service (ringrtc) has a sli
 [CallBoundary](../CallBoundary/README.md). This slice has three parts:
 - a Lean 4 model of the app's channels to them (`XPCChannel` and `MediaXPCClient` in
   `MediaXPCInterface`), with machine-checked proofs;
-- Swift tests that run production against hostile helpers;
-- mutants.
+- Swift tests that run production against hostile helpers.
 
 **The app is not formally verified.** The proofs are about the model.
 
 ```
 Tools/verify-broker.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-broker.sh
 SKIP_SWIFT=1 Tools/verify-broker.sh    # the Lean side only
 ```
 
@@ -170,34 +168,6 @@ service) and `PaginatedGifResults.validated`.
 empty message. Each answer has one of two endpoints, another XPC type under that key, or nothing.
 It also has no payload, an empty one, or a byte, with or without an error. The test checks what a
 recording fetcher is handed when production's `LinkPreviewFetcherClient` fetches a page.
-
-Mutants (step 6), each of which must fail step 5:
-- **The transport:**
-  - a cancelled caller keeps waiting;
-  - the watchdog does not end the request;
-  - a reply after the end is dropped;
-  - an old session's end drops the live one (killed by the late-notice test);
-  - the endpoint entry is read whatever its XPC type.
-- **Quarantine:**
-  - one crash strikes an input once per request;
-  - every crash counts as the same one;
-  - an ended session strikes nothing;
-  - a timeout does not quarantine;
-  - a quarantined input is sent.
-- **Releases:**
-  - a video session opened too late is kept;
-  - a video session whose answer is refused is kept;
-  - a recording opened too late is kept;
-  - a recording from the microphone opened too late is kept;
-  - every release goes to the decoder.
-- **Validation:** a thumbnail is checked against a fixed size.
-- **Between helpers:**
-  - the parser's answer may carry a payload;
-  - a GIF file is fetched from any URL;
-  - a GIF URL with a port counts as the CDN;
-  - a page's preview URLs are not checked.
-
-All 20 are killed.
 
 ## 5. Assumptions and limitations
 

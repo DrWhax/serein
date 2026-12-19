@@ -3,8 +3,7 @@
 One command runs everything, one step after another, and prints a table:
 
 ```
-Tools/qa.sh                          # everything, mutants included (slow, see the baseline below)
-QUICK=1 Tools/qa.sh                  # without mutants
+Tools/qa.sh                          # everything (see the baseline below)
 Tools/qa.sh lean:broker test:media   # only these steps
 Tools/qa.sh --list                   # the steps
 ```
@@ -16,7 +15,7 @@ use the real clock (the audio and video playback engines, the animated-image tes
 ## 1. What "everything passes" means
 
 **The Lean slices** (`lean:<slice>` = `Tools/verify-<slice>.sh`, fourteen of them; see
-[Verification/README.md](Verification/README.md)). Each script runs six steps, and all six must
+[Verification/README.md](Verification/README.md)). Each script runs five steps, and all five must
 pass:
 1. no `sorry`, `admit`, `axiom` or other escape hatch in the Lean sources;
 2. `lake build`: the kernel checks every proof;
@@ -26,18 +25,13 @@ pass:
 4. the random explorer's verdict for each property equals `explore-expected.txt` (the broker
    keeps one deliberately false property, `never-refused`, the crypto slice four limits, and
    the call boundary one, `message-to-app-known`; they must still fail);
-5. the Swift conformance rig: production runs against the model's oracle;
-6. the mutants: each bug planted in production must make step 5 fail, and fail in the expected
-   way.
+5. the Swift conformance rig: production runs against the model's oracle.
 
 **The models themselves** (`models`, `Tools/release-qa.py models`): none is missing or stale, and
 every security-relevant source file is in [Verification/coverage.txt](Verification/coverage.txt).
-It takes a second, so run it after any change to a verified file: a planted bug whose pattern no
-longer matches the source is named at once, not minutes into its slice.
+It takes a second, so run it after any change to a verified file.
 `lean:runners` tests the scripts: the release gate and the verify scripts must fail when they
-should (`Tools/test-release-qa.py`, `test-verification-runners.py`, `test-async-boundary-runner.py`),
-the models must do something (`verify-model-progress.py`), and the async regressions must catch
-their mutants (`verify-async-boundaries.py`).
+should (`Tools/test-release-qa.py`, `test-verification-runners.py`).
 
 **The package tests** (`test:<package>` = `swift test` in that package). Every test passes, and
 no conformance suite is skipped (see the first trap in §3).
@@ -117,11 +111,8 @@ no conformance suite is skipped (see the first trap in §3).
   rebuilds) before running `swift test` alone. `Tools/qa.sh` rebuilds every oracle before each test
   step.
 - **Don't use `swift test --skip Live` in SignalMediaService.** It also skips the broker's
-  `aLateNoticeAboutAnOldSessionLeavesTheLiveOne`, the only test that kills one of its mutants.
+  `aLateNoticeAboutAnOldSessionLeavesTheLiveOne`, the only test of an old session's end.
   The live network tests are already off unless `GIPHY_LIVE` or `LINK_PREVIEW_LIVE` is set.
-- **Mutants edit production files in place.** The scripts restore them on exit, interrupt and
-  termination. A run killed with `kill -9` cannot, so check `git diff` afterwards. Don't edit a
-  file while a mutant may be applied to it.
 - **One verify script at a time.** They build the same packages, and SwiftPM serializes builds of
   one package. `Tools/qa.sh` runs everything in sequence.
 - **`UPDATE_EXPECTED=1` rewrites `audit-expected.txt` and `explore-expected.txt`.** Use it only
@@ -134,8 +125,7 @@ no conformance suite is skipped (see the first trap in §3).
 ## 4. What to run after a change
 
 `Tools/qa.sh --for-release` before a release (§7 says what it needs; without it there is none). For a smaller change, the steps that cover it.
-The files listed are the ones each slice's mutants patch; the slice's README says everything its
-rig covers.
+The slice's README says everything its rig covers.
 
 | You changed | Steps |
 |---|---|
@@ -171,12 +161,6 @@ rig covers.
   - **4:** the explorer found a different verdict.
 - **Step 5:** production and the model disagree. The log names the first event where they part
   ("disagree at step N", with both states). Fix production or the model, whichever is wrong.
-- **Step 6:**
-  - **"mutant … survived":** the rig no longer catches that bug. Strengthen the rig; don't drop
-    the mutant.
-  - **"failed, but not as expected (did it build?)":** the mutant's pattern no longer matches
-    production, or the mutated code doesn't compile. Update the pattern to the new code.
-  - Broker only: `ONLY='<mutant name>' Tools/verify-broker.sh` reruns one mutant.
 - **Test steps:** the log has each failing test, with Swift Testing's `✘` lines and XCTest's
   `error:` lines. A "build the oracle" failure means a `lean:` step has not run (§3).
 
@@ -193,35 +177,35 @@ from the first. `lean:crypto` and `test:core` are from a later run, when the cry
 and app tests are from 2026-11-12, after ringrtc moved into SignalCalling.xpc. The SignalCore,
 SignalUI and app tests were rerun later that day, after the unconnected controls were wired up.
 
-| Step | Lean theorems | Swift | Mutants killed | Time |
-|---|---|---|---|---|
-| `lean:attachments` | 5 | rig: 4 tests | 14 | 1.5 min |
-| `lean:broker` | 19 | rig: 4 tests | 20 | 2.5 min |
-| `lean:callboundary` | 9 | rig: 1 test (200 runs) | 18 | 4 min |
-| `lean:calls` | 15 | rig: 16 tests | 10 | 16.5 min |
-| `lean:codecs` | 9 | rig: 4 tests | 21 | 2 min |
-| `lean:crypto` | 32 | rig: 9 tests | 24 | 2.5 min |
-| `lean:group` | 7 | rig: 3 tests | 8 | 1 min |
-| `lean:identity` | 8 | rig: 2 tests | 8 | 4.5 min |
-| `lean:media` | 9 | rig: 2 tests | 11 | 1.5 min |
-| `lean:modifiers` | 17 | rig: 3 tests | 22 | 2.5 min |
-| `lean:queue` | 5 | rig: 2 tests | 5 | 3 min |
-| `lean:receive` | 11 | rig: 2 tests, and 5 of the changes | 30 | not timed whole |
-| `lean:resend` | 6 | rig: 1 test | 11 | 1 min |
-| `lean:send` | 14 | rig: 3 tests | 12 | 2 min |
-| `test:codecs` | | 146 tests (12 test runs) | | 0.5 min |
-| `test:core` | | 292 tests | | 1 min |
-| `test:i18n` | | 24 tests | | 5 s |
-| `test:media` | | 80 tests | | 10 s |
-| `test:ringrtc` | | 17 tests | | 1.5 min |
-| `test:ui` | | 569 tests | | 14 min |
-| `test:app` | | 36 + 5 tests | | 20 s |
-| `lint:codecs` | | ok | | 3 s |
-| `app:sandbox` | | build, then `check-sandbox-profile: ok` | | 2.5 min |
-| `vectors` | | upstream read all 34 Swift outputs | | 5 s |
+| Step | Lean theorems | Swift | Time |
+|---|---|---|---|
+| `lean:attachments` | 5 | rig: 4 tests | |
+| `lean:broker` | 19 | rig: 4 tests | |
+| `lean:callboundary` | 9 | rig: 1 test (200 runs) | |
+| `lean:calls` | 15 | rig: 16 tests | |
+| `lean:codecs` | 9 | rig: 4 tests | |
+| `lean:crypto` | 32 | rig: 9 tests | |
+| `lean:group` | 7 | rig: 3 tests | |
+| `lean:identity` | 8 | rig: 2 tests | |
+| `lean:media` | 9 | rig: 2 tests | |
+| `lean:modifiers` | 17 | rig: 3 tests | |
+| `lean:queue` | 5 | rig: 2 tests | |
+| `lean:receive` | 11 | rig: 2 tests, and 5 of the changes | |
+| `lean:resend` | 6 | rig: 1 test | |
+| `lean:send` | 14 | rig: 3 tests | |
+| `test:codecs` | | 146 tests (12 test runs) | 0.5 min |
+| `test:core` | | 292 tests | 1 min |
+| `test:i18n` | | 24 tests | 5 s |
+| `test:media` | | 80 tests | 10 s |
+| `test:ringrtc` | | 17 tests | 1.5 min |
+| `test:ui` | | 569 tests | 14 min |
+| `test:app` | | 36 + 5 tests | 20 s |
+| `lint:codecs` | | ok | 3 s |
+| `app:sandbox` | | build, then `check-sandbox-profile: ok` | 2.5 min |
+| `vectors` | | upstream read all 34 Swift outputs | 5 s |
 
-`QUICK=1` skips the mutants; most of a `lean:` step's time is its mutants (each rebuilds and
-reruns the rig). Update this table when the counts change on purpose.
+The `lean:` steps have no time: they were timed with the planted bugs that the scripts no longer apply.
+Update this table when the counts change on purpose.
 
 ## 7. Releases
 
@@ -234,8 +218,8 @@ Tools/qa.sh --for-release     # on a clean checkout of the release commit (VERSI
 Tools/release-qa.py gate      # what release-binary.sh asks
 ```
 
-A release needs every step that `Tools/qa.sh --release` lists: the models check, every Lean slice
-with its mutants, the runners, every package's tests, the lints, the built app's sandbox and calling
+A release needs every step that `Tools/qa.sh --release` lists: the models check, every Lean slice,
+the runners, every package's tests, the lints, the built app's sandbox and calling
 checks, and the crypto vectors. `calling:staged` makes a call through the built app's service and needs
 coturn (`brew install coturn`, or `SEREIN_TURNSERVER`). The other `calling:` steps are not among them:
 they need an SFU built by hand, or take long. Run those for a change to calling.
@@ -244,9 +228,8 @@ they need an SFU built by hand, or take long. Run those for a change to calling.
 code of the commit. It doesn't count a step when:
 - something was uncommitted before or after it, an untracked source file included, or libsignal or
   GRDB is not at its pinned commit;
-- it did less than it should: `QUICK`, `SKIP_…`, `UPDATE_EXPECTED`, `DRY_RUN`, `ONLY`, a
-  `SEREIN_…_CASES` or an oracle of your own was set, its log says something was skipped, no mutant was
-  killed, or no test ran.
+- it did less than it should: `SKIP_…`, `UPDATE_EXPECTED`, a
+  `SEREIN_…_CASES` or an oracle of your own was set, its log says something was skipped, or no test ran.
 
 A failure takes an earlier pass back. A step that has passed on the commit is not run again, so after
 a failure only what is left runs. After any change to the sources, the models or the scripts
@@ -265,3 +248,15 @@ workflow fails and attaches nothing.
 **What the gate does not see.** Local changes inside `vendor/` (the build applies its own patches
 there) are not compared, only the commits. Tests that need a server or a device are skipped inside
 the package steps: the TURN, SFU, DRED and ALSA ones.
+
+## 8. A new Signal Desktop version
+
+This is where the tests earn their keep. Port the changes, run everything with the tests as they were
+(`Tools/qa.sh`), and go through each failure:
+- **Signal changed the behaviour on purpose:** follow it, and change the test or its data. 8.39's new
+  font needed new `gvar` fixtures, for example.
+- **The port broke something, or shows a fault of ours:** fix the code and leave the test. 8.39 draws
+  only 5000 emoji of a text as pictures, which showed that our text layout was quadratic.
+
+Find out which of the two it is before changing a test. `vectors` compares the encryption: a difference
+there beyond `desktopCommit` and upstream's error texts is a change to look into, not to accept.

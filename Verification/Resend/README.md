@@ -3,13 +3,12 @@
 The eighth verification slice: what a DecryptionErrorMessage can obtain from us. When a recipient
 fails to decrypt a message we sent, it asks us to send it again. It contains a Lean 4 model of the
 send log and of the answer, machine-checked proofs, Swift tests comparing production with the
-model on a real database, and mutants.
+model on a real database.
 
 **The app is not formally verified.** The proofs are about the model.
 
 ```
 Tools/verify-resend.sh                 # everything
-SKIP_MUTANTS=1 Tools/verify-resend.sh
 SKIP_SWIFT=1 Tools/verify-resend.sh    # the Lean side only
 ```
 
@@ -74,16 +73,6 @@ fresh accounts and lists per run.
   one of two lists, list changes (members, block list, deletion), and retry requests from any
   account's any device about any timestamp, sometimes in bursts past the limit.
 - Every request's answer from `SendLog.answer` (with `RetryLimiter`) is compared with the model.
-
-Mutants (step 6), each of which must fail step 5:
-- the lookup: ignores the device; takes another recipient's payload; resends a payload older
-  than a day; chooses the newest payload;
-- the limit: none; the limiter not counting;
-- stories: resent whatever the lists; block lists counting as lists; a group's story checked
-  like a list story;
-- receipts: removing the recipient's other devices; removing a payload others still wait for.
-
-All 11 are killed.
 
 ### Preserving authorization through resend
 
