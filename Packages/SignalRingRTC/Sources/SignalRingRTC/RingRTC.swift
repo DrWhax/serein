@@ -53,6 +53,9 @@ public final class RingRTC {
     /// Opens and seals call-link titles for an endpoint that passes them through encrypted.
     public var callLinkTitleCipher: (any CallLinkTitleCipher)?
     var lastActivity = ContinuousClock.now
+    /// The time `idleGrace` is measured on (tests move it by hand).
+    var now: @MainActor () -> ContinuousClock.Instant = { .now }
+    var sleepUntil: @MainActor (ContinuousClock.Instant) async -> Void = { try? await Task.sleep(until: $0, clock: .continuous) }
     var retireTask: Task<Void, Never>?
     /// Microphone warm-up (which records) is on.
     var microphoneWarm = false
@@ -155,13 +158,13 @@ public final class RingRTC {
     /// Something was sent or received: the endpoint is retired `idleGrace` after the last such
     /// moment at which it is idle.
     func noteActivity() {
-        lastActivity = .now
+        lastActivity = now()
         guard retireTask == nil else { return }
         retireTask = Task { [weak self] in
             while true {
-                guard let due = self.map({ $0.lastActivity + $0.idleGrace }) else { return }
-                if ContinuousClock.now < due {
-                    try? await Task.sleep(until: due, clock: .continuous)
+                guard let (due, now, sleep) = self.map({ ($0.lastActivity + $0.idleGrace, $0.now(), $0.sleepUntil) }) else { return }
+                if now < due {
+                    await sleep(due)
                     continue
                 }
                 guard let self else { return }

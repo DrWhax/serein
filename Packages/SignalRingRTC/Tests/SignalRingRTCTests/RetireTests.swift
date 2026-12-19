@@ -7,8 +7,24 @@ import Foundation
 import Testing
 @testable import SignalRingRTC
 
+/// Time that passes only when a test says so: on a busy machine a real sleep can outlast the grace.
+@MainActor private final class HandClock {
+    private(set) var now = ContinuousClock.now
+    private var sleeper: (due: ContinuousClock.Instant, wake: CheckedContinuation<Void, Never>)?
+    var isWaiting: Bool { sleeper.map { $0.due > now } ?? false }
+
+    func sleep(until due: ContinuousClock.Instant) async {
+        if due > now { await withCheckedContinuation { sleeper = (due, $0) } }
+    }
+    func advance(_ ms: Int) {
+        now += .milliseconds(ms)
+        if let s = sleeper, s.due <= now { sleeper = nil; s.wake.resume() }
+    }
+}
+
 @MainActor @Suite struct RetireTests {
     let fake = FakeEndpoint()
+    private let clock = HandClock()
     let rtc: RingRTC
     var logs: [(CallLogLevel, String)] = []
     let key = Data(repeating: 5, count: 33)
@@ -18,6 +34,9 @@ import Testing
         let fake = fake
         rtc = try RingRTC(endpoint: { _ in fake })
         rtc.idleGrace = .milliseconds(150)
+        let clock = clock
+        rtc.now = { clock.now }
+        rtc.sleepUntil = { await clock.sleep(until: $0) }
     }
 
     func retired() -> Int { fake.sent.filter { $0 == "retire" }.count }
@@ -26,13 +45,19 @@ import Testing
         .init(remoteUserId: peer, remoteUuid: Data(repeating: 0xA1, count: 16), remoteDeviceId: 2, localDeviceId: 1, ageSec: 0, receivedAtCounter: 0,
               receivedAtDate: 0, senderIdentityKey: key, receiverIdentityKey: key)
     }
-    static func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+    /// Lets `ms` pass, and the idle wait act on it: it is over, or it waits for a later moment.
+    func wait(_ ms: Int) async {
+        await settle()
+        clock.advance(ms)
+        await settle()
+    }
+    func settle() async { while rtc.retireTask != nil, !clock.isWaiting { await Task.yield() } }
 
     @Test func idleIsRetiredAfterTheGrace() async throws {
         try rtc.setSelfUuid(Data(repeating: 1, count: 16))
-        await Self.wait(60)
+        await wait(60)
         #expect(retired() == 0)
-        await Self.wait(400)
+        await wait(400)
         #expect(retired() == 1 && !fake.isLive)
         // Its loss report is ours: noted, not an error.
         var levels: [CallLogLevel] = []
@@ -70,26 +95,26 @@ import Testing
     @Test func activityPostponesIt() async throws {
         for _ in 0..<6 {
             _ = rtc.getAudioInputs()
-            await Self.wait(60)
+            await wait(60)
         }
         #expect(retired() == 0)
         // Events count too (log lines do not).
         for _ in 0..<4 {
             event("onAudioLevels", ["remoteUserId": .string("bob"), "capturedLevel": .int(0), "receivedLevel": .int(0)])
-            await Self.wait(60)
+            await wait(60)
         }
         #expect(retired() == 0)
-        await Self.wait(400)
+        await wait(400)
         #expect(retired() == 1)
     }
 
     @Test func notWhileACallLasts() async throws {
         let call = try rtc.startOutgoingCall(remoteUserId: "bob", isVideoCall: false, localDeviceId: 1)
-        await Self.wait(450)
+        await wait(450)
         #expect(retired() == 0 && fake.isLive)
         event("onCallEnded", ["remoteUserId": .string("bob"), "callId": .string(String(call.callId)), "reason": .int(0)])
         #expect(call.state == .ended)
-        await Self.wait(450)
+        await wait(450)
         #expect(retired() == 1)
     }
 
@@ -97,7 +122,7 @@ import Testing
         let observer = Observer()
         _ = try #require(rtc.getGroupCall(groupId: group, sfuUrl: "https://sfu.example", hkdfExtraInfo: Data(), audioLevelsIntervalMillis: nil,
                                           dredDuration: nil, svcConfig: nil, observer: observer))
-        await Self.wait(450)
+        await wait(450)
         #expect(retired() == 0)
         event("handleEnded", ["clientId": .int(7), "reason": .int(0)])
         #expect(rtc.groupCallByClientId.isEmpty)
@@ -105,7 +130,8 @@ import Testing
         // A peek waiting for its answer.
         let root = try CallLinkRootKey.generate(), rtc = rtc
         let peek = Task { await rtc.peekCallLinkCall(sfuUrl: "https://sfu.example", authCredentialPresentation: Data(), rootKey: root) }
-        await Self.wait(450)
+        while rtc.peekRequests.isEmpty { await Task.yield() }
+        await wait(450)
         #expect(retired() == 0)
         let requestId = try #require(rtc.peekRequests.pending.keys.first)
         event("handlePeekResponse", ["requestId": .int(Int64(requestId)), "info": .object([:])])
@@ -113,19 +139,19 @@ import Testing
 
         // Microphone warm-up (it records).
         Task { _ = try? await rtc.setMicrophoneWarmupEnabled(true) }
-        await Self.wait(20)
+        while rtc.audioDeviceRequests.isEmpty { await Task.yield() }
         let warm = try #require(rtc.audioDeviceRequests.pending.keys.first)
         event("onSettleAudioPromise", ["requestId": .int(Int64(warm)), "success": .bool(true), "device": .null])
-        await Self.wait(450)
+        await wait(450)
         #expect(retired() == 0)
         rtc.stopMicrophoneWarmup()
-        await Self.wait(450)
+        await wait(450)
         #expect(retired() == 1)
     }
 
     @Test func afterwardsOnlyOffersAndGroupMessagesStartAService() async throws {
         try rtc.setSelfUuid(Data(repeating: 1, count: 16))
-        await Self.wait(450)
+        await wait(450)
         #expect(retired() == 1 && !fake.isLive)
         let before = fake.sent.count
         // Signalling for a call the ended service had, and an HTTP answer for it: dropped.
@@ -150,7 +176,7 @@ import Testing
         rtc.handleCallingMessage(m, options("carol"))
         #expect(fake.sent.last == "receivedOffer" && fake.isLive)
         // So does a group call message, once retired again.
-        await Self.wait(450)
+        await wait(450)
         #expect(retired() == 2)
         m = CallingMessage()
         m.opaque = .init(data: Data([7]))
