@@ -16,7 +16,7 @@ proved, what is only tested, and what is assumed.
 | [Receive](Receive/README.md) | Incoming messages while permissions change: who gets in, judged when processed and not when received; blocks, membership, administrators, stories and message requests changing while a message is cached, waits for its group or survives a restart; each ends once | `Tools/verify-receive.sh` |
 | [Modifiers](Modifiers/README.md) | Edits, deletes and replay: the right author, message and conversation, newest revision shown, no resurrection, modifiers before their target, a fair waiting list | `Tools/verify-modifiers.sh` |
 | [Resend](Resend/README.md) | Retry and resend: the send log as a boundary, only what that device was delivered goes back, a day, story lists, the retry limit | `Tools/verify-resend.sh` |
-| [Attachments](Attachments/README.md) | Attachment authentication: only the named upload's verified plaintext reaches decoding or export, nothing partially validated is published, bounded transfers | `Tools/verify-attachments.sh` |
+| [Attachments](Attachments/README.md) | Attachment authentication, bounded transfers and [download publication across unlink and relink](Attachments/README.md#7-downloads-across-unlink-and-relink) | `Tools/verify-attachments.sh` |
 | [Codecs](Codecs/README.md) | Codec components: byte cursor reads stay in their region, regions consumed exactly, allocation within static budgets, box boundaries and the box budget, the bit reader; the TIFF decoder's layout: values and strips in the input, exactly width × height pixels, the limits | `Tools/verify-codecs.sh` |
 | [Broker](Broker/README.md) | The app and its sandboxed helpers: a reply completes only its own outstanding request, once; cancellation, crashes, late and duplicate replies; no helper session left behind (a video, a recording, a microphone recording); quarantine strikes; what one helper's answer may ask of another | `Tools/verify-broker.sh` |
 | [CallBoundary](CallBoundary/README.md) | The calling service (ringrtc, in its own sandbox) as the adversary: what it can make the app send (signalling, incoming calls, call and group messages, rings), and the endpoint's generations: commands of lost calls refused, losses reported once, everything made before a loss ended | `Tools/verify-callboundary.sh` |
@@ -38,20 +38,17 @@ the verification command. Oracle exit status is checked before output is filtere
 Receive and Modifiers both allow permissions to change between steps. Send now composes
 the authorization checks for one encrypted peer with Identity, Group and Resend. The
 [outgoing identity-store contract](Send/Send/LibsignalContract.lean) is the first
-interface checked here on a libsignal upgrade. Queue and Identity now cover successful
-unlink and relink for persisted jobs and retained safety-number reviews. The vendor
-binary is outside these proofs.
+interface checked here on a libsignal upgrade. Queue, Identity and Attachments cover
+successful unlink and relink for persisted jobs, retained safety-number reviews and leased
+downloads. The vendor binary is outside these proofs.
 
 Next steps, in suggested order:
 
-1. Extend the account lifecycle model to other work outside the queue, starting with
-   active downloads. Specify which completed artifacts can still be published when
-   the owning session changes.
-2. Connect group fan-out and key rotation to the combined submission check. Keep group
+1. Connect group fan-out and key rotation to the combined submission check. Keep group
    updates separate from ordinary content, since their permitted audiences differ.
-3. Relate receive decisions to their observable effects in the database, notifications
+2. Relate receive decisions to their observable effects in the database, notifications
    and media work. Specify which bookkeeping may remain after a refusal.
-4. Prove that changing private message text leaves a hidden-preview notification unchanged.
+3. Prove that changing private message text leaves a hidden-preview notification unchanged.
    Exercise the same policy with the app's notification-content tests.
 
 ## Missing and stale models

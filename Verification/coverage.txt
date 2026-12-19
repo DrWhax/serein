@@ -38,7 +38,7 @@ Packages/SignalCore/Sources/SignalCore/Account/Account.swift  - DatabaseTests Gr
 Packages/SignalCore/Sources/SignalCore/Account/AccountSettings.swift  - DataUsageSettingsTests IdentityTests
 Packages/SignalCore/Sources/SignalCore/Account/PasswordRotation.swift  - PasswordRotationTests LinkAndSealedSenderRuleTests
 Packages/SignalCore/Sources/SignalCore/Account/ServerAlerts.swift  - AnnouncementTests SocketRecoveryTests
-Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue Identity
+Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue Identity Attachments
 
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentCipher.swift  Attachments Crypto
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift  Attachments
@@ -46,7 +46,7 @@ Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentServices.swift  - V
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentStore.swift  Attachments
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentUploader.swift  - CrossSliceSendTests VideoAttachmentTests
 Packages/SignalCore/Sources/SignalCore/Attachments/BackupMediaTier.swift  - LinkAndSyncTests
-Packages/SignalCore/Sources/SignalCore/Attachments/MediaAvailability.swift  Media
+Packages/SignalCore/Sources/SignalCore/Attachments/MediaAvailability.swift  Media Attachments
 Packages/SignalCore/Sources/SignalCore/Attachments/MediaQuality.swift  - AttachmentTests
 Packages/SignalCore/Sources/SignalCore/Attachments/MessageAttachment.swift  - AttachmentTests UpstreamLimitsTests
 Packages/SignalCore/Sources/SignalCore/Attachments/MessageStore+Attachments.swift  ! stores pointers the Receive decision let in; downloads are the Attachments slice

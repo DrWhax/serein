@@ -132,7 +132,7 @@ The slice's README says everything its rig covers.
 | `CodecCore`: `ByteSlice.swift` (byte cursor), `Parser.swift`, the bit readers | `lean:codecs` `test:codecs` `lint:codecs` |
 | A decoder in SignalCodecs (PNG, GIF, WebP, JPEG, HEIF, AV1, HEVC, H.264, audio) | `test:codecs` `test:media` `lint:codecs` (decoders are not modelled in Lean) |
 | `MediaXPCInterface` (`XPCTransport`, `MediaXPC`, `Containment`, `WebServices`), a service's handler or `main.swift`, a `.sb` profile | `lean:broker` `test:media` `app:sandbox` |
-| SignalCore `AttachmentCipher`, `AttachmentDownloadManager`, `HTTPClient` | `lean:attachments` `test:core` |
+| SignalCore `AttachmentCipher`, `AttachmentDownloadManager`, `HTTPClient` | `lean:attachments` `test:core`. Run `lean:attachments` also after changing Queue lifecycle or Media permission definitions. |
 | SignalCore `MediaAvailability`; the app's image cache and viewers (`SignalSession`, `MediaAvailability.swift`, `MediaViewer.swift`) | `lean:media` `test:core` `test:app` |
 | `MessageSender`, `GroupSender`, `SocketManager` | `lean:send` `lean:group` `test:core` |
 | `MessageReceiver`, `GroupMessageGate`, `StoryReceiver`, `BlockedList`, `ConversationState` | `lean:receive` `test:core` |

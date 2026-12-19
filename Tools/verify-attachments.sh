@@ -10,7 +10,7 @@
 #   5. Swift: AttachmentCipher.decrypt on blobs changed in every way, and the real download
 #      pipeline (AttachmentDownloadManager over the mock server's CDN) on genuine, substituted,
 #      forged and oversized responses, against the Lean oracle (SEREIN_ATTACHMENTS_CASES, default
-#      3000).
+#      3000), plus leased publication across account changes and both physical return orders.
 #
 #   Tools/verify-attachments.sh                    everything
 #   SKIP_SWIFT=1 Tools/verify-attachments.sh       only the Lean side
@@ -68,6 +68,12 @@ cd "$root/Packages/SignalCore"
 echo "== 5. Swift: runs against the oracle"
 status=0
 SEREIN_ATTACHMENTS_ORACLE="$oracle" SEREIN_ATTACHMENTS_CASES="${SEREIN_ATTACHMENTS_CASES:-3000}" \
-  swift test --filter 'AttachmentConformanceTests|AttachmentPublicationTests|BoundaryReviewRegressionTests' > "$tmp/swift" 2>&1 || status=$?
+  swift test --filter 'AttachmentConformanceTests|AttachmentPublicationTests|AttachmentHandoffConformanceTests|BoundaryReviewRegressionTests|downloadShutdownDrainsStartupDatabaseWrites' > "$tmp/swift" 2>&1 || status=$?
+if [ "$status" -ne 0 ]; then tail -80 "$tmp/swift" >&2; exit "$status"; fi
+for test in publicationHandoff everyOverlappingRunIsDrained downloadShutdownDrainsStartupDatabaseWrites; do
+  if ! grep -Eq "Test ${test}\\(.*passed after" "$tmp/swift"; then
+    echo "error: $test did not pass" >&2
+    exit 1
+  fi
+done
 grep -E 'Test run|passed after|failed after|disagree|model |content:' "$tmp/swift" | tail -40
-[ "$status" -eq 0 ] || exit "$status"

@@ -1,11 +1,13 @@
 import Attachments.Model
 import Attachments.Props
 import Attachments.Trace
+import Attachments.HandoffCases
 
 /-!
 # The oracle executable
 
 * `oracle decrypt | download`: cases on stdin (see `Trace.lean`), one answer per line.
+* `oracle handoff`: account and download transitions at the attachment writer.
 * `oracle explore <seed> <runs> <length>`: random runs (attachments of any size against a limit,
   responses genuine, of another upload or forged, of any length; consumers reading; files changed
   on disk), every property after every step.
@@ -74,5 +76,6 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | ["decrypt"] => forLines decryptAnswer
   | ["download"] => forLines downloadAnswer
+  | ["handoff"] => forLines fun line => Handoff.scenario (line.splitOn " ")
   | ["explore", seed, count, len] => explore seed.toNat! count.toNat! len.toNat!; return 0
-  | _ => IO.eprintln "usage: oracle decrypt | download | explore <seed> <runs> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle decrypt | download | handoff | explore <seed> <runs> <length>"; return 2

@@ -27,16 +27,26 @@ open Attachments
 #print Published
 #print Fetched
 #print Attachments.Inv
+#print Handoff.Slot
+#print Handoff.Ticket
+#print Handoff.Slot.media
+#print Handoff.accepts
+#print Handoff.complete
+#print Handoff.step
+#print Handoff.Fresh
+#print Handoff.retire
+#print Handoff.quiet
+#print Handoff.cutover
 
 
 open Lean Elab Command in
-/-- Every constant of the Attachments modules that the statements of `roots` use, following
+/-- Every constant of Attachments, Media and Queue that the statements of `roots` use, following
 types and definition bodies (theorems' proofs are not followed), sorted, with hashes. -/
 elab "#audit_closure " roots:ident* : command => do
   let env ← getEnv
   let ours (c : Name) : Bool :=
     match env.getModuleIdxFor? c with
-    | some i => (env.header.moduleNames[i.toNat]!).getRoot == `Attachments
+    | some i => [`Attachments, `Media, `Queue].contains (env.header.moduleNames[i.toNat]!).getRoot
     | none => false
   let mut todo : Array Name := #[]
   for r in roots do
@@ -67,6 +77,8 @@ elab "#audit_closure " roots:ident* : command => do
     logInfo m!"{c} {ci.type.hash} {v}"
 
 #audit_closure decrypt_ok describe_ok delivered_holds published_holds fetched_holds Publication.publish_current
+  Handoff.revoked_hidden Handoff.old_inert_after_requeue
+  Handoff.accepts_iff Handoff.stale_unchanged Handoff.accepted_visible Handoff.changed_source_requeued Handoff.unlink_preserves_media Handoff.relink_preserves_media Handoff.other_account_refused Handoff.Fresh.step Handoff.Fresh.run Handoff.old_inert_after_unlink Handoff.old_inert_after_relink Handoff.completed_inert Handoff.tracked_iff Handoff.quiet_iff Handoff.can_drain Handoff.cutover_safe
 
 #check @decrypt_ok
 #check @describe_ok
@@ -84,4 +96,24 @@ elab "#audit_axioms " roots:ident* : command => do
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
 #audit_axioms decrypt_ok describe_ok delivered_holds published_holds fetched_holds Publication.publish_current
+  Handoff.revoked_hidden Handoff.old_inert_after_requeue
+  Handoff.accepts_iff Handoff.stale_unchanged Handoff.accepted_visible Handoff.changed_source_requeued Handoff.unlink_preserves_media Handoff.relink_preserves_media Handoff.other_account_refused Handoff.Fresh.step Handoff.Fresh.run Handoff.old_inert_after_unlink Handoff.old_inert_after_relink Handoff.completed_inert Handoff.tracked_iff Handoff.quiet_iff Handoff.can_drain Handoff.cutover_safe
 #check @Publication.publish_current
+#check @Handoff.revoked_hidden
+#check @Handoff.old_inert_after_requeue
+#check @Handoff.accepts_iff
+#check @Handoff.stale_unchanged
+#check @Handoff.accepted_visible
+#check @Handoff.changed_source_requeued
+#check @Handoff.unlink_preserves_media
+#check @Handoff.relink_preserves_media
+#check @Handoff.other_account_refused
+#check @Handoff.Fresh.step
+#check @Handoff.Fresh.run
+#check @Handoff.old_inert_after_unlink
+#check @Handoff.old_inert_after_relink
+#check @Handoff.completed_inert
+#check @Handoff.tracked_iff
+#check @Handoff.quiet_iff
+#check @Handoff.can_drain
+#check @Handoff.cutover_safe

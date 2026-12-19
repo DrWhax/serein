@@ -227,7 +227,90 @@ constructor:
   Attachments.Inv.mk {s : S} (ids : (List.map (fun x => x.id) s.atts).Nodup)
     (paths : (List.map (fun x => x.path) s.files).Nodup) (lt : ∀ (f : File), f ∈ s.files → f.path < s.nextPath)
     (pub : Published s) (delivered : Delivered s) (fetched : Fetched s) : Attachments.Inv s
-134 definitions
+structure Attachments.Handoff.Slot : Type
+number of parameters: 0
+fields:
+  Attachments.Handoff.Slot.disk : Queue.Lifecycle.Store
+  Attachments.Handoff.Slot.message : Nat
+  Attachments.Handoff.Slot.row : Option Media.Row
+  Attachments.Handoff.Slot.now : Nat
+  Attachments.Handoff.Slot.version : Nat
+  Attachments.Handoff.Slot.pending : Bool
+  Attachments.Handoff.Slot.path : Option Nat
+  Attachments.Handoff.Slot.lease : Option Nat
+  Attachments.Handoff.Slot.next : Nat
+constructor:
+  Attachments.Handoff.Slot.mk (disk : Queue.Lifecycle.Store) (message : Nat) (row : Option Media.Row)
+    (now version : Nat) (pending : Bool) (path lease : Option Nat) (next : Nat) : Handoff.Slot
+structure Attachments.Handoff.Ticket : Type
+number of parameters: 0
+fields:
+  Attachments.Handoff.Ticket.lease : Nat
+  Attachments.Handoff.Ticket.version : Nat
+  Attachments.Handoff.Ticket.path : Nat
+constructor:
+  Attachments.Handoff.Ticket.mk (lease version path : Nat) : Handoff.Ticket
+def Attachments.Handoff.Slot.media : Handoff.Slot → Media.Db :=
+fun s =>
+  { rows := fun m => if (m == s.message) = true then s.row else none,
+    rel := List.map (fun x => (s.message, x)) s.path.toList, now := s.now }
+def Attachments.Handoff.accepts : Handoff.Slot → Handoff.Ticket → Bool :=
+fun s t =>
+  match s.lease with
+  | none => false
+  | some id =>
+    have before :=
+      { lease := id, version := s.version, live := Media.live s.media s.message, pending := s.pending && s.path.isNone,
+        work := some (t.lease, t.version) };
+    !(Publication.step before Publication.Ev.finish).published.isEmpty
+def Attachments.Handoff.complete : Handoff.Slot → Handoff.Ticket → Handoff.Slot :=
+fun s t =>
+  if (s.lease != some t.lease) = true then s
+  else
+    if Handoff.accepts s t = true then
+      { disk := s.disk, message := s.message, row := s.row, now := s.now, version := s.version, pending := false,
+        path := some t.path, lease := none, next := s.next }
+    else
+      if Handoff.waiting s = true then Handoff.issue s
+      else
+        { disk := s.disk, message := s.message, row := s.row, now := s.now, version := s.version, pending := s.pending,
+          path := s.path, lease := none, next := s.next }
+def Attachments.Handoff.step : Handoff.Slot → Handoff.Event → Handoff.Slot :=
+fun s x =>
+  match x with
+  | Handoff.Event.enqueue =>
+    Handoff.issue
+      { disk := s.disk, message := s.message, row := s.row, now := s.now, version := s.version, pending := true,
+        path := s.path, lease := s.lease, next := s.next }
+  | Handoff.Event.cancel =>
+    { disk := s.disk, message := s.message, row := s.row, now := s.now, version := s.version, pending := false,
+      path := s.path, lease := none, next := s.next }
+  | Handoff.Event.source v =>
+    { disk := s.disk, message := s.message, row := s.row, now := s.now, version := v, pending := s.pending,
+      path := s.path, lease := s.lease, next := s.next }
+  | Handoff.Event.revoke row =>
+    { disk := s.disk, message := s.message, row := row, now := s.now, version := s.version, pending := s.pending,
+      path := s.path, lease := s.lease, next := s.next }
+  | Handoff.Event.tick n =>
+    { disk := s.disk, message := s.message, row := s.row, now := s.now + n, version := s.version, pending := s.pending,
+      path := s.path, lease := s.lease, next := s.next }
+  | Handoff.Event.finish t => Handoff.complete s t
+  | Handoff.Event.unlink => Handoff.unlink s
+  | Handoff.Event.relink a => Handoff.relink s a
+def Attachments.Handoff.Fresh : Nat → Handoff.Slot → Prop :=
+fun cut s => cut ≤ s.next ∧ ∀ (id : Nat), s.lease = some id → cut ≤ id
+def Attachments.Handoff.retire : Handoff.Drain → Handoff.Return → Handoff.Drain :=
+fun d x =>
+  match x with
+  | Handoff.Return.startup => { starting := false, selecting := d.selecting, active := d.active }
+  | Handoff.Return.selection => { starting := d.starting, selecting := false, active := d.active }
+  | Handoff.Return.task id =>
+    { starting := d.starting, selecting := d.selecting, active := List.filter (fun x => x != id) d.active }
+def Attachments.Handoff.quiet : Handoff.Drain → Bool :=
+fun d => !d.starting && !d.selecting && d.active.isEmpty
+def Attachments.Handoff.cutover : Handoff.Slot → Handoff.Drain → List Handoff.Return → Option Handoff.Slot :=
+fun s d rs => if Handoff.quiet (List.foldl Handoff.retire d rs) = true then some (Handoff.unlink s) else none
+236 definitions
 Attachments.Att 3931117990 3453760593446479962
 Attachments.Att.bucket 127012305 3485389603
 Attachments.Att.casesOn 3933573342 3325539478
@@ -275,6 +358,60 @@ Attachments.File.intact 1059101271 2180881482
 Attachments.File.len 1621808870 3362667740
 Attachments.File.mk 4231727120 -
 Attachments.File.path 1621808870 810836406
+Attachments.Handoff.Drain 3931117990 7414846287107561974
+Attachments.Handoff.Drain.active 4149667764 3721994891
+Attachments.Handoff.Drain.mk 404938381 -
+Attachments.Handoff.Drain.selecting 2061281408 627590968
+Attachments.Handoff.Drain.starting 2061281408 575313970
+Attachments.Handoff.Event 3931117990 17640476434987673756
+Attachments.Handoff.Event.cancel 3697477052 -
+Attachments.Handoff.Event.casesOn 212095625 2596828474
+Attachments.Handoff.Event.enqueue 3697477052 -
+Attachments.Handoff.Event.finish 2521157852 -
+Attachments.Handoff.Event.rec 4128198670 -
+Attachments.Handoff.Event.relink 3626943376 -
+Attachments.Handoff.Event.revoke 3432463889 -
+Attachments.Handoff.Event.source 3626943376 -
+Attachments.Handoff.Event.tick 3626943376 -
+Attachments.Handoff.Event.unlink 3697477052 -
+Attachments.Handoff.Fresh 1279552353 813822668
+Attachments.Handoff.Return 3931117990 16350593625144191281
+Attachments.Handoff.Return.casesOn 1511999409 3593867061
+Attachments.Handoff.Return.rec 412495719 -
+Attachments.Handoff.Return.selection 2220663961 -
+Attachments.Handoff.Return.startup 2220663961 -
+Attachments.Handoff.Return.task 3442347799 -
+Attachments.Handoff.Slot 3931117990 5919124788098244629
+Attachments.Handoff.Slot.disk 1607068690 1526283463
+Attachments.Handoff.Slot.lease 660200420 162872772
+Attachments.Handoff.Slot.media 2161309579 2210193316
+Attachments.Handoff.Slot.message 2893615531 1642581823
+Attachments.Handoff.Slot.mk 343732778 -
+Attachments.Handoff.Slot.next 2893615531 3606171116
+Attachments.Handoff.Slot.now 2893615531 3676839929
+Attachments.Handoff.Slot.path 660200420 2892046398
+Attachments.Handoff.Slot.pending 4285733957 3766387526
+Attachments.Handoff.Slot.row 2693856562 851401460
+Attachments.Handoff.Slot.version 2893615531 3588341233
+Attachments.Handoff.Ticket 3931117990 13533302792998908481
+Attachments.Handoff.Ticket.lease 1235176845 1231570133
+Attachments.Handoff.Ticket.mk 3530595554 -
+Attachments.Handoff.Ticket.path 1235176845 3760770018
+Attachments.Handoff.Ticket.version 1235176845 1485648574
+Attachments.Handoff.accepts 4200219448 1733672817
+Attachments.Handoff.accepts.match_1 3175174048 749409309
+Attachments.Handoff.complete 2189123141 2849934494
+Attachments.Handoff.cutover 124501327 4117136661
+Attachments.Handoff.instReprReturn.repr.match_1 3802611771 3713600229
+Attachments.Handoff.issue 257522861 3625573818
+Attachments.Handoff.quiet 2061281408 1966962307
+Attachments.Handoff.relink 3979624143 2156925052
+Attachments.Handoff.relink.match_1 2784539099 2996407935
+Attachments.Handoff.retire 766013481 3605557394
+Attachments.Handoff.step 2554672266 3969460916
+Attachments.Handoff.step.match_1 1028508119 2388404406
+Attachments.Handoff.unlink 257522861 2447248532
+Attachments.Handoff.waiting 4285733957 2981365595
 Attachments.Inc 3931117990 6130956690515723645
 Attachments.Inc.bad 2998093368 -
 Attachments.Inc.casesOn 1732910190 1969901869
@@ -362,6 +499,54 @@ Attachments.margin 421340980 500815827
 Attachments.setAtt 3023213232 1814742517
 Attachments.shapeOK 722437228 3604797632
 Attachments.step 4175597833 1316468181
+Media.Db 3931117990 1336385436704099376
+Media.Db.mk 3427712000 -
+Media.Db.now 1938727245 149762440
+Media.Db.rel 35129396 2806489660
+Media.Db.rows 4033245197 2502890968
+Media.Row 3931117990 18262352753000364926
+Media.Row.erased 1270362506 1370607212
+Media.Row.expires 2536916395 1995012794
+Media.Row.mk 804342424 -
+Media.avail 35129396 3884110421
+Media.live 1113639291 2710105485
+Media.live.match_1 276797149 4147062414
+Media.permits 2405896160 1948053889
+Queue.Lifecycle.Store 3931117990 4934165886975592281
+Queue.Lifecycle.Store.blocks 2559608360 1205178104
+Queue.Lifecycle.Store.credentials 1833988795 780375667
+Queue.Lifecycle.Store.generation 821322562 2632183962
+Queue.Lifecycle.Store.history 2559608360 846097675
+Queue.Lifecycle.Store.jobs 2559608360 3847249041
+Queue.Lifecycle.Store.mk 622404807 -
+Queue.Lifecycle.Store.owner 821322562 2647908023
+Queue.Lifecycle.clear 235385589 2848729957
+Queue.Lifecycle.relink 2018511545 1642183057
+Queue.Lifecycle.resume 3282886035 3095085831
+Queue.Outcome 3931117990 10991664775586494181
+Queue.Outcome.cancelled 712290417 -
+Queue.Outcome.ok 712290417 -
+Queue.Outcome.permanent 712290417 -
+Queue.Outcome.retry 712290417 -
+Queue.Phase 3931117990 17098337040662336052
+Queue.Phase.after 1643977511 -
+Queue.Phase.executing 2067024895 -
+Queue.Phase.select 3181729543 -
+Queue.Phase.waiting 3181729543 -
+Queue.S 3931117990 7348419591185749149
+Queue.S.cancelled 2524267041 970260269
+Queue.S.db 1238573164 1562670359
+Queue.S.done 1238573164 2895850432
+Queue.S.draining 1025414688 122738163
+Queue.S.init 4221805129 2396278723
+Queue.S.loop 800210530 345341398
+Queue.S.mk 2114638934 -
+Queue.S.returned 1238573164 3052720337
+Queue.S.returns 1238573164 2491194318
+Queue.S.stopNext 1025414688 3914983996
+Queue.S.stopWaiters 1238573164 3127386605
+Queue.S.wakes 1025414688 2034639512
+Queue.start 4225362756 2958624241
 decrypt_ok : ∀ (b : Blob) (n : Nat),
   decrypt b = Except.ok n →
     b.keyOK = true ∧
@@ -383,5 +568,88 @@ Attachments.delivered_holds depends on axioms: [Classical.choice, Quot.sound, pr
 Attachments.published_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Attachments.fetched_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Attachments.Publication.publish_current depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Handoff.revoked_hidden depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Handoff.old_inert_after_requeue depends on axioms: [Quot.sound, propext]
+Attachments.Handoff.accepts_iff depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Handoff.stale_unchanged depends on axioms: [Quot.sound, propext]
+Attachments.Handoff.accepted_visible depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Handoff.changed_source_requeued depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Handoff.unlink_preserves_media depends on axioms: []
+Attachments.Handoff.relink_preserves_media depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Handoff.other_account_refused depends on axioms: [Quot.sound, propext]
+Attachments.Handoff.Fresh.step depends on axioms: [Quot.sound, propext]
+Attachments.Handoff.Fresh.run depends on axioms: [Quot.sound, propext]
+Attachments.Handoff.old_inert_after_unlink depends on axioms: [Quot.sound, propext]
+Attachments.Handoff.old_inert_after_relink depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Handoff.completed_inert depends on axioms: [Quot.sound, propext]
+Attachments.Handoff.tracked_iff depends on axioms: [Quot.sound, propext]
+Attachments.Handoff.quiet_iff depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Handoff.can_drain depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Handoff.cutover_safe depends on axioms: [Classical.choice, Quot.sound, propext]
 Publication.publish_current : ∀ (s : Publication.S) (e : Publication.Ev),
   Publication.safe s (Publication.step s e) = true
+Handoff.revoked_hidden : ∀ (s : Handoff.Slot) (t : Handoff.Ticket) (p : Nat),
+  Media.live s.media s.message = false →
+    Handoff.accepts s t = false ∧
+      (Handoff.complete s t).media = s.media ∧ Media.permits (Handoff.complete s t).media s.message p = false
+Handoff.old_inert_after_requeue : ∀ (s : Handoff.Slot) (t : Handoff.Ticket),
+  t.lease < s.next →
+    ∀ (es : List Handoff.Event),
+      have after := List.foldl Handoff.step (Handoff.step s Handoff.Event.enqueue) es;
+      Handoff.complete after t = after
+Handoff.accepts_iff : ∀ (s : Handoff.Slot) (t : Handoff.Ticket),
+  Handoff.accepts s t = true ↔
+    s.lease = some t.lease ∧
+      s.version = t.version ∧ Media.live s.media s.message = true ∧ s.pending = true ∧ s.path = none
+Handoff.stale_unchanged : ∀ (s : Handoff.Slot) (t : Handoff.Ticket), s.lease ≠ some t.lease → Handoff.complete s t = s
+Handoff.accepted_visible : ∀ (s : Handoff.Slot) (t : Handoff.Ticket),
+  Handoff.accepts s t = true →
+    have after := Handoff.complete s t;
+    after.lease = none ∧
+      after.pending = false ∧
+        Media.permits after.media s.message t.path = true ∧ (s.message, t.path) ∈ Media.avail after.media
+Handoff.changed_source_requeued : ∀ (s : Handoff.Slot) (t : Handoff.Ticket),
+  s.lease = some t.lease → Handoff.waiting s = true → s.version ≠ t.version → Handoff.complete s t = Handoff.issue s
+Handoff.unlink_preserves_media : ∀ (s : Handoff.Slot),
+  (Handoff.unlink s).media = s.media ∧
+    (Handoff.unlink s).lease = none ∧ Queue.Lifecycle.resume (Handoff.unlink s).disk = none
+Handoff.relink_preserves_media : ∀ (s : Handoff.Slot),
+  (Handoff.relink s s.disk.owner).media = s.media ∧ (Handoff.relink s s.disk.owner).lease = none
+Handoff.other_account_refused : ∀ (s : Handoff.Slot) (a : Nat), a ≠ s.disk.owner → Handoff.relink s a = s
+@Handoff.Fresh.step : ∀ {cut : Nat} {s : Handoff.Slot},
+  Handoff.Fresh cut s → ∀ (e : Handoff.Event), Handoff.Fresh cut (Handoff.step s e)
+@Handoff.Fresh.run : ∀ {cut : Nat} {s : Handoff.Slot},
+  Handoff.Fresh cut s → ∀ (es : List Handoff.Event), Handoff.Fresh cut (List.foldl Handoff.step s es)
+Handoff.old_inert_after_unlink : ∀ (s : Handoff.Slot) (t : Handoff.Ticket),
+  t.lease < s.next →
+    ∀ (es : List Handoff.Event),
+      have after := List.foldl Handoff.step (Handoff.unlink s) es;
+      Handoff.complete after t = after
+Handoff.old_inert_after_relink : ∀ (s : Handoff.Slot) (t : Handoff.Ticket),
+  t.lease < s.next →
+    ∀ (es : List Handoff.Event),
+      have after := List.foldl Handoff.step (Handoff.relink s s.disk.owner) es;
+      Handoff.complete after t = after
+Handoff.completed_inert : ∀ (s : Handoff.Slot) (t : Handoff.Ticket),
+  t.lease < s.next →
+    s.lease = some t.lease →
+      ∀ (es : List Handoff.Event),
+        have after := List.foldl Handoff.step (Handoff.complete s t) es;
+        Handoff.complete after t = after
+Handoff.tracked_iff : ∀ (d : Handoff.Drain) (rs : List Handoff.Return) (id : Nat),
+  id ∈ (List.foldl Handoff.retire d rs).active ↔ id ∈ d.active ∧ ¬Handoff.Return.task id ∈ rs
+Handoff.quiet_iff : ∀ (d : Handoff.Drain) (rs : List Handoff.Return),
+  Handoff.quiet (List.foldl Handoff.retire d rs) = true ↔
+    (d.starting = true → Handoff.Return.startup ∈ rs) ∧
+      (d.selecting = true → Handoff.Return.selection ∈ rs) ∧ ∀ (id : Nat), id ∈ d.active → Handoff.Return.task id ∈ rs
+Handoff.can_drain : ∀ (d : Handoff.Drain), ∃ rs, Handoff.quiet (List.foldl Handoff.retire d rs) = true
+Handoff.cutover_safe : ∀ (s after : Handoff.Slot) (d : Handoff.Drain) (rs : List Handoff.Return),
+  Handoff.cutover s d rs = some after →
+    (∀ (id : Nat), id ∈ d.active → Handoff.Return.task id ∈ rs) ∧
+      after.media = s.media ∧
+        after.lease = none ∧
+          Queue.Lifecycle.resume after.disk = none ∧
+            ∀ (t : Handoff.Ticket),
+              t.lease < s.next →
+                ∀ (es : List Handoff.Event),
+                  Handoff.complete (List.foldl Handoff.step after es) t = List.foldl Handoff.step after es

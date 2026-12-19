@@ -99,11 +99,16 @@ private actor ReviewRegressionGates {
         }
     }
 
-    @Test func everyOverlappingRunIsDrained() async throws {
+    @Test(arguments: [1, 2])
+    func everyOverlappingRunIsDrained(first: Int) async throws {
         let server = try await MockServerHarness.start()
         do {
             let endpoints = ServiceEndpoints.mockServer(port: server.ready.port, rootCertificateDER: server.ready.certificateAuthorityDER)
-            let (database, _) = try LinkedClient.temporaryDatabase()
+            let (database, url) = try LinkedClient.temporaryDatabase()
+            defer {
+                try? database.pool.close()
+                for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + suffix) }
+            }
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("review-download-\(UUID())")
             let store = try AttachmentStore(root: root)
             defer { try? FileManager.default.removeItem(at: root) }
@@ -127,29 +132,47 @@ private actor ReviewRegressionGates {
             }
             let gates = ReviewRegressionGates()
             await manager.setBeforePublication { await gates.hold() }
-            try await manager.start()
-            try await gates.waitFor(1)
-            // Requeue the same key with a new durable lease; both actual runs are now suspended.
-            try await manager.add(job)
-            try await gates.waitFor(2)
-            let tracked = await Array(manager.active.values)
-            #expect(await manager.active.count == 2, "replacement overwrote a running task handle")
-            await gates.release(1)
-            let deadline = ContinuousClock.now + .seconds(5)
-            while await manager.active.count == 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-            #expect(await manager.active.count == 1, "old completion forgot its replacement")
-            let stopping = Task { await manager.stopAndWait(); await gates.markDrained() }
-            let stoppingDeadline = ContinuousClock.now + .seconds(5)
-            while await manager.draining == 0, !(await gates.drained), ContinuousClock.now < stoppingDeadline {
-                try await Task.sleep(for: .milliseconds(10))
+            do {
+                try await manager.start()
+                try await gates.waitFor(1)
+                // The same durable job key now has two physical runs.
+                try await manager.add(job)
+                try await gates.waitFor(2)
+                let tracked = await Array(manager.active.values)
+                #expect(tracked.count == 2, "replacement overwrote a running task handle")
+                await gates.release(first)
+                let deadline = ContinuousClock.now + .seconds(5)
+                while await manager.active.count == 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+                #expect(await manager.active.count == 1, "completion forgot the other physical run")
+                let stopping = Task { await manager.stopAndWait(); await gates.markDrained() }
+                let stoppingDeadline = ContinuousClock.now + .seconds(5)
+                while await manager.draining == 0, !(await gates.drained), ContinuousClock.now < stoppingDeadline {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                #expect(await manager.draining > 0)
+                #expect(await !gates.drained, "shutdown returned before the other run finished")
+                await gates.release(3 - first)
+                await stopping.value
+                for task in tracked { await task.value }
+            } catch {
+                await manager.stop()
+                await gates.release(1)
+                await gates.release(2)
+                await manager.stopAndWait()
+                throw error
             }
-            #expect(await !gates.drained, "shutdown returned before the replacement finished")
-            await gates.release(2)
-            await stopping.value
-            for task in tracked { await task.value }
             #expect(await manager.active.isEmpty)
-            #expect(try await database.pool.read { try MessageAttachments.fetch($0, messageId: job.messageId).first?.1.isDownloaded } == false,
-                    "untracked replacement published after shutdown")
+            // Only the replacement, if released before the drain, can publish.
+            let before = try await database.pool.read { try MessageAttachments.fetch($0, messageId: job.messageId).first?.1 }
+            #expect(before?.isDownloaded == (first == 2))
+            try await database.pool.write { try Unlinking.removeAllConfiguration($0) }
+            let after = try await database.pool.read { try MessageAttachments.fetch($0, messageId: job.messageId).first?.1 }
+            #expect(after?.path == before?.path)
+            #expect(try await database.pool.read { try AttachmentDownloads.count($0) } == 0)
+            if first == 2 {
+                let file = try #require(after)
+                #expect(try store.plaintext(of: file) == Data([1, 2, 3]))
+            }
 
         } catch { await server.stop(); throw error }
         await server.stop()

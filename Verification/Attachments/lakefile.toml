@@ -2,6 +2,14 @@ name = "Attachments"
 version = "0.1.0"
 defaultTargets = ["Attachments", "oracle"]
 
+[[require]]
+name = "Media"
+path = "../Media"
+
+[[require]]
+name = "Queue"
+path = "../Queue"
+
 [[lean_lib]]
 name = "Attachments"
 

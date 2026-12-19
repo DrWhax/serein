@@ -72,8 +72,8 @@ skips decryption's verdict.
   `attachment_downloads.leaseId`.
 - **A4: running tasks have unique run IDs.** Requeueing the same durable job can overlap its old
   execution. Both tasks remain tracked for concurrency limits, cancellation and `stopAndWait`;
-  an old completion removes only its own handle. The scheduler ownership rule is tested with
-  two real downloads held before publication, not proved by the single-operation publication model.
+  an old completion removes only its own handle. Section 7 covers the drain after cancellation
+  and tests two real downloads held before publication.
 
 ## 4. What is only tested against Swift
 
@@ -130,5 +130,63 @@ trimming. Completion cannot change a replacement's lease.
 ## 6. Files
 
 `Attachments/Publication.lean`, `Attachments/Nonvacuity.lean`, `Attachments/Model.lean`, `Attachments/Props.lean`, `Attachments/Proofs.lean`,
-`Attachments/Trace.lean`, `Main.lean` (the `oracle`: `decrypt`, `download`, `explore`),
+`Attachments/Trace.lean`, `Main.lean` (the `oracle` modes include `decrypt`, `download`, `handoff` and `explore`),
 `Audit.lean`, `audit-expected.txt`, `explore-expected.txt`.
+
+## 7. Downloads across unlink and relink
+
+[Handoff.lean](Attachments/Handoff.lean) connects the existing publication decision to
+the Queue account lifecycle and Media permission models. A slot represents a single
+message, attachment type, signature and reference. Unlink removes the download job
+while preserving the stored message and its file reference. Relinking clears jobs again.
+The same message can later acquire a new job for the same source.
+
+| Theorem | Guarantee |
+|---|---|
+| `accepts_iff`, `accepted_visible` | A validated result can publish exactly when the lease and source match, the message is live, and the reference is pending with no file. The resulting path passes the permission check and appears in fetched availability. |
+| `revoked_hidden` | A missing, erased or expired message cannot authorize the result or display a retained path. |
+| `changed_source_requeued` | A live pending pointer with a changed source under the same signature gets a fresh lease when the current job finishes. |
+| `stale_unchanged`, `Fresh.run`, `old_inert_after_*` | After requeue, unlink or relink, every ticket issued before that boundary leaves the entire slot unchanged, after any later sequence of modeled events. |
+| `completed_inert` | A completion which consumed its own lease cannot publish twice, even if the source is restored later. |
+| `unlink_preserves_media`, `relink_preserves_media`, `other_account_refused` | Successful cleanup preserves the media projection. A different ACI cannot take over the store. |
+
+[Drain.lean](Attachments/Drain.lean) starts when the manager has requested cancellation
+and invalidated startup and selection. `tracked_iff` and `quiet_iff` characterize exactly
+which task IDs and pending writes must return. `can_drain` exhibits a terminating schedule.
+`cutover_safe` combines this barrier with removal of the lease, preservation of existing
+media and rejection of earlier tickets. The database image at the barrier includes results
+that committed before cancellation took effect.
+
+### Swift comparison
+
+`AttachmentHandoffConformanceTests` compares 38 database scenarios with
+[HandoffCases.lean](Attachments/HandoffCases.lean). Each case observes the delayed writer,
+completion of any remaining job and a repeat of the original completion. It checks the
+pending flag, recorded path and current lease, plus both `MediaAvailability.permits` and
+`fetch`. Swift separately compares the exact UUID before and after a stale completion.
+The cases use stand-in file paths and call the real writer functions on temporary databases.
+They include a leftover job between unlink and relink, both completion orders, source
+replacement, cancellation, erasure, expiry and previously published files.
+
+The mock CDN regression suspends two physical runs for one job. Each takes a turn
+finishing before the drain while the other stays held. If the replacement committed first,
+the retained file still reads back correctly after unlink. If the old run finished first,
+the cancelled replacement leaves no published path. A separate test checks startup writes.
+
+Run `Tools/verify-attachments.sh` after changing the writer or the imported Queue and Media
+definitions. For individual observations after building, run this from `Verification/Attachments`.
+
+```sh
+printf 'oldFirst live\nnewFirst live\nkept expire\n' | .lake/build/bin/oracle handoff
+```
+
+### Assumptions
+
+- Lease numbers represent fresh UUIDs in issue order. Production uses equality only.
+  Each physical run has a distinct ID. The proof assumes the manager tracks all runs
+  and no new work starts during its drain.
+- A ticket represents an already validated result. A cancelled operation that never
+  commits takes no writer step. Database cleanup and relinking are successful transactions.
+- The model checks one current reference. Multiple references, edit history, task
+  scheduling, filesystem deletion, and eventual return of external work remain outside
+  the proof. The 38 cases supplement the existing randomized byte and download tests.
