@@ -306,7 +306,19 @@ struct CustomColorEditing {
     /// `toggleForwardMessagesModal`
     func forward(_ messageIds: [String]) {
         selectedMessageIds = nil
-        forwardSources = messageIds.compactMap { id in messages.first { $0.id == id } }
+        withMessages(messageIds) { session, found in session.forwardSources = found.isEmpty ? nil : found }
+    }
+
+    /// `body` with these messages: those of the open chat at once, and if some are not loaded
+    /// there (older than the timeline goes back) all of them from the database.
+    func withMessages(_ ids: [String], _ body: @escaping @MainActor (SignalSession, [TimelineMessage]) -> Void) {
+        let loaded = ids.compactMap { id in messages.first { $0.id == id } }
+        guard loaded.count < ids.count, let db = clientDatabase else { return body(self, loaded) }
+        Task {
+            let found = (try? await db.pool.read { try ConversationQueries.messages($0, ids: ids) }) ?? loaded
+            if found.isEmpty { toast = .error }
+            body(self, found)
+        }
     }
 
     /// `doForwardMessages`: each message (its text, as edited, and its attachments, or its

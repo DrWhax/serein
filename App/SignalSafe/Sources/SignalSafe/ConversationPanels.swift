@@ -279,8 +279,8 @@ struct ConversationPanelView: View {
             }
         }
         return MediaGallery(items: shown, tab: mediaTab, sortOrder: mediaSort, onItemClick: { item in
-            if let m = session.messages.first(where: { $0.id == item.message.id }) {
-                session.openLightbox(m, index: 0)
+            session.withMessages([item.message.id]) { session, found in
+                if let m = found.first { session.openLightbox(m, index: 0) }
             }
         }, showMessage: { item in
             session.panels = []

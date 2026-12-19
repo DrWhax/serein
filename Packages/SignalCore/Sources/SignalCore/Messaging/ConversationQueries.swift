@@ -552,6 +552,24 @@ public enum ConversationQueries {
 
     /// Up to `limit` messages before (`received_at` <) `before`, oldest first.
     public static func messages(_ db: Database, conversationId: String, limit: Int = 100, before: Int64 = .max) throws -> [TimelineMessage] {
+        try timelineMessages(db, try Row.fetchAll(db, sql: """
+            SELECT \(messageColumns) FROM messages
+            WHERE conversationId = ? AND isStory IS 0
+              AND type IN ('incoming', 'outgoing', \(TimelineNotice.types.map { "'\($0)'" }.joined(separator: ", "))) AND received_at < ?
+            ORDER BY received_at DESC, sent_at DESC LIMIT ?
+            """, arguments: [conversationId, before, limit]).reversed(), conversationId: conversationId)
+    }
+
+    /// The chat messages `ids` as the timeline has them, in that order, loaded there or not.
+    public static func messages(_ db: Database, ids: [String]) throws -> [TimelineMessage] {
+        try ids.flatMap { id -> [TimelineMessage] in
+            guard let row = try Row.fetchOne(db, sql: "SELECT \(messageColumns) FROM messages WHERE id = ? AND isStory IS 0 AND type IN ('incoming', 'outgoing')",
+                                             arguments: [id]) else { return [] }
+            return try timelineMessages(db, [row], conversationId: row["conversationId"])
+        }
+    }
+
+    private static func timelineMessages(_ db: Database, _ rows: [Row], conversationId: String) throws -> [TimelineMessage] {
         let pinned = Set(try String.fetchAll(db, sql: """
             SELECT messageId FROM pinnedMessages WHERE conversationId = ? AND (expiresAt IS NULL OR expiresAt > ?)
             """, arguments: [conversationId, MessageStore.now()]))
@@ -563,12 +581,7 @@ public enum ConversationQueries {
             serviceIds[conversationId] = s
             return s
         }
-        return try Row.fetchAll(db, sql: """
-            SELECT \(messageColumns) FROM messages
-            WHERE conversationId = ? AND isStory IS 0
-              AND type IN ('incoming', 'outgoing', \(TimelineNotice.types.map { "'\($0)'" }.joined(separator: ", "))) AND received_at < ?
-            ORDER BY received_at DESC, sent_at DESC LIMIT ?
-            """, arguments: [conversationId, before, limit]).map(message).reversed().map { m in
+        return try rows.map(message).map { m in
                 var m = m
                 switch m.notice {
                 case .call(let callId?, nil): m.notice = .call(callId: callId, details: try CallHistoryStore.get(db, callId: callId))
