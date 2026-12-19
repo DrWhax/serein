@@ -3,7 +3,7 @@
 PortSystem          1.0
 PortGroup           github 1.0
 
-github.setup        DrWhax serein 0.2.9 v
+github.setup        DrWhax serein 0.2.10 v
 revision            0
 categories          aqua net
 platforms           {darwin >= 27}
@@ -17,9 +17,9 @@ long_description    Serein is an experimental SwiftUI Signal client for macOS, \
                     It links to the Signal app on your phone.
 
 # Keep Git metadata: the upstream build initializes and patches submodules.
-# Immutable commit corresponding to v0.2.9; Git fetches do not use distfile checksums.
+# Immutable commit corresponding to v0.2.10; Git fetches do not use distfile checksums.
 fetch.type          git
-git.branch          8aedeb88ce8b67551f6fb6f3b83c001a4e45011c
+git.branch          70b74273b770245e2648f670b5879c808581e7bd
 depends_fetch-append port:git
 
 depends_build       port:cmake \
@@ -43,8 +43,8 @@ pre-fetch {
 post-fetch {
     system -W ${worksrcpath} "${prefix}/bin/git submodule update --init -- vendor/libsignal vendor/GRDB.swift"
     # Sounds are generated from Signal Desktop, which is not a Serein submodule.
-    # This is the release pinned by v0.2.9's Tools/upstream-desktop.txt.
-    system -W ${worksrcpath} "${prefix}/bin/git clone --depth 1 --branch v8.38.0 --filter=blob:none --sparse https://github.com/signalapp/Signal-Desktop.git Signal-Desktop"
+    # This is the release pinned by v0.2.10's Tools/upstream-desktop.txt.
+    system -W ${worksrcpath} "${prefix}/bin/git clone --depth 1 --branch v8.39.1 --filter=blob:none --sparse https://github.com/signalapp/Signal-Desktop.git Signal-Desktop"
     system -W ${worksrcpath}/Signal-Desktop "${prefix}/bin/git sparse-checkout set sounds"
 }
 
