@@ -77,6 +77,7 @@ elab "#audit_closure " roots:ident* : command => do
     logInfo m!"{c} {ci.type.hash} {v}"
 
 #audit_closure decrypt_ok describe_ok delivered_holds published_holds fetched_holds Publication.publish_current
+  Budget.bounded Budget.progress Budget.no_overbooking
   Handoff.revoked_hidden Handoff.old_inert_after_requeue
   Handoff.accepts_iff Handoff.stale_unchanged Handoff.accepted_visible Handoff.changed_source_requeued Handoff.unlink_preserves_media Handoff.relink_preserves_media Handoff.other_account_refused Handoff.Fresh.step Handoff.Fresh.run Handoff.old_inert_after_unlink Handoff.old_inert_after_relink Handoff.completed_inert Handoff.tracked_iff Handoff.quiet_iff Handoff.can_drain Handoff.cutover_safe
 
@@ -96,9 +97,13 @@ elab "#audit_axioms " roots:ident* : command => do
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
 #audit_axioms decrypt_ok describe_ok delivered_holds published_holds fetched_holds Publication.publish_current
+  Budget.bounded Budget.progress Budget.no_overbooking
   Handoff.revoked_hidden Handoff.old_inert_after_requeue
   Handoff.accepts_iff Handoff.stale_unchanged Handoff.accepted_visible Handoff.changed_source_requeued Handoff.unlink_preserves_media Handoff.relink_preserves_media Handoff.other_account_refused Handoff.Fresh.step Handoff.Fresh.run Handoff.old_inert_after_unlink Handoff.old_inert_after_relink Handoff.completed_inert Handoff.tracked_iff Handoff.quiet_iff Handoff.can_drain Handoff.cutover_safe
 #check @Publication.publish_current
+#check @Budget.bounded
+#check @Budget.progress
+#check @Budget.no_overbooking
 #check @Handoff.revoked_hidden
 #check @Handoff.old_inert_after_requeue
 #check @Handoff.accepts_iff

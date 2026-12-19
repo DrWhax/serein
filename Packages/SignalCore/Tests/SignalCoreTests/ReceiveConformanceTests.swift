@@ -138,7 +138,7 @@ private struct Perms {
 /// An account with three contacts and two groups, and its other device. Everyone can encrypt to it.
 private final class World {
     let db: SignalDatabase
-    private let databaseURL: URL
+    let databaseURL: URL
     let account: Account
     let acis: [String]
     let numbers = (0..<4).map { "+1415555010\($0)" }
@@ -152,8 +152,13 @@ private final class World {
     /// Every envelope has its own timestamp.
     let base = UInt64(Date().timeIntervalSince1970 * 1000) - 3_600_000
 
-    init() throws {
-        (db, databaseURL) = try LinkedClient.temporaryDatabase()
+    init(reopenKey: Data? = nil) throws {
+        if let reopenKey {
+            databaseURL = FileManager.default.temporaryDirectory.appendingPathComponent("lifecycle-\(UUID()).sqlite")
+            db = try SignalDatabase(url: databaseURL, key: reopenKey)
+        } else {
+            (db, databaseURL) = try LinkedClient.temporaryDatabase()
+        }
         let us = UUID().uuidString.lowercased()
         let acis = [us] + (1..<4).map { _ in UUID().uuidString.lowercased() }
         self.acis = acis
@@ -466,6 +471,91 @@ extension ReceiveConformanceTests {
         }
     }
 
+    /// Run the production dispatch writer once, then apply the events chosen
+    /// by Lean. The driver reads every observable back from the database.
+    fileprivate func lifecycleComparison() throws {
+        let cases = (0..<64).map { n in
+            let (p,m) = (n < 32 ? Route.direct : .blocked).setup(accepted: true, sealed: true)
+            return (p, m, "\(p.code) | \(m.code) | \(n)")
+        }
+        let traces = try SystemOracle.replay(cases.map { $0.2 }, mode: "lifecycle")
+        var random = SplitMix(s: 921)
+        var sawVisible = false, sawExpired = false
+        for n in cases.indices {
+            let (p,m,_) = cases[n]
+            let key = SignalCrypto.randomBytes(32)
+            let world = try World(reopenKey: key)
+            defer { world.close() }
+            var database = world.db
+            defer { if database !== world.db { try? database.pool.close() } }
+            let receiver = MessageReceiver(account: world.account, database: world.db, trustRoots: [],
+                                           parser: InProcessMessageParser(), groupRefresher: { _, _, _, _, _ in .retry })
+            var settings = AttachmentPolicy.AutoDownload()
+            settings.documents = n & 16 == 0
+            _ = try seedEffects(world, p, m, muted: false, settings: settings)
+            var content = try world.content(m, n, &random)
+            content.dataMessage.attachments = Files.document.pointers
+            let d = MessageReceiver.Decrypted(sender: world.acis[m.src], senderDevice: 1, content: content,
+                sealed: m.sealed, groupId: nil, wasEncrypted: true)
+            let base = MessageStore.now() + 60_000
+            var now = base, message: String?, held: AttachmentDownloadJob?
+            for entry in traces[n].split(separator: " ") {
+                let pair = entry.split(separator: "=")
+                try #require(pair.count == 2)
+                switch pair[0] {
+                case "receive":
+                    try world.write { db in
+                        let events = try receiver.dispatch(d, envelope: world.envelope(m, n), db, groupRefreshed: false)
+                        for case let .message(id, _, _, _, _, _, _, _) in events { message = id }
+                        if let message { try ConversationState.setMessageTimer(db, messageId: message, seconds: 2, startedAt: base) }
+                        held = try AttachmentDownloads.next(db, limit: 1, prioritize: [], now: now).first
+                    }
+                case "publish":
+                    if let held {
+                        try database.pool.write { db in
+                            try AttachmentDownloadManager.replace(db, job: held) { pointer in
+                                var a = pointer
+                                a.pending = false
+                                a.path = "ready"
+                                a.localKey = "fixture"
+                                return a
+                            }
+                            try AttachmentDownloadManager.finish(db, job: held)
+                        }
+                    }
+                case "mute":
+                    try database.pool.write { db in
+                        if let message, let chat = try String.fetchOne(db, sql: "SELECT conversationId FROM messages WHERE id = ?", arguments: [message]) {
+                            try MessageStore.updateConversationJSON(db, conversationId: chat) { $0["muteExpiresAt"] = Int64.max }
+                        }
+                    }
+                case "advance": now += 1999
+                case "deadline": now += 1
+                case "sweep": _ = try database.pool.write { try ConversationState.deleteExpired($0, now: now) }
+                case "remove":
+                    if let message { try database.pool.write { try DeleteForMe.deleteMessage($0, message) } }
+                case "reopen":
+                    try database.pool.close()
+                    database = try SignalDatabase(url: world.databaseURL, key: key)
+                default: throw SystemLifecycleTests.Failure.badEvent
+                }
+                let actual = try database.pool.read { db in
+                    let id = try String.fetchOne(db, sql: "SELECT id FROM messages WHERE sent_at = ?", arguments: [Int64(world.timestamp(n))])
+                    #expect(id == nil || id == message)
+                    let notify = try id.flatMap { try NotificationPolicy.pending(db, messageId: $0, ourAci: world.account.aci, now: now) } != nil
+                    let queued = try AttachmentDownloads.count(db) > 0
+                    let file = try Int.fetchOne(db, sql: "SELECT count(*) FROM message_attachments WHERE path = 'ready'") == 1
+                    let visible = try MediaAvailability.permits(db, path: "ready", messageId: message, now: now)
+                    return [id != nil, notify, queued, file, visible].map { $0 ? "1" : "0" }.joined()
+                }
+                sawVisible = sawVisible || actual.hasSuffix("11")
+                sawExpired = sawExpired || (pair[0] == "deadline" && actual == "10010")
+                try #require(actual == String(pair[1]), "case \(n) after \(entry), Swift \(actual)")
+            }
+        }
+        #expect(sawVisible && sawExpired)
+    }
+
     @Test func committedEffects() throws {
         let world = try World()
         defer { world.close() }
@@ -626,6 +716,12 @@ extension ReceiveConformanceTests {
         let verdict = reported.isEmpty ? outcome : "accept:\(eventChat):\(receipts)"
         return "\(verdict) \(chat) \(eventChat) \(receipts) \(notify) \(files.count) \(pending.count) \(downloads.count)"
     }
+}
+
+@Suite(.enabled(if: SystemOracle.available, "build the oracle: Tools/verify-system.sh"))
+struct SystemLifecycleTests {
+    enum Failure: Error { case badEvent }
+    @Test func generatedLifecycle() throws { try ReceiveConformanceTests().lifecycleComparison() }
 }
 
 /// The receiver under test, its group server and its clock.

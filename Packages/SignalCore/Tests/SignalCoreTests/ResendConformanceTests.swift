@@ -7,6 +7,7 @@
 
 import Foundation
 import GRDB
+import LibSignalClient
 import SignalProtos
 import Testing
 @testable import SignalCore
@@ -40,6 +41,74 @@ enum ResendOracle {
 
 @Suite(.serialized, .enabled(if: ResendOracle.available, "build the oracle: Tools/verify-resend.sh, or lake build in Verification/Resend"))
 struct ResendConformanceTests {
+    @Test func reopenedBatches() throws {
+        let expected = try ResendOracle.call("batch", (0..<64).map(String.init))
+        try #require(expected.count == 64)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let key = SignalCrypto.randomBytes(32)
+        let me = UUID().uuidString.lowercased(), peer = UUID().uuidString.lowercased(), other = UUID().uuidString.lowercased()
+        let account = Account(aci: me, pni: nil, number: "+14155550100", deviceId: 2, password: "pw", deviceName: "rig",
+            aciIdentity: .generate(), pniIdentity: nil, aciRegistrationId: 1, pniRegistrationId: nil, profileKey: nil,
+            masterKey: nil, accountEntropyPool: nil, readReceipts: false)
+        let socket = SocketManager(net: Net(env: .staging, userAgent: "SignalSafe-Tests", buildVariant: .production))
+        let keys = try GroupKeys(masterKey: Data(repeating: 71, count: 32))
+        var content = Signalservice_Content()
+        content.dataMessage.body = "durable"
+        content.dataMessage.groupV2.masterKey = keys.masterKey
+        let proto: Data = try content.serializedBytes()
+        for i in expected.indices {
+            let url = root.appendingPathComponent("\(i).sqlite")
+            let first = try SignalDatabase(url: url, key: key)
+            let time = TestClock.next()
+            func membership(_ db: Database, _ member: Bool) throws {
+                let group = try GroupStore.conversation(db, keys: keys).conversationId
+                var state = GroupV2State()
+                state.membersV2 = (member ? [me, peer, other] : [me, other]).map { GroupMember(aci: $0, role: 1, joinedAtVersion: 0) }
+                try GroupStore.save(db, conversationId: group, state: state, ourAci: me)
+            }
+            let held = try first.pool.write { db -> SendLog.Authorization? in
+                try account.save(db)
+                try membership(db, true)
+                let batch = SendLog.accepted([(peer, [1,2]), (other, [3])], excluding: i & 1 == 0 ? [] : [peer])
+                for (who, devices) in batch {
+                    try SendLog.record(db, timestamp: time, contentHint: 0, proto: proto, urgent: false,
+                        recipient: who, devices: devices, messageIds: [], groupId: keys.groupId)
+                }
+                guard case .resend(let p) = try SendLog.answer(db, requester: peer, deviceId: 1, timestamp: time,
+                                                              answered: 0, ourAci: me) else { return nil }
+                return try p.payload(for: peer, device: 1).resendAuthorization
+            }
+            func check(_ db: SignalDatabase, _ who: String, _ targets: [UInt32]) throws -> Bool {
+                guard let held else { return false }
+                let sender = MessageSender(account: account, database: db, socket: socket, trustRoots: [])
+                let authorize = sender.authorization(to: who, groupId: keys.groupId, messageIds: [],
+                                                     resend: held, resendTargets: targets)
+                do { try authorize(); return true }
+                catch JobError.permanent { return false }
+                catch SendError.notAMember { return false }
+            }
+            func rows(_ db: SignalDatabase) throws -> Int {
+                try db.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM sendLogRecipients") ?? -1 }
+            }
+            let count = try rows(first), before = try check(first, peer, [1,2])
+            try first.pool.close()
+            let second = try SignalDatabase(url: url, key: key)
+            defer { try? second.pool.close() }
+            let restored = try check(second, peer, [1,2])
+            try second.pool.write { db in
+                if i & 2 != 0 { try membership(db, false) }
+                if i & 4 != 0 { try SendLog.deleteRecipient(db, recipient: peer, deviceId: 2, timestamp: time) }
+            }
+            var targets: [UInt32] = i & 32 == 0 ? [1,2] : [2]
+            if i & 8 != 0 { targets.append(3) }
+            let allowed = try check(second, i & 16 == 0 ? peer : other, targets)
+            let actual = "\(count) \(before) \(restored) \(try rows(second)) \(allowed)"
+            #expect(actual == expected[i], "batch \(i)")
+        }
+    }
+
     static var count: Int { ProcessInfo.processInfo.environment["SEREIN_RESEND_CASES"].flatMap { Int($0) } ?? 3000 }
     static let hour: Int64 = 3_600_000
     static let base: Int64 = 1_000_000_000_000

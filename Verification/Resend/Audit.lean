@@ -67,7 +67,12 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure answer_logged answer_story answer_limit logged_holds resentDelivered_holds bounded_holds
+#audit_closure answer_logged answer_story answer_limit logged_holds resentDelivered_holds bounded_holds Batch.exact_recipients Batch.records_safe Batch.every_device Batch.reopen_same_authority Batch.removed_denied
+#check @Batch.exact_recipients
+#check @Batch.records_safe
+#check @Batch.every_device
+#check @Batch.reopen_same_authority
+#check @Batch.removed_denied
 
 #check @answer_logged
 #check @answer_story
@@ -85,4 +90,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms answer_logged answer_story answer_limit logged_holds resentDelivered_holds bounded_holds
+#audit_axioms answer_logged answer_story answer_limit logged_holds resentDelivered_holds bounded_holds Batch.exact_recipients Batch.records_safe Batch.every_device Batch.reopen_same_authority Batch.removed_denied

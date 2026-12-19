@@ -3,6 +3,14 @@ version = "0.1.0"
 defaultTargets = ["System", "oracle"]
 
 [[require]]
+name = "Receive"
+path = "../Receive"
+
+[[require]]
+name = "Attachments"
+path = "../Attachments"
+
+[[require]]
 name = "Media"
 path = "../Media"
 

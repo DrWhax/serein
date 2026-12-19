@@ -186,11 +186,11 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 
 | Step | Lean theorems | Swift | Time |
 |---|---|---|---|
-| `lean:attachments` | 24 | 14 tests | |
+| `lean:attachments` | 27 | 16 tests | |
 | `lean:broker` | 19 | 5 tests | |
 | `lean:callboundary` | 9 | rig: 1 test (200 runs) | |
 | `lean:calls` | 15 | rig: 16 tests | |
-| `lean:codecs` | 17 | 6 tests plus Darwin arm64 object comparison | |
+| `lean:codecs` | 19 | 6 tests plus two Darwin arm64 object comparisons | |
 | `lean:crypto` | 32 | rig: 9 tests | |
 | `lean:group` | 8 | 9 tests | |
 | `lean:identity` | 20 | 4 tests | |
@@ -198,11 +198,11 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:modifiers` | 17 | rig: 3 tests | |
 | `lean:queue` | 17 | 8 tests | |
 | `lean:receive` | 43 | 26 tests in 2 runs | |
-| `lean:resend` | 6 | 4 tests | |
+| `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 27 | 12 tests in 2 runs | |
+| `lean:system` | 33 | 15 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 521 tests including the optional SFU fixture | 1.6 min |
+| `test:core` | | 526 tests including the optional SFU fixture | 1.6 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 17 tests | 1.5 min |
@@ -226,9 +226,9 @@ audited theorem names and [assumptions](Verification/assumptions.json) for each 
 A dirty checkout reports no release records, even after successful development tests.
 The `release_ready` field concerns the existing QA gate. A passing gate cannot establish
 the assumptions, refinement of Swift to Lean or verification of the complete binary.
-The separate `object_checks` entry for `CodecCore.frameCapacity` uses the
+The `object_checks` entries for `CodecCore.frameCapacity` and `CodecCore.fitsCount` use the
 [Darwin arm64 leaf check](Verification/Codecs/README.md#animation-capacity).
-A release record for `lean:codecs` requires the object match and Swift tests.
+A release record for `lean:codecs` requires both object matches and Swift tests.
 
 For a libsignal bump, prepare the patched FFI and mock server, then run
 `sh Tools/check-libsignal-upgrade.sh` with Signal-Desktop at the commit in

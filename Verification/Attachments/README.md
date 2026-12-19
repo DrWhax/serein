@@ -1,5 +1,24 @@
 # Attachment authentication and processing
 
+## Aggregate download reservations
+
+[Budget.lean](Attachments/Budget.lean) covers a priority-ordered window of
+physical runs across messages. The scheduler admits the longest prefix that
+fits its remaining six slots, 256 MiB transfer and media-copy allowance,
+192 MiB local ciphertext allowance and eight units of processing work.
+A document costs one unit, an image two and a video three. The byte estimate
+uses the padded ciphertext length, the response margin and overrun byte and
+one extra plaintext copy for media. Charges saturate at the allowance so a
+single file approved by the existing per-file policy can proceed alone.
+
+These are scheduling weights. They do not measure heap use, CPU time, the
+entire pending queue or long-term disk use. The response and per-file limits
+continue to apply. The model proves bounded admission for every list, refusal
+when any dimension is over capacity and progress for one job on an empty
+scheduler. Swift compares 5,000 prefixes and holds two mock CDN transfers
+across a third deferred job. Physical tasks release their charges on return,
+including cancellation. No durable download is dropped by the budget.
+
 The ninth verification slice: what an attachment's bytes must pass before anything decodes,
 displays or exports them. It contains a Lean 4 model of decryption (`AttachmentCipher.decrypt`)
 and of the download pipeline (`AttachmentDownloadManager`, `AttachmentStore`, the response bound

@@ -154,14 +154,15 @@ public final class MessageSender: Sendable {
     /// payload goes only to current members (`serviceId`, or every one of `recipients` for a
     /// multi-recipient send), unless it is a group update, which also reaches those it removes.
     func authorization(to serviceId: String?, groupId: Data, messageIds: [String], retracting: Bool = false, groupUpdate: Bool = false,
-                       recipients: [String] = [], senderKey: SenderKeyAuthorization? = nil, encryptedIdentity: Data? = nil, resend: SendLog.Authorization? = nil) -> @Sendable () throws -> Void {
+                       recipients: [String] = [], senderKey: SenderKeyAuthorization? = nil, encryptedIdentity: Data? = nil,
+                       resend: SendLog.Authorization? = nil, resendTargets: [UInt32]? = nil) -> @Sendable () throws -> Void {
         { [database, account] in
             try database.pool.read { db in
                 if !groupId.isEmpty {
                     if try BlockedList.groups.blockedAt(db, groupId.base64EncodedString()).blocked {
                         throw JobError.permanent("group blocked")
                     }
-                    if !groupUpdate {
+                    if !groupUpdate || resend != nil {
                         let members = try Self.currentMembers(db, groupId: groupId)
                         for r in recipients + [serviceId].compactMap({ $0 }) where r != account.aci && !members.contains(r) {
                             throw SendError.notAMember(r)
@@ -170,7 +171,11 @@ public final class MessageSender: Sendable {
                 } else if let serviceId, serviceId != account.aci {
                     if try Self.isBlocked(db, serviceId: serviceId) { throw JobError.permanent("recipient blocked") }
                 }
-                if let resend { try SendLog.authorize(db, resend, ourAci: account.aci) }
+                if let resend {
+                    guard serviceId == resend.requester, groupId == resend.payload.groupId,
+                          messageIds == resend.payload.messageIds else { throw JobError.permanent("resend context changed") }
+                    try SendLog.authorize(db, resend, ourAci: account.aci, targets: resendTargets)
+                }
                 if let encryptedIdentity, let serviceId, serviceId != account.aci {
                     guard let current = try ProtocolStore.identityRow(db, serviceId: serviceId)?.key,
                           SignalCrypto.constantTimeEqual(current, encryptedIdentity),
@@ -225,6 +230,9 @@ public final class MessageSender: Sendable {
             let cert = certificate
             let targets = devices
             let encrypted: ([DeviceMessage], Data?)? = try await database.pool.write { db in
+                if let retry = payload.resendAuthorization {
+                    try SendLog.authorize(db, retry, ourAci: self.account.aci, targets: targets)
+                }
                 do {
                     let messages = try self.encrypt(db, padded, for: serviceId, devices: targets, certificate: cert, contentHint: payload.contentHint,
                                                     plaintextContent: payload.plaintextContent, groupId: payload.groupId)
@@ -240,8 +248,10 @@ public final class MessageSender: Sendable {
             guard let (messages, identity) = encrypted else { throw SendError.untrustedIdentities([serviceId]) }
             let json = try JSONEncoder().encode(MessageList(messages: messages, timestamp: payload.timestamp,
                                                             online: payload.online && !isSelf, urgent: payload.urgent))
+            let destinations = messages.map(\.destinationDeviceId)
             let authorizeRecipient = authorization(to: serviceId, groupId: payload.groupId, messageIds: messageIds, retracting: payload.onlyRetracts,
-                                          groupUpdate: payload.isGroupUpdateOnly, encryptedIdentity: identity, resend: payload.resendAuthorization)
+                                          groupUpdate: payload.isGroupUpdateOnly, encryptedIdentity: identity, resend: payload.resendAuthorization,
+                                          resendTargets: destinations)
             let authorize: @Sendable () throws -> Void = { try authorizeRecipient(); try scope?() }
             await beforeSubmission?()
             let path = "/v1/messages/\(serviceId)" + (storySend ? "?story=true" : "")
@@ -254,14 +264,13 @@ public final class MessageSender: Sendable {
                 } else {
                     _ = try await socket.authenticatedRequest("PUT", path, json: json, authorize: authorize)
                 }
-                let sent = devices
                 if logged {
                     _ = try await database.pool.write { db in
                         try SendLog.record(db, timestamp: payload.timestamp, contentHint: payload.contentHint.rawValue, proto: proto, urgent: payload.urgent,
-                                           recipient: serviceId, devices: sent, messageIds: messageIds, groupId: payload.groupId, story: payload.story)
+                                           recipient: serviceId, devices: destinations, messageIds: messageIds, groupId: payload.groupId, story: payload.story)
                     }
                 }
-                return SendResult(serviceId: serviceId, devices: devices, sealed: accessKey != nil || storySend)
+                return SendResult(serviceId: serviceId, devices: destinations, sealed: accessKey != nil || storySend)
             } catch let error as ChatRequestError {
                 switch (error.status, error) {
                 case (409, .http(_, _, let b)):

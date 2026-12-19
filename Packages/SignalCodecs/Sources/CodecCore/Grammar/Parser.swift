@@ -105,7 +105,7 @@ public struct Parser<Output>: Sendable {
     public func repeated(count: Int, maxCount: Int) -> Parser<[Output]> {
         Parser<[Output]>(name + "*") { (c: inout ByteCursor) throws(ParseFailure) -> [Output] in
             guard count >= 0 else { throw c.fail(self.name, .invalid("negative repeat count \(count)")) }
-            guard count <= maxCount else { throw c.fail(self.name, .limitExceeded("repeat count \(count) > \(maxCount)")) }
+            guard fitsCount(count, limit: maxCount) else { throw c.fail(self.name, .limitExceeded("repeat count \(count) > \(maxCount)")) }
             var out: [Output] = []
             out.reserveCapacity(count)
             for _ in 0..<count { out.append(try self.parse(&c)) }

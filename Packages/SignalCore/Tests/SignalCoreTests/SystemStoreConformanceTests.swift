@@ -6,7 +6,7 @@ import LibSignalClient
 import Testing
 @testable import SignalCore
 
-private enum SystemOracle {
+enum SystemOracle {
     static let path = ProcessInfo.processInfo.environment["SEREIN_SYSTEM_ORACLE"] ??
         URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../../Verification/System/.lake/build/bin/oracle").standardized.path

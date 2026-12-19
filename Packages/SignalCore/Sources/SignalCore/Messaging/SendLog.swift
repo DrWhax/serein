@@ -30,6 +30,13 @@ public struct SentProto: Sendable, Equatable {
 }
 
 public enum SendLog {
+    /// Multi-recipient success is scoped to the submitted device sets minus
+    /// accounts the service reports gone. It is not a read receipt.
+    static func accepted(_ submitted: [(String, [UInt32])], excluding gone: [String]) -> [(String, [UInt32])] {
+        let excluded = Set(gone)
+        return submitted.filter { !excluded.contains($0.0) && !$0.1.isEmpty }
+    }
+
     struct Authorization: Sendable {
         // Row IDs are reusable. Bind the held ciphertext to the complete immutable payload
         // and authorization context, including its source-message set.
@@ -40,13 +47,23 @@ public enum SendLog {
 
     /// Repeat the lookup at submission: receipts, retention and story-list changes can occur
     /// while the resend fetches keys or encrypts. Group authorization additionally checks membership.
-    static func authorize(_ db: Database, _ snapshot: Authorization, ourAci: String) throws {
+    static func authorize(_ db: Database, _ snapshot: Authorization, ourAci: String, targets: [UInt32]? = nil) throws {
         guard try !MessageSender.isBlocked(db, serviceId: snapshot.requester) else {
             throw JobError.permanent("recipient blocked")
         }
         guard case .resend(let current) = try answer(db, requester: snapshot.requester, deviceId: snapshot.device,
             timestamp: snapshot.payload.timestamp, answered: 0, ourAci: ourAci), current == snapshot.payload else {
             throw JobError.permanent("resend no longer authorized")
+        }
+        if let targets {
+            // The transport submits an account-wide batch. Never widen a
+            // retry to a newly added device or one whose row was removed.
+            let logged = try Set(UInt32.fetchAll(db, sql: """
+                SELECT deviceId FROM sendLogRecipients WHERE payloadId = ? AND recipientServiceId = ?
+                """, arguments: [current.id, snapshot.requester]))
+            guard targets.contains(snapshot.device), targets.allSatisfy(logged.contains) else {
+                throw JobError.permanent("resend destinations changed")
+            }
         }
     }
 

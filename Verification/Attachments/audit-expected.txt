@@ -310,7 +310,7 @@ def Attachments.Handoff.quiet : Handoff.Drain → Bool :=
 fun d => !d.starting && !d.selecting && d.active.isEmpty
 def Attachments.Handoff.cutover : Handoff.Slot → Handoff.Drain → List Handoff.Return → Option Handoff.Slot :=
 fun s d rs => if Handoff.quiet (List.foldl Handoff.retire d rs) = true then some (Handoff.unlink s) else none
-236 definitions
+250 definitions
 Attachments.Att 3931117990 3453760593446479962
 Attachments.Att.bucket 127012305 3485389603
 Attachments.Att.casesOn 3933573342 3325539478
@@ -334,6 +334,20 @@ Attachments.Blob.macOK 3212633605 3927952886
 Attachments.Blob.mk 2852799624 -
 Attachments.Blob.plain 932931739 611033373
 Attachments.Blob.size 3650839472 4212134140
+Attachments.Budget.Usage 3931117990 17756447273152325811
+Attachments.Budget.Usage.disk 233883128 2188802227
+Attachments.Budget.Usage.jobs 233883128 3580826239
+Attachments.Budget.Usage.memory 233883128 903053009
+Attachments.Budget.Usage.mk 2164121790 -
+Attachments.Budget.Usage.work 233883128 3318968280
+Attachments.Budget.add 1285353828 1483259360
+Attachments.Budget.charge 1071190864 96025229
+Attachments.Budget.empty 1870145726 82076075
+Attachments.Budget.limits 1870145726 3020109930
+Attachments.Budget.take 149177047 3734603075
+Attachments.Budget.take._f 3472786049 654838095
+Attachments.Budget.take.match_1 130596918 4056479561
+Attachments.Budget.within 2343780768 2637413499
 Attachments.Delivered 162228479 1276074665
 Attachments.Err 3931117990 9522747109268661200
 Attachments.Err.badDigest 42622931 -
@@ -568,6 +582,9 @@ Attachments.delivered_holds depends on axioms: [Classical.choice, Quot.sound, pr
 Attachments.published_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Attachments.fetched_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Attachments.Publication.publish_current depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Budget.bounded depends on axioms: []
+Attachments.Budget.progress depends on axioms: [Classical.choice, Quot.sound, propext]
+Attachments.Budget.no_overbooking depends on axioms: [propext]
 Attachments.Handoff.revoked_hidden depends on axioms: [Classical.choice, Quot.sound, propext]
 Attachments.Handoff.old_inert_after_requeue depends on axioms: [Quot.sound, propext]
 Attachments.Handoff.accepts_iff depends on axioms: [Classical.choice, Quot.sound, propext]
@@ -588,6 +605,15 @@ Attachments.Handoff.can_drain depends on axioms: [Classical.choice, Quot.sound, 
 Attachments.Handoff.cutover_safe depends on axioms: [Classical.choice, Quot.sound, propext]
 Publication.publish_current : ∀ (s : Publication.S) (e : Publication.Ev),
   Publication.safe s (Publication.step s e) = true
+Budget.bounded : ∀ (u : Budget.Usage) (costs : List Budget.Usage),
+  Budget.within u = true → Budget.within (Budget.take u costs) = true
+Budget.progress : ∀ (pad size cost : Nat),
+  cost ≤ 3 → Budget.within (Budget.add Budget.empty (Budget.charge pad size cost)) = true
+Budget.no_overbooking : ∀ (used c : Budget.Usage),
+  used.memory + c.memory > Budget.limits.memory ∨
+      used.disk + c.disk > Budget.limits.disk ∨
+        used.jobs + c.jobs > Budget.limits.jobs ∨ used.work + c.work > Budget.limits.work →
+    ∀ (tail : List Budget.Usage), Budget.take used (c :: tail) = used
 Handoff.revoked_hidden : ∀ (s : Handoff.Slot) (t : Handoff.Ticket) (p : Nat),
   Media.live s.media s.message = false →
     Handoff.accepts s t = false ∧

@@ -107,6 +107,44 @@ public enum AttachmentDownloadError: Error, Equatable {
     case permanent(Int)
 }
 
+/// Reservations for simultaneous transfers, released when a physical task
+/// finishes. Count the response (including the overrun byte), a plaintext
+/// copy for media inspection, the local encrypted blob and relative work.
+struct DownloadBudget: Equatable, Sendable {
+    let jobs: Int, memory: Int, disk: Int, work: Int
+    static let limits = Self(jobs: AttachmentDownloadManager.maxConcurrentJobs, memory: 256 << 20,
+                             disk: 192 << 20, work: 8)
+    static let empty = Self(jobs: 0, memory: 0, disk: 0, work: 0)
+
+    static func charge(_ job: AttachmentDownloadJob) -> Self {
+        let a = job.attachment
+        let cost = AttachmentPolicy.isVideo(a.contentType) ? 3 : AttachmentPolicy.isImage(a.contentType) ? 2 : 1
+        let bytes = min(limits.memory, job.ciphertextSize)
+        // A single large file allowed by remote policy can run alone.
+        let copy = cost > 1 ? min(limits.memory, max(0, a.size)) : 0
+        return Self(jobs: 1, memory: min(limits.memory, bytes + (64 << 10) + 1 + copy),
+                    disk: min(limits.disk, bytes), work: cost)
+    }
+
+    func adding(_ cost: Self) -> Self? {
+        guard cost.jobs <= Self.limits.jobs - jobs, cost.memory <= Self.limits.memory - memory,
+              cost.disk <= Self.limits.disk - disk, cost.work <= Self.limits.work - work else { return nil }
+        return Self(jobs: jobs + cost.jobs, memory: memory + cost.memory,
+                    disk: disk + cost.disk, work: work + cost.work)
+    }
+
+    /// Keep priority order. A deferred head starts when existing jobs finish.
+    func admitted(_ candidates: [AttachmentDownloadJob]) -> [AttachmentDownloadJob] {
+        var total = self, batch: [AttachmentDownloadJob] = []
+        for job in candidates {
+            guard let next = total.adding(Self.charge(job)) else { break }
+            total = next
+            batch.append(job)
+        }
+        return batch
+    }
+}
+
 public actor AttachmentDownloadManager {
     public static let maxConcurrentJobs = 6
     public static let maxAttempts = 5
@@ -127,6 +165,8 @@ public actor AttachmentDownloadManager {
     /// The paid media tier, for attachments the primary backed up (link and sync).
     let mediaTier: BackupMediaTier?
     var active: [String: Task<Void, Never>] = [:]
+    private var reservations: [String: DownloadBudget] = [:]
+    private var tickRequested = false
     var visibleMessages: [String] = []
     var running = false
     var starting = false
@@ -236,18 +276,33 @@ public actor AttachmentDownloadManager {
 
     /// Starts as many jobs as there is room for; schedules a wake-up for the next retry.
     public func tick() async {
-        guard running, !selecting else { return }
+        guard running else { return }
+        guard !selecting else { tickRequested = true; return }
         selecting = true
-        defer { selecting = false; stateChanged() }
+        defer {
+            selecting = false
+            stateChanged()
+            if tickRequested {
+                tickRequested = false
+                Task { [weak self] in await self?.tick() }
+            }
+        }
         let generation = self.generation
         let room = Self.maxConcurrentJobs - active.count
         guard room > 0 else { return }
         let now = clock(), prioritize = visibleMessages
-        let jobs = (try? await db.write { db -> [AttachmentDownloadJob] in
-            let jobs = try AttachmentDownloads.next(db, limit: room, prioritize: prioritize, now: now)
+        var used = DownloadBudget.empty
+        for cost in reservations.values {
+            guard let next = used.adding(cost) else { return }
+            used = next
+        }
+        let budget = used
+        let (jobs, deferred) = (try? await db.write { db -> ([AttachmentDownloadJob], Bool) in
+            let candidates = try AttachmentDownloads.next(db, limit: room, prioritize: prioritize, now: now)
+            let jobs = budget.admitted(candidates)
             for j in jobs { try AttachmentDownloads.setActive(db, j, true) }
-            return jobs
-        }) ?? []
+            return (jobs, jobs.count < candidates.count)
+        }) ?? ([], false)
         guard running, generation == self.generation else {
             try? await db.write { db in
                 for job in jobs { try AttachmentDownloads.setActive(db, job, false) }
@@ -258,16 +313,18 @@ public actor AttachmentDownloadManager {
             // A durable job key can be requeued while its old task is still running. Track
             // every physical run independently so completion cannot forget a replacement.
             let id = "\(job.messageId)|\(job.attachmentType.rawValue)|\(job.signature)|\(UUID().uuidString)"
+            reservations[id] = .charge(job)
             active[id] = Task { [weak self] in
                 await self?.run(job)
                 await self?.finished(id)
             }
         }
-        if jobs.isEmpty { await scheduleWake() }
+        if jobs.isEmpty && !deferred { await scheduleWake() }
     }
 
     func finished(_ id: String) async {
         active[id] = nil
+        reservations[id] = nil
         await tick()
     }
 

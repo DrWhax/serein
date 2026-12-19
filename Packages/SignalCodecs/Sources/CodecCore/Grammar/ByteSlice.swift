@@ -184,7 +184,7 @@ public struct ByteCursor: Sendable {
 
     /// Lookahead without consuming. Returns nil if fewer than `count` bytes remain.
     public func peek(_ count: Int) -> ByteSlice? {
-        guard count >= 0, count <= remaining else { return nil }
+        guard fitsCount(count, limit: remaining) else { return nil }
         return ByteSlice(storage: storage, lowerBound: position, upperBound: position + count)
     }
 

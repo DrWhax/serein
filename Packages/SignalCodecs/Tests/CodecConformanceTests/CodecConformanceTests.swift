@@ -142,6 +142,12 @@ func randomGrammar(_ r: inout Mix, depth: Int) -> (String, Parser<Node>) {
 @Suite(.serialized, .enabled(if: CodecsOracle.available, "build the oracle: Tools/verify-codecs.sh, or lake build in Verification/Codecs"))
 struct CodecConformanceTests {
     @Test func animationCapacity() throws {
+        let limitsToCheck: [Int] = [.min, .min + 1, -2, -1, 0, 1, 2, .max - 1, .max]
+        for n in limitsToCheck {
+            for bound in limitsToCheck {
+                #expect(fitsCount(n, limit: bound) == (n >= 0 && n <= bound))
+            }
+        }
         let points: [UInt] = [0, 1, 2, 3, 4, 4096, 65536, UInt(Int.max), UInt.max - 1, .max]
         var input: [String] = [], results: [String] = []
         for frames in points {

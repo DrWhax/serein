@@ -175,13 +175,24 @@ constructor:
   Resend.Inv.mk {s : S} (nodup : (List.map (fun x => x.id) s.payloads).Nodup)
     (lt : ∀ (p : Payload), p ∈ s.payloads → p.id < s.next) (logged : Logged s) (out : ResentDelivered s)
     (bound : ∀ (k : Nat × Nat × Nat), outCount s k ≤ countOf s k ∧ outCount s k ≤ retryLimit) : Resend.Inv s
-87 definitions
+120 definitions
 Resend.Answer 3931117990 10619969996564580816
 Resend.Answer.casesOn 1831206709 1644554832
 Resend.Answer.nothing 3550570294 -
 Resend.Answer.null 3550570294 -
 Resend.Answer.rec 3826404333 -
 Resend.Answer.resend 3392002228 -
+Resend.Batch.Fanout 3931117990 3806725098
+Resend.Batch.Ticket 3931117990 5261096877801592055
+Resend.Batch.Ticket.device 3367521435 528144479
+Resend.Batch.Ticket.mk 752597915 -
+Resend.Batch.Ticket.payload 3373557132 2745624643
+Resend.Batch.Ticket.who 3367521435 700696569
+Resend.Batch.accepted 939316363 253203979
+Resend.Batch.accepted.match_1 497114619 2458269878
+Resend.Batch.allow 194106012 3651626882
+Resend.Batch.recordBatch 2151196038 938891701
+Resend.Batch.restart 1846075318 3388016885
 Resend.Bounded 2913898593 1515319970
 Resend.Ev 3931117990 20444264828142581
 Resend.Ev.casesOn 2553890984 2506541241
@@ -192,6 +203,8 @@ Resend.Ev.send 2947964701 -
 Resend.Ev.setList 2199579991 -
 Resend.Ev.story 385808251 -
 Resend.Ev.tick 2831551752 -
+Resend.Inv 2913898593 10968810755068990136
+Resend.Inv.mk 1745379947 -
 Resend.Logged 2913898593 4215077759
 Resend.Out 3931117990 7718688421834116928
 Resend.Out.carried 536322772 3203763864
@@ -201,9 +214,11 @@ Resend.Out.mk 1637245601 -
 Resend.Out.requester 3051390504 1940441466
 Resend.Out.ts 3051390504 1998614230
 Resend.Payload 3931117990 14506503571072769520
+Resend.Payload.casesOn 2311457883 3197196906
 Resend.Payload.content 2502436155 3916737753
 Resend.Payload.id 2502436155 1184449407
 Resend.Payload.mk 3772434598 -
+Resend.Payload.rec 3944467543 -
 Resend.Payload.ts 2502436155 550518708
 Resend.Reach 2541399225 565763658394961119
 Resend.Reach.init 2517449131 -
@@ -243,6 +258,24 @@ Resend.answer.match_1 1824201783 1029121130
 Resend.bump 2498628756 3864589142
 Resend.countOf 1766736832 2142302184
 Resend.find 3597046170 2676734470
+Resend.instDecidableEqAnswer 627206520 1505926282
+Resend.instDecidableEqAnswer.decEq 1238410710 1324197740
+Resend.instDecidableEqAnswer.decEq._proof_1 3761624307 -
+Resend.instDecidableEqAnswer.decEq._proof_2 2328511789 -
+Resend.instDecidableEqAnswer.decEq._proof_3 1010388670 -
+Resend.instDecidableEqAnswer.decEq._proof_4 2911616802 -
+Resend.instDecidableEqAnswer.decEq._proof_5 811054265 -
+Resend.instDecidableEqAnswer.decEq._proof_6 4074017093 -
+Resend.instDecidableEqAnswer.decEq._proof_7 2840511490 -
+Resend.instDecidableEqAnswer.decEq._proof_8 3618823052 -
+Resend.instDecidableEqAnswer.decEq.match_1 2565141846 730010381
+Resend.instDecidableEqPayload 2985545453 1962320883
+Resend.instDecidableEqPayload.decEq 1532089270 4158983973
+Resend.instDecidableEqPayload.decEq._proof_1 2249744057 -
+Resend.instDecidableEqPayload.decEq._proof_2 282427379 -
+Resend.instDecidableEqPayload.decEq._proof_3 4191227308 -
+Resend.instDecidableEqPayload.decEq._proof_4 1696275774 -
+Resend.instDecidableEqPayload.decEq.match_1 3994528148 51444581
 Resend.instDecidableEqRow 16909026 3061172749
 Resend.instDecidableEqRow.decEq 3678679925 3495530442
 Resend.instDecidableEqRow.decEq._proof_1 2822592203 -
@@ -263,6 +296,20 @@ Resend.receipt 2506533215 2091400489
 Resend.record 3194077142 632313158
 Resend.retryLimit 421340980 4112022521
 Resend.step 257080594 4272715755
+Batch.exact_recipients : ∀ (targets : Batch.Fanout) (gone : List Nat) (a : Nat) (ds : List Nat),
+  (a, ds) ∈ Batch.accepted targets gone ↔ (a, ds) ∈ targets ∧ ¬a ∈ gone ∧ ds ≠ []
+Batch.records_safe : ∀ (s : S),
+  Resend.Inv s → ∀ (ts c : Nat) (targets : Batch.Fanout), Resend.Inv (Batch.recordBatch s ts c targets)
+Batch.every_device : ∀ (w : World) (s : S),
+  Resend.Inv s →
+    ∀ (t : Batch.Ticket) (a : Nat) (member : Bool) (ds : List Nat),
+      Batch.allow w s t a member ds = true →
+        member = true ∧
+          a = t.who ∧ t.device ∈ ds ∧ ∀ (d : Nat), d ∈ ds → (t.payload.ts, t.payload.content, a, d) ∈ s.delivered
+Batch.reopen_same_authority : ∀ (w : World) (s : S) (t : Batch.Ticket) (a : Nat) (m : Bool) (ds : List Nat),
+  Batch.allow w (Batch.restart s) t a m ds = Batch.allow w s t a m ds
+Batch.removed_denied : ∀ (w : World) (s : S) (t : Batch.Ticket) (a : Nat) (ds : List Nat),
+  Batch.allow w s t a false ds = false
 answer_logged : ∀ (w : World) (s : S) (a d t n : Nat) (p : Payload),
   answer w s a d t n = Answer.resend p →
     p ∈ s.payloads ∧ p.ts = t ∧ s.now ≤ p.ts + maxAge ∧ { id := p.id, recipient := a, device := d } ∈ s.rows
@@ -278,3 +325,8 @@ Resend.answer_limit depends on axioms: [propext]
 Resend.logged_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Resend.resentDelivered_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Resend.bounded_holds depends on axioms: [Classical.choice, Quot.sound, propext]
+Resend.Batch.exact_recipients depends on axioms: [Quot.sound, propext]
+Resend.Batch.records_safe depends on axioms: [Quot.sound, propext]
+Resend.Batch.every_device depends on axioms: [Quot.sound, propext]
+Resend.Batch.reopen_same_authority depends on axioms: []
+Resend.Batch.removed_denied depends on axioms: [Quot.sound, propext]

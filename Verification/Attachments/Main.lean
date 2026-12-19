@@ -1,4 +1,5 @@
 import Attachments.Model
+import Attachments.Budget
 import Attachments.Props
 import Attachments.Trace
 import Attachments.HandoffCases
@@ -75,6 +76,7 @@ def forLines (f : String → Option String) : IO UInt32 := do
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["decrypt"] => forLines decryptAnswer
+  | ["budget"] => forLines Budget.observations
   | ["download"] => forLines downloadAnswer
   | ["handoff"] => forLines fun line => Handoff.scenario (line.splitOn " ")
   | ["explore", seed, count, len] => explore seed.toNat! count.toNat! len.toNat!; return 0

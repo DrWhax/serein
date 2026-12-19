@@ -13,6 +13,13 @@ animation capacity calculation has a separate object check below.
 
 ## Animation capacity
 
+The same object reader also checks [fitsCount](Codecs/Count.lean) at the
+lookahead and repetition allocation boundaries. It matches four instruction
+words in `FitsCount.o`. The interpreter models the GT condition from CMN,
+including signed overflow, the carry from conditional comparison, the boolean
+result and return. The theorem covers all pairs of signed 64-bit inputs.
+Both leaf comparisons are required for an arm64 release record.
+
 The GIF, APNG and WebP compositors use `DecodeLimits.animationBudget`. It
 checks dimensions, multiplication and RGBA byte count before calculating how
 many canvases fit. A still GIF poster can be kept under the pixel limit even

@@ -71,6 +71,39 @@ func cbcDecrypt(key: Data, iv: Data, _ ciphertext: Data) -> Data? {
 
 @Suite(.serialized, .enabled(if: AttachmentsOracle.available, "build the oracle: Tools/verify-attachments.sh, or lake build in Verification/Attachments"))
 struct AttachmentConformanceTests {
+    @Test func cumulativeReservations() throws {
+        var r = SplitMix(s: 452)
+        var inputs: [String] = [], results: [String] = []
+        let sizes = [1, 541, 1024, 1 << 20, 32 << 20, 64 << 20, 100 << 20, 125 << 20, 300 << 20]
+        let types = ["application/pdf", "image/jpeg", "video/mp4"]
+        for batch in 0..<500 {
+            var jobs: [AttachmentDownloadJob] = [], input: [String] = [], observed: [String] = []
+            for index in 0..<10 {
+                let kind = batch < 3 ? batch : r.below(types.count)
+                let size = batch < 3 ? 1024 : sizes[r.below(sizes.count)]
+                let a = MessageAttachment(contentType: types[kind], size: size)
+                jobs.append(.init(messageId: "m\(index)", attachmentType: .attachment, signature: "s",
+                                  receivedAt: 0, sentAt: 0, attachment: a))
+                input.append("\(AttachmentCipher.logPadSize(size)).\(size).\(kind + 1)")
+                let selected = DownloadBudget.empty.admitted(jobs)
+                var used = DownloadBudget.empty
+                for j in selected { used = try #require(used.adding(.charge(j))) }
+                observed.append("\(used.jobs).\(used.memory).\(used.disk).\(used.work)")
+                #expect(selected == Array(jobs.prefix(used.jobs)))
+                if selected.count < jobs.count {
+                    let deferred = jobs[selected.count]
+                    #expect(used.admitted([deferred]).isEmpty)
+                    #expect(DownloadBudget.empty.admitted([deferred]) == [deferred])
+                }
+            }
+            inputs.append(input.joined(separator: " "))
+            results.append(observed.joined(separator: " "))
+        }
+        let oracle = try AttachmentsOracle.call("budget", inputs)
+        try #require(oracle.count == results.count)
+        for i in results.indices { #expect(oracle[i] == results[i], "reservations \(inputs[i])") }
+    }
+
     static var count: Int { ProcessInfo.processInfo.environment["SEREIN_ATTACHMENTS_CASES"].flatMap { Int($0) } ?? 2000 }
 
     static func errorName(_ e: Error) -> String {

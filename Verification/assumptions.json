@@ -176,11 +176,51 @@
     "test": "FanoutConformanceTests"
   },
   {
+    "id": "System.lifecycle",
+    "model": "System",
+    "owner": "MessageReceiver",
+    "claim": "A rejected or deleted message stays ineligible for notifications and display under subsequent callbacks and reopens.",
+    "enforcement": "Lean generates schedules and expected observations. The Swift harness runs dispatch, publication, policy reads, expiry, deletion and SQLCipher reopen and compares each step.",
+    "test": "ReceiveConformanceTests"
+  },
+  {
+    "id": "System.migration",
+    "model": "System",
+    "owner": "SignalDatabase",
+    "claim": "The migration journal, lease column and backfill recover together.",
+    "enforcement": "A test child exits during the real schema migration and after commit. Reopen, resume and a second reopen check retained history and stable leases.",
+    "test": "AsyncBoundaryMigrationTests"
+  },
+  {
+    "id": "Attachments.reservations",
+    "model": "Attachments",
+    "owner": "AttachmentDownloadManager",
+    "claim": "A priority-ordered batch fits the remaining concurrency, transfer, local file and work reservations.",
+    "enforcement": "Compare every prefix against the budget oracle. A separate mock CDN test holds two transfers and checks a third waits for release.",
+    "test": "AttachmentConformanceTests"
+  },
+  {
+    "id": "Resend.batch",
+    "model": "Resend",
+    "owner": "MessageSender",
+    "claim": "Each device in a retry batch is still logged for the same requester and payload, including after a restart.",
+    "enforcement": "Compare group result filtering, SQLCipher reopen, membership removal, receipts and final submission with Lean.",
+    "test": "ResendConformanceTests"
+  },
+  {
+    "id": "Codecs.count",
+    "model": "Codecs",
+    "owner": "CodecCore",
+    "claim": "The count guard admits exactly nonnegative counts within the signed limit.",
+    "enforcement": "The Darwin arm64 object comparison checks the optimized leaf against the modeled instruction words. Swift checks signed boundaries.",
+    "test": "CodecConformanceTests"
+  },
+  {
     "id": "Resend.delivery-log",
     "model": "Resend",
     "owner": "SendLog",
     "claim": "Recorded device deliveries represent actual prior delivery to those devices.",
-    "enforcement": "The log model takes deliveries as input and does not verify remote delivery.",
+    "enforcement": "The log records the successful request's device batch after excluding accounts reported gone. A successful response cannot establish reception at a remote device.",
     "test": null
   },
   {

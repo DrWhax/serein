@@ -1,5 +1,6 @@
 import Codecs.Model
 import Codecs.Capacity
+import Codecs.Count
 import Codecs.Props
 import Codecs.Trace
 import Codecs.TIFF
@@ -198,6 +199,9 @@ def main (args : List String) : IO UInt32 := do
   | ["capacity"] => forLines capacityCase
   | ["arm64"] =>
     IO.println (String.intercalate " " (Arm64.words.map toString))
+    return 0
+  | ["arm64-count"] =>
+    IO.println (String.intercalate " " (Arm64.countWords.map toString))
     return 0
   | ["cursor"] => forLines cursorAnswer
   | ["boxes"] => forLines boxesAnswer

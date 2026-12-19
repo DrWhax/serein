@@ -131,7 +131,50 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-143 definitions
+295 definitions
+Attachments.Handoff.Slot 3931117990 5919124788098244629
+Attachments.Handoff.Slot.disk 1607068690 1526283463
+Attachments.Handoff.Slot.lease 660200420 162872772
+Attachments.Handoff.Slot.media 2161309579 2210193316
+Attachments.Handoff.Slot.message 2893615531 1642581823
+Attachments.Handoff.Slot.mk 343732778 -
+Attachments.Handoff.Slot.next 2893615531 3606171116
+Attachments.Handoff.Slot.now 2893615531 3676839929
+Attachments.Handoff.Slot.path 660200420 2892046398
+Attachments.Handoff.Slot.pending 4285733957 3766387526
+Attachments.Handoff.Slot.row 2693856562 851401460
+Attachments.Handoff.Slot.version 2893615531 3588341233
+Attachments.Handoff.Ticket 3931117990 13533302792998908481
+Attachments.Handoff.Ticket.lease 1235176845 1231570133
+Attachments.Handoff.Ticket.mk 3530595554 -
+Attachments.Handoff.Ticket.path 1235176845 3760770018
+Attachments.Handoff.Ticket.version 1235176845 1485648574
+Attachments.Handoff.accepts 4200219448 1733672817
+Attachments.Handoff.accepts.match_1 3175174048 749409309
+Attachments.Handoff.complete 2189123141 2849934494
+Attachments.Handoff.issue 257522861 3625573818
+Attachments.Handoff.waiting 4285733957 2981365595
+Attachments.Publication.Ev 3931117990 11582591744252440298
+Attachments.Publication.Ev.begin 191150787 -
+Attachments.Publication.Ev.cancel 191150787 -
+Attachments.Publication.Ev.casesOn 1932728920 1185607454
+Attachments.Publication.Ev.finish 191150787 -
+Attachments.Publication.Ev.rec 1006163239 -
+Attachments.Publication.Ev.replace 191150787 -
+Attachments.Publication.Ev.requeue 191150787 -
+Attachments.Publication.Ev.revoke 191150787 -
+Attachments.Publication.S 3931117990 5350532075709537897
+Attachments.Publication.S.cancelled 3086570900 1182677931
+Attachments.Publication.S.lease 3682496950 355661856
+Attachments.Publication.S.live 3086570900 1012084199
+Attachments.Publication.S.mk 2287016826 -
+Attachments.Publication.S.pending 3086570900 2084207607
+Attachments.Publication.S.published 1430988857 60207706
+Attachments.Publication.S.version 3682496950 2839627473
+Attachments.Publication.S.work 1247320658 2201814070
+Attachments.Publication.step 808297939 41496703
+Attachments.Publication.step.match_1 1688932127 3012553731
+Attachments.Publication.step.match_3 3327285249 3462662822
 Media.Db 3931117990 1336385436704099376
 Media.Db.mk 3427712000 -
 Media.Db.now 1938727245 149762440
@@ -205,6 +248,93 @@ Queue.S 3931117990 7348419591185749149
 Queue.S.draining 1025414688 122738163
 Queue.S.loop 800210530 345341398
 Queue.S.mk 2114638934 -
+Receive.Conv 3931117990 13072177415636252859
+Receive.Conv.casesOn 810688892 3390049317
+Receive.Conv.direct 3319395613 -
+Receive.Conv.group 3319395613 -
+Receive.Conv.rec 100138566 -
+Receive.Done 3931117990 12335163211334456426
+Receive.Done.mk 4143490746 -
+Receive.Done.msg 4012923456 3215603596
+Receive.Done.perms 3474766153 768179039
+Receive.Done.verdict 3886744936 3041209934
+Receive.Effects.FileKind 3931117990 8449993093918953052
+Receive.Effects.FileKind.casesOn 954296200 271404823
+Receive.Effects.FileKind.ctorIdx 1412077540 3592417004
+Receive.Effects.FileKind.document 2680428386 -
+Receive.Effects.FileKind.photo 2680428386 -
+Receive.Effects.FileKind.rec 1727712620 -
+Receive.Effects.Input 3931117990 16783949590500960959
+Receive.Effects.Input.documents 1013472637 878025105
+Receive.Effects.Input.files 1502221159 924471685
+Receive.Effects.Input.mk 4066041770 -
+Receive.Effects.Input.muted 1013472637 1014920345
+Receive.Effects.Input.photos 1013472637 3698578759
+Receive.Effects.Output 3931117990 9579809731173458680
+Receive.Effects.Output.downloads 2944431906 306374092
+Receive.Effects.Output.mk 4238600509 -
+Receive.Effects.Output.notify 1469639755 109973915
+Receive.Effects.enabled 1756160276 3035671840
+Receive.Effects.instDecidableEqFileKind 26042616 654162252
+Receive.Effects.instDecidableEqFileKind._proof_1 1404957428 -
+Receive.Effects.instDecidableEqFileKind._proof_2 2668481652 -
+Receive.Effects.instReprFileKind.repr.match_1 164967003 437082597
+Receive.Effects.ordinary 1117452567 304219783
+Receive.Effects.project 4282377236 1837366022
+Receive.Effects.project._sparseCasesOn_1 3431246755 1112299410
+Receive.Effects.project.match_1 2981256566 1675310308
+Receive.Grp 3931117990 9100670076413314949
+Receive.Grp.mk 4020833254 -
+Receive.Kind 3931117990 6523488321273951375
+Receive.Kind.call 670486221 -
+Receive.Kind.casesOn 1516675802 4003968285
+Receive.Kind.ctorIdx 9728625 3680410061
+Receive.Kind.edit 670486221 -
+Receive.Kind.message 670486221 -
+Receive.Kind.none 670486221 -
+Receive.Kind.rec 2928969546 -
+Receive.Kind.receipt 670486221 -
+Receive.Kind.retry 670486221 -
+Receive.Kind.story 670486221 -
+Receive.Kind.sync 670486221 -
+Receive.Kind.typing 670486221 -
+Receive.Kind.update 670486221 -
+Receive.Msg 3931117990 2336332340435907636
+Receive.Msg.delete 1117452567 2101082730
+Receive.Msg.id 3539495594 560768595
+Receive.Msg.kind 1912677709 2773113805
+Receive.Msg.mk 3791695191 -
+Receive.Msg.reply 1117452567 3639806700
+Receive.Msg.src 3539495594 4102430238
+Receive.Perms 3931117990 18149574177069914201
+Receive.Perms.accepted 1312870479 3783283699
+Receive.Perms.mk 3625001799 -
+Receive.Perms.shares 1142382323 469692004
+Receive.Verdict 3931117990 14529084579274294379
+Receive.Verdict.accept 3539081375 -
+Receive.Verdict.accepted 40000732 900105762
+Receive.Verdict.accepted._sparseCasesOn_1 3431246755 1112299410
+Receive.Verdict.accepted.match_1 2981256566 1191801807
+Receive.Verdict.casesOn 2977144453 613497927
+Receive.Verdict.ctorIdx 3895926546 1003861546
+Receive.Verdict.drop 3353664651 -
+Receive.Verdict.invalid 3353664651 -
+Receive.Verdict.rec 671121100 -
+Receive.Verdict.refresh 2613696275 -
+Receive.instDecidableEqConv 2849987481 3619367262
+Receive.instDecidableEqConv.decEq 3347436063 2926853830
+Receive.instDecidableEqConv.decEq._proof_1 896368737 -
+Receive.instDecidableEqConv.decEq._proof_2 2725778621 -
+Receive.instDecidableEqConv.decEq._proof_3 1009087305 -
+Receive.instDecidableEqConv.decEq._proof_4 1573318688 -
+Receive.instDecidableEqConv.decEq._proof_5 67236321 -
+Receive.instDecidableEqConv.decEq._proof_6 1155893749 -
+Receive.instDecidableEqConv.decEq.match_1 1241936312 3794712080
+Receive.instDecidableEqKind 2411565040 4269305525
+Receive.instDecidableEqKind._proof_1 3736100650 -
+Receive.instDecidableEqKind._proof_2 2323121215 -
+Receive.instReprConv.repr.match_1 2541743813 3263845096
+Receive.isAccepted 1519448141 869871453
 SereinSystem.Account 3931117990 3744442406
 SereinSystem.Disk 3931117990 1902064297958014174
 SereinSystem.Disk.account 2708328892 3267632149
@@ -224,6 +354,27 @@ SereinSystem.Event.restart 3067269105 -
 SereinSystem.Event.syncOpen 3067269105 -
 SereinSystem.Event.unlink 3067269105 -
 SereinSystem.Event.write 916678096 -
+SereinSystem.Lifecycle.Event 3931117990 6437969457679724956
+SereinSystem.Lifecycle.Event.advance 2284592882 -
+SereinSystem.Lifecycle.Event.casesOn 865126438 3292570529
+SereinSystem.Lifecycle.Event.deadline 2284592882 -
+SereinSystem.Lifecycle.Event.mute 2284592882 -
+SereinSystem.Lifecycle.Event.publish 2284592882 -
+SereinSystem.Lifecycle.Event.rec 1687409373 -
+SereinSystem.Lifecycle.Event.remove 2284592882 -
+SereinSystem.Lifecycle.Event.reopen 2284592882 -
+SereinSystem.Lifecycle.Event.sweep 2284592882 -
+SereinSystem.Lifecycle.State 3931117990 16114346142275304318
+SereinSystem.Lifecycle.State.file 2240315007 3496962686
+SereinSystem.Lifecycle.State.mk 3089925939 -
+SereinSystem.Lifecycle.State.permitted 3069258714 2181281745
+SereinSystem.Lifecycle.display 3069258714 2182544517
+SereinSystem.Lifecycle.eligible 3069258714 3405918841
+SereinSystem.Lifecycle.erase 650581840 2798139453
+SereinSystem.Lifecycle.instReprEvent.repr.match_1 1590649443 2571423093
+SereinSystem.Lifecycle.revoked 1669280124 222781974
+SereinSystem.Lifecycle.start 2521286991 1082407997
+SereinSystem.Lifecycle.step 1599072278 2181706951
 SereinSystem.Message 3931117990 1223280093
 SereinSystem.Notice 3931117990 7696818442099610339
 SereinSystem.Notice.live 3495555132 2911979654
@@ -270,11 +421,28 @@ SereinSystem.instReprResult.repr.match_1 4165714731 4265409409
 SereinSystem.retireNotice 157666406 4046171448
 SereinSystem.retryDelete 603921427 3959417808
 SereinSystem.run 2712388980 4135937872
+SereinSystem.sample 739369425 2107718570
 SereinSystem.sampleTime 3512939730 1828724699
 SereinSystem.step 2433147528 1786881150
 SereinSystem.step.match_1 2784539099 2996407935
 SereinSystem.submitNotice 157666406 2858021598
 SereinSystem.write 2661974275 197755746
+Lifecycle.rejected : ∀ (i : Receive.Effects.Input) (d : Receive.Done),
+  d.verdict.accepted = false → Lifecycle.revoked (Lifecycle.start i d)
+Lifecycle.erased : ∀ (s : Lifecycle.State), Lifecycle.revoked (Lifecycle.erase s)
+Lifecycle.closed : ∀ (s : Lifecycle.State),
+  Lifecycle.revoked s → ∀ (es : List Lifecycle.Event), Lifecycle.revoked (List.foldl Lifecycle.step s es)
+Lifecycle.withdrawn : ∀ (s : Lifecycle.State),
+  Lifecycle.revoked s → Lifecycle.eligible s = false ∧ Lifecycle.display s = false
+Lifecycle.no_late_effects : ∀ (s : Lifecycle.State) (es : List Lifecycle.Event),
+  have t := List.foldl Lifecycle.step (Lifecycle.erase s) es;
+  Lifecycle.eligible t = false ∧ Lifecycle.display t = false ∧ t.file.lease = none
+Lifecycle.expired : ∀ (s : Lifecycle.State),
+  s.file.message = 0 →
+    s.file.row = some { erased := false, expires := some 3000 } →
+      3000 ≤ s.file.now →
+        Lifecycle.eligible s = false ∧
+          Lifecycle.display s = false ∧ Lifecycle.revoked (Lifecycle.step s Lifecycle.Event.sweep)
 time_advance : ∀ (p e w : Nat), p + e < 2 ^ 63 → p + e ≤ sampleTime p e w
 time_no_revival : ∀ (p e w deadline : Nat), deadline < 2 ^ 63 → deadline ≤ p → deadline ≤ sampleTime p e w
 reboot_expired : ∀ (m : Message) (floor deadline wall : Nat),
@@ -376,3 +544,9 @@ SereinSystem.stale_notice depends on axioms: [Quot.sound, propext]
 SereinSystem.drained_all depends on axioms: []
 SereinSystem.stalled_blocks depends on axioms: []
 SereinSystem.cleanup_pending depends on axioms: [propext]
+SereinSystem.Lifecycle.rejected depends on axioms: [Quot.sound, propext]
+SereinSystem.Lifecycle.erased depends on axioms: [propext]
+SereinSystem.Lifecycle.closed depends on axioms: [Quot.sound, propext]
+SereinSystem.Lifecycle.withdrawn depends on axioms: [Quot.sound, propext]
+SereinSystem.Lifecycle.no_late_effects depends on axioms: [Quot.sound, propext]
+SereinSystem.Lifecycle.expired depends on axioms: [Quot.sound, propext]

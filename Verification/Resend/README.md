@@ -98,17 +98,24 @@ read. The representation of the complete payload context in SQLite is tested in 
 
 ## 5. Assumptions and limitations
 
-- The model's sends record what they were given. That production records the devices it actually
-  delivered to (`MessageSender.send`, `GroupSender.sendViaSenderKey`) is read from the code, not
-  run by the rig, which would need a server.
+- `Batch.exact_recipients` checks the filter applied to successful group sends.
+  `Batch.records_safe` preserves the log invariant as recipients are added.
+  `Batch.every_device` requires membership, the right destination, the original
+  requester device and a logged delivery for every ciphertext in the retry batch.
+  `Batch.reopen_same_authority` covers an unchanged persistent log across restart.
+  The service response is an input. Receipt of bytes at a remote phone remains
+  outside the proof.
 - The requester's identity and device are the DecryptionErrorMessage's authenticated sender
   (sealed sender or session). Only requests about messages this device sent are queued (the
   message's `deviceId`).
 - The limiter is in memory, as upstream's: a restart resets it. It counts each run of the resend
   job, so a job retried after a network failure counts again (upstream counts each request once):
   stricter, at worst fewer resends on a flaky network.
-- A resend goes to all the requester's current devices, as upstream's. Devices of one account are
-  one principal.
+- Swift checks the complete batch before encrypting and at final authorization.
+  If a device has been added or acknowledged the payload, the whole resend can
+  be refused. This favors confidentiality over retry availability. The 64
+  `reopenedBatches` cases compare row counts and authorization before and after
+  SQLCipher reopen and after membership, receipt and destination changes.
 - Session archiving on a matching ratchet key, and the NullMessage's session effects, are not
   modelled.
 

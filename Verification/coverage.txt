@@ -24,6 +24,7 @@ App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift  Receive Syste
 Packages/SignalCodecs/Sources/CodecCore/Bits/MSBBitReader.swift  Codecs
 
 Packages/SignalCodecs/Sources/CodecCore/Grammar/ByteSlice.swift  Codecs
+Packages/SignalCodecs/Sources/CodecCore/Grammar/FitsCount.swift  Codecs
 Packages/SignalCodecs/Sources/CodecCore/Grammar/Parser.swift  Codecs
 Packages/SignalCodecs/Sources/CodecCore/Image/FrameCapacity.swift  Codecs
 Packages/SignalCodecs/Sources/CodecCore/Image/PixelBuffer.swift  Codecs

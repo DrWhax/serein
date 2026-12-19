@@ -70,7 +70,7 @@ status=0
 SEREIN_ATTACHMENTS_ORACLE="$oracle" SEREIN_ATTACHMENTS_CASES="${SEREIN_ATTACHMENTS_CASES:-3000}" \
   swift test --filter 'AttachmentConformanceTests|AttachmentPublicationTests|AttachmentHandoffConformanceTests|BoundaryReviewRegressionTests|downloadShutdownDrainsStartupDatabaseWrites|DisappearingMessageDeletionTests' > "$tmp/swift" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then tail -80 "$tmp/swift" >&2; exit "$status"; fi
-for test in publicationHandoff everyOverlappingRunIsDrained downloadShutdownDrainsStartupDatabaseWrites failedRemovalRetriesAfterReopen cancellationAfterValidationCannotPublishFromTheWriter; do
+for test in publicationHandoff everyOverlappingRunIsDrained downloadShutdownDrainsStartupDatabaseWrites failedRemovalRetriesAfterReopen cancellationAfterValidationCannotPublishFromTheWriter cumulativeReservations reservationRelease; do
   if ! grep -Eq "Test ${test}\\(.*passed after" "$tmp/swift"; then
     echo "error: $test did not pass" >&2
     exit 1

@@ -4,6 +4,64 @@ import Testing
 @testable import SignalCore
 
 @Suite struct AttachmentPublicationTests {
+    /// Three separate messages, each costing three units of the eight-unit
+    /// media work budget. Hold the first two after transfer while checking
+    /// the third remains inactive and is selected automatically on release.
+    @Test func reservationRelease() async throws {
+        let server = try await MockServerHarness.start()
+        do {
+            try await QueueRig.withDatabase { database in
+                let endpoints = ServiceEndpoints.mockServer(port: server.ready.port, rootCertificateDER: server.ready.certificateAuthorityDER)
+                let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                defer { try? FileManager.default.removeItem(at: root) }
+                let store = try AttachmentStore(root: root)
+                let key = Data(repeating: 7, count: 64)
+                let encrypted = try AttachmentCipher.encrypt(Data([1, 2, 3]), keys: key)
+                _ = try await server.json("putCdnBlob", ["cdnKey": "reserved", "data": encrypted.blob.base64EncodedString()])
+                let manager = AttachmentDownloadManager(db: database.pool, http: HTTPClient(rootCertificatesDER: endpoints.rootCertificatesDER),
+                                                        endpoints: endpoints, store: store, media: nil)
+                try await database.pool.write { db in
+                    let chat = try MessageStore.privateConversation(db, serviceId: "peer")
+                    for n: Int64 in 1...3 {
+                        let id = try MessageStore.insert(db, .init(conversationId: chat, type: "incoming", body: "", sentAt: UInt64(n),
+                            source: "peer", sourceDevice: 1, serverGuid: nil, serverTimestamp: nil, unidentified: false))
+                        var a = MessageAttachment(contentType: "video/mp4", size: 3)
+                        a.pending = true
+                        a.cdnKey = "reserved"
+                        a.cdnNumber = 3
+                        a.key = key.base64EncodedString()
+                        a.digest = encrypted.digest.base64EncodedString()
+                        try MessageAttachments.upsert(db, .init(messageId: id, type: .attachment, order: 0), conversationId: chat,
+                            sentAt: n, receivedAt: n, messageType: "incoming", a)
+                        try AttachmentDownloads.add(db, .init(messageId: id, attachmentType: .attachment, signature: a.signature,
+                                                             receivedAt: n, sentAt: n, attachment: a))
+                    }
+                }
+                let gate = AsyncTestGate()
+                await manager.setBeforePublication { await gate.hold() }
+                do {
+                    try await manager.start()
+                    try await gate.waitUntilEntered()
+                    await manager.tick()
+                    #expect(await manager.active.count == 2)
+                    let flags = try await database.pool.read { try Int.fetchAll($0, sql: "SELECT active FROM attachment_downloads ORDER BY receivedAt") }
+                    #expect(flags == [0,1,1])
+                    await gate.release()
+                    let end = ContinuousClock.now + .seconds(10)
+                    while ContinuousClock.now < end {
+                        if try await database.pool.read({ try AttachmentDownloads.count($0) }) == 0 { break }
+                        try await Task.sleep(for: .milliseconds(10))
+                    }
+                    await manager.stopAndWait()
+                    let count = try await database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM message_attachments WHERE path IS NOT NULL") }
+                    #expect(count == 3)
+                    #expect(await manager.active.isEmpty)
+                } catch { await gate.release(); await manager.stopAndWait(); throw error }
+            }
+        } catch { await server.stop(); throw error }
+        await server.stop()
+    }
+
     /// These operations are the exact writer-side completion boundary called after download awaits.
     @Test(arguments: ["cancel", "replace", "erase", "expire", "delete", "requeue", "unchanged"])
     func staleCompletionCannotPublishOrDeleteAReplacement(_ change: String) async throws {

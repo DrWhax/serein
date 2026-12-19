@@ -1,5 +1,28 @@
 # System verification
 
+## Receive through deletion
+
+[Lifecycle.lean](System/Lifecycle.lean) starts at the receive verdict for one
+ordinary incoming message and a document pointer. `Receive.Effects.project`
+determines persistence, notification eligibility and automatic download.
+The attachment lease then uses `Attachments.Handoff.complete` and the stored
+reference uses `Media.permits`. Rejection and deletion are closed under every
+later schedule in this model. Expiry withdraws access at equality, before sweep.
+
+The `lifecycle` oracle produces 64 schedules and 640 intermediate observations
+for the Swift harness. Each step reports the message, notification eligibility,
+download job, local path and display permission. The fixture invokes dispatch
+on a parsed input, starts the timer in that transaction and uses a stand-in
+validated path. It closes and reopens SQLCipher twice and replays a retained
+download completion. OS delivery, network transfer and decoding have their
+own boundaries. The fixture uses a logical time for policy and sweep reads.
+
+`interruptedLeaseMigration` exits a Swift child after the second row in the
+lease backfill or just after commit. The parent checks the migration record,
+column, history and job attempts before completing startup. It checks lease
+stability after another reopen. This is a process-exit check of a real migration.
+It does not simulate power loss or cover every schema version.
+
 The first System contract connects [Media](../Media/README.md#7-view-once-and-disappearing-messages)
 with [Queue](../Queue/README.md#6-account-lifecycle) for one incoming view-once message.
 The durable state is an account and a message. The volatile state is a viewer operation,

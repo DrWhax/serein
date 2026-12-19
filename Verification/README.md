@@ -69,8 +69,8 @@ or `null` when none is linked. A test reference is not proof of the assumption.
 `Tools/release-qa.py report` lists the obligations without a linked test separately,
 alongside the checked-in audit statements and any current clean-tree records.
 Read the [release notes in QA.md](../QA.md#reading-the-evidence) before using the report
-to assess a build. The [arm64 capacity comparison](Codecs/README.md#animation-capacity)
-checks one optimized object function. The report lists it under `object_checks`.
+to assess a build. The [arm64 comparisons](Codecs/README.md#animation-capacity)
+check two optimized object functions. The report lists them under `object_checks`.
 No record establishes verification of the full executable.
 
 ## Missing and stale models

@@ -57,6 +57,8 @@ class ReleaseQATests(unittest.TestCase):
             self.assertIsNotNone(gate.evidence("lean:codecs", log))
             log.write_text("frameCapacity matched 7 audited arm64 instructions in SwiftPM release object\n"
                            "Test run with 6 tests passed\n")
+            self.assertIn("fitsCount", gate.evidence("lean:codecs", log))
+            log.write_text(log.read_text() + "fitsCount matched 4 audited arm64 instructions in SwiftPM release object\n")
             self.assertIsNone(gate.evidence("lean:codecs", log))
 
     def setUp(self):

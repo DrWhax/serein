@@ -1,5 +1,6 @@
 import System.Trace
 import System.Boundaries
+import System.Lifecycle
 
 open SereinSystem
 
@@ -52,13 +53,13 @@ def main (args : List String) : IO UInt32 := do
     explore seed.toNat! n.toNat! len.toNat!
     return 0
   | [mode] =>
-    if mode != "replay" && mode != "inspect" && mode != "viewer" && mode != "clock" then return 2
+    if mode != "replay" && mode != "inspect" && mode != "viewer" && mode != "clock" && mode != "lifecycle" then return 2
     let stdin ← IO.getStdin
     repeat
       let raw ← stdin.getLine
       if raw.isEmpty then break
       let line := raw.trimAsciiEnd.toString
-      let some result := (if mode == "clock" then clockCase else if mode == "replay" then replay else if mode == "viewer" then viewer else inspectTrace) line
+      let some result := (if mode == "lifecycle" then Lifecycle.scenario else if mode == "clock" then clockCase else if mode == "replay" then replay else if mode == "viewer" then viewer else inspectTrace) line
         | IO.eprintln s!"invalid event in {line}"; return 1
       IO.println result
     return 0

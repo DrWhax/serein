@@ -322,7 +322,9 @@ def Codecs.TIFF.pixels : List Nat → TIFF.Layout → List Nat :=
 fun bs L => List.foldr (fun s acc => TIFF.stripPixels bs L (s.snd / L.bpp) s.fst ++ acc) [] L.strips
 def Codecs.TIFF.FieldsWithin : Nat → TIFF.Fields → Prop :=
 fun len fs => ∀ (t : TIFF.Tag) (f : TIFF.Field), fs t = some f → f.lo + f.count * f.width ≤ len
-207 definitions
+213 definitions
+Codecs.Arm64.cmnGT 722437228 4016481512
+Codecs.Arm64.countWords 403126073 1239842972
 Codecs.Arm64.execute 2476842611 3903999916
 Codecs.Arm64.execute._unary 3778036064 1179423829
 Codecs.Arm64.execute._unary._proof_1 2759516059 -
@@ -333,6 +335,10 @@ Codecs.Arm64.execute._unary._proof_5 554324156 -
 Codecs.Arm64.execute._unary._proof_6 158948285 -
 Codecs.Arm64.execute.match_1 1487875151 3761739819
 Codecs.Arm64.execute.match_3 171869156 3809820392
+Codecs.Arm64.executeCount 790809871 3696239347
+Codecs.Arm64.executeCount._f 1276147108 2831461619
+Codecs.Arm64.executeCount.match_1 3750887616 1542383213
+Codecs.Arm64.signed 901656037 141734685
 Codecs.Arm64.words 403126073 1538845595
 Codecs.Bits 3931117990 8647086980491635263
 Codecs.Bits.exhausted 3340513931 1368928702
@@ -530,6 +536,10 @@ Codecs.toEndLoop 2608057128 297282329
 Codecs.toEndLoop._f 3477909661 2509471551
 Codecs.toEndLoop.match_1 517524257 3155155647
 Codecs.uuid 421340980 492480757
+Arm64.cmn_nonnegative : ∀ (x : Nat), x < 2 ^ 64 → (Arm64.cmnGT x = true ↔ 0 ≤ Arm64.signed x)
+Arm64.count_leaf : ∀ (count limit : BitVec 64) (flag : Bool),
+  Arm64.executeCount count.toNat limit.toNat flag Arm64.countWords =
+    some (if 0 ≤ Arm64.signed count.toNat ∧ Arm64.signed count.toNat ≤ Arm64.signed limit.toNat then 1 else 0)
 capacity_budget : ∀ (frames bytes canvas : Nat),
   capacity frames bytes canvas ≤ frames ∧ capacity frames bytes canvas * canvas ≤ bytes
 capacity_exact : ∀ (frames bytes canvas n : Nat),
@@ -591,3 +601,5 @@ Codecs.TIFF.tiff_budget depends on axioms: [Classical.choice, Quot.sound, propex
 Codecs.capacity_budget depends on axioms: [propext]
 Codecs.capacity_exact depends on axioms: [Classical.choice, Quot.sound, propext]
 Codecs.Arm64.leaf_correct depends on axioms: [Quot.sound, propext]
+Codecs.Arm64.cmn_nonnegative depends on axioms: [Classical.choice, Quot.sound, propext]
+Codecs.Arm64.count_leaf depends on axioms: [Classical.choice, Quot.sound, propext]

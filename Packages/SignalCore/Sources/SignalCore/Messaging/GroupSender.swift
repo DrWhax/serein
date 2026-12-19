@@ -290,7 +290,7 @@ public struct GroupSender: Sendable {
         let gone = try await socket.sendMultiRecipient(multi, timestamp: payload.timestamp, token: token, online: payload.online, urgent: payload.urgent,
                                                        authorize: authorize)
             .map { $0.serviceIdString.lowercased() }
-        let delivered = devices.filter { !gone.contains($0.0) }
+        let delivered = SendLog.accepted(devices, excluding: gone)
         try await database.pool.write { db in
             for (id, ds) in delivered {
                 try SendLog.record(db, timestamp: payload.timestamp, contentHint: payload.contentHint.rawValue, proto: proto, urgent: payload.urgent,
