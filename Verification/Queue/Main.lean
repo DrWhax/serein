@@ -1,6 +1,7 @@
 import Queue.Model
 import Queue.Props
 import Queue.Trace
+import Queue.LifecycleCases
 
 /-!
 # The oracle executable
@@ -11,6 +12,7 @@ import Queue.Trace
 * `oracle explore <seed> <traces> <length>`: random traces of every event, including the
   scheduler's (any pending work first), every property after every step.
 * `oracle gen <seed> <traces> <length>`: random traces of user and environment events.
+* `oracle lifecycle`: shutdown or unlink while a queue handler is suspended.
 -/
 
 open Queue
@@ -73,6 +75,11 @@ def forLines (f : String → IO Bool) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["lifecycle"] =>
+    forLines fun line => do
+      match Lifecycle.lifecycleCase (line.splitOn " ") with
+      | none => IO.eprintln s!"bad lifecycle case: {line}"; return false
+      | some state => IO.println state; return true
   | ["replay"] =>
     let n ← IO.mkRef 0
     forLines fun line => do
@@ -99,4 +106,4 @@ def main (args : List String) : IO UInt32 := do
         out := out ++ [e.code]
       IO.println (" ".intercalate out)
     return 0
-  | _ => IO.eprintln "usage: oracle replay | explore|gen <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle replay | lifecycle | explore|gen <seed> <traces> <length>"; return 2

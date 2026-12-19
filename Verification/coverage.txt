@@ -38,7 +38,7 @@ Packages/SignalCore/Sources/SignalCore/Account/Account.swift  - DatabaseTests Gr
 Packages/SignalCore/Sources/SignalCore/Account/AccountSettings.swift  - DataUsageSettingsTests IdentityTests
 Packages/SignalCore/Sources/SignalCore/Account/PasswordRotation.swift  - PasswordRotationTests LinkAndSealedSenderRuleTests
 Packages/SignalCore/Sources/SignalCore/Account/ServerAlerts.swift  - AnnouncementTests SocketRecoveryTests
-Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  - UnlinkTests
+Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue
 
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentCipher.swift  Attachments Crypto
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift  Attachments
@@ -152,12 +152,12 @@ Packages/SignalCore/Sources/SignalCore/Profiles/ProfilesV2.swift  - ProfilesV2Te
 Packages/SignalCore/Sources/SignalCore/Protocol/PreKeyMaintenance.swift  - PreKeyMaintenanceTests DatabaseTests
 Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift  Identity Send
 
-Packages/SignalCore/Sources/SignalCore/Provisioning/DeviceLinker.swift  - ProtocolStoreTests ReceiveConformanceTests
+Packages/SignalCore/Sources/SignalCore/Provisioning/DeviceLinker.swift  Queue
 Packages/SignalCore/Sources/SignalCore/Provisioning/ProvisioningCipher.swift  Crypto
 
 Packages/SignalCore/Sources/SignalCore/RemoteConfig/RemoteConfig.swift  - PasswordRotationTests AttachmentConformanceTests
 
-Packages/SignalCore/Sources/SignalCore/SignalClient.swift  - SignalClientTests AnnouncementTests
+Packages/SignalCore/Sources/SignalCore/SignalClient.swift  Queue
 
 Packages/SignalCore/Sources/SignalCore/Stickers/HiddenStickerPacks.swift  - HiddenStickerPackTests
 Packages/SignalCore/Sources/SignalCore/Stickers/MessageStore+Stickers.swift  ! stores a sticker the Receive decision let in

@@ -9,7 +9,7 @@
 #   4. the explorer's verdict per property (fixed seed) must equal explore-expected.txt;
 #   5. Swift: the real JobQueue with held handlers on a real database, against the Lean oracle,
 #      after each event once the actor is quiet (SEREIN_QUEUE_TRACES random traces, default 300,
-#      and the regression traces).
+#      and the regression traces), shutdown versus unlink/relink, and full-client unlink tests.
 #
 #   Tools/verify-queue.sh                    everything
 #   SKIP_SWIFT=1 Tools/verify-queue.sh       only the Lean side
@@ -67,6 +67,10 @@ cd "$root/Packages/SignalCore"
 echo "== 5. Swift: the real JobQueue against the oracle"
 status=0
 SEREIN_QUEUE_ORACLE="$oracle" SEREIN_QUEUE_TRACES="${SEREIN_QUEUE_TRACES:-300}" \
-  swift test --filter 'QueueConformanceTests' > "$tmp/swift" 2>&1 || status=$?
+  swift test --filter 'QueueConformanceTests|AccountLifecycleConformanceTests|UnlinkTests|SignalClientTests' > "$tmp/swift" 2>&1 || status=$?
+if [ "$status" -ne 0 ]; then tail -80 "$tmp/swift" >&2; exit "$status"; fi
+if ! grep -q 'workerHandoff() passed' "$tmp/swift"; then
+  echo "error: account lifecycle conformance test did not pass" >&2
+  exit 1
+fi
 grep -E 'Test run|passed after|failed after|disagree|model |swift |trace:' "$tmp/swift" | tail -20
-[ "$status" -eq 0 ] || exit "$status"

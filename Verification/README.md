@@ -11,7 +11,7 @@ proved, what is only tested, and what is assumed.
 | [Identity](Identity/README.md) | Identity-key approval and verification: the reviewed key, stale reviews, one transaction, Verified syncs | `Tools/verify-identity.sh` |
 | [Send](Send/README.md) | Send authorization, including [held encrypted sends and retries](Send/README.md#8-held-encrypted-sends-and-retries) across identity, membership, block, message and log changes | `Tools/verify-send.sh` |
 | [Media](Media/README.md) | Media revocation: message–attachment authorization, viewers closing, re-checks after decoding and the save panel | `Tools/verify-media.sh` |
-| [Queue](Queue/README.md) | The job queue: one worker, shutdown's postcondition, existence of a terminating drain schedule | `Tools/verify-queue.sh` |
+| [Queue](Queue/README.md) | Worker ownership, shutdown, [unlink and relink](Queue/README.md#6-account-lifecycle), and where jobs in the next session came from | `Tools/verify-queue.sh` |
 | [Group](Group/README.md) | Group authorization and sender-key rotation: when a membership change takes effect, who gets content and our key, rotation after removals | `Tools/verify-group.sh` |
 | [Receive](Receive/README.md) | Incoming messages while permissions change: who gets in, judged when processed and not when received; blocks, membership, administrators, stories and message requests changing while a message is cached, waits for its group or survives a restart; each ends once | `Tools/verify-receive.sh` |
 | [Modifiers](Modifiers/README.md) | Edits, deletes and replay: the right author, message and conversation, newest revision shown, no resurrection, modifiers before their target, a fair waiting list | `Tools/verify-modifiers.sh` |
@@ -42,8 +42,9 @@ interface checked here on a libsignal upgrade. The vendor binary is outside thes
 
 Next steps, in suggested order:
 
-1. Extend the single-peer proof to account changes. Carry an account generation from job
-   creation through the final read and compare with the existing logout and relink tests.
+1. Queue now covers successful unlink and relink for persisted jobs. Extend account
+   ownership through the final read for retained asynchronous work outside the queue.
+   Compare with the existing logout and relink tests.
 2. Connect group fan-out and key rotation to the combined submission check. Keep group
    updates separate from ordinary content, since their permitted audiences differ.
 3. Relate receive decisions to their observable effects in the database, notifications

@@ -188,7 +188,64 @@ fun x =>
   | Ev.runReturn k => true
   | Ev.handlerReturns o => true
   | x => false
-120 definitions
+def Queue.Lifecycle.Draining : S → Prop :=
+fun s => s.draining = 0 → s.loop = none
+def Queue.Lifecycle.finish : S → List Ev → Option S :=
+fun s es =>
+  have t := run (stopAndWait s) es;
+  if (es.all Ev.isDrain && t.draining == 0) = true then some t else none
+structure Queue.Lifecycle.Store : Type
+number of parameters: 0
+fields:
+  Queue.Lifecycle.Store.owner : Nat
+  Queue.Lifecycle.Store.generation : Nat
+  Queue.Lifecycle.Store.credentials : Bool
+  Queue.Lifecycle.Store.jobs : List Nat
+  Queue.Lifecycle.Store.history : List Nat
+  Queue.Lifecycle.Store.blocks : List Nat
+constructor:
+  Queue.Lifecycle.Store.mk (owner generation : Nat) (credentials : Bool) (jobs history blocks : List Nat) :
+    Lifecycle.Store
+def Queue.Lifecycle.clear : Lifecycle.Store → Lifecycle.Store :=
+fun d =>
+  { owner := d.owner, generation := d.generation, credentials := false, jobs := [], history := d.history,
+    blocks := d.blocks }
+def Queue.Lifecycle.resume : Lifecycle.Store → Option S :=
+fun d => if d.credentials = true then some (start (S.init d.jobs)) else none
+def Queue.Lifecycle.relink : Lifecycle.Store → Nat → Option Lifecycle.Store :=
+fun d account =>
+  if (account == d.owner) = true then
+    some
+      (have __src := Lifecycle.clear d;
+      { owner := __src.owner, generation := d.generation + 1, credentials := true, jobs := __src.jobs,
+        history := __src.history, blocks := __src.blocks })
+  else none
+def Queue.Lifecycle.handoff : Lifecycle.Store → S → List Ev → Lifecycle.Exit → Option Lifecycle.Store :=
+fun d s es why => do
+  let t ← Lifecycle.finish s es
+  have disk : Lifecycle.Store :=
+    { owner := d.owner, generation := d.generation, credentials := d.credentials, jobs := t.db, history := d.history,
+      blocks := d.blocks }
+  pure
+      (match why with
+      | Lifecycle.Exit.shutdown => disk
+      | Lifecycle.Exit.unlink => Lifecycle.clear disk)
+def Queue.Lifecycle.phaseOK : (Nat → Prop) → Option Phase → Prop :=
+fun p x =>
+  match x with
+  | some (Phase.executing j) => p j
+  | some (Phase.after j o) => p j
+  | x => True
+structure Queue.Lifecycle.Only (p : Nat → Prop) (s : S) : Prop
+number of parameters: 2
+fields:
+  Queue.Lifecycle.Only.pending : ∀ (j : Nat), j ∈ s.db → p j
+  Queue.Lifecycle.Only.worker : Lifecycle.phaseOK p s.loop
+  Queue.Lifecycle.Only.completed : ∀ (j : Nat), j ∈ s.done → p j
+constructor:
+  Queue.Lifecycle.Only.mk {p : Nat → Prop} {s : S} (pending : ∀ (j : Nat), j ∈ s.db → p j)
+    (worker : Lifecycle.phaseOK p s.loop) (completed : ∀ (j : Nat), j ∈ s.done → p j) : Lifecycle.Only p s
+146 definitions
 Queue.Ev 3931117990 12552972854093070031
 Queue.Ev.casesOn 214408952 6259105
 Queue.Ev.ctorIdx 3471252156 3175347168
@@ -206,6 +263,32 @@ Queue.Ev.stop 3590499790 -
 Queue.Ev.stopAndWait 3590499790 -
 Queue.Inv 415135821 14112256324936233386
 Queue.Inv.mk 1534836812 -
+Queue.Lifecycle.Draining 415135821 3701563855
+Queue.Lifecycle.Exit 3931117990 7245316718104520223
+Queue.Lifecycle.Exit.casesOn 742666054 1229430976
+Queue.Lifecycle.Exit.rec 338845526 -
+Queue.Lifecycle.Exit.shutdown 213117043 -
+Queue.Lifecycle.Exit.unlink 213117043 -
+Queue.Lifecycle.Only 1382812920 17141014377828514658
+Queue.Lifecycle.Only.mk 2331165555 -
+Queue.Lifecycle.Store 3931117990 4934165886975592281
+Queue.Lifecycle.Store.blocks 2559608360 1205178104
+Queue.Lifecycle.Store.credentials 1833988795 780375667
+Queue.Lifecycle.Store.generation 821322562 2632183962
+Queue.Lifecycle.Store.history 2559608360 846097675
+Queue.Lifecycle.Store.jobs 2559608360 3847249041
+Queue.Lifecycle.Store.mk 622404807 -
+Queue.Lifecycle.Store.owner 821322562 2647908023
+Queue.Lifecycle.clear 235385589 2848729957
+Queue.Lifecycle.finish 1778420203 697799858
+Queue.Lifecycle.handoff 21743268 3286270564
+Queue.Lifecycle.handoff.match_1 285914092 951291622
+Queue.Lifecycle.phaseOK 3244910732 1987482299
+Queue.Lifecycle.phaseOK._sparseCasesOn_1 2334663261 1385501301
+Queue.Lifecycle.phaseOK._sparseCasesOn_2 1555675921 1226792398
+Queue.Lifecycle.phaseOK.match_1 2260724990 689460945
+Queue.Lifecycle.relink 2018511545 1642183057
+Queue.Lifecycle.resume 3282886035 3095085831
 Queue.Outcome 3931117990 10991664775586494181
 Queue.Outcome.cancelled 712290417 -
 Queue.Outcome.casesOn 2133621447 3345137195
@@ -315,8 +398,57 @@ noRestartWhileDraining_holds : ∀ (s : S) (e : Ev), noRestartWhileDraining s e 
 oneAtATime_holds : ∀ (s : S) (e : Ev), oneAtATime s e (step s e) = true
 @drain_can_terminate : ∀ {s : S},
   Reach s → ∃ es, es.all Ev.isDrain = true ∧ (run s es).stopWaiters = [] ∧ (run s es).returns = []
+Lifecycle.relink_independent : ∀ (left right : Lifecycle.Store) (es : List Ev),
+  Option.map (fun q => run q es) ((Lifecycle.relink left left.owner).bind Lifecycle.resume) =
+    Option.map (fun q => run q es) ((Lifecycle.relink right right.owner).bind Lifecycle.resume)
+Lifecycle.begin_drain : ∀ (s : S), Lifecycle.Draining (stopAndWait s)
+@Lifecycle.drain_preserves : ∀ {s : S},
+  Queue.Inv s → Lifecycle.Draining s → ∀ (e : Ev), e.isDrain = true → Lifecycle.Draining (step s e)
+@Lifecycle.drain_run : ∀ {s : S},
+  Queue.Inv s →
+    Lifecycle.Draining s →
+      ∀ (es : List Ev), es.all Ev.isDrain = true → Queue.Inv (run s es) ∧ Lifecycle.Draining (run s es)
+@Lifecycle.finish_quiet : ∀ {s t : S},
+  Reach s → ∀ (es : List Ev), Lifecycle.finish s es = some t → t.loop = none ∧ t.stopWaiters = [] ∧ t.returns = []
+@Lifecycle.finish_possible : ∀ {s : S}, Reach s → ∃ es t, Lifecycle.finish s es = some t
+Lifecycle.shutdown_keeps_pending : ∀ (d : Lifecycle.Store) {s t : S} (es : List Ev),
+  Lifecycle.finish s es = some t →
+    Lifecycle.handoff d s es Lifecycle.Exit.shutdown =
+      some
+        { owner := d.owner, generation := d.generation, credentials := d.credentials, jobs := t.db,
+          history := d.history, blocks := d.blocks }
+Lifecycle.unlink_cuts_over : ∀ (d : Lifecycle.Store) {s : S},
+  Reach s →
+    ∀ (es : List Ev) (disk : Lifecycle.Store),
+      Lifecycle.handoff d s es Lifecycle.Exit.unlink = some disk →
+        (run (stopAndWait s) es).loop = none ∧
+          Lifecycle.resume disk = none ∧
+            disk.jobs = [] ∧ disk.owner = d.owner ∧ disk.history = d.history ∧ disk.blocks = d.blocks
+Lifecycle.different_account_refused : ∀ (d : Lifecycle.Store) (a : Nat), a ≠ d.owner → Lifecycle.relink d a = none
+Lifecycle.same_account_relinks : ∀ (d : Lifecycle.Store),
+  Lifecycle.relink d d.owner =
+    some
+      { owner := d.owner, generation := d.generation + 1, credentials := true, jobs := [], history := d.history,
+        blocks := d.blocks }
+@Lifecycle.Only.run : ∀ {p : Nat → Prop} {s : S},
+  Lifecycle.Only p s → ∀ (es : List Ev), (∀ (j : Nat), Ev.enqueue j ∈ es → p j) → Lifecycle.Only p (run s es)
+Lifecycle.fresh_work_after_relink : ∀ (d d' : Lifecycle.Store) (a : Nat) (q : S),
+  Lifecycle.relink d a = some d' →
+    Lifecycle.resume d' = some q → ∀ (es : List Ev), Lifecycle.Only (fun j => Ev.enqueue j ∈ es) (run q es)
 Queue.Inv.reach depends on axioms: [Quot.sound, propext]
 Queue.shutdownClean_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Queue.noRestartWhileDraining_holds depends on axioms: [Quot.sound, propext]
 Queue.oneAtATime_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Queue.drain_can_terminate depends on axioms: [Quot.sound, propext]
+Queue.Lifecycle.relink_independent depends on axioms: [Classical.choice, Quot.sound, propext]
+Queue.Lifecycle.begin_drain depends on axioms: [propext]
+Queue.Lifecycle.drain_preserves depends on axioms: [propext]
+Queue.Lifecycle.drain_run depends on axioms: [Quot.sound, propext]
+Queue.Lifecycle.finish_quiet depends on axioms: [Quot.sound, propext]
+Queue.Lifecycle.finish_possible depends on axioms: [Classical.choice, Quot.sound, propext]
+Queue.Lifecycle.shutdown_keeps_pending depends on axioms: [propext]
+Queue.Lifecycle.unlink_cuts_over depends on axioms: [Quot.sound, propext]
+Queue.Lifecycle.different_account_refused depends on axioms: [Quot.sound, propext]
+Queue.Lifecycle.same_account_relinks depends on axioms: [Classical.choice, Quot.sound, propext]
+Queue.Lifecycle.Only.run depends on axioms: [propext]
+Queue.Lifecycle.fresh_work_after_relink depends on axioms: [Classical.choice, Quot.sound, propext]

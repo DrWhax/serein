@@ -1,4 +1,4 @@
-# The job queue: ownership and shutdown
+# The job queue, shutdown and account lifecycle
 
 The fifth verification slice: SignalCore's `JobQueue` actor. It contains:
 
@@ -77,7 +77,57 @@ Traces: `traces/regressions.txt` (11) and 300 random traces of 16 events.
   (the rig allows a million).
 - The deadline wake-up task (a `Task` that sleeps until a retry's `notBefore`) only wakes the loop; it
   is not awaited by `stopAndWait` and changes nothing else.
-- Two queues over one database are excluded by `SignalClient` (Q1), not by the queue; that is
-  argued from the code, not tested (it needs a full client). The quit drain (Q2) runs inside
-  AppKit's termination and is not tested either.
+- One owner at a time for a queue's partition of the database is a caller obligation.
+  Section 6 tests sequential handoffs. The quit drain (Q2) inside AppKit is outside the rig.
 - The handler's own unstructured tasks, if it started any, are outside the queue's reach.
+
+## 6. Account lifecycle
+
+[Lifecycle.lean](Queue/Lifecycle.lean) connects the existing scheduler to a projection of
+`SignalClient.stopWorkers`, `Unlinking.removeAllConfiguration` and the same-account check
+and transaction in `DeviceLinker`. It covers a previously linked device, one queue and its
+partition of the jobs table. A normal shutdown retains credentials and pending jobs.
+Successful unlink clears both, keeping the previous ACI, chat history and block lists.
+Relinking checks the ACI and clears queued work again before installing the new credentials.
+The generation number labels a successful link in the model. Swift does not store it.
+
+| Theorem | Guarantee |
+|---|---|
+| `finish_quiet` | After a completed drain, there is no worker, suspended handler or outstanding stop continuation. |
+| `finish_possible` | Every reachable queue has a schedule completing its drain. This requires the handler to return. |
+| `shutdown_keeps_pending` | The next session inherits exactly the rows left after draining, including cancelled work. |
+| `unlink_cuts_over` | A successful unlink handoff has stopped the previous worker, cannot resume and retains no queued jobs. The owner, history and block lists survive. |
+| `different_account_refused`, `same_account_relinks` | Another ACI cannot take over the store. A matching ACI gets a new link with an empty queue. |
+| `relink_independent` | Two successful relinks starting with arbitrary prior stores produce identical queue states under the same subsequent schedule. |
+| `fresh_work_after_relink` | Every job number waiting, running, finishing or done after any prefix of a new queue's trace occurs in an enqueue within that prefix. |
+
+The last property follows by induction over every queue event. Job numbers are labels,
+so the proof allows enqueuing the same number again. It does not claim that labels are
+globally unique or that a producer outside the queue has permission to enqueue.
+
+### Swift comparison
+
+`AccountLifecycleConformanceTests.workerHandoff` compares a real GRDB-backed queue with
+[LifecycleCases.lean](Queue/LifecycleCases.lean) through `oracle lifecycle`. Job 7 is held
+while job 8 waits. Once the drain starts, the handler succeeds, fails permanently, requests
+a retry or reports cancellation. Each result runs through three paths.
+
+- Shutdown reopens the existing account and pending jobs.
+- Unlink removes the account configuration, then the same ACI links with new credentials.
+- A second relink fixture inserts a leftover job between unlink and relink to exercise
+  `prepareRelink` independently of the earlier cleanup.
+
+The test compares job rows after draining, owner and credential state, a retained message
+and block, and which job the replacement queue selects before and after a new enqueue.
+`Tools/verify-queue.sh` also runs `SignalClientTests` and `UnlinkTests` with the mock server,
+including rejection of a different account. The 12 deterministic cases are separate
+from the queue explorer and the randomized Swift traces.
+
+### Scope
+
+The client must serialize replacement, stop accepting new work for the retiring worker
+and wait for the drain. The model admits scheduler events and handler returns during
+that interval. It assumes successful database transactions. A failed cleanup, concurrently
+started clients, other worker types, retained callers and network requests already handed
+to the transport are outside these theorems. History and blocks are abstract values.
+The proof covers their preservation, not every configuration table or setting.

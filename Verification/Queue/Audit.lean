@@ -20,6 +20,15 @@ open Queue
 #print oneAtATime
 #print measure
 #print Ev.isDrain
+#print Lifecycle.Draining
+#print Lifecycle.finish
+#print Lifecycle.Store
+#print Lifecycle.clear
+#print Lifecycle.resume
+#print Lifecycle.relink
+#print Lifecycle.handoff
+#print Lifecycle.phaseOK
+#print Lifecycle.Only
 
 
 open Lean Elab Command in
@@ -60,12 +69,26 @@ elab "#audit_closure " roots:ident* : command => do
     logInfo m!"{c} {ci.type.hash} {v}"
 
 #audit_closure Inv.reach shutdownClean_holds noRestartWhileDraining_holds oneAtATime_holds drain_can_terminate
+  Lifecycle.relink_independent
+  Lifecycle.begin_drain Lifecycle.drain_preserves Lifecycle.drain_run Lifecycle.finish_quiet Lifecycle.finish_possible Lifecycle.shutdown_keeps_pending Lifecycle.unlink_cuts_over Lifecycle.different_account_refused Lifecycle.same_account_relinks Lifecycle.Only.run Lifecycle.fresh_work_after_relink
 
 #check @Inv.reach
 #check @shutdownClean_holds
 #check @noRestartWhileDraining_holds
 #check @oneAtATime_holds
 #check @drain_can_terminate
+#check @Lifecycle.relink_independent
+#check @Lifecycle.begin_drain
+#check @Lifecycle.drain_preserves
+#check @Lifecycle.drain_run
+#check @Lifecycle.finish_quiet
+#check @Lifecycle.finish_possible
+#check @Lifecycle.shutdown_keeps_pending
+#check @Lifecycle.unlink_cuts_over
+#check @Lifecycle.different_account_refused
+#check @Lifecycle.same_account_relinks
+#check @Lifecycle.Only.run
+#check @Lifecycle.fresh_work_after_relink
 
 open Lean Elab Command in
 /-- `collectAxioms` for each theorem, on one line each. -/
@@ -77,3 +100,5 @@ elab "#audit_axioms " roots:ident* : command => do
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
 #audit_axioms Inv.reach shutdownClean_holds noRestartWhileDraining_holds oneAtATime_holds drain_can_terminate
+  Lifecycle.relink_independent
+  Lifecycle.begin_drain Lifecycle.drain_preserves Lifecycle.drain_run Lifecycle.finish_quiet Lifecycle.finish_possible Lifecycle.shutdown_keeps_pending Lifecycle.unlink_cuts_over Lifecycle.different_account_refused Lifecycle.same_account_relinks Lifecycle.Only.run Lifecycle.fresh_work_after_relink

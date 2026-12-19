@@ -73,8 +73,18 @@ final class QueueRig: @unchecked Sendable {   // driven by one serialized test
     var finishing: [Int] = []
     var stops: [Task<Void, Never>] = []
 
-    init() async throws {
-        (db, _) = try LinkedClient.temporaryDatabase()
+    // Both queues in a handoff share one database. The test owns its lifetime.
+    static func withDatabase<T>(_ body: (SignalDatabase) async throws -> T) async throws -> T {
+        let (database, url) = try LinkedClient.temporaryDatabase()
+        defer {
+            try? database.pool.close()
+            for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + suffix) }
+        }
+        return try await body(database)
+    }
+
+    init(database: SignalDatabase) async throws {
+        db = database
         queue = JobQueue(database: db, policy: RetryPolicy(maxAttempts: 1_000_000, baseDelay: .zero, maxDelay: .zero))
         let shared = shared
         await queue.register("rig", handler: { job in
@@ -179,16 +189,25 @@ final class QueueRig: @unchecked Sendable {   // driven by one serialized test
 struct QueueConformanceTests {
     func check(_ traces: [[String]], names: [String]) async throws {
         let model = try QueueOracle.replay(traces)
+        try #require(model.count == traces.count)
         var reported = 0
         for (k, (t, m)) in zip(traces, model).enumerated() {
-            let rig = try await QueueRig()
-            var swift: [String] = []
-            for e in t {
-                try await rig.step(e)
-                swift.append(rig.observation(try await rig.settle()))
+            try #require(m.count == t.count)
+            let (swift, concurrent) = try await QueueRig.withDatabase { database in
+                let rig = try await QueueRig(database: database)
+                var observations: [String] = []
+                do {
+                    for e in t {
+                        try await rig.step(e)
+                        observations.append(rig.observation(try await rig.settle()))
+                    }
+                } catch {
+                    await rig.finish()
+                    throw error
+                }
+                await rig.finish()
+                return (observations, rig.shared.maxRunning.withLock { $0 })
             }
-            let concurrent = rig.shared.maxRunning.withLock { $0 }
-            await rig.finish()
             let name = names.count > k && !names[k].isEmpty ? " (\(names[k]))" : ""
             if concurrent > 1 {
                 reported += 1
