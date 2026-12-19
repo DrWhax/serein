@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""The release gate's failure paths, on a small repository with one slice: what must be refused is."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+TOOLS = Path(__file__).resolve().parent
+FILES = {
+    "QA.md": "`lean:foo`\n",
+    "App/SignalSafe/VERSION": "1.0\n",
+    ".gitignore": ".build/\ndist/\n",
+    "Verification/README.md": "| Foo | `Tools/verify-foo.sh` |\n",
+    "Verification/coverage.txt": "folder Packages/Core/Sources\nPackages/Core/Sources/Gate.swift  Foo\nPackages/Core/Sources/Plain.swift  - PlainTests\n"
+                                 "Packages/Core/Sources/Start.swift  ! only starts the rest\n",
+    "Verification/Foo/lakefile.toml": "name = \"foo\"\n",
+    "Verification/Foo/lean-toolchain": "v4\n",
+    "Verification/Foo/lake-manifest.json": "{}\n",
+    "Verification/Foo/README.md": "Foo\n",
+    "Verification/Foo/Main.lean": "import Foo.Model\n",
+    "Verification/Foo/Audit.lean": "import Foo\n",
+    "Verification/Foo/Foo.lean": "import Foo.Model\nimport Foo.Proofs\n",
+    "Verification/Foo/Foo/Model.lean": "def x := 1\n",
+    "Verification/Foo/Foo/Proofs.lean": "import Foo.Model\n",
+    "Verification/Foo/audit-expected.txt": "t depends on axioms: []\n",
+    "Verification/Foo/explore-expected.txt": "p OK\n",
+    "Tools/verify-foo.sh": 'dir="$root/Verification/Foo"\nlake build\ndiff audit-expected.txt\noracle explore\nswift test\n'
+                           'mutant() {\n  name="$1"; file="$2"; expr="$3"\n  cp "$file" "$backup"\n  perl -0pi -e "$expr" "$file"\n}\ncore="$root/Packages/Core/Sources"\n'
+                           'mutant "anyone posts" "$core/Gate.swift" \\\n  "s/mayPost/mayNotPost/"\necho "1 mutants killed"\n',
+    "Tools/qa.sh": 'for s in models lean:foo test:core; do echo $s; done\n',
+    "Tools/make-installer.sh": '#!/bin/sh\ncd "$(dirname "$0")/.." && mkdir -p dist && echo image > dist/Serein-1.0.dmg\n',
+    "Packages/Core/Sources/Gate.swift": "func mayPost() {}\n",
+    "Packages/Core/Sources/Plain.swift": "struct PlainThing {}\n",
+    "Packages/Core/Sources/Start.swift": "let start = 1\n",
+    "Packages/Core/Tests/PlainTests.swift": "PlainThing()\n",
+    "Packages/Core/Tests/FooConformanceTests.swift": 'let root = "Verification/Foo"; let available = true\n',
+}
+LOGS = {"models": "models: ok\n", "lean:foo": "1 mutants killed\n", "test:core": "Test run with 2 tests passed\n"}
+
+
+class ReleaseQATests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="release-qa-")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "repo"
+        for name, text in FILES.items():
+            self.write(name, text)
+        for name in ["release-qa.py", "release-binary.sh"]:
+            shutil.copy(TOOLS / name, self.root / "Tools" / name)
+        for p in (self.root / "Tools").iterdir():
+            p.chmod(0o755)
+        self.git("init", "-q")
+        self.commit()
+
+    def write(self, name, text):
+        p = self.root / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-C", str(self.root), *args],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "x")
+
+    def run_tool(self, *args, **env):
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("SEREIN_", "SKIP_")) and k not in ("QUICK", "UPDATE_EXPECTED", "DRY_RUN", "ONLY")}
+        r = subprocess.run([str(self.root / "Tools" / args[0]), *args[1:]], env={**clean, "SEREIN_QA_ROOT": str(self.root), **env},
+                           capture_output=True, text=True, timeout=60)
+        return r.returncode, r.stdout + r.stderr
+
+    def tool(self, *args, **env):
+        return self.run_tool("release-qa.py", *args, **env)
+
+    def record(self, step, log=None, before=None, **env):
+        path = self.root / ".build/log"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(LOGS[step] if log is None else log)
+        before = before or self.tool("state")[1].strip()
+        return self.tool("record", step, str(path), before, **env)
+
+    def record_all(self):
+        for step in LOGS:
+            self.assertEqual(self.record(step), (0, ""))
+
+    def refused(self, *words):
+        code, out = self.tool("gate")
+        self.assertEqual(code, 1, out)
+        for w in words:
+            self.assertIn(w, out)
+
+    # The whole way through.
+
+    def test_a_commit_with_every_step_is_released(self):
+        self.assertEqual(self.tool("models")[0], 0, self.tool("models")[1])
+        self.record_all()
+        self.assertEqual(self.tool("gate")[0], 0, self.tool("gate")[1])
+        code, out = self.run_tool("release-binary.sh", "v1.0", "--no-upload")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.root / "dist/Serein-1.0.dmg").exists())
+
+    def test_nothing_is_built_without_qa(self):
+        code, out = self.run_tool("release-binary.sh", "v1.0", "--no-upload")
+        self.assertNotEqual(code, 0)
+        self.assertIn("REFUSED", out)
+        self.assertFalse((self.root / "dist").exists())
+
+    # The record.
+
+    def test_every_step_is_needed(self):
+        for left_out in LOGS:
+            shutil.rmtree(self.root / ".build", ignore_errors=True)
+            for step in LOGS:
+                if step != left_out:
+                    self.record(step)
+            self.refused("1 of 3", left_out)
+
+    def test_a_change_after_qa_makes_it_stale_and_names_the_model(self):
+        self.record_all()
+        self.write("Packages/Core/Sources/Gate.swift", "func mayPost() { }\n")
+        self.refused("not committed")
+        self.commit()
+        self.refused("3 of 3", "stale since the last QA: Foo (Gate.swift)")
+
+    def test_a_changed_model_is_stale(self):
+        self.record_all()
+        self.write("Verification/Foo/Foo/Model.lean", "def x := 2\n")
+        self.commit()
+        self.refused("stale since the last QA: Foo (Foo/Model.lean)")
+
+    def test_an_untracked_source_is_refused(self):
+        self.record_all()
+        self.write("Packages/Core/Sources/New.swift", "let new = 1\n")
+        self.refused("not committed: ?? Packages/Core/Sources/New.swift")
+
+    def test_weakened_runs_do_not_count(self):
+        for name in ["QUICK", "SKIP_MUTANTS", "SKIP_SWIFT", "UPDATE_EXPECTED", "DRY_RUN", "ONLY", "SEREIN_FOO_CASES", "SEREIN_FOO_ORACLE", "SEREIN_TEST_CALLING_APP"]:
+            with self.subTest(name):
+                self.assertIn("not counted", self.record("lean:foo", **{name: "1"})[1])
+        self.refused("3 of 3")
+
+    def test_a_log_that_shows_too_little_does_not_count(self):
+        for step, log in [("lean:foo", "== 6. mutants: skipped\n"), ("lean:foo", "ok\n"), ("lean:foo", "0 mutants killed\n"),
+                          ("test:core", "Test run with 0 tests\n"), ("test:core", LOGS["test:core"] + "skipped: build the oracle\n")]:
+            with self.subTest(log):
+                self.assertIn("not counted", self.record(step, log)[1])
+        self.refused("3 of 3")
+
+    def test_a_checkout_that_changed_during_the_step_does_not_count(self):
+        self.assertIn("changed while it ran", self.record("models", before="0" * 40)[1])
+        self.assertIn("not counted", self.record("models", before="uncommitted: M x")[1])
+        self.write("QA.md", "`lean:foo` \n")
+        self.assertIn("not counted (", self.record("models", before=self.git("rev-parse", "HEAD^{tree}"))[1].replace("for a release ", ""))
+
+    def test_a_later_failure_takes_the_pass_back(self):
+        self.record_all()
+        self.tool("forget", "lean:foo")
+        self.refused("1 of 3", "lean:foo")
+
+    def test_a_record_for_another_tree_or_step_is_not_taken(self):
+        self.record_all()
+        records = self.root / ".build/qa/records" / self.git("rev-parse", "HEAD^{tree}")
+        shutil.copy(records / "models.json", records / "lean:foo.json")
+        self.refused("lean:foo")
+        (records / "test:core.json").write_text("broken")
+        self.refused("2 of 3")
+
+    def test_a_submodule_at_another_commit_is_refused(self):
+        vendor = self.root / "vendor/libsignal"
+        vendor.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(vendor)], check=True)
+        for name in ["a", "b"]:
+            (vendor / name).write_text(name)
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-C", str(vendor),
+                            "commit", "-q", "--allow-empty", "-m", name], check=True)
+        self.commit()
+        self.record_all()
+        self.assertEqual(self.tool("gate")[0], 0, self.tool("gate")[1])
+        subprocess.run(["git", "-C", str(vendor), "checkout", "-q", "HEAD~1"], check=True)
+        self.refused("vendor/libsignal is at")
+
+    # The models.
+
+    def test_missing_and_stale_models_are_found(self):
+        def gone(name):
+            return lambda: (self.root / name).unlink()
+
+        def change(name, old, new):
+            return lambda: self.write(name, (self.root / name).read_text().replace(old, new))
+        cases = [
+            (gone("Verification/Foo/README.md"), "README.md is missing"),
+            (gone("Verification/Foo/audit-expected.txt"), "audit-expected.txt is missing"),
+            (lambda: self.write("Verification/Foo/explore-expected.txt", ""), "explore-expected.txt is missing or empty"),
+            (change("Verification/Foo/audit-expected.txt", "depends", "uses"), "has no theorem"),
+            (gone("Tools/verify-foo.sh"), "0 verify scripts"),
+            (change("Tools/verify-foo.sh", "/Foo\"", "/Bar\""), "its slice Bar does not exist"),
+            (change("Tools/qa.sh", "lean:foo", ""), "not a release step"),
+            (change("Verification/README.md", "foo", "bar"), "not in the table"),
+            (change("QA.md", "foo", "bar"), "not in QA.md"),
+            (change("Tools/verify-foo.sh", "mutants killed", "done"), "has no mutants"),
+            (change("Tools/verify-foo.sh", "swift test", ""), "does not run Swift"),
+            (change("Packages/Core/Sources/Gate.swift", "mayPost", "allowed"), "mutant 'anyone posts' no longer applies"),
+            (change("Tools/verify-foo.sh", "mutant() {", "plant() {"), "no mutant() of the usual form"),
+            (change("Tools/verify-foo.sh", 'mutant "anyone', '# mutant "anyone'), "its mutants"),
+            (gone("Packages/Core/Tests/FooConformanceTests.swift"), "no Swift conformance suite"),
+            (change("Verification/Foo/Foo.lean", "import Foo.Proofs\n", ""), "Foo/Proofs.lean is imported by nothing"),
+            (lambda: (self.root / "Packages/Core/Sources/Gate.swift").rename(self.root / "Packages/Core/Sources/Door.swift"), "the model is stale"),
+            (lambda: self.write("Packages/Core/Sources/New.swift", "let new = 1\n"), "New.swift: no model covers it"),
+            (gone("Packages/Core/Sources/Start.swift"), "Start.swift is gone"),
+            (change("Verification/coverage.txt", "Gate.swift  Foo", "Gate.swift  - PlainTests"), "Foo patches"),
+            (change("Verification/coverage.txt", "Gate.swift  Foo", "Gate.swift  Bar"), "no slice Bar"),
+            (change("Verification/coverage.txt", "  ! only starts the rest", "  ! "), "nothing said about"),
+            (change("Packages/Core/Tests/PlainTests.swift", "PlainThing", "Other"), "PlainTests does not use"),
+            (lambda: self.write("Verification/Bar/Bar.lean", "\n"), "no lakefile.toml"),
+        ]
+        for act, expected in cases:
+            with self.subTest(expected):
+                act()
+                code, out = self.tool("models")
+                self.assertEqual(code, 1, out)
+                self.assertIn(expected, out)
+                self.assertEqual(self.tool("gate")[0], 1)
+                self.git("reset", "-q", "--hard")
+                self.git("clean", "-qfd")
+        self.assertEqual(self.tool("models")[0], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

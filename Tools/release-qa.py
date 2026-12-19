@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""The release's QA gate.
+
+  Tools/release-qa.py models             are the verification models complete and current?
+  Tools/release-qa.py suggest <file>     the test files that use what <file> declares
+  Tools/release-qa.py state              (Tools/qa.sh) the tree checked out, or why it does not count
+  Tools/release-qa.py record <step> <log> <state>   (Tools/qa.sh) the step passed; <state> was before it
+  Tools/release-qa.py gate               did every release step pass on exactly this commit?
+
+`models` reads the sources only (no build, a few seconds). It fails when a slice is incomplete
+(a file, its script, its place in Tools/qa.sh or in the READMEs, its Swift conformance suite, its
+mutants), when a Lean file is not part of what is built, when a mutant no longer changes the source
+it was written for, when a listed production file is gone, or when a security-relevant source file is in neither a model nor the
+list of those without one (Verification/coverage.txt).
+
+A record is for one git tree: the commit's content, with the pinned submodules checked out and
+nothing uncommitted. Any change to the sources, the models or the scripts makes it stale, and
+`gate` says which models that concerns. The records are local files that Tools/qa.sh writes;
+they guard against forgetting, not against someone who forges them.
+"""
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(os.environ.get("SEREIN_QA_ROOT") or Path(__file__).resolve().parent.parent)
+RECORDS = ROOT / ".build/qa/records"
+# What ships from vendor/; the rest is reference material for tests.
+SHIPPED = ["vendor/libsignal", "vendor/GRDB.swift"]
+# With any of these set a step checks less, or accepts what it should compare.
+WEAKENING = re.compile(r"^(QUICK|SKIP_\w+|UPDATE_EXPECTED|DRY_RUN|ONLY|SEREIN_\w+_CASES|SEREIN_\w+_ORACLE|SEREIN_TEST_CALLING_APP)$")
+
+
+def git(*args):
+    r = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"error: git {' '.join(args)}: {r.stderr.strip()}")
+    return r.stdout
+
+
+def tracked(*paths):
+    """Files git knows or would add (not the ignored ones)."""
+    return sorted(f for f in set(git("ls-files", "-co", "--exclude-standard", "--", *paths).splitlines()) if (ROOT / f).is_file())
+
+
+# MARK: the models
+
+
+def scripts():
+    """Slice → its verify script(s)."""
+    found = {}
+    for p in sorted((ROOT / "Tools").glob("verify-*.sh")):
+        m = re.search(r'dir="\$root/Verification/([^"/]+)"', p.read_text())
+        found.setdefault(m[1] if m else f"({p.name} names no slice)", []).append(p)
+    return found
+
+
+def qa_steps(kind):
+    r = subprocess.run(["sh", str(ROOT / "Tools/qa.sh"), kind], capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"error: Tools/qa.sh {kind}: {r.stderr.strip()}")
+    return r.stdout.split()
+
+
+def patched(script, production):
+    """The production files a verify script's mutants patch. Paths may be built from shell
+    variables ($core/Messaging/X.swift): matched by their longest literal end."""
+    out, unknown = set(), []
+    text = "\n".join(l for l in script.read_text().splitlines() if not l.lstrip().startswith("#"))
+    for name in sorted(set(re.findall(r"[\w+./${}-]+\.(?:swift|sb)\b", text))):
+        literal = re.sub(r"^.*[$}]\w*/", "", name)
+        hits = [f for f in production if f == literal or f.endswith("/" + literal)]
+        if len(hits) == 1:
+            out.add(hits[0])
+        else:
+            unknown.append(f"{name} ({'no such file' if not hits else 'ambiguous'})")
+    return out, unknown
+
+
+def stale_mutants(script):
+    """The script's planted bugs that no longer change the source they are for. Each is applied to a
+    copy: the script's own `mutant` up to where it would touch the file, and its own calls."""
+    text = script.read_text()
+    m = re.search(r'^mutant\(\) \{\n(.*?)^  cp "\$file" [^\n]*\n.*?^\}\n(.*)\Z', text, re.M | re.S)
+    if not m:
+        return ["it has no mutant() of the usual form"]
+    with tempfile.TemporaryDirectory(prefix="release-qa-") as tmp:
+        body = f"""set -u
+root={shlex.quote(str(ROOT))}; tmp={shlex.quote(tmp)}; killed=0
+mutant() {{
+{m[1]}
+  cp "$file" "$tmp/copy" || {{ echo "STALE $name (no file)"; return; }}
+  perl -0pi -e "$expr" "$tmp/copy" || echo "STALE $name (perl)"
+  if cmp -s "$file" "$tmp/copy"; then echo "STALE $name"; else echo "APPLIES $name"; fi
+}}
+{m[2]}"""
+        env = {k: v for k, v in os.environ.items() if not WEAKENING.match(k)}
+        r = subprocess.run(["sh", "-c", body], capture_output=True, text=True, env=env, cwd=tmp)
+    lines = r.stdout.splitlines()
+    out = [f"mutant '{l[6:]}' no longer applies" for l in lines if l.startswith("STALE ")]
+    if not any(l.startswith("APPLIES ") for l in lines) and not out or r.returncode:
+        out.append("its mutants cannot be read: " + (r.stderr.strip()[-200:] or "there are none"))
+    return out
+
+
+DECLARED = re.compile(r"\b(?:class|struct|enum|actor|protocol|func|typealias|let|var|case)\s+([A-Za-z_]\w{3,})")
+
+
+class Uses:
+    """Which test files use what a source file, and no other, declares."""
+
+    def __init__(self, sources, tests):
+        self.declared = {f: set(DECLARED.findall((ROOT / f).read_text())) for f in sources if f.endswith(".swift")}
+        count = {}
+        for names in self.declared.values():
+            for n in names:
+                count[n] = count.get(n, 0) + 1
+        self.own = {f: {n for n in names if count[n] == 1} for f, names in self.declared.items()}
+        self.words = {t: set(re.findall(r"\w{4,}", (ROOT / t).read_text())) for t in tests}
+
+    def by(self, source):
+        hits = [(len(self.own.get(source, set()) & words), t) for t, words in self.words.items() if Path(t).stem.endswith("Tests")]
+        return [Path(t).stem for n, t in sorted(hits, key=lambda x: (-x[0], x[1])) if n]
+
+
+def sources_and_tests():
+    files = tracked("Packages", "App")
+    tests = [f for f in files if "/Tests/" in f and f.endswith(".swift")]
+    return [f for f in files if "/Tests/" not in f and f.endswith((".swift", ".sb"))], tests
+
+
+def coverage():
+    """Verification/coverage.txt: folders, exceptions, file → (mark, names or reason)."""
+    folders, skipped, rows, problems = [], [], {}, []
+    for n, line in enumerate((ROOT / "Verification/coverage.txt").read_text().splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        kind, _, rest = line.partition(" ")
+        if kind == "folder":
+            folders.append(rest.strip())
+        elif kind == "except":
+            path, _, why = rest.strip().partition("  ")
+            skipped.append(path)
+            if not why.strip():
+                problems.append(f"coverage.txt:{n}: {path} is left out without a reason")
+        else:
+            path, _, what = line.partition("  ")
+            what = what.strip()
+            if path in rows:
+                problems.append(f"coverage.txt:{n}: {path} is listed twice")
+            mark = what[:1] if re.match(r"[-!]( |$)", what) else "model"
+            rows[path] = (mark, what[2:].strip() if mark != "model" else what)
+            if not rows[path][1]:
+                problems.append(f"coverage.txt:{n}: nothing said about {path}")
+    return folders, skipped, rows, problems
+
+
+def check_models():
+    problems = []
+    say = problems.append
+    verification = ROOT / "Verification"
+    slices = sorted(p.parent.name for p in verification.glob("*/lakefile.toml"))
+    for p in sorted(x for x in verification.iterdir() if x.is_dir() and x.name not in slices):
+        if any(p.rglob("*.lean")):
+            say(f"Verification/{p.name} has Lean files but no lakefile.toml")
+    by_slice = scripts()
+    for name in sorted(set(by_slice) - set(slices)):
+        say(f"{by_slice[name][0].name}: its slice {name} does not exist")
+    release = qa_steps("--release")
+    readme, qa = (verification / "README.md").read_text(), (ROOT / "QA.md").read_text()
+    sources, tests = sources_and_tests()
+    rig = {t: (ROOT / t).read_text() for t in tests}
+    toolchains = {}
+    patches = {}
+    for s in slices:
+        d = verification / s
+        for f in ["Main.lean", "Audit.lean", f"{s}.lean", "README.md", "lean-toolchain", "lake-manifest.json", "audit-expected.txt", "explore-expected.txt"]:
+            if not (d / f).is_file() or not (d / f).read_text().strip():
+                say(f"{s}: {f} is missing or empty")
+        if (d / "lean-toolchain").is_file():
+            toolchains.setdefault((d / "lean-toolchain").read_text().strip(), []).append(s)
+        if (d / f"{s}.lean").is_file():
+            reached, todo = set(), [d / f"{s}.lean", d / "Main.lean"]
+            while todo:
+                p = todo.pop()
+                if p in reached or not p.is_file():
+                    continue
+                reached.add(p)
+                todo += [d / (m.replace(".", "/") + ".lean") for m in re.findall(r"^import (\S+)", p.read_text(), re.M)]
+            for p in sorted((d / s).rglob("*.lean")):
+                if p not in reached:
+                    say(f"{s}: {p.relative_to(d)} is imported by nothing, so its proofs are not checked")
+        if (d / "audit-expected.txt").is_file() and " depends on axioms: " not in (d / "audit-expected.txt").read_text():
+            say(f"{s}: audit-expected.txt has no theorem")
+        own = by_slice.get(s, [])
+        if len(own) != 1:
+            say(f"{s}: {len(own)} verify scripts (one is needed: Tools/verify-….sh with its dir)")
+            continue
+        script = own[0]
+        text = script.read_text()
+        step = "lean:" + script.stem[len("verify-"):]
+        if step not in release:
+            say(f"{s}: {step} is not a release step of Tools/qa.sh")
+        if f"`Tools/{script.name}`" not in readme:
+            say(f"{s}: not in the table of Verification/README.md")
+        if f"`{step}`" not in qa:
+            say(f"{s}: {step} is not in QA.md")
+        for need, what in [("lake build", "does not build the proofs"), ("audit-expected.txt", "does not compare the audit"),
+                           ("oracle explore", "does not run the explorer"), ("swift test", "does not run Swift against the model"),
+                           ("mutants killed", "has no mutants")]:
+            if need not in text:
+                say(f"{s}: {script.name} {what}")
+        if not any(f"Verification/{s}" in body and "available" in body for body in rig.values()):
+            say(f"{s}: no Swift conformance suite names Verification/{s}")
+        patches[s], unknown = patched(script, sources)
+        for u in unknown:
+            say(f"{s}: {script.name} patches {u}: the model is stale")
+        if not patches[s]:
+            say(f"{s}: its mutants patch no production file")
+    if len(toolchains) > 1:
+        say("different Lean toolchains: " + "; ".join(f"{t}: {', '.join(v)}" for t, v in sorted(toolchains.items())))
+
+    ones = {s: v[0] for s, v in by_slice.items() if s in slices and len(v) == 1}
+    with ThreadPoolExecutor(4) as pool:
+        for s, found in zip(ones, pool.map(stale_mutants, ones.values())):
+            problems += [f"{s}: {ones[s].name}: {f}: the model is stale" for f in found]
+
+    boundaries = ROOT / "Tools/verify-async-boundaries.py"
+    if boundaries.is_file():
+        r = subprocess.run([sys.executable, str(boundaries), "--stale"], capture_output=True, text=True)
+        problems += [f"{boundaries.name}: mutant '{l}' no longer applies" for l in r.stdout.splitlines() if l]
+        if r.returncode:
+            say(f"{boundaries.name}: its mutants cannot be read: {r.stderr.strip()[-200:]}")
+
+    folders, skipped, rows, wrong = coverage()
+    problems += wrong
+    uses = Uses(sources, tests)
+    under = lambda f, d: f.startswith(d.rstrip("/") + "/")
+    for d in folders + skipped:
+        if not (ROOT / d).is_dir():
+            say(f"coverage.txt: {d} is gone")
+    for f in sources:
+        if f.endswith(".swift") and any(under(f, d) for d in folders) and not any(under(f, d) for d in skipped) and f not in rows:
+            say(f"{f}: no model covers it and nothing says why (Verification/coverage.txt)")
+    for f, (mark, what) in rows.items():
+        if f not in sources:
+            say(f"coverage.txt: {f} is gone: the model or the list is stale")
+        elif mark == "model":
+            for s in what.split():
+                if s not in slices:
+                    say(f"coverage.txt: {f}: no slice {s}")
+        elif mark == "-":
+            by = uses.by(f)
+            for t in what.split():
+                if t not in by:
+                    say(f"coverage.txt: {f}: {t} does not use what it declares")
+    for s, files in patches.items():
+        for f in sorted(files):
+            if s not in rows.get(f, ("", ""))[1].split() or rows[f][0] != "model":
+                say(f"coverage.txt: {s} patches {f}, which does not name it")
+    for s in slices:
+        if not any(m == "model" and s in w.split() for m, w in rows.values()):
+            say(f"coverage.txt: no file names {s}")
+    return problems, f"{len(slices)} models; {sum(m == 'model' for m, _ in rows.values())} files modelled, " \
+                     f"{sum(m == '-' for m, _ in rows.values())} only tested, {sum(m == '!' for m, _ in rows.values())} with a reason"
+
+
+# MARK: the record
+
+
+def state():
+    """The git tree checked out, and what differs from it."""
+    dirt = [l for l in git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!vendor").splitlines()]
+    # An untracked source is compiled like any other.
+    dirt += [f"?? {f}" for f in git("ls-files", "-o", "--exclude-standard", "--", "Packages", "App", "Verification", "Tools").splitlines()]
+    for v in SHIPPED:
+        pinned = git("ls-tree", "HEAD", "--", v).split()
+        if not pinned:
+            continue
+        there = subprocess.run(["git", "-C", str(ROOT / v), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        if (ROOT / v / ".git").exists() and there != pinned[2]:
+            dirt.append(f"{v} is at {there[:12]}, not the pinned {pinned[2][:12]}")
+    return git("rev-parse", "HEAD^{tree}").strip(), dirt
+
+
+def weakened():
+    return sorted(k for k, v in os.environ.items() if v and WEAKENING.match(k))
+
+
+def evidence(step, log):
+    """Why a step that exited 0 does not count, or None."""
+    text = Path(log).read_text(errors="replace")
+    if re.search(r"^== \d+\. .*: skipped|build the oracle|mutants?: skipped", text, re.M):
+        return "part of it was skipped"
+    if step.startswith("lean:") and not re.search(r"\b[1-9]\d* (model )?mutants killed", text) and step != "lean:runners":
+        return "no mutant was killed"
+    if step.startswith("test:") and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
+        return "no test ran"
+    return None
+
+
+def described():
+    tree, dirt = state()
+    if dirt:
+        return "uncommitted: " + ", ".join(d.strip() for d in dirt[:3]) + (" …" if len(dirt) > 3 else "")
+    return tree
+
+
+def record(step, log, before):
+    now = described()
+    tree = state()[0]
+    why = None
+    if weakened():
+        why = "set: " + ", ".join(weakened())
+    elif before != tree:
+        why = before if before.startswith("uncommitted") else "the checkout changed while it ran"
+    elif now != tree:
+        why = now
+    else:
+        why = evidence(step, log)
+    path = RECORDS / tree / f"{step}.json"
+    if why:
+        print(f"not counted for a release ({why})")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"step": step, "tree": tree, "commit": git("rev-parse", "HEAD").strip(), "at": int(time.time()),
+                                "log": hashlib.sha256(Path(log).read_bytes()).hexdigest()}, indent=1) + "\n")
+
+
+def forget(step):
+    """A step that failed no longer counts as passed."""
+    tree, dirt = state()
+    if not dirt:
+        (RECORDS / tree / f"{step}.json").unlink(missing_ok=True)
+
+
+def passed(tree):
+    out = {}
+    for p in (RECORDS / tree).glob("*.json"):
+        try:
+            r = json.loads(p.read_text())
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get("tree") == tree and r.get("step") == p.stem:
+            out[p.stem] = r
+    return out
+
+
+def gate():
+    tree, dirt = state()
+    problems = [f"not committed: {d.strip()}" for d in dirt]
+    problems += check_models()[0]
+    steps = qa_steps("--release")
+    if not steps:
+        problems.append("Tools/qa.sh lists no release steps")
+    done = passed(tree)
+    missing = [s for s in steps if s not in done]
+    if missing:
+        problems.append(f"{len(missing)} of {len(steps)} QA steps have not passed on this commit: {' '.join(missing)}")
+        problems += stale(tree)
+    if problems:
+        print("release QA: REFUSED", file=sys.stderr)
+        for p in problems:
+            print(f"  {p}", file=sys.stderr)
+        print("Run Tools/qa.sh --for-release on a clean checkout of the release commit (it skips what has passed on it).", file=sys.stderr)
+        return 1
+    print(f"release QA: ok, {len(steps)} steps on tree {tree[:12]} ({git('rev-parse', '--short', 'HEAD').strip()})")
+    return 0
+
+
+def stale(tree):
+    """What changed since the last tree with a passing record, by model."""
+    last = None
+    for d in RECORDS.glob("*") if RECORDS.is_dir() else []:
+        if d.name != tree:
+            for r in passed(d.name).values():
+                last = max(last or (0, ""), (r.get("at", 0), d.name))
+    if not last or subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", last[1]], capture_output=True).returncode:
+        return []
+    rows = coverage()[2]
+    out = {}
+    for f in git("diff", "--name-only", last[1], tree).splitlines():
+        if f in rows and rows[f][0] == "model":
+            for s in rows[f][1].split():
+                out.setdefault(s, []).append(Path(f).name)
+        elif f.startswith("Verification/") and f.count("/") > 1:
+            out.setdefault(f.split("/")[1], []).append("/".join(f.split("/")[2:]))
+    return [f"stale since the last QA: {s} ({', '.join(sorted(set(v))[:4])}{' …' if len(set(v)) > 4 else ''})" for s, v in sorted(out.items())]
+
+
+def main(args):
+    if args == ["models"]:
+        problems, summary = check_models()
+        for p in problems:
+            print(f"error: {p}")
+        print(f"models: {len(problems)} problems" if problems else f"models: ok ({summary})")
+        return 1 if problems else 0
+    if len(args) == 2 and args[0] == "suggest":
+        print(" ".join(Uses(*sources_and_tests()).by(args[1])[:4]) or "none")
+        return 0
+    if args == ["state"]:
+        print(described())
+        return 0
+    if len(args) == 4 and args[0] == "record":
+        record(*args[1:])
+        return 0
+    if len(args) == 2 and args[0] == "forget":
+        forget(args[1])
+        return 0
+    if len(args) == 2 and args[0] == "passed":
+        return 0 if not state()[1] and args[1] in passed(state()[0]) else 1
+    if args == ["gate"]:
+        return gate()
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

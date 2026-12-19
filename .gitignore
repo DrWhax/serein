@@ -19,3 +19,4 @@ App/SignalSafe/Resources/Sounds/
 /dist/
 # local working plan (not committed)
 /plan.md
+__pycache__/

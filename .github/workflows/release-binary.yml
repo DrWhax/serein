@@ -26,7 +26,7 @@ concurrency:
 jobs:
   build:
     runs-on: ${{ fromJSON(vars.RELEASE_RUNS_ON || '["self-hosted", "macOS", "ARM64"]') }}
-    timeout-minutes: 180
+    timeout-minutes: 480
     env:
       TAG: ${{ inputs.tag }}
     steps:
@@ -36,6 +36,9 @@ jobs:
           fetch-depth: 0
           # Tools/build-app.sh initialises only the shipping submodules (libsignal, GRDB).
           submodules: false
+      # release-binary.sh refuses a commit whose QA has not passed on this machine (QA.md §7).
+      - name: Security QA
+        run: Tools/qa.sh --for-release
       - name: Build and attach the disk image
         run: Tools/release-binary.sh "$TAG"
         env:

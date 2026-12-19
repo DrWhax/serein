@@ -57,7 +57,9 @@ def check_rewrite_dependencies():
 def check_compiler_and_sources(tmp):
     swiftc = Path(run(["xcrun", "-f", "swiftc"], capture_output=True).stdout.strip())
     host = swiftc.parent.parent / "lib/swift/host"
-    compiler = [swiftc, *STRICT, "-module-cache-path", tmp / "modules"]
+    # swiftc itself, not the xcrun shim, so the SDK has to be named.
+    sdk = run(["xcrun", "--sdk", "macosx", "--show-sdk-path"], capture_output=True).stdout.strip()
+    compiler = [swiftc, *STRICT, "-sdk", sdk, "-module-cache-path", tmp / "modules"]
     checker = tmp / "check-sources"
     run([*compiler, "-I", host, "-L", host, "-Xlinker", "-rpath", "-Xlinker", host,
          ROOT / "Tools/calling-safety/CheckSources.swift", "-o", checker])

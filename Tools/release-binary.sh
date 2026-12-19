@@ -5,6 +5,10 @@
 #   Tools/release-binary.sh v0.2.2              build dist/Serein-0.2.2.dmg and upload it
 #   Tools/release-binary.sh v0.2.2 --no-upload  build only
 #
+# Nothing is built before the security QA has passed on exactly this commit (Tools/release-qa.py gate;
+# run Tools/qa.sh --for-release). There is no way around it here: a build for trying something
+# out is Tools/make-installer.sh.
+#
 # Signing follows Tools/make-installer.sh: ad-hoc unless SIGNALSAFE_SIGN_IDENTITY is set (an
 # ad-hoc build opens on other Macs only after `xattr -dr com.apple.quarantine Serein.app`);
 # NOTARY_PROFILE also notarises. Uploading needs gh authenticated (GH_TOKEN in Actions).
@@ -32,7 +36,11 @@ if [ -n "$(git -C "$root" status --porcelain --untracked-files=no -- . ':!vendor
   exit 1
 fi
 
+python3 "$root/Tools/release-qa.py" gate
+
 "$root/Tools/make-installer.sh"
+# The build itself must not have changed what was checked.
+python3 "$root/Tools/release-qa.py" gate >/dev/null
 dmg="$root/dist/Serein-$version.dmg"
 [ -f "$dmg" ] || { echo "error: $dmg was not built" >&2; exit 1; }
 (cd "$root/dist" && shasum -a 256 "Serein-$version.dmg" > "Serein-$version.dmg.sha256")

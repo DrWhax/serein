@@ -15,7 +15,7 @@ use the real clock (the audio and video playback engines, the animated-image tes
 
 ## 1. What "everything passes" means
 
-**The Lean slices** (`lean:<slice>` = `Tools/verify-<slice>.sh`, thirteen of them; see
+**The Lean slices** (`lean:<slice>` = `Tools/verify-<slice>.sh`, fourteen of them; see
 [Verification/README.md](Verification/README.md)). Each script runs six steps, and all six must
 pass:
 1. no `sorry`, `admit`, `axiom` or other escape hatch in the Lean sources;
@@ -29,6 +29,15 @@ pass:
 5. the Swift conformance rig: production runs against the model's oracle;
 6. the mutants: each bug planted in production must make step 5 fail, and fail in the expected
    way.
+
+**The models themselves** (`models`, `Tools/release-qa.py models`): none is missing or stale, and
+every security-relevant source file is in [Verification/coverage.txt](Verification/coverage.txt).
+It takes a second, so run it after any change to a verified file: a planted bug whose pattern no
+longer matches the source is named at once, not minutes into its slice.
+`lean:runners` tests the scripts: the release gate and the verify scripts must fail when they
+should (`Tools/test-release-qa.py`, `test-verification-runners.py`, `test-async-boundary-runner.py`),
+the models must do something (`verify-model-progress.py`), and the async regressions must catch
+their mutants (`verify-async-boundaries.py`).
 
 **The package tests** (`test:<package>` = `swift test` in that package). Every test passes, and
 no conformance suite is skipped (see the first trap in §3).
@@ -105,7 +114,8 @@ no conformance suite is skipped (see the first trap in §3).
   `lake build` in each `Verification/<Slice>` (or its verify script) first, and look for that
   phrase in the output.
 - **A stale oracle tests the old model.** After changing a Lean model, run its verify script (it
-  rebuilds) before running `swift test` alone.
+  rebuilds) before running `swift test` alone. `Tools/qa.sh` rebuilds every oracle before each test
+  step.
 - **Don't use `swift test --skip Live` in SignalMediaService.** It also skips the broker's
   `aLateNoticeAboutAnOldSessionLeavesTheLiveOne`, the only test that kills one of its mutants.
   The live network tests are already off unless `GIPHY_LIVE` or `LINK_PREVIEW_LIVE` is set.
@@ -123,7 +133,7 @@ no conformance suite is skipped (see the first trap in §3).
 
 ## 4. What to run after a change
 
-`Tools/qa.sh` before an installer or a release. For a smaller change, the steps that cover it.
+`Tools/qa.sh --for-release` before a release (§7 says what it needs; without it there is none). For a smaller change, the steps that cover it.
 The files listed are the ones each slice's mutants patch; the slice's README says everything its
 rig covers.
 
@@ -135,7 +145,9 @@ rig covers.
 | SignalCore `AttachmentCipher`, `AttachmentDownloadManager`, `HTTPClient` | `lean:attachments` `test:core` |
 | SignalCore `MediaAvailability`; the app's image cache and viewers (`SignalSession`, `MediaAvailability.swift`, `MediaViewer.swift`) | `lean:media` `test:core` `test:app` |
 | `MessageSender`, `GroupSender`, `SocketManager` | `lean:send` `lean:group` `test:core` |
+| `MessageReceiver`, `GroupMessageGate`, `StoryReceiver`, `BlockedList`, `ConversationState` | `lean:receive` `test:core` |
 | `MessageModifiers`, `MessageStore` | `lean:modifiers` `test:core` |
+| A new, renamed or deleted source file in SignalCore, SignalMediaService or SignalRingRTC; a Lean file; a verify script | `models` `lean:runners` |
 | View-once media: the app's `ViewOnce.swift`, `Messenger.openViewOnce`, `TimelineMessage.isViewOnce` | `lean:modifiers` `test:core` `test:app`, and one real view-once photo in the app |
 | `SendLog` | `lean:resend` `test:core` |
 | `JobQueue` | `lean:queue` `test:core` |
@@ -192,8 +204,9 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:group` | 7 | rig: 3 tests | 8 | 1 min |
 | `lean:identity` | 8 | rig: 2 tests | 8 | 4.5 min |
 | `lean:media` | 9 | rig: 2 tests | 11 | 1.5 min |
-| `lean:modifiers` | 16 | rig: 3 tests | 20 | 2.5 min |
+| `lean:modifiers` | 17 | rig: 3 tests | 22 | 2.5 min |
 | `lean:queue` | 5 | rig: 2 tests | 5 | 3 min |
+| `lean:receive` | 11 | rig: 2 tests, and 5 of the changes | 30 | not timed whole |
 | `lean:resend` | 6 | rig: 1 test | 11 | 1 min |
 | `lean:send` | 14 | rig: 3 tests | 12 | 2 min |
 | `test:codecs` | | 146 tests (12 test runs) | | 0.5 min |
@@ -209,3 +222,40 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 
 `QUICK=1` skips the mutants; most of a `lean:` step's time is its mutants (each rebuilds and
 reruns the rig). Update this table when the counts change on purpose.
+
+## 7. Releases
+
+`Tools/release-binary.sh <tag>` builds and uploads nothing until the QA has passed on exactly the
+commit that is checked out. There is no option to skip that. For a build to try out, use
+`Tools/make-installer.sh`.
+
+```
+Tools/qa.sh --for-release     # on a clean checkout of the release commit (VERSION already set)
+Tools/release-qa.py gate      # what release-binary.sh asks
+```
+
+A release needs every step that `Tools/qa.sh --release` lists: the models check, every Lean slice
+with its mutants, the runners, every package's tests, the lints, the built app's sandbox and calling
+checks, and the crypto vectors. The `calling:` interop steps are not among them, because they need
+a TURN server and an SFU installed or built by hand. Run those for a change to calling.
+
+**What counts.** `Tools/qa.sh` records each step that passes in `.build/qa/records/`, under the git
+tree of the commit. It doesn't count a step when:
+- something was uncommitted before or after it, an untracked source file included, or libsignal or
+  GRDB is not at its pinned commit;
+- it did less than it should: `QUICK`, `SKIP_…`, `UPDATE_EXPECTED`, `DRY_RUN`, `ONLY`, a
+  `SEREIN_…_CASES` or an oracle of your own was set, its log says something was skipped, no mutant was
+  killed, or no test ran.
+
+A failure takes an earlier pass back. A step that has passed on the commit is not run again, so after
+a failure only what is left runs. Any change to the sources, the models or the scripts is another
+tree, and everything runs again; the gate then names the models that are stale.
+
+The records are on the machine that ran the QA. They guard against forgetting, not against someone
+who writes them by hand. `.github/workflows/release-binary.yml` runs the QA before it builds. It has
+not been run since that was added, and its runner needs everything §2 lists; without it the
+workflow fails and attaches nothing.
+
+**What the gate does not see.** Local changes inside `vendor/` (the build applies its own patches
+there) are not compared, only the commits. Tests that need a server or a device are skipped inside
+the package steps: the TURN, SFU, DRED and ALSA ones.

@@ -7,6 +7,7 @@ Do not run alongside another build or editor changing these sources.
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,7 +34,7 @@ CASES = [
      "Attachments/AttachmentDownloadManager.swift", "a.hasSameDownloadSource(as: job.attachment), a.pending == true", "a.pending == true",
      "stale completion published"),
     ("publication ignores replaced lease", CORE, "AttachmentPublicationTests",
-     "Attachments/AttachmentDownloadManager.swift", 'static func replace(_ db: Database, job: AttachmentDownloadJob, _ change: (MessageAttachment) -> MessageAttachment) throws {\n        if let lease = job.leaseId {', 'static func replace(_ db: Database, job: AttachmentDownloadJob, _ change: (MessageAttachment) -> MessageAttachment) throws {\n        if let lease = Optional<String>.none {',
+     "Attachments/AttachmentDownloadManager.swift", 'static func replace(_ db: Database, job: AttachmentDownloadJob, _ change: (MessageAttachment) -> MessageAttachment) throws -> Bool {\n        if let lease = job.leaseId {', 'static func replace(_ db: Database, job: AttachmentDownloadJob, _ change: (MessageAttachment) -> MessageAttachment) throws -> Bool {\n        if let lease = Optional<String>.none {',
      "stale completion published"),
     ("old completion replaces the new lease", CORE, "AttachmentPublicationTests",
      "Attachments/AttachmentDownloadManager.swift", 'static func finish(_ db: Database, job: AttachmentDownloadJob) throws {\n        if let lease = job.leaseId {', 'static func finish(_ db: Database, job: AttachmentDownloadJob) throws {\n        if let lease = Optional<String>.none {',
@@ -103,6 +104,16 @@ def run(package, tests):
                           capture_output=True, text=True, timeout=240)
 
 
+def stale():
+    """The mutants whose source no longer has what they change."""
+    out = []
+    for label, package, _, relative, old, _, _ in CASES:
+        source = ROOT / package / "Sources" / ("SignalCore" if package == CORE else "SignalUI") / relative
+        if not source.is_file() or old not in source.read_text():
+            out.append(label)
+    return out
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="async-boundary-mutants-") as tmp:
         for package, tests in dict.fromkeys((x[1], x[2]) for x in CASES):
@@ -132,4 +143,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--stale"]:   # Tools/release-qa.py models
+        print("\n".join(stale()))
+    else:
+        main()

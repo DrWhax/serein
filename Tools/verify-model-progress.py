@@ -17,6 +17,7 @@ MUTANTS = {
     "Send": ("{ step s e with out := s.out }", "{ s with jobs := [], refused := s.refused + 1 }"),
     "Group": ("{ step s e with out := s.out }", "{ s with jobs := [] }"),
     "Queue": ("{ step s e with done := s.done, returned := s.returned }", "{ s with loop := none }"),
+    "Receive": ("{ step s e with done := s.done }", "{ s with queue := [] }"),
     "Resend": ("{ step ⟨[]⟩ s e with out := s.out }", "{ s with rows := [], out := [] }"),
 }
 

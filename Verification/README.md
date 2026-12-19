@@ -14,6 +14,7 @@ proved, what is only tested, and what is assumed.
 | [Media](Media/README.md) | Media revocation: message–attachment authorization, viewers closing, re-checks after decoding and the save panel | `Tools/verify-media.sh` |
 | [Queue](Queue/README.md) | The job queue: one worker, shutdown's postcondition, existence of a terminating drain schedule | `Tools/verify-queue.sh` |
 | [Group](Group/README.md) | Group authorization and sender-key rotation: when a membership change takes effect, who gets content and our key, rotation after removals | `Tools/verify-group.sh` |
+| [Receive](Receive/README.md) | Incoming messages while permissions change: who gets in, judged when processed and not when received; blocks, membership, administrators, stories and message requests changing while a message is cached, waits for its group or survives a restart; each ends once | `Tools/verify-receive.sh` |
 | [Modifiers](Modifiers/README.md) | Edits, deletes and replay: the right author, message and conversation, newest revision shown, no resurrection, modifiers before their target, a fair waiting list | `Tools/verify-modifiers.sh` |
 | [Resend](Resend/README.md) | Retry and resend: the send log as a boundary, only what that device was delivered goes back, a day, story lists, the retry limit | `Tools/verify-resend.sh` |
 | [Attachments](Attachments/README.md) | Attachment authentication: only the named upload's verified plaintext reaches decoding or export, nothing partially validated is published, bounded transfers | `Tools/verify-attachments.sh` |
@@ -33,11 +34,24 @@ mutant and requires the tests to fail. `SKIP_MUTANTS=1` and `SKIP_SWIFT=1` skip 
 malformed regression input and explorer failures before or after valid-looking output must fail
 the verification command. Oracle exit status is checked before output is filtered.
 
+## Missing and stale models
+
+[coverage.txt](coverage.txt) lists every source file of SignalCore, the message parser, the media
+services and the calling boundary with the models that cover it, the tests that use it if none does,
+or the reason there is neither. `Tools/release-qa.py models` checks the list and the slices. It
+fails for a new file nobody has placed, a listed file that is gone, a mutant that no longer changes
+the source it was written for (each is tried on a copy), a slice
+without its script, audit, explorer verdicts, Swift suite or mutants, and a Lean file that nothing
+imports. It is the first step of `Tools/qa.sh`, and part of the release gate (QA.md §7).
+
+That a file is "covered" means a model describes some of what it does; the slice's README says
+what. The list keeps the gaps visible. It does not close them.
+
 ## Progress and async boundary regressions
 
 `python3 Tools/verify-model-progress.py` builds isolated model copies and kills no-op,
-output-dropping and reject-all transitions in Media, Attachments, Identity, Send, Group, Queue
-and Resend (21 mutants). Their `Nonvacuity.lean` files assert successful behavior independently
+output-dropping and reject-all transitions in Media, Attachments, Identity, Send, Group, Queue,
+Receive and Resend (24 mutants). Their `Nonvacuity.lean` files assert successful behavior independently
 of preservation proofs. These are finite positive regressions, not universal liveness proofs;
 a safety property alone may correctly accept a system that never produces output.
 
