@@ -4,8 +4,8 @@
 // service session, and the service gives each session a child process of its own.
 
 import Foundation
-import MediaXPCInterface
-import MessageParsing
+@testable import MediaXPCInterface
+@testable import MessageParsing
 import SignalProtos
 import SwiftProtobuf
 import Synchronization
@@ -146,34 +146,123 @@ import XPC
 
     /// A handler that counts the sessions it has seen end.
     final class Counting: XPCMessageHandler {
-        let inner = MessageParserXPCHandler()
+        let inner = MessageParserTests.handler()
         let ended = Atomic<Int>(0)
         var maxRequestBytes: Int { inner.maxRequestBytes }
         func reply(to request: XPCMessage) async throws -> XPCMessage { try await inner.reply(to: request) }
         func sessionEnded() { ended.add(1, ordering: .relaxed) }
     }
 
+    /// Waits for something another thread is about to do; the caller checks that it came.
     static func wait(until done: () -> Bool) async {
-        for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+        let end = ContinuousClock.now + patience
+        while !done(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    /// How long these tests wait for what must happen. Their services run in this process, where
+    /// a reply is a task queued behind every other test's, so a wait of production's length
+    /// measures how busy the test run is. (What production allows: `productionDeadlines`.)
+    static let patience: Duration = .seconds(120)
+
+    /// A parser of an in-process service.
+    static func parser(_ listener: XPCListener) -> XPCMessageParser {
+        XPCMessageParser(channel: XPCChannel(.endpoint(listener.endpoint), peer: nil, timeout: patience), deadline: { _ in patience })
+    }
+
+    static func handler() -> MessageParserXPCHandler { MessageParserXPCHandler(budget: { _ in patience }) }
+
+    /// `body`, which blocks, on a thread of its own: production blocks a dispatch queue's, never
+    /// one of the few the service's tasks here need.
+    static func blocking<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { k in Thread.detachNewThread { k.resume(with: Result(catching: body)) } }
+    }
+
+    /// What the app allows the parser, whatever the tests do.
+    @Test func productionDeadlines() {
+        let parser = XPCMessageParser(), handler = MessageParserXPCHandler()
+        for (kind, seconds) in [(MessageParseKind.content, 3), (.stickerManifest, 3), (.contactDetails, 20), (.backupData, 20), (.backupEnd, 20)] {
+            #expect(MessageParserLimits.budget(kind) == .seconds(seconds))
+            #expect(handler.budget(kind) == .seconds(seconds))
+            #expect(parser.deadline(kind) == .seconds(seconds + 1))
+        }
+        #expect(parser.channel.timeout == .seconds(25))
+        #expect(ParserChildSession(child: Self.inProcessChild(), start: { Self.inProcessChild() }).limit == .seconds(25))
+    }
+
+    /// Answers only when let go.
+    final class Stuck: XPCMessageHandler {
+        let asked = Atomic<Int>(0), free = Atomic<Bool>(false)
+        let maxRequestBytes = MessageParserLimits.maxRequestBytes
+        func reply(to request: XPCMessage) async throws -> XPCMessage {
+            asked.add(1, ordering: .relaxed)
+            while !free.load(ordering: .relaxed) { try await Task.sleep(for: .milliseconds(20)) }
+            return XPCMessage(error: "let go")
+        }
+    }
+
+    /// Past the deadline the bytes are refused, and not sent again.
+    @Test func aHungParseIsRefusedAtTheDeadline() async throws {
+        let handler = Stuck()
+        let listener = XPCServer.anonymous(requirement: nil, handler)
+        defer { listener.cancel() }
+        let parser = XPCMessageParser(channel: XPCChannel(.endpoint(listener.endpoint), peer: nil, timeout: Self.patience), deadline: { _ in .seconds(1) })
+        let t0 = ContinuousClock.now
+        await #expect(throws: MessageParserError.malformed("the parser timed out")) {
+            try await Self.blocking { try parser.content(Data([1]), source: "content:alice.1") }
+        }
+        #expect(ContinuousClock.now - t0 >= .seconds(1))
+        handler.free.store(true, ordering: .relaxed)
+        #expect(handler.asked.load(ordering: .relaxed) <= 1)
+    }
+
+    /// Hangs, as hostile bytes might make a parser, until `free`.
+    struct Hung: BackupInflater {
+        let free: DispatchSemaphore
+        func append(_ bytes: [UInt8]) throws { free.wait() }
+        func read(atLeast: Int) throws -> [UInt8] { [] }
+        func finish() throws {}
+    }
+
+    /// The child ends itself at the app's deadline: nothing else would before the session's
+    /// `limit`, as XPC holds the news that the app gave up until the request is answered.
+    @Test func aHungChildEndsItself() async throws {
+        let free = DispatchSemaphore(value: 0), expired = Atomic<Int>(0)
+        let toChild = Pipe(), fromChild = Pipe()
+        let input = toChild.fileHandleForReading, output = fromChild.fileHandleForWriting
+        // Here its end lets the parse go on; the real child's is exit(70).
+        let watchdog = ServiceWatchdog(interval: .milliseconds(50), onExpiry: {
+            if expired.add(1, ordering: .relaxed).oldValue == 0 { free.signal() }
+        })
+        let t0 = ContinuousClock.now
+        Thread.detachNewThread {
+            ParserChild.serve(input: input, output: output, handler: MessageParserXPCHandler(inflater: { Hung(free: free) }, budget: { _ in .zero }),
+                              watchdog: watchdog)
+        }
+        try ParserPipe.write(try Self.request(.backupData, Data([1])).requirePayload(), to: toChild.fileHandleForWriting)
+        let replies = fromChild.fileHandleForReading
+        _ = try await Self.blocking { try ParserPipe.read(replies, maxBytes: 1 << 20) }
+        #expect(expired.load(ordering: .relaxed) >= 1)
+        #expect(ContinuousClock.now - t0 >= MessageParserLimits.deadline(.zero))
+        try toChild.fileHandleForWriting.close()
     }
 
     @Test func anotherSourceGetsAnotherSession() async throws {
         let handler = Counting()
         let listener = XPCServer.anonymous(requirement: nil, handler)
         defer { listener.cancel() }
-        let parser = XPCMessageParser(channel: XPCChannel(.endpoint(listener.endpoint), peer: nil, timeout: .seconds(10)))
+        let parser = Self.parser(listener)
         let bytes = try Self.richContent().serializedData()
-        #expect(try parser.content(bytes, source: "content:alice.1") == Self.richContent())
-        #expect(try parser.content(bytes, source: "content:alice.1") == Self.richContent())
-        await Self.wait { handler.ended.load(ordering: .relaxed) > 0 }
+        #expect(try await Self.blocking { try parser.content(bytes, source: "content:alice.1") } == Self.richContent())
+        #expect(try await Self.blocking { try parser.content(bytes, source: "content:alice.1") } == Self.richContent())
+        try await Task.sleep(for: .milliseconds(500))   // (time for an end that should not come)
         #expect(handler.ended.load(ordering: .relaxed) == 0)
         // Bob's message: Alice's session ends first.
-        #expect(try parser.content(bytes, source: "content:bob.1") == Self.richContent())
+        #expect(try await Self.blocking { try parser.content(bytes, source: "content:bob.1") } == Self.richContent())
         await Self.wait { handler.ended.load(ordering: .relaxed) == 1 }
         #expect(handler.ended.load(ordering: .relaxed) == 1)
         // The service's verdict on bad bytes is "malformed", not "unavailable".
-        #expect(throws: MessageParserError.malformed("")) {
-            do { _ = try parser.content(Data([0x0A, 0x05, 0x01]), source: "content:bob.1") } catch MessageParserError.malformed { throw MessageParserError.malformed("") }
+        await #expect(throws: MessageParserError.malformed("")) {
+            do { _ = try await Self.blocking { try parser.content(Data([0x0A, 0x05, 0x01]), source: "content:bob.1") } } catch MessageParserError.malformed { throw MessageParserError.malformed("") }
         }
     }
 
@@ -183,14 +272,14 @@ import XPC
         let served = Counter()
         let listener = XPCServer.anonymous(requirement: nil) { () throws -> MessageParserXPCHandler in
             guard served.next() == 1 else { throw MediaProcessingError.unsupportedFormat }
-            return MessageParserXPCHandler()
+            return Self.handler()
         }
         defer { listener.cancel() }
-        let parser = XPCMessageParser(channel: XPCChannel(.endpoint(listener.endpoint), peer: nil, timeout: .seconds(10)))
+        let parser = Self.parser(listener)
         let bytes = try Self.richContent().serializedData()
-        #expect(try parser.content(bytes, source: "content:alice.1") == Self.richContent())
+        #expect(try await Self.blocking { try parser.content(bytes, source: "content:alice.1") } == Self.richContent())
         do {
-            _ = try parser.content(bytes, source: "content:bob.1")
+            _ = try await Self.blocking { try parser.content(bytes, source: "content:bob.1") }
             Issue.record("a second session was served")
         } catch MessageParserError.unavailable {}
     }
@@ -216,7 +305,7 @@ import XPC
                                        stop: { running.store(false, ordering: .relaxed); try? requests.close() })
         let input = toChild.fileHandleForReading, output = fromChild.fileHandleForWriting
         Thread.detachNewThread {
-            ParserChild.serve(input: input, output: output, handler: MessageParserXPCHandler())
+            ParserChild.serve(input: input, output: output, handler: MessageParserXPCHandler(), watchdog: ServiceWatchdog(onExpiry: {}))
             running.store(false, ordering: .relaxed)
             try? output.close()
         }
@@ -331,12 +420,12 @@ import XPC
             return ParserChildSession(child: c, start: { Self.inProcessChild(started) })
         }
         defer { listener.cancel() }
-        let parser = XPCMessageParser(channel: XPCChannel(.endpoint(listener.endpoint), peer: nil, timeout: .seconds(10)))
+        let parser = Self.parser(listener)
         let bytes = try Self.richContent().serializedData()
-        #expect(try parser.content(bytes, source: "content:alice.1") == Self.richContent())
-        #expect(try parser.content(bytes, source: "content:alice.1") == Self.richContent())
+        #expect(try await Self.blocking { try parser.content(bytes, source: "content:alice.1") } == Self.richContent())
+        #expect(try await Self.blocking { try parser.content(bytes, source: "content:alice.1") } == Self.richContent())
         #expect(started.value == 1)
-        #expect(try parser.content(bytes, source: "content:bob.1") == Self.richContent())
+        #expect(try await Self.blocking { try parser.content(bytes, source: "content:bob.1") } == Self.richContent())
         #expect(started.value == 2)
         await Self.wait { !(children.withLock { $0[0].isAlive }) }
         #expect(children.withLock { !$0[0].isAlive && $0[1].isAlive })

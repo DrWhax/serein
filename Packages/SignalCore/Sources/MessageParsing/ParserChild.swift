@@ -67,10 +67,14 @@ public enum ParserPipe {
 #endif
 
 /// The child's side: requests from `input` parsed by `handler` (on this thread: the child does
-/// nothing else), replies to `output`, until the service closes the stream or it fails. No time
-/// limit here: a child still parsing when its client gives up is ended with its session.
+/// nothing else), replies to `output`, until the service closes the stream or it fails.
+///
+/// `watchdog` ends the process when a request runs past the app's own deadline for it. The
+/// session's end cannot do that: XPC tells the service of it only once the request in progress
+/// has been answered. (A child that took over its process can ignore this: it is ended at the
+/// session's `limit`.)
 public enum ParserChild {
-    public static func serve(input: FileHandle, output: FileHandle, handler: MessageParserXPCHandler) {
+    public static func serve(input: FileHandle, output: FileHandle, handler: MessageParserXPCHandler, watchdog: ServiceWatchdog) {
         // A reply to a service that has gone fails instead of raising SIGPIPE.
         #if !os(Linux)
         _ = fcntl(output.fileDescriptor, F_SETNOSIGPIPE, 1)
@@ -79,6 +83,8 @@ public enum ParserChild {
             var reply = Data([0])
             do {
                 let request = try Wire.decode(MessageParseRequest.self, frame, maxBytes: MessageParserLimits.maxRequestBytes)
+                let watch = watchdog.begin(MessageParserLimits.deadline(handler.budget(request.kind)))
+                defer { watchdog.end(watch) }
                 reply.append(try Wire.encode(try handler.parse(request)))
             } catch {
                 reply = Data([1])

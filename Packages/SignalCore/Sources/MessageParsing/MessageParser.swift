@@ -65,6 +65,8 @@ public enum MessageParserLimits {
         case .content, .stickerManifest: .seconds(3)
         }
     }
+    /// When a request with this budget is given up: by the app, and by the child parsing it.
+    static func deadline(_ budget: Duration) -> Duration { budget + .seconds(1) }
 }
 
 public enum MessageParserError: Error, Equatable, CustomStringConvertible {
@@ -107,17 +109,25 @@ public final class MessageParserXPCHandler: XPCMessageHandler, Sendable {
     let inflater: (@Sendable () -> any BackupInflater)?
     /// The session's backup, as far as it has come.
     let backup = Mutex<BackupRecordStream?>(nil)
+    let budget: @Sendable (MessageParseKind) -> Duration
 
-    public init(gate: RequestGate = RequestGate(), inflater: (@Sendable () -> any BackupInflater)? = nil) {
+    public convenience init(gate: RequestGate = RequestGate(), inflater: (@Sendable () -> any BackupInflater)? = nil) {
+        self.init(gate: gate, inflater: inflater, budget: MessageParserLimits.budget)
+    }
+
+    /// `budget` is given by tests alone (see XPCMessageParser).
+    init(gate: RequestGate = RequestGate(), inflater: (@Sendable () -> any BackupInflater)? = nil,
+         budget: @escaping @Sendable (MessageParseKind) -> Duration) {
         self.gate = gate
         self.inflater = inflater
+        self.budget = budget
     }
 
     public var maxRequestBytes: Int { MessageParserLimits.maxRequestBytes }
 
     public func reply(to request: XPCMessage) async throws -> XPCMessage {
         let r = try Wire.decode(MessageParseRequest.self, try request.requirePayload(), maxBytes: MessageParserLimits.maxRequestBytes)
-        return XPCMessage(payload: try await gate.run(budget: MessageParserLimits.budget(r.kind)) { try Wire.encode(try self.parse(r)) })
+        return XPCMessage(payload: try await gate.run(budget: budget(r.kind)) { try Wire.encode(try self.parse(r)) })
     }
 
     /// The trees for one request (what the service does).
@@ -276,8 +286,20 @@ public final class XPCMessageParser: StructuredMessageParser {
     let source = Mutex<String?>(nil)
     /// Requests run one at a time, so a session never sees two sources.
     let serial = Mutex<Void>(())
+    /// How long a request of a kind may take (its budget and a second more).
+    let deadline: @Sendable (MessageParseKind) -> Duration
 
-    public init(channel: XPCChannel) { self.channel = channel }
+    public convenience init(channel: XPCChannel) {
+        self.init(channel: channel, deadline: { MessageParserLimits.deadline(MessageParserLimits.budget($0)) })
+    }
+
+    /// `deadline` is given by tests alone, and so not public: a service served inside the test
+    /// process shares its thread pool with every other test, which the bundled one, a process of
+    /// its own, never does.
+    init(channel: XPCChannel, deadline: @escaping @Sendable (MessageParseKind) -> Duration) {
+        self.channel = channel
+        self.deadline = deadline
+    }
 
     /// The bundled service, signed as XPCPeer says.
     public convenience init() {
@@ -299,7 +321,7 @@ public final class XPCMessageParser: StructuredMessageParser {
             for attempt in 0..<5 {
                 if attempt > 0 { Thread.sleep(forTimeInterval: 0.01 * Double(1 << attempt)) }
                 do {
-                    let reply = try channel.sendSync(request, timeout: MessageParserLimits.budget(kind) + .seconds(1), maxReply: MessageParserLimits.maxReplyBytes)
+                    let reply = try channel.sendSync(request, timeout: deadline(kind), maxReply: MessageParserLimits.maxReplyBytes)
                     do { return try Wire.decode(MessageParseReply.self, reply, maxBytes: MessageParserLimits.maxReplyBytes).trees } catch {
                         throw MessageParserError.malformed("reply: \(error)")
                     }

@@ -14,5 +14,5 @@ extension GzipStream: BackupInflater {}
 
 ServiceSandbox.requireConfinement("SignalMessageParserChild")
 let handler = MessageParserXPCHandler(inflater: { GzipStream(allowsZeroPadding: true) })
-ParserChild.serve(input: .standardInput, output: .standardOutput, handler: handler)
+ParserChild.serve(input: .standardInput, output: .standardOutput, handler: handler, watchdog: ServiceWatchdog())
 exit(0)
