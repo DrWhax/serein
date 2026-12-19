@@ -8,17 +8,22 @@ private actor PlaybackGate {
     var waiting: CheckedContinuation<Void, Never>?
     func hold() async {
         entered = true
+        arrive()
         if open { return }
         await withCheckedContinuation { waiting = $0 }
     }
-    enum Failure: Error { case timedOut }
+    enum Failure: Error { case neverEntered }
+    private var finished = false
+    private var arrival: CheckedContinuation<Void, Never>?
+    /// Waits for `hold()`, or for the operation to end without it. There is no time limit: other
+    /// suites can keep the main actor, which the engine needs, busy for minutes.
     func waitUntilEntered() async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !entered {
-            guard ContinuousClock.now < deadline else { throw Failure.timedOut }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        if !entered, !finished { await withCheckedContinuation { arrival = $0 } }
+        guard entered else { throw Failure.neverEntered }
     }
+    /// The operation that should have reached `hold()` has ended.
+    func finish() { finished = true; arrive() }
+    private func arrive() { arrival?.resume(); arrival = nil }
     func release() { open = true; waiting?.resume(); waiting = nil }
 }
 
@@ -35,7 +40,7 @@ private actor RewindHeldVideo: VideoFrameSource {
         let gate = PlaybackGate()
         let engine = VideoPlaybackEngine(now: { 0 }, autoDrive: false)
         await engine.load(RewindHeldVideo(gate), duration: 1, rotation: 0)
-        let playing = Task { await engine.play() }
+        let playing = Task { await engine.play(); await gate.finish() }
         do {
             try await gate.waitUntilEntered()
             switch change {
@@ -54,6 +59,7 @@ private actor RewindHeldVideo: VideoFrameSource {
         let gate = PlaybackGate()
         let engine = AudioPlaybackEngine(offlineFormat: AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!)
         let loading = Task {
+            defer { Task { await gate.finish() } }
             try await engine.load { start, count in
                 await gate.hold()
                 return PCMChunk(sampleRate: 48000, channels: 2, totalFrames: 100, startFrame: start,
