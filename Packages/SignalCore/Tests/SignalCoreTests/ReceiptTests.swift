@@ -40,6 +40,25 @@ extension LinkedClient {
         }
     }
 
+    /// Upstream sends a receipt only for a sealed message (the server tells the sender about the
+    /// others) and never to someone whose message request is open: it would say we are here.
+    @Test func noDeliveryReceiptWhereUpstreamSendsNone() async throws {
+        try await LinkedClient.with { c in
+            func receipts() async throws -> Int {
+                try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM jobs WHERE data LIKE '%receiptsType%'") ?? 0 }
+            }
+            await c.jobs.stop()   // what is queued stays to be counted
+            try await c.receiveFromAlice("not sealed", sealed: false)
+            #expect(try await receipts() == 0)
+            // The chat now has a message and no answer from us: a message request.
+            try await c.receiveFromAlice("sealed, in a message request")
+            #expect(try await receipts() == 0)
+            try await c.acceptAlice()
+            try await c.receiveFromAlice("sealed, accepted")
+            #expect(try await receipts() == 1)
+        }
+    }
+
     @Test func markReadSendsReadReceiptAndReadSync() async throws {
         try await LinkedClient.with { c in
             try await c.setReadReceipts(true)

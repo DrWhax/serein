@@ -49,9 +49,10 @@ extension LinkedClient {
     }
     /// alice → us, waits until it is stored (gives us a session and, with `withProfileKey`, her profile key).
     @discardableResult
-    func receiveFromAlice(_ text: String, withProfileKey: Bool = false) async throws -> (messageId: String, timestamp: UInt64) {
+    /// Sealed, as Signal's clients send to someone whose profile key they have.
+    func receiveFromAlice(_ text: String, withProfileKey: Bool = false, sealed: Bool = true) async throws -> (messageId: String, timestamp: UInt64) {
         let t = TestClock.next()
-        try await server.call("sendText", ["from": "alice", "text": text, "timestamp": t, "withProfileKey": withProfileKey])
+        try await server.call("sendText", ["from": "alice", "text": text, "timestamp": t, "withProfileKey": withProfileKey, "sealed": sealed])
         let e = try await log.waitFor("message \(t)") { if case .message(_, _, _, _, t, _, _, _) = $0 { true } else { false } }
         guard case .message(let id, _, _, _, _, _, _, _) = e else { throw HarnessError(description: "unexpected \(e)") }
         return (id, t)

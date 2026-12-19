@@ -8,7 +8,8 @@ import Modifiers.Trace
 * `oracle decide | run | kept`: cases on stdin (see `Trace.lean`), one answer per line.
 * `oracle explore <seed> <traces> <length>`: random runs (messages arriving, duplicated and
   removed; modifiers of every kind arriving before or after their targets, replayed, from members
-  and strangers, in the right conversation or another), every property after every step.
+  and strangers, in the right conversation or another; permissions changing in between), every
+  property after every step.
 -/
 
 open Modifiers
@@ -78,10 +79,17 @@ def explore (seed count len : Nat) : IO Unit := do
   let mut r : Rng := ⟨UInt64.ofNat seed⟩
   let mut found : List String := []
   for _ in [0:count] do
-    let (w, r1) := randomWorld r
+    let (w1, r1) := randomWorld r
     r := r1
+    let mut w := w1
     let mut s := S.init
     for _ in [0:len] do
+      let (k, r0) := r.below 12
+      r := r0
+      if k == 0 then
+        let (w', r') := randomWorld r
+        w := w'
+        r := r'
       let (e, r') := randomEv r
       r := r'
       let s' := step w s e

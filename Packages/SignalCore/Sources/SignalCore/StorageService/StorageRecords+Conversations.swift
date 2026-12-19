@@ -235,8 +235,7 @@ enum StorageRecords {
         if setKey, c.profileKey.count == 32, try MessageStore.setProfileKey(db, serviceId: serviceId, c.profileKey) {
             result.needsProfileFetch = serviceId
         }
-        try BlockedList.serviceIds.set(db, serviceId, blocked: c.blocked, at: c.blockedAtTimestamp > 0 ? Int64(c.blockedAtTimestamp) : nil)
-        if !c.blocked, let e164 { try BlockedList.numbers.set(db, e164, blocked: false) }
+        try ConversationState.setBlocked(db, serviceId: serviceId, groupId: nil, c.blocked, at: c.blockedAtTimestamp > 0 ? Int64(c.blockedAtTimestamp) : nil)
         return result
     }
 

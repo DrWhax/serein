@@ -113,7 +113,7 @@ mutant "a retraction is refused once its message is gone" "$sender" \
 mutant "an erased message counts as present" "$sender" \
   's/try MessageStore\.jsonObject\(json\)\["isErased"\] as\? Bool != true else/!json.isEmpty else/'
 mutant "a contact blocked by number is not blocked" "$sender" \
-  's/return try number\.map \{ try BlockedList\.numbers\.blockedAt\(db, \$0\)\.blocked \} \?\? false/_ = number\n        return false/'
+  's/return try BlockedList\.contains\(db, contact: serviceId\)/return try BlockedList.serviceIds.blockedAt(db, serviceId).blocked/'
 mutant "a blocked contact is not refused" "$sender" \
   's/if try Self\.isBlocked\(db, serviceId: serviceId\) \{ throw/if try Self.isBlocked(db, serviceId: serviceId) \&\& serviceId.isEmpty { throw/'
 mutant "a blocked group is not refused" "$sender" \

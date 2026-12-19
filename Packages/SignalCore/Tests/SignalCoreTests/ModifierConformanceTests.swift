@@ -269,7 +269,7 @@ struct ModifierConformanceTests {
         compare(lines, model: try ModifiersOracle.call("decide", lines), swift: swift)
     }
 
-    /// Runs: messages arrive (and again), are removed; modifiers of every kind arrive before or
+    /// Runs: permissions change, messages arrive (and again), are removed; modifiers of every kind arrive before or
     /// after their targets, out of order, replayed, naming the message or one of its edits.
     @Test func randomRuns() async throws {
         let database = try Self.database()
@@ -303,6 +303,9 @@ struct ModifierConformanceTests {
                                  target: target, ts: ts, server: max(0, m.server - 60 + r.below(121)))
                 }
                 for _ in 0..<30 {
+                    // Members, administrators, attribute access and blocks change, also while
+                    // modifiers wait.
+                    if r.coin(8) { events.append("w \(try w.set(db, &r))") }
                     let k = r.below(20)
                     if k < 6 {
                         let m = messages[r.below(messages.count)]

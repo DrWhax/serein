@@ -44,8 +44,9 @@ import Testing
             #expect(outgoing.messageId == original && outgoing.groupTitle == "Lunch")
             let received = try #require(timeline.first { $0.sentAt == Int64(incoming) }?.quote)
             #expect(received.messageId == ours && received.groupConversationId == group)
-            let invalid = try #require(timeline.first { $0.sentAt == Int64(forged) }?.quote)
-            #expect(invalid.messageId == nil && invalid.groupTitle == nil)
+            // A private reply that quotes anyone but us is dropped (the message is kept).
+            let invalid = try #require(timeline.first { $0.sentAt == Int64(forged) })
+            #expect(invalid.body == "wrong author" && invalid.quote == nil)
             let unknown = try #require(timeline.first { $0.sentAt == Int64(malformed) }?.quote)
             #expect(unknown.messageId == nil && unknown.isPrivateReplyGroupUnknown)
             await #expect(throws: ModifierError.self) {

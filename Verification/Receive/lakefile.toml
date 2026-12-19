@@ -1,0 +1,10 @@
+name = "Receive"
+version = "0.1.0"
+defaultTargets = ["Receive", "oracle"]
+
+[[lean_lib]]
+name = "Receive"
+
+[[lean_exe]]
+name = "oracle"
+root = "Main"

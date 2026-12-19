@@ -58,12 +58,20 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     /// are processed in order after it, as upstream's queue waits for the update.
     let groupPause = Mutex(false)
     /// The wait before an envelope whose group could not be refreshed is tried again, and the
-    /// envelopes waiting for that (id → when).
+    /// envelopes waiting for that.
     let groupRetry = Mutex<Double>(0)
-    let deferred = Mutex<[String: Date]>([:])
+    let deferred = Mutex<Set<String>>([])
+    /// Runs the work for that envelope (its id) on `queue` after the wait, in seconds. Replaced in tests.
+    let afterWait: (@Sendable (String, Double, @escaping @Sendable () -> Void) -> Void)?
 
-    public init(account: Account, database: SignalDatabase, trustRoots: [PublicKey], parser: any StructuredMessageParser, jobs: JobQueue? = nil,
+    public convenience init(account: Account, database: SignalDatabase, trustRoots: [PublicKey], parser: any StructuredMessageParser, jobs: JobQueue? = nil,
                 groupRefresher: GroupRefresher? = nil) {
+        self.init(account: account, database: database, trustRoots: trustRoots, parser: parser, jobs: jobs, groupRefresher: groupRefresher, afterWait: nil)
+    }
+
+    init(account: Account, database: SignalDatabase, trustRoots: [PublicKey], parser: any StructuredMessageParser, jobs: JobQueue?,
+         groupRefresher: GroupRefresher?, afterWait: (@Sendable (String, Double, @escaping @Sendable () -> Void) -> Void)?) {
+        self.afterWait = afterWait
         self.account = account
         self.parser = parser
         self.jobs = jobs
@@ -106,11 +114,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     /// refresh. `refreshed` is the envelope whose group was just refreshed.
     func processCachedNow(refreshed: String? = nil) {
         guard !groupPause.withLock({ $0 }) else { return }
-        let now = Date()
-        let waiting = deferred.withLock { d -> Set<String> in
-            d = d.filter { $0.value > now }
-            return Set(d.keys)
-        }
+        let waiting = deferred.withLock { $0 }
         let rows = (try? database.pool.read { db in
             try Row.fetchAll(db, sql: "SELECT * FROM unprocessed ORDER BY receivedAtCounter")
         }) ?? []
@@ -207,8 +211,14 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                         w = min(60, max(1, w * 2))
                         return w
                     }
-                    self.deferred.withLock { $0[heldId] = Date().addingTimeInterval(wait) }
-                    self.queue.asyncAfter(deadline: .now() + wait) { self.processCachedNow() }
+                    self.deferred.withLock { _ = $0.insert(heldId) }
+                    let again: @Sendable () -> Void = {
+                        self.deferred.withLock { _ = $0.remove(heldId) }
+                        self.processCachedNow()
+                    }
+                    if let afterWait = self.afterWait { afterWait(heldId, wait, again) } else {
+                        self.queue.asyncAfter(deadline: .now() + wait, execute: again)
+                    }
                 } else {
                     self.groupRetry.withLock { $0 = 0 }
                 }
@@ -224,7 +234,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     func requestResend(_ db: Database, _ f: DecryptionFailure, envelope e: Signalservice_Envelope) throws {
         if case SignalError.duplicatedMessage = f.underlying { return }
         guard !f.toPni, !f.sender.hasPrefix("PNI:"), f.sender != account.aci || f.senderDevice != account.deviceId else { return }
-        if try BlockedList.serviceIds.blockedAt(db, f.sender).blocked { return }
+        if try BlockedList.contains(db, contact: f.sender) { return }
         let key = "\(f.sender).\(f.senderDevice):\(e.clientTimestamp)"
         let attempts = retryRequests.withLock { counts -> Int in
             counts[key, default: 0] += 1
@@ -454,6 +464,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         }
         let fromOurDevice = d.sender == account.aci
 
+        try Self.checkGroupContexts(c)
         // `story=true` lets an envelope in without our access key, so it may only carry a
         // story, a group story reply or a delete (upstream decryptEnvelope).
         if e.story {
@@ -476,7 +487,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             }
         }
         // Nothing from a blocked sender is processed (the sender key above is, as upstream).
-        if !fromOurDevice, try BlockedList.serviceIds.blockedAt(db, d.sender).blocked { return events }
+        if !fromOurDevice, try BlockedList.contains(db, contact: d.sender) { return events }
 
         switch c.content {
         case .dataMessage(let m):
@@ -583,6 +594,9 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             m.body = ""
             m.attachments = []
         }
+        // A private reply to a group message ("You in …") quotes us, in our 1:1 chat: any other
+        // quote naming a group is dropped.
+        if m.hasQuote, !Self.mayQuote(m.quote, author: account.aci, inGroup: m.hasGroupV2) { m.clearQuote() }
         let conversation: String
         var groupId: Data? = nil
         var events: [ReceiveEvent] = []
@@ -667,6 +681,9 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         if mentionsMe { extra["mentionsMe"] = true }
         if m.hasQuote, let quote = Self.quoteJSON(m.quote) { extra["quote"] = quote }
         if let contact = m.contact.first { extra["contact"] = [SharedContacts.json(contact)] }
+        // "Send delivery receipts, but only for … sealed sender messages and not for messages
+        // from unaccepted conversations": judged, as upstream, before this message is counted.
+        let sendsReceipt = try d.sealed && ConversationState.isAccepted(db, conversationId: conversation, ourAci: account.aci)
         let id = try MessageStore.insert(db, .init(conversationId: conversation, type: "incoming", body: m.body, sentAt: m.timestamp,
                                                    source: d.sender, sourceDevice: d.senderDevice, serverGuid: e.serverGuid,
                                                    serverTimestamp: e.serverTimestamp, unidentified: d.sealed, extra: extra))
@@ -690,9 +707,11 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         // The message's own timer starts when it is read.
         try ConversationState.setMessageTimer(db, messageId: id, seconds: m.expireTimer, startedAt: nil)
         try MessageModifiers.applyPending(db, author: d.sender, sentAt: m.timestamp, ourAci: account.aci)
-        // Delivery receipt (Desktop sends one for every delivered message), committed with the message.
-        try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.receipts(
-            .delivery, [ReceiptTarget(messageId: id, conversationId: conversation, senderAci: d.sender, timestamp: m.timestamp)]))
+        // Delivery receipt, committed with the message.
+        if sendsReceipt {
+            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.receipts(
+                .delivery, [ReceiptTarget(messageId: id, conversationId: conversation, senderAci: d.sender, timestamp: m.timestamp)]))
+        }
         let replyEvent: [ReceiveEvent] = storyId.map { [.storyReply(messageId: id, storyId: $0, conversationId: conversation, sender: d.sender)] } ?? []
         return events + replyEvent + [.message(messageId: id, conversationId: conversation, sender: d.sender, senderDevice: d.senderDevice, timestamp: m.timestamp,
                                   body: m.body, sealed: d.sealed, groupId: groupId ?? d.groupId)]
@@ -790,13 +809,18 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         case .blocked(let b):
             // `handleBlocked`: the newly blocked get a BLOCK response, the newly unblocked an
             // ACCEPT (with their notices), before the lists are replaced.
-            let acis = Set(b.acisBinary.compactMap { Self.serviceIdString(binary: $0, string: nil) } + b.acis)
+            let acis = Set(b.acisBinary.compactMap { Self.serviceIdString(binary: $0, string: nil) } + b.acis), numbers = Set(b.numbers)
             let groups = Set(b.groupIds.map { $0.base64EncodedString() })
-            let wereBlocked = Set(try BlockedList.serviceIds.entries(db).map(\.id)), groupsWereBlocked = Set(try BlockedList.groups.entries(db).map(\.id))
-            for (id, block) in acis.subtracting(wereBlocked).map({ ($0, true) }) + wereBlocked.subtracting(acis).map({ ($0, false) }) {
-                guard let c = try String.fetchOne(db, sql: "SELECT id FROM conversations WHERE type = 'private' AND serviceId = ?", arguments: [id])
+            let groupsWereBlocked = Set(try BlockedList.groups.entries(db).map(\.id))
+            // A contact is blocked by id or by number (BlockedList.contains): compared as a whole.
+            for id in try acis.union(BlockedList.serviceIds.entries(db).map(\.id)).union(String.fetchAll(db, sql: """
+                SELECT serviceId FROM conversations WHERE type = 'private' AND serviceId IS NOT NULL AND e164 IN (SELECT value FROM json_each(?))
+                """, arguments: [try MessageStore.jsonString(Array(numbers.union(BlockedList.numbers.entries(db).map(\.id))))])).sorted() {
+                guard let row = try Row.fetchOne(db, sql: "SELECT id, e164 FROM conversations WHERE type = 'private' AND serviceId = ?", arguments: [id])
                 else { continue }
-                try ConversationState.applyResponse(db, conversationId: c, block ? .block : .accept, ourAci: account.aci)
+                let block = acis.contains(id) || (row["e164"] as String?).map(numbers.contains) == true
+                guard try block != BlockedList.contains(db, contact: id) else { continue }
+                try ConversationState.applyResponse(db, conversationId: row["id"], block ? .block : .accept, ourAci: account.aci)
             }
             for (id, block) in groups.subtracting(groupsWereBlocked).map({ ($0, true) }) + groupsWereBlocked.subtracting(groups).map({ ($0, false) }) {
                 guard let c = try String.fetchOne(db, sql: "SELECT id FROM conversations WHERE groupId = ?", arguments: [id]) else { continue }
@@ -826,7 +850,8 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                 return try handleSentStory(sent, d, db)
             }
             guard sent.hasMessage else { return [.sync(kind: "sent", senderDevice: d.senderDevice)] }
-            let m = sent.message
+            var m = sent.message
+            if m.hasQuote, !Self.mayQuote(m.quote, author: destination, inGroup: m.hasGroupV2) { m.clearQuote() }
             let conversation: String
             if m.hasGroupV2, m.groupV2.hasMasterKey {
                 conversation = try MessageStore.groupConversation(db, masterKey: m.groupV2.masterKey).id
@@ -902,6 +927,28 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
 }
 
 extension MessageReceiver {
+    /// `processGroupV2Context` ("groupV2 context without masterKey"): whatever names a group
+    /// names it by its key. Judged as a group message in one place and as a 1:1 message in
+    /// another, one without it would pass the story checks of neither.
+    static func checkGroupContexts(_ c: Signalservice_Content) throws {
+        func check(_ m: Signalservice_DataMessage) throws { if m.hasGroupV2 { try check(m.groupV2) } }
+        func check(_ s: Signalservice_StoryMessage) throws { if s.hasGroup { try check(s.group) } }
+        func check(_ g: Signalservice_GroupContextV2) throws {
+            guard g.masterKey.count == 32 else { throw ReceiveError.invalidEnvelope("group context without a group master key") }
+        }
+        switch c.content {
+        case .dataMessage(let m): try check(m)
+        case .editMessage(let e): try check(e.dataMessage)
+        case .storyMessage(let s): try check(s)
+        case .syncMessage(let s):
+            guard case .sent = s.content else { return }
+            if s.sent.hasMessage { try check(s.sent.message) }
+            if s.sent.hasEditMessage { try check(s.sent.editMessage.dataMessage) }
+            if s.sent.hasStoryMessage { try check(s.sent.storyMessage) }
+        default: break
+        }
+    }
+
     /// A group update (a change and nothing else) is not a chat message (`isGroupUpdate`).
     static func isGroupUpdateOnly(_ m: Signalservice_DataMessage) -> Bool {
         m.hasGroupV2 && m.groupV2.hasMasterKey && m.groupV2.hasGroupChange && m.body.isEmpty && m.attachments.isEmpty && !m.hasQuote && !m.hasSticker
@@ -947,6 +994,14 @@ extension MessageReceiver {
     /// A quote's thumbnails (the first quoted attachment's, upstream shows one), to download.
     static func quoteThumbnails(_ q: Signalservice_DataMessage.Quote) -> [Signalservice_AttachmentPointer] {
         q.attachments.prefix(1).compactMap { $0.hasThumbnail ? $0.thumbnail : nil }
+    }
+
+    /// handleDataMessage's "Dropping quote with groupId outside of 1:1" / "from wrong author":
+    /// `author` is whose group messages a private reply in this direction can quote.
+    static func mayQuote(_ q: Signalservice_DataMessage.Quote, author: String?, inGroup: Bool) -> Bool {
+        guard q.hasGroupID, !q.groupID.isEmpty else { return true }
+        return !inGroup && author != nil
+            && serviceIdString(binary: q.hasAuthorAciBinary ? q.authorAciBinary : nil, string: q.hasAuthorAci ? q.authorAci : nil) == author
     }
 
     /// The quote's reference (`quote`: id = the quoted message's timestamp, its author and text).

@@ -105,7 +105,7 @@ mutant "someone else's modifier counts in any conversation" "$mods" \
 mutant "an edit counts in any conversation" "$mods" \
   's/as\? String == c\.sender, t\.conversationId == c\.conversationId,/as? String == c.sender,/'
 mutant "a message deleted for everyone can be edited" "$mods" \
-  's/guard !t\.deletedForEveryone, t\.json\["isErased"\] as\? Bool != true, t\.json\["isViewOnce"\] as\? Bool != true,/guard t.json["isViewOnce"] as? Bool != true,/'
+  's/!t\.deletedForEveryone, t\.json\["isErased"\] as\? Bool != true, t\.json\["isViewOnce"\] as\? Bool != true,/t.json["isViewOnce"] as? Bool != true,/'
 mutant "a view-once message can be edited" "$mods" \
   's/t\.json\["isErased"\] as\? Bool != true, t\.json\["isViewOnce"\] as\? Bool != true,/t.json["isErased"] as? Bool != true,/'
 mutant "a voice message can be edited" "$mods" \
@@ -140,4 +140,8 @@ mutant "old entries are not dropped" "$mods" \
   's/list\.filter \{ now - \$0\.storedAt <= pendingMaxAge \}/list.filter { now - \$0.storedAt <= pendingMaxAge || now != 0 }/'
 mutant "a duplicate message is stored again" "$store" \
   's/AND sent_at = \? AND type IN \('"'"'incoming'"'"', '"'"'outgoing'"'"'\) LIMIT 1"/AND sent_at = ? AND type = '"'"'none'"'"' LIMIT 1"/'
-echo "$killed mutants killed"
+mutant "blocks are read once, not when a modifier is applied" "$mods" \
+  's/    static func isBlocked\(_ db: Database, conversationId: String, sender: String\) throws -> Bool \{\n *try ([^\n]*)\n/    static let known = Mutex<[String: Bool]>([:])\n    static func isBlocked(_ db: Database, conversationId: String, sender: String) throws -> Bool {\n        let now = try $1\n        return known.withLock { k in let first = k[conversationId + sender] ?? now; k[conversationId + sender] = first; return first }\n/; s/import GRDB\n/import GRDB\nimport Synchronization\n/'
+mutant "who belongs is not asked when a modifier is applied" "$mods" \
+  's/if let g = try GroupStore\.load\(db, conversationId: conversationId\) \{ return g\.state\?\.isMember\(sender\) \?\? false \}/if try GroupStore.load(db, conversationId: conversationId) != nil { return true }/'
+[ "${DRY_RUN:-}" = 1 ] || echo "$killed mutants killed"

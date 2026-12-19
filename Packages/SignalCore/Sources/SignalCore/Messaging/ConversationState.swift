@@ -107,8 +107,12 @@ enum ConversationState {
         try db.execute(sql: "UPDATE conversations SET active_at = NULL WHERE id = ?", arguments: [conversationId])
     }
 
-    static func setBlocked(_ db: Database, serviceId: String?, groupId: String?, _ blocked: Bool) throws {
-        let at = blocked ? MessageStore.now() : nil
+    /// A contact by its service id and its number both (upstream `block` / `unblock`): one left in
+    /// the other list would stay blocked.
+    static func setBlocked(_ db: Database, serviceId: String?, groupId: String?, _ blocked: Bool, at: Int64? = MessageStore.now()) throws {
+        if let serviceId, let e164 = try String.fetchOne(db, sql: "SELECT e164 FROM conversations WHERE serviceId = ?", arguments: [serviceId]), !e164.isEmpty {
+            try BlockedList.numbers.set(db, e164, blocked: blocked, at: at)
+        }
         if let groupId { try BlockedList.groups.set(db, groupId, blocked: blocked, at: at) }
         if let serviceId { try BlockedList.serviceIds.set(db, serviceId, blocked: blocked, at: at) }
     }

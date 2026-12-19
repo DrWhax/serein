@@ -58,14 +58,15 @@ def decideAnswer (line : String) : Option String :=
     pure (b01 (accepts w r m))
   | _ => none
 
-/-- An event: `r author sentAt conv server outgoing sentTo viewOnce voice poll giftBadge`,
+/-- A change of permission, `w <world>`, or an event: `r author sentAt conv server outgoing sentTo viewOnce voice poll giftBadge`,
 `m <mod>`, `f author sentAt`. -/
-def parseEv (s : String) : Option Ev :=
+def parseAct (s : String) : Option Act :=
   match words s with
+  | "w" :: rest => (parseWorld (" ".intercalate rest)).map .world
   | "r" :: a :: t :: c :: sv :: o :: st :: vo :: v :: p :: gb :: [] =>
-    (parseRow [a, t, c, sv, o, st, vo, v, p, "0", gb, "0", "0", "0", "0"]).map .recv
-  | "m" :: rest => (parseMod rest).map .mod
-  | ["f", a, t] => do pure (.forget (← a.toNat?) (← t.toNat?))
+    (parseRow [a, t, c, sv, o, st, vo, v, p, "0", gb, "0", "0", "0", "0"]).map (.ev ∘ .recv)
+  | "m" :: rest => (parseMod rest).map (.ev ∘ .mod)
+  | ["f", a, t] => do pure (.ev (.forget (← a.toNat?) (← t.toNat?)))
   | _ => none
 
 def rowCode (r : Row) : String :=
@@ -82,7 +83,7 @@ def runAnswer (line : String) : Option String :=
   match line.splitOn " | " with
   | [w, evs] => do
     let w ← parseWorld w
-    let evs ← ((evs.splitOn " ; ").filter (!·.isEmpty)).mapM parseEv
+    let evs ← ((evs.splitOn " ; ").filter (!·.isEmpty)).mapM parseAct
     let s := run w S.init evs
     if s.exhausted then none else pure (stateCode s)
   | _ => none

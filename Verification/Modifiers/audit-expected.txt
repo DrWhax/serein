@@ -5,11 +5,11 @@ fields:
   Modifiers.S.pending : List Entry
   Modifiers.S.next : Nat
   Modifiers.S.now : Nat
-  Modifiers.S.resolved : List (Modifiers.Mod × Row × Bool)
+  Modifiers.S.resolved : List (Modifiers.Mod × Row × Bool × World)
   Modifiers.S.exhausted : Bool
 constructor:
   Modifiers.S.mk (rows : List Row) (pending : List Entry) (next now : Nat)
-    (resolved : List (Modifiers.Mod × Row × Bool)) (exhausted : Bool) : S
+    (resolved : List (Modifiers.Mod × Row × Bool × World)) (exhausted : Bool) : S
 structure Modifiers.Row : Type
 number of parameters: 0
 fields:
@@ -189,64 +189,83 @@ fun w s x =>
   | Ev.tick n =>
     { rows := s.rows, pending := s.pending, next := s.next, now := s.now + n, resolved := s.resolved,
       exhausted := s.exhausted }
+inductive Modifiers.Act : Type
+number of parameters: 0
+constructors:
+Modifiers.Act.ev : Ev → Act
+Modifiers.Act.world : World → Act
+def Modifiers.run : World → S → List Act → S :=
+fun w s acts =>
+  (List.foldl
+      (fun x a =>
+        match x with
+        | (w, s) =>
+          match a with
+          | Act.ev e => (w, step w s e)
+          | Act.world w' => (w', s))
+      (w, s) acts).snd
 def Modifiers.fresh : S → Row → Row :=
 fun s r =>
   { gen := s.next, author := r.author, sentAt := r.sentAt, conv := r.conv, server := r.server, outgoing := r.outgoing,
     sentTo := r.sentTo, viewOnce := r.viewOnce, voice := r.voice, poll := r.poll, terminated := false,
     giftBadge := r.giftBadge, pinned := false, deleted := false, erased := false, rev := r.sentAt, revs := [] }
-inductive Modifiers.Reach : World → S → Prop
-number of parameters: 1
+inductive Modifiers.Reach : S → Prop
+number of parameters: 0
 constructors:
-Modifiers.Reach.init : ∀ {w : World}, Reach w S.init
-Modifiers.Reach.step : ∀ {w : World} {s : S} (e : Ev), Reach w s → Reach w (step w s e)
+Modifiers.Reach.init : Reach S.init
+Modifiers.Reach.step : ∀ {s : S} (w : World) (e : Ev), Reach s → Reach (step w s e)
 def Modifiers.S.get : S → Nat → Option Row :=
 fun s g => List.find? (fun x => x.gen == g) s.rows
-def Modifiers.ResolvedCorrect : World → S → Prop :=
-fun w s =>
-  ∀ (x : Modifiers.Mod × Row × Bool),
-    x ∈ s.resolved → resolves x.snd.fst x.fst = true ∧ x.snd.snd = accepts w x.snd.fst x.fst
+def Modifiers.ResolvedCorrect : S → Prop :=
+fun s =>
+  ∀ (x : Modifiers.Mod × Row × Bool × World),
+    x ∈ s.resolved → resolves x.snd.fst x.fst = true ∧ x.snd.snd.fst = accepts x.snd.snd.snd x.snd.fst x.fst
 def Modifiers.PendingUnresolvable : S → Prop :=
 fun s => ∀ (e : Entry), e ∈ s.pending → ∀ (r : Row), r ∈ s.rows → resolves r e.mod = false
-def Modifiers.NewestShown : World → S → Prop :=
-fun w s =>
+def Modifiers.NewestShown : S → Prop :=
+fun s =>
   ∀ (r : Row),
     r ∈ s.rows →
       (r.deleted = false →
-          ∀ (x : Modifiers.Mod × Row × Bool),
+          ∀ (x : Modifiers.Mod × Row × Bool × World),
             x ∈ s.resolved →
-              x.snd.fst.gen = r.gen → x.fst.kind = Kind.edit → editValid w x.snd.fst x.fst = true → x.fst.ts ≤ r.rev) ∧
+              x.snd.fst.gen = r.gen →
+                x.fst.kind = Kind.edit → editValid x.snd.snd.snd x.snd.fst x.fst = true → x.fst.ts ≤ r.rev) ∧
         (r.rev = r.sentAt ∨
-          ∃ x, x ∈ s.resolved ∧ x.snd.fst.gen = r.gen ∧ x.fst.kind = Kind.edit ∧ x.snd.snd = true ∧ x.fst.ts = r.rev)
-def Modifiers.StepOk : S → S → Prop :=
-fun s s' =>
+          ∃ x,
+            x ∈ s.resolved ∧ x.snd.fst.gen = r.gen ∧ x.fst.kind = Kind.edit ∧ x.snd.snd.fst = true ∧ x.fst.ts = r.rev)
+def Modifiers.StepOk : World → S → S → Prop :=
+fun w s s' =>
   ∃ new,
     s'.resolved = new ++ s.resolved ∧
-      ∀ (g : Nat) (r : Row),
-        s.get g = some r →
-          s'.get g = none ∨
-            ∃ r',
-              s'.get g = some r' ∧
-                r'.author = r.author ∧
-                  r'.sentAt = r.sentAt ∧
-                    r'.conv = r.conv ∧
-                      r.rev ≤ r'.rev ∧
-                        (r.deleted = true → r' = r) ∧ (r' ≠ r → ∃ x, x ∈ new ∧ x.snd.fst.gen = g ∧ x.snd.snd = true)
-structure Modifiers.Inv (w : World) (s : S) : Prop
-number of parameters: 2
+      (∀ (x : Modifiers.Mod × Row × Bool × World), x ∈ new → x.snd.snd.snd = w) ∧
+        ∀ (g : Nat) (r : Row),
+          s.get g = some r →
+            s'.get g = none ∨
+              ∃ r',
+                s'.get g = some r' ∧
+                  r'.author = r.author ∧
+                    r'.sentAt = r.sentAt ∧
+                      r'.conv = r.conv ∧
+                        r.rev ≤ r'.rev ∧
+                          (r.deleted = true → r' = r) ∧
+                            (r' ≠ r → ∃ x, x ∈ new ∧ x.snd.fst.gen = g ∧ x.snd.snd.fst = true)
+structure Modifiers.Inv (s : S) : Prop
+number of parameters: 1
 fields:
   Modifiers.Inv.genLt : ∀ (r : Row), r ∈ s.rows → r.gen < s.next
   Modifiers.Inv.nodup : (List.map (fun x => x.gen) s.rows).Nodup
-  Modifiers.Inv.resLt : ∀ (x : Modifiers.Mod × Row × Bool), x ∈ s.resolved → x.snd.fst.gen < s.next
-  Modifiers.Inv.res : ResolvedCorrect w s
+  Modifiers.Inv.resLt : ∀ (x : Modifiers.Mod × Row × Bool × World), x ∈ s.resolved → x.snd.fst.gen < s.next
+  Modifiers.Inv.res : ResolvedCorrect s
   Modifiers.Inv.pend : PendingUnresolvable s
-  Modifiers.Inv.newest : NewestShown w s
+  Modifiers.Inv.newest : NewestShown s
   Modifiers.Inv.clean : ∀ (r : Row), r ∈ s.rows → r.deleted = true → r.poll = false
 constructor:
-  Modifiers.Inv.mk {w : World} {s : S} (genLt : ∀ (r : Row), r ∈ s.rows → r.gen < s.next)
+  Modifiers.Inv.mk {s : S} (genLt : ∀ (r : Row), r ∈ s.rows → r.gen < s.next)
     (nodup : (List.map (fun x => x.gen) s.rows).Nodup)
-    (resLt : ∀ (x : Modifiers.Mod × Row × Bool), x ∈ s.resolved → x.snd.fst.gen < s.next) (res : ResolvedCorrect w s)
-    (pend : PendingUnresolvable s) (newest : NewestShown w s)
-    (clean : ∀ (r : Row), r ∈ s.rows → r.deleted = true → r.poll = false) : Modifiers.Inv w s
+    (resLt : ∀ (x : Modifiers.Mod × Row × Bool × World), x ∈ s.resolved → x.snd.fst.gen < s.next)
+    (res : ResolvedCorrect s) (pend : PendingUnresolvable s) (newest : NewestShown s)
+    (clean : ∀ (r : Row), r ∈ s.rows → r.deleted = true → r.poll = false) : Modifiers.Inv s
 class _root_.Inv.{u} (α : Type u) : Type u
 number of parameters: 1
 fields:
@@ -297,12 +316,12 @@ Modifiers.Mod.server 638959300 589327084
 Modifiers.Mod.src 3400098392 2037391661
 Modifiers.Mod.target 638959300 979220975
 Modifiers.Mod.ts 638959300 1308658964
-Modifiers.NewestShown 2252726997 2782510803
+Modifiers.NewestShown 1671334738 830189704
 Modifiers.PendingUnresolvable 1671334738 3262407529
-Modifiers.Reach 2252726997 6431791972654294811
-Modifiers.Reach.init 4079042536 -
-Modifiers.Reach.step 1257570441 -
-Modifiers.ResolvedCorrect 2252726997 743804975
+Modifiers.Reach 1671334738 6431791972654294811
+Modifiers.Reach.init 2046531406 -
+Modifiers.Reach.step 3271352008 -
+Modifiers.ResolvedCorrect 1671334738 1276832482
 Modifiers.Row 3931117990 18301469427925986671
 Modifiers.Row.author 3423926756 1123768744
 Modifiers.Row.conv 3423926756 239339358
@@ -325,12 +344,12 @@ Modifiers.Row.voice 294421089 4175784177
 Modifiers.S 3931117990 9920969899315144891
 Modifiers.S.exhausted 2108823705 1715805995
 Modifiers.S.get 136918498 2580102261
-Modifiers.S.init 3698732401 2291354525
-Modifiers.S.mk 4120716990 -
+Modifiers.S.init 3698732401 41725394
+Modifiers.S.mk 3438543329 -
 Modifiers.S.next 2878558189 1581281641
 Modifiers.S.now 2878558189 319886353
 Modifiers.S.pending 1564269104 2390107102
-Modifiers.S.resolved 3269545536 2492507368
+Modifiers.S.resolved 40645210 2492507368
 Modifiers.S.rows 1333394082 2878961827
 Modifiers.Src 3931117990 4690615640568009441
 Modifiers.Src.casesOn 3606643953 2070217702
@@ -339,7 +358,7 @@ Modifiers.Src.here 2906361642 -
 Modifiers.Src.other 2906361642 -
 Modifiers.Src.rec 706088417 -
 Modifiers.Src.sync 2906361642 -
-Modifiers.StepOk 3229266364 2853105804
+Modifiers.StepOk 1222064715 107867707
 Modifiers.World 3931117990 7489807903340651587
 Modifiers.World.blocked 1904261570 434317925
 Modifiers.World.blockedGroups 1904261570 495960402
@@ -349,7 +368,7 @@ Modifiers.World.mk 4104896325 -
 Modifiers.World.us 777818911 168076899
 Modifiers.accepts 2405000370 2466249212
 Modifiers.applyMod 3782581163 2707609003
-Modifiers.applyMod._f 1076226768 4029174484
+Modifiers.applyMod._f 1076226768 465154
 Modifiers.applyMod.match_1 906576482 50675263
 Modifiers.applyMod.match_3 889834918 574474501
 Modifiers.belongs 158955988 1000269481
@@ -438,10 +457,15 @@ evict_heaviest : ∀ (l : List Entry),
 evict_spares_lighter : ∀ (l : List Entry) (x y : Entry),
   x ∈ l → y ∈ l → count l x.mod.sender < count l y.mod.sender → x ∈ evict l
 kept_sub : ∀ (l : List Entry) (e : Entry) (limit now : Nat) (x : Entry), x ∈ kept l e limit now → x ∈ l ∨ x = e
-resolvedCorrect_holds : ∀ (w : World) {s : S}, Reach w s → ResolvedCorrect w s
-pendingUnresolvable_holds : ∀ (w : World) {s : S}, Reach w s → PendingUnresolvable s
-newestShown_holds : ∀ (w : World) {s : S}, Reach w s → NewestShown w s
-stepOk_holds : ∀ (w : World) {s : S}, Reach w s → ∀ (e : Ev), StepOk s (step w s e)
+@resolvedCorrect_holds : ∀ {s : S}, Reach s → ResolvedCorrect s
+@pendingUnresolvable_holds : ∀ {s : S}, Reach s → PendingUnresolvable s
+@newestShown_holds : ∀ {s : S}, Reach s → NewestShown s
+stepOk_holds : ∀ (w : World) {s : S}, Reach s → ∀ (e : Ev), StepOk w s (step w s e)
+changed_authorized : ∀ (w : World) {s : S},
+  Reach s →
+    ∀ (e : Ev) (g : Nat) (r r' : Row),
+      s.get g = some r →
+        (step w s e).get g = some r' → r' ≠ r → ∃ m t, t.gen = g ∧ resolves t m = true ∧ accepts w t m = true
 Modifiers.accepts_conversation depends on axioms: [Quot.sound, propext]
 Modifiers.accepts_edit_conversation depends on axioms: [Quot.sound, propext]
 Modifiers.accepts_author depends on axioms: [Quot.sound, propext]
@@ -458,3 +482,4 @@ Modifiers.resolvedCorrect_holds depends on axioms: [Classical.choice, Quot.sound
 Modifiers.pendingUnresolvable_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Modifiers.newestShown_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Modifiers.stepOk_holds depends on axioms: [Classical.choice, Quot.sound, propext]
+Modifiers.changed_authorized depends on axioms: [Classical.choice, Quot.sound, propext]

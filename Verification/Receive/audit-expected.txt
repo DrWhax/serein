@@ -1,0 +1,510 @@
+inductive Receive.Kind : Type
+number of parameters: 0
+constructors:
+Receive.Kind.message : Kind
+Receive.Kind.update : Kind
+Receive.Kind.edit : Kind
+Receive.Kind.story : Kind
+Receive.Kind.typing : Kind
+Receive.Kind.receipt : Kind
+Receive.Kind.call : Kind
+Receive.Kind.retry : Kind
+Receive.Kind.sync : Kind
+Receive.Kind.none : Kind
+structure Receive.Msg : Type
+number of parameters: 0
+fields:
+  Receive.Msg.id : Nat
+  Receive.Msg.src : Nat
+  Receive.Msg.encrypted : Bool
+  Receive.Msg.sealed : Bool
+  Receive.Msg.storyFlag : Bool
+  Receive.Msg.kind : Kind
+  Receive.Msg.group : Option (Nat × Nat)
+  Receive.Msg.reply : Bool
+  Receive.Msg.delete : Bool
+  Receive.Msg.keyless : Bool
+constructor:
+  Receive.Msg.mk (id src : Nat) (encrypted sealed storyFlag : Bool) (kind : Kind) (group : Option (Nat × Nat))
+    (reply delete keyless : Bool) : Msg
+structure Receive.Grp : Type
+number of parameters: 0
+fields:
+  Receive.Grp.rev : Nat
+  Receive.Grp.members : List Nat
+  Receive.Grp.admins : List Nat
+  Receive.Grp.announce : Bool
+  Receive.Grp.terminated : Bool
+constructor:
+  Receive.Grp.mk (rev : Nat) (members admins : List Nat) (announce terminated : Bool) : Grp
+structure Receive.Perms : Type
+number of parameters: 0
+fields:
+  Receive.Perms.blocked : List Nat
+  Receive.Perms.blockedNumbers : List Nat
+  Receive.Perms.blockedGroups : List Nat
+  Receive.Perms.storiesOff : Bool
+  Receive.Perms.shares : List Nat
+  Receive.Perms.accepted : List Conv
+  Receive.Perms.groups : List (Nat × Grp)
+constructor:
+  Receive.Perms.mk (blocked blockedNumbers blockedGroups : List Nat) (storiesOff : Bool) (shares : List Nat)
+    (accepted : List Conv) (groups : List (Nat × Grp)) : Perms
+def Receive.isBlocked : Perms → Nat → Bool :=
+fun p a => p.blocked.contains a || p.blockedNumbers.contains a
+def Receive.mayPost : Grp → Nat → Bool :=
+fun g a => g.members.contains 0 && g.members.contains a && !g.terminated && (!g.announce || g.admins.contains a)
+def Receive.isAccepted : Perms → Conv → Bool :=
+fun p x =>
+  match x with
+  | Conv.direct a => p.accepted.contains (Conv.direct a) || p.shares.contains a
+  | Conv.group g => p.accepted.contains (Conv.group g)
+inductive Receive.Verdict : Type
+number of parameters: 0
+constructors:
+Receive.Verdict.invalid : Verdict
+Receive.Verdict.drop : Verdict
+Receive.Verdict.refresh : Nat → Verdict
+Receive.Verdict.accept : Conv → Bool → Verdict
+def Receive.intoGroup : Perms → Msg → Nat → Nat → Bool → Bool → Verdict :=
+fun p m g rev refreshed sends =>
+  if p.blockedGroups.contains g = true then Verdict.drop
+  else
+    have behind :=
+      match p.group g with
+      | some st => decide (st.rev < rev)
+      | none => true;
+    if (behind && !refreshed) = true then Verdict.refresh g
+    else
+      match p.group g with
+      | some st =>
+        if mayPost st m.src = true then Verdict.accept (Conv.group g) (sends && m.sealed && isAccepted p (Conv.group g))
+        else Verdict.drop
+      | none => Verdict.drop
+def Receive.judge : Perms → Msg → Bool → Verdict :=
+fun p m refreshed =>
+  have ours := m.src == 0;
+  have data := m.kind == Kind.message || m.kind == Kind.update;
+  if (!m.encrypted && m.kind != Kind.retry) = true then Verdict.invalid
+  else
+    if (m.keyless && (data || m.kind == Kind.edit || m.kind == Kind.story)) = true then Verdict.invalid
+    else
+      if (m.storyFlag && !(m.kind == Kind.story || data && (m.reply && m.group.isSome || m.delete))) = true then
+        Verdict.invalid
+      else
+        if
+            (!ours && (m.kind == Kind.story || data && m.reply) &&
+                (p.storiesOff || m.group.isNone && !p.shares.contains m.src)) =
+              true then
+          Verdict.drop
+        else
+          if (!ours && isBlocked p m.src) = true then Verdict.drop
+          else
+            have sends := m.kind == Kind.message && !m.delete;
+            match m.kind with
+            | Kind.sync => if ours = true then Verdict.accept (Conv.direct 0) false else Verdict.invalid
+            | Kind.message =>
+              if ours = true then Verdict.invalid
+              else
+                match m.group with
+                | some (g, rev) => intoGroup p m g rev refreshed sends
+                | none => Verdict.accept (Conv.direct m.src) (sends && m.sealed && isAccepted p (Conv.direct m.src))
+            | Kind.update =>
+              if ours = true then Verdict.invalid
+              else
+                match m.group with
+                | some (g, rev) => intoGroup p m g rev refreshed sends
+                | none => Verdict.accept (Conv.direct m.src) (sends && m.sealed && isAccepted p (Conv.direct m.src))
+            | Kind.story =>
+              match m.group with
+              | some (g, rev) => intoGroup p m g rev refreshed false
+              | none =>
+                if p.shares.contains m.src = true then Verdict.accept (Conv.direct m.src) false else Verdict.drop
+            | Kind.edit =>
+              match m.group with
+              | some (g, snd) =>
+                if ((p.group g).isNone || p.blockedGroups.contains g) = true then Verdict.drop
+                else Verdict.accept (Conv.group g) false
+              | none => Verdict.accept (Conv.direct m.src) false
+            | Kind.typing =>
+              match m.group with
+              | some (g, snd) =>
+                match p.group g with
+                | some st =>
+                  if
+                      (st.members.contains 0 && st.members.contains m.src && !st.terminated &&
+                          !p.blockedGroups.contains g) =
+                        true then
+                    Verdict.accept (Conv.group g) false
+                  else Verdict.drop
+                | none => Verdict.drop
+              | none => Verdict.accept (Conv.direct m.src) false
+            | Kind.receipt => Verdict.accept (Conv.direct m.src) false
+            | Kind.call => Verdict.accept (Conv.direct m.src) false
+            | Kind.retry => Verdict.accept (Conv.direct m.src) false
+            | Kind.none => Verdict.drop
+structure Receive.Env : Type
+number of parameters: 0
+fields:
+  Receive.Env.msg : Msg
+  Receive.Env.attempts : Nat
+constructor:
+  Receive.Env.mk (msg : Msg) (attempts : Nat) : Env
+structure Receive.Done : Type
+number of parameters: 0
+fields:
+  Receive.Done.msg : Msg
+  Receive.Done.perms : Perms
+  Receive.Done.refreshed : Bool
+  Receive.Done.verdict : Verdict
+constructor:
+  Receive.Done.mk (msg : Msg) (perms : Perms) (refreshed : Bool) (verdict : Verdict) : Done
+structure Receive.S : Type
+number of parameters: 0
+fields:
+  Receive.S.perms : Perms
+  Receive.S.queue : List Env
+  Receive.S.waiting : Option (Nat × Nat)
+  Receive.S.fresh : Option Nat
+  Receive.S.deferred : List Nat
+  Receive.S.next : Nat
+  Receive.S.done : List Done
+constructor:
+  Receive.S.mk (perms : Perms) (queue : List Env) (waiting : Option (Nat × Nat)) (fresh : Option Nat)
+    (deferred : List Nat) (next : Nat) (done : List Done) : S
+def Receive.judged : S → Env → S :=
+fun s e =>
+  have r := s.fresh == some e.msg.id || decide (refreshAttempts < e.attempts);
+  match judge s.perms e.msg r with
+  | Verdict.refresh g =>
+    { perms := s.perms, queue := s.queue, waiting := some (e.msg.id, g), fresh := none, deferred := s.deferred,
+      next := s.next, done := s.done }
+  | v =>
+    { perms := s.perms, queue := List.filter (fun x => x.msg.id != e.msg.id) s.queue, waiting := s.waiting,
+      fresh := s.fresh, deferred := s.deferred, next := s.next,
+      done := { msg := e.msg, perms := s.perms, refreshed := r, verdict := v } :: s.done }
+def Receive.step : S → Ev → S :=
+fun s x =>
+  match x with
+  | Ev.arrive m =>
+    { perms := s.perms,
+      queue :=
+        s.queue ++
+          [{
+              msg :=
+                { id := s.next, src := m.src, encrypted := m.encrypted, sealed := m.sealed, storyFlag := m.storyFlag,
+                  kind := m.kind, group := m.group, reply := m.reply, delete := m.delete, keyless := m.keyless },
+              attempts := 1 }],
+      waiting := s.waiting, fresh := s.fresh, deferred := s.deferred, next := s.next + 1, done := s.done }
+  | Ev.process id =>
+    if (s.waiting.isSome || s.deferred.contains id) = true then s
+    else
+      match List.find? (fun x => x.msg.id == id) s.queue with
+      | some e => judged s e
+      | none => s
+  | Ev.refreshed answer =>
+    match s.waiting with
+    | none => s
+    | some (id, g) =>
+      match answer with
+      | none =>
+        { perms := s.perms,
+          queue :=
+            List.map (fun e => if (e.msg.id == id) = true then { msg := e.msg, attempts := e.attempts + 1 } else e)
+              s.queue,
+          waiting := none, fresh := s.fresh, deferred := id :: s.deferred, next := s.next, done := s.done }
+      | some st =>
+        { perms := setGroup s.perms g st, queue := s.queue, waiting := none, fresh := some id, deferred := s.deferred,
+          next := s.next, done := s.done }
+  | Ev.wake id =>
+    { perms := s.perms, queue := s.queue, waiting := s.waiting, fresh := s.fresh,
+      deferred := List.filter (fun x => x != id) s.deferred, next := s.next, done := s.done }
+  | Ev.restart =>
+    { perms := s.perms, queue := s.queue, waiting := none, fresh := none, deferred := [], next := s.next,
+      done := s.done }
+  | Ev.perms p =>
+    { perms := p, queue := s.queue, waiting := s.waiting, fresh := s.fresh, deferred := s.deferred, next := s.next,
+      done := s.done }
+def Receive.run : S → List Ev → S :=
+fun s evs => List.foldl step s evs
+inductive Receive.Reach : S → Prop
+number of parameters: 0
+constructors:
+Receive.Reach.init : ∀ (p : Perms), Reach (S.init p)
+Receive.Reach.step : ∀ {s : S} (e : Ev), Reach s → Reach (step s e)
+def Receive.postable : Perms → Nat → Nat → Bool :=
+fun p g a =>
+  !p.blockedGroups.contains g &&
+    Option.any
+      (fun st =>
+        st.members.contains 0 && st.members.contains a && !st.terminated && (!st.announce || st.admins.contains a))
+      (p.group g)
+def Receive.authorized : Perms → Msg → Conv → Bool → Bool :=
+fun p m c receipt =>
+  ((m.encrypted || m.kind == Kind.retry) && (m.src == 0 || !isBlocked p m.src) &&
+                  (m.kind == Kind.sync) == (m.kind == Kind.sync && m.src == 0) &&
+                (!(m.kind == Kind.message || m.kind == Kind.update) || m.src != 0) &&
+              match c with
+              | Conv.direct a => a == m.src
+              | Conv.group g =>
+                Option.any (fun x => x.fst == g) m.group && !p.blockedGroups.contains g && (p.group g).isSome) &&
+            (!(m.kind == Kind.message || m.kind == Kind.update || m.kind == Kind.story) ||
+              match m.group with
+              | some (g, snd) => c == Conv.group g && postable p g m.src
+              | none => c == Conv.direct m.src) &&
+          (!m.kind == Kind.typing ||
+            match m.group with
+            | some (g, snd) =>
+              Option.any (fun st => st.members.contains 0 && st.members.contains m.src && !st.terminated) (p.group g)
+            | none => true) &&
+        (!m.kind == Kind.story || (m.src == 0 || !p.storiesOff) && (m.group.isSome || p.shares.contains m.src)) &&
+      (!m.storyFlag || m.kind == Kind.story || m.delete || m.reply && m.group.isSome) &&
+    (!receipt || m.kind == Kind.message && m.sealed && isAccepted p c)
+def Receive.allowed : Done → Bool :=
+fun d =>
+  match d.verdict with
+  | Verdict.accept c r => authorized d.perms d.msg c r
+  | Verdict.refresh g => false
+  | x => true
+def Receive.judgedNow : S → Ev → S → Bool :=
+fun s x s' => (newDone s s').all fun d => d.perms == s.perms && allowed d && s.waiting.isNone
+def Receive.notOnOldGroup : S → Ev → S → Bool :=
+fun s x s' =>
+  (newDone s s').all fun d =>
+    !(d.verdict.accepted && (d.msg.kind == Kind.message || d.msg.kind == Kind.update || d.msg.kind == Kind.story)) ||
+      match d.msg.group with
+      | some (g, rev) =>
+        Option.any (fun st => decide (rev ≤ st.rev)) (d.perms.group g) || s.fresh == some d.msg.id ||
+          s.queue.any fun e => e.msg.id == d.msg.id && decide (refreshAttempts < e.attempts)
+      | none => true
+def Receive.endsOnce : S → Ev → S → Bool :=
+fun x x_1 s' =>
+  have ids := List.map (fun x => x.msg.id) s'.queue ++ List.map (fun x => x.msg.id) s'.done;
+  ids.length == s'.next && (List.range s'.next).all fun i => List.count i ids == 1
+structure Receive.Ended (s s' : S) (d : Done) : Prop
+number of parameters: 3
+fields:
+  Receive.Ended.perms : d.perms = s.perms
+  Receive.Ended.verdict : d.verdict = judge s.perms d.msg d.refreshed
+  Receive.Ended.settled : ∀ (g : Nat), d.verdict ≠ Verdict.refresh g
+  Receive.Ended.cached : ∃ e,
+      e ∈ s.queue ∧ e.msg = d.msg ∧ d.refreshed = (s.fresh == some d.msg.id || decide (refreshAttempts < e.attempts))
+  Receive.Ended.idle : s.waiting = none
+  Receive.Ended.gone : s'.queue = List.filter (fun x => x.msg.id != d.msg.id) s.queue
+constructor:
+  Receive.Ended.mk {s s' : S} {d : Done} (perms : d.perms = s.perms)
+    (verdict : d.verdict = judge s.perms d.msg d.refreshed) (settled : ∀ (g : Nat), d.verdict ≠ Verdict.refresh g)
+    (cached :
+      ∃ e,
+        e ∈ s.queue ∧ e.msg = d.msg ∧ d.refreshed = (s.fresh == some d.msg.id || decide (refreshAttempts < e.attempts)))
+    (idle : s.waiting = none) (gone : s'.queue = List.filter (fun x => x.msg.id != d.msg.id) s.queue) : Ended s s' d
+def Receive.keeps : (Perms → Prop) → S → Ev → Prop :=
+fun P s x =>
+  match x with
+  | Ev.perms p => P p
+  | Ev.refreshed (some st) => ∀ (w : Nat × Nat), s.waiting = some w → P (setGroup s.perms w.snd st)
+  | x => True
+def Receive.Keeps : (Perms → Prop) → S → List Ev → Prop :=
+fun P x x_1 => List.brecOn (motive := fun x => S → Prop) x_1 (Keeps._f P) x
+def Receive.shut : Nat → Nat → Perms → Prop :=
+fun g a p => postable p g a = false
+def Receive.ids : S → List Nat :=
+fun s => List.map (fun x => x.msg.id) s.queue ++ List.map (fun x => x.msg.id) s.done
+def Receive.Once : S → Prop :=
+fun s => (ids s).Nodup ∧ ∀ (i : Nat), i ∈ ids s ↔ i < s.next
+140 definitions
+Receive.Conv 3931117990 13072177415636252859
+Receive.Conv.casesOn 810688892 3390049317
+Receive.Conv.direct 3319395613 -
+Receive.Conv.group 3319395613 -
+Receive.Conv.rec 100138566 -
+Receive.Done 3931117990 12335163211334456426
+Receive.Done.mk 4143490746 -
+Receive.Done.msg 4012923456 3215603596
+Receive.Done.perms 3474766153 768179039
+Receive.Done.refreshed 455197379 1999109787
+Receive.Done.verdict 3886744936 3041209934
+Receive.Ended 3438022915 14444904801955155988
+Receive.Ended.mk 1051284467 -
+Receive.Env 3931117990 9742696625312269292
+Receive.Env.attempts 2516978374 3223508733
+Receive.Env.mk 3251610544 -
+Receive.Env.msg 4126472322 1430929197
+Receive.Ev 3931117990 1251142864035192631
+Receive.Ev.arrive 2522897875 -
+Receive.Ev.casesOn 3373027275 1106577072
+Receive.Ev.ctorIdx 3830910473 2649034451
+Receive.Ev.perms 962633243 -
+Receive.Ev.process 2586283187 -
+Receive.Ev.rec 312440889 -
+Receive.Ev.refreshed 1439004184 -
+Receive.Ev.restart 4234825809 -
+Receive.Ev.wake 2586283187 -
+Receive.Grp 3931117990 9100670076413314949
+Receive.Grp.admins 59170802 2393308143
+Receive.Grp.announce 2162852002 3106201814
+Receive.Grp.members 59170802 1792789497
+Receive.Grp.mk 4020833254 -
+Receive.Grp.rev 843779277 342008847
+Receive.Grp.terminated 2162852002 1286620174
+Receive.Keeps 406238034 408883910
+Receive.Keeps._f 3279874893 2892408763
+Receive.Keeps.match_1 4131728459 2564237444
+Receive.Kind 3931117990 6523488321273951375
+Receive.Kind.call 670486221 -
+Receive.Kind.casesOn 1516675802 4003968285
+Receive.Kind.ctorIdx 9728625 3680410061
+Receive.Kind.edit 670486221 -
+Receive.Kind.message 670486221 -
+Receive.Kind.none 670486221 -
+Receive.Kind.rec 2928969546 -
+Receive.Kind.receipt 670486221 -
+Receive.Kind.retry 670486221 -
+Receive.Kind.story 670486221 -
+Receive.Kind.sync 670486221 -
+Receive.Kind.typing 670486221 -
+Receive.Kind.update 670486221 -
+Receive.Msg 3931117990 2336332340435907636
+Receive.Msg.delete 1117452567 2101082730
+Receive.Msg.encrypted 1117452567 82072874
+Receive.Msg.group 2463647284 2477635328
+Receive.Msg.id 3539495594 560768595
+Receive.Msg.keyless 1117452567 605558263
+Receive.Msg.kind 1912677709 2773113805
+Receive.Msg.mk 3791695191 -
+Receive.Msg.reply 1117452567 3639806700
+Receive.Msg.sealed 1117452567 879818584
+Receive.Msg.src 3539495594 4102430238
+Receive.Msg.storyFlag 1117452567 171472840
+Receive.Once 189921155 1545518529
+Receive.Perms 3931117990 18149574177069914201
+Receive.Perms.accepted 1312870479 3783283699
+Receive.Perms.blocked 1142382323 1580905753
+Receive.Perms.blockedGroups 1142382323 123761695
+Receive.Perms.blockedNumbers 1142382323 3013160355
+Receive.Perms.group 336385090 3135981900
+Receive.Perms.groups 1253508346 530175884
+Receive.Perms.mk 3625001799 -
+Receive.Perms.shares 1142382323 469692004
+Receive.Perms.storiesOff 373932856 3900302966
+Receive.Reach 189921155 17611476609060754048
+Receive.Reach.init 2424510564 -
+Receive.Reach.step 3188462512 -
+Receive.S 3931117990 15564053587996415349
+Receive.S.deferred 176268334 564716107
+Receive.S.done 2996675815 1159202642
+Receive.S.fresh 2550065289 2220523516
+Receive.S.init 3561561362 2918219638
+Receive.S.mk 3086360428 -
+Receive.S.next 2123018067 1441249220
+Receive.S.perms 1786000500 123390544
+Receive.S.queue 157478619 2373274500
+Receive.S.waiting 1167186492 1134461611
+Receive.Verdict 3931117990 14529084579274294379
+Receive.Verdict.accept 3539081375 -
+Receive.Verdict.accepted 40000732 900105762
+Receive.Verdict.accepted._sparseCasesOn_1 3431246755 1112299410
+Receive.Verdict.accepted.match_1 2981256566 1191801807
+Receive.Verdict.casesOn 2977144453 613497927
+Receive.Verdict.ctorIdx 3895926546 1003861546
+Receive.Verdict.drop 3353664651 -
+Receive.Verdict.invalid 3353664651 -
+Receive.Verdict.rec 671121100 -
+Receive.Verdict.refresh 2613696275 -
+Receive.authorized 2844716510 304268386
+Receive.authorized.match_1 2541743813 3263845096
+Receive.authorized.match_3 1688932127 3012553731
+Receive.ids 176268334 3941885929
+Receive.instDecidableEqConv 2849987481 3619367262
+Receive.instDecidableEqConv.decEq 3347436063 2926853830
+Receive.instDecidableEqConv.decEq._proof_1 896368737 -
+Receive.instDecidableEqConv.decEq._proof_2 2725778621 -
+Receive.instDecidableEqConv.decEq._proof_3 1009087305 -
+Receive.instDecidableEqConv.decEq._proof_4 1573318688 -
+Receive.instDecidableEqConv.decEq._proof_5 67236321 -
+Receive.instDecidableEqConv.decEq._proof_6 1155893749 -
+Receive.instDecidableEqConv.decEq.match_1 1241936312 3794712080
+Receive.instDecidableEqKind 2411565040 4269305525
+Receive.instDecidableEqKind._proof_1 3736100650 -
+Receive.instDecidableEqKind._proof_2 2323121215 -
+Receive.instReprConv.repr.match_1 2541743813 3263845096
+Receive.instReprEv.repr.match_1 265923144 140636811
+Receive.intoGroup 76284474 2404222508
+Receive.intoGroup.match_1 1640826906 830263820
+Receive.isAccepted 1519448141 869871453
+Receive.isBlocked 2580853883 1832108264
+Receive.judge 2255883417 2903704782
+Receive.judge.match_1 1688932127 3012553731
+Receive.judge.match_3 2570464404 3811624822
+Receive.judged 2884489318 3045867988
+Receive.judged._sparseCasesOn_1 559204713 1901522803
+Receive.judged.match_1 2645957827 3687319064
+Receive.keeps 2847400516 371531422
+Receive.keeps._sparseCasesOn_1 2791318286 3987473815
+Receive.keeps._sparseCasesOn_2 2334663261 1385501301
+Receive.keeps.match_1 3552931186 2327962779
+Receive.mayPost 2626997407 1354414830
+Receive.postable 2038962291 1334733988
+Receive.refreshAttempts 421340980 4006447239
+Receive.run 3029361978 1239291825
+Receive.setGroup 3368378011 3954108224
+Receive.shut 2505753858 2784748876
+Receive.step 3709888446 2888753881
+Receive.step.match_1 2770269616 2609113979
+Receive.step.match_3 2019364372 1666865526
+Receive.step.match_5 160298753 2047026648
+judge_authorized : ∀ (p : Perms) (m : Msg) (r : Bool) (c : Conv) (b : Bool),
+  judge p m r = Verdict.accept c b → authorized p m c b = true
+judge_current : ∀ (p : Perms) (m : Msg) (r : Bool),
+  (judge p m r).accepted = true →
+    m.kind = Kind.message ∨ m.kind = Kind.update ∨ m.kind = Kind.story →
+      ∀ (g rev : Nat), m.group = some (g, rev) → (∃ st, p.group g = some st ∧ rev ≤ st.rev) ∨ r = true
+step_done : ∀ (s : S) (e : Ev),
+  (step s e).done = s.done ∨ ∃ d, (step s e).done = d :: s.done ∧ Ended s (step s e) d ∧ (step s e).next = s.next
+@ended_authorized : ∀ {s s' : S} {d : Done},
+  Ended s s' d → ∀ {c : Conv} {b : Bool}, d.verdict = Verdict.accept c b → authorized s.perms d.msg c b = true
+@ended_current : ∀ {s s' : S} {d : Done},
+  Ended s s' d →
+    d.verdict.accepted = true →
+      d.msg.kind = Kind.message ∨ d.msg.kind = Kind.update ∨ d.msg.kind = Kind.story →
+        ∀ (g rev : Nat),
+          d.msg.group = some (g, rev) →
+            (∃ st, s.perms.group g = some st ∧ rev ≤ st.rev) ∨
+              s.fresh = some d.msg.id ∨ ∃ e, e ∈ s.queue ∧ e.msg = d.msg ∧ refreshAttempts < e.attempts
+waiting_holds : ∀ (s : S) (id : Nat), s.waiting.isSome = true → step s (Ev.process id) = s
+@run_done : ∀ {P : Perms → Prop} (evs : List Ev) (s : S),
+  P s.perms →
+    Keeps P s evs →
+      ∃ new,
+        (run s evs).done = new ++ s.done ∧
+          ∀ (d : Done), d ∈ new → P d.perms ∧ d.verdict = judge d.perms d.msg d.refreshed
+blocked_stays_out : ∀ (a : Nat),
+  a ≠ 0 →
+    ∀ (s : S) (evs : List Ev),
+      isBlocked s.perms a = true →
+        Keeps (fun x => isBlocked x a = true) s evs →
+          ∃ new, (run s evs).done = new ++ s.done ∧ ∀ (d : Done), d ∈ new → d.msg.src = a → d.verdict.accepted = false
+shut_stays_out : ∀ (g a : Nat) (s : S) (evs : List Ev),
+  shut g a s.perms →
+    Keeps (shut g a) s evs →
+      ∃ new,
+        (run s evs).done = new ++ s.done ∧
+          ∀ (d : Done),
+            d ∈ new →
+              d.msg.src = a →
+                d.msg.kind = Kind.message ∨ d.msg.kind = Kind.update ∨ d.msg.kind = Kind.story →
+                  ∀ (b : Bool), d.verdict ≠ Verdict.accept (Conv.group g) b
+@reach_once : ∀ {s : S}, Reach s → Once s
+@ended_not_again : ∀ {s : S},
+  Reach s → ∀ (d d' : Done), d ∈ s.done → ∀ (e : Ev), (step s e).done = d' :: s.done → d'.msg.id ≠ d.msg.id
+Receive.judge_authorized depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.judge_current depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.step_done depends on axioms: [Quot.sound, propext]
+Receive.ended_authorized depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.ended_current depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.waiting_holds depends on axioms: [Quot.sound, propext]
+Receive.run_done depends on axioms: [Quot.sound, propext]
+Receive.blocked_stays_out depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.shut_stays_out depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.reach_once depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.ended_not_again depends on axioms: [Classical.choice, Quot.sound, propext]

@@ -326,7 +326,7 @@ extension CallingService {
         let ourAci = account.aci
         for device in peekInfo.devices {
             guard let id = device.userId, let aci = Self.uuidString(id), aci != ourAci, !adhocProfileKeysSent.contains(aci) else { continue }
-            let blocked = (try? await database.pool.read { db in try BlockedList.serviceIds.blockedAt(db, aci).blocked }) ?? false
+            let blocked = (try? await database.pool.read { db in try BlockedList.contains(db, contact: aci) }) ?? false
             if blocked { continue }
             adhocProfileKeysSent.insert(aci)
             sendProfileKey(to: aci)

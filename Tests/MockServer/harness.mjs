@@ -43,6 +43,17 @@ Router.prototype.post = function (path, handler) {
 };
 const cdn3Path = mkdtempSync(join(tmpdir(), 'signalsafe-cdn3-'));
 process.on('exit', () => { try { rmSync(cdn3Path, { recursive: true, force: true }); } catch {} });
+// A client may cut a response off (Serein does, when a download is larger than its pointer allows).
+// The mock's file handler then either sends a 500 after the headers, and that error gets out, or
+// never closes its file, which Node reports when it collects it. Both would end this process.
+// Any other error still does.
+process.on('uncaughtException', (e) => {
+  const cutOff = e?.code === 'ERR_HTTP2_HEADERS_SENT'
+    || (e?.code === 'ERR_INVALID_STATE' && /^A FileHandle object was closed during garbage collection/.test(e.message));
+  if (cutOff) return log('harness: a client cut a response off');
+  log(e?.stack ?? String(e));
+  process.exit(1);
+});
 const server = new Server({ cdn3Path });
 await server.listen(0);
 // Signal's server answers a chat connection with a wrong password (or of an unlinked device)

@@ -50,6 +50,7 @@ be removed here (delete for me, expiry).
 | `resolvedCorrect_holds` | In every reachable state, every modifier that reached a target named it (author, and its timestamp or an edit's), and was applied exactly if the decision accepted it. |
 | `pendingUnresolvable_holds` | **Modifiers arriving before their target**: nothing waits whose target is there. When a message or a revision arrives, everything that named it has been applied or refused, also through chains of edits naming edits. |
 | `newestShown_holds` | **Older edits cannot overwrite newer revisions**: a message shows the newest of the valid edits that reached it, else its original, whatever order they arrived in. |
+| `changed_authorized` | **A permission change counts from the next event on, also for what waited**: if a step changes a stored message, a modifier naming it was accepted on the permissions at that step, whenever it was sent or first received. The theorems over runs all hold while membership, administrators, attribute access and blocks change between events. |
 | `stepOk_holds` | **No resurrection; only the target changes**: in every step, a stored message keeps its author, timestamp and conversation, and its revision never goes back. Once deleted for everyone, it never changes again: a duplicate is dropped, and edits and everything else are refused. It changes only through an accepted modifier that named it, or it is removed here. |
 | `evict_heaviest`, `evict_spares_lighter`, `kept_sub` | **The waiting list is fair**: an eviction takes the oldest entry of the sender with the most waiting, never an entry of a sender with fewer waiting than another. The list only loses entries, and gains the new one. |
 
@@ -105,7 +106,8 @@ Upstream (Signal-Desktop) is the reference. The changes marked *stricter* go bey
   compared with `accepts`.
 - **`randomRuns`**: 300 runs of 30 events in fresh worlds. Messages arrive (and arrive again)
   and are removed. Modifiers of every kind name a message, one of its edits or nothing; they
-  arrive before or after their targets, held back and released late, or replayed. The stored
+  arrive before or after their targets, held back and released late, or replayed. Members,
+  administrators, attribute access and blocks change in between. The stored
   messages are compared with the model: deleted, the revision shown, the edits, pinned, poll,
   terminated. So is the waiting list. Each message must show exactly the body of the revision it
   reports.
@@ -119,17 +121,19 @@ Mutants (step 6), each of which must fail step 5:
 - sent-to and block checks: reactions or votes on our message from someone it was not sent to;
   votes in a blocked conversation;
 - pins: unpins validated as before; the old attribute rule; a non-member pinning;
-- the waiting list: oldest-first eviction; old entries not dropped; duplicates stored again.
+- the waiting list: oldest-first eviction; old entries not dropped; duplicates stored again;
+- changing permissions: blocks read once; membership not asked when a modifier is applied.
 
-All 20 are killed.
+All 22 are killed.
 
 ## 5. Assumptions and limitations
 
 - The runs call production's functions (`MessageModifiers.apply`, `applyPending`,
-  `MessageStore.find`, `DeleteForMe.deleteMessage`) as the receiver does. The receiver's own glue
-  (building modifiers from a DataMessage, the edit envelope) is not run by the rig.
-- Group membership, administrators and blocks are fixed during a run. A modifier is judged when
-  applied, so a waiting one meets the state at its target's arrival (as upstream).
+  `MessageStore.find`, `DeleteForMe.deleteMessage`) as the receiver does. What comes before them
+  (is the sender blocked, may they post in the group) is the [Receive](../Receive/README.md)
+  slice. Building the modifiers from a DataMessage is in neither.
+- A modifier is judged when applied, so a waiting one meets the permissions at its target's
+  arrival, not those at its own (as upstream).
 - Reactions' and votes' contents (emoji, option indexes, vote counts), the pin limit and pin
   durations are not modelled (the rig sets the pin limit high). Neither are view-once opens (our
   own devices).

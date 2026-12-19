@@ -319,6 +319,21 @@ enum BlockedList: String {
         return (true, e.blockedAt)
     }
 
+    /// Whether we blocked this contact (upstream `isBlocked`): by service id, or by the number
+    /// its conversation has. Phones block by both; an old or imported block may be by number only.
+    static func contains(_ db: Database, contact serviceId: String) throws -> Bool {
+        if try serviceIds.blockedAt(db, serviceId).blocked { return true }
+        let number = try String.fetchOne(db, sql: "SELECT e164 FROM conversations WHERE serviceId = ?", arguments: [serviceId])
+        return try number.map { try numbers.blockedAt(db, $0).blocked } ?? false
+    }
+
+    /// The same for a conversation: its contact, or its group.
+    static func contains(_ db: Database, conversationId: String) throws -> Bool {
+        guard let row = try Row.fetchOne(db, sql: "SELECT serviceId, groupId FROM conversations WHERE id = ?", arguments: [conversationId]) else { return false }
+        if let g: String = row["groupId"] { return try groups.blockedAt(db, g).blocked }
+        return try (row["serviceId"] as String?).map { try contains(db, contact: $0) } ?? false
+    }
+
     func save(_ db: Database, _ entries: [(id: String, blockedAt: Int64?)]) throws {
         let value: [[String: Any]] = entries.map { e in
             var d: [String: Any] = [field: e.id]

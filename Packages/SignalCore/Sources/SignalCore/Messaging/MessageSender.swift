@@ -140,9 +140,7 @@ public final class MessageSender: Sendable {
     /// Whether we blocked this contact, by service id or by number; a reserved id is never sent to.
     static func isBlocked(_ db: Database, serviceId: String) throws -> Bool {
         if StorageLocal.isReserved(serviceId) { return true }
-        if try BlockedList.serviceIds.blockedAt(db, serviceId).blocked { return true }
-        let number = try String.fetchOne(db, sql: "SELECT e164 FROM conversations WHERE serviceId = ?", arguments: [serviceId])
-        return try number.map { try BlockedList.numbers.blockedAt(db, $0).blocked } ?? false
+        return try BlockedList.contains(db, contact: serviceId)
     }
 
     struct SenderKeyAuthorization: Sendable {

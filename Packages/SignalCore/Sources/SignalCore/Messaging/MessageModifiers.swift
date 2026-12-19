@@ -151,11 +151,7 @@ enum MessageModifiers {
     }
 
     static func isBlocked(_ db: Database, conversationId: String, sender: String) throws -> Bool {
-        if try BlockedList.serviceIds.blockedAt(db, sender).blocked { return true }
-        guard let row = try Row.fetchOne(db, sql: "SELECT type, serviceId, groupId FROM conversations WHERE id = ?", arguments: [conversationId]) else { return false }
-        if let g: String = row["groupId"] { return try BlockedList.groups.blockedAt(db, g).blocked }
-        if let s: String = row["serviceId"] { return try BlockedList.serviceIds.blockedAt(db, s).blocked }
-        return false
+        try BlockedList.contains(db, contact: sender) || BlockedList.contains(db, conversationId: conversationId)
     }
 
     /// Someone else's modifier is sent in its target's conversation; ours (another of our

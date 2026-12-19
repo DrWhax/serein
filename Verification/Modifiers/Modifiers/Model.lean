@@ -18,8 +18,9 @@ reaction, a poll vote or termination, a pin or unpin (`MessageModifiers`):
 Accounts and conversations are numbers: account `a`'s 1:1 conversation is `a`, groups are listed
 in the `World`, our note-to-self conversation is `us`. Times are in hours.
 
-`resolved` (ghost) records every modifier that found its target, with the target as it was and
-whether it was accepted.
+Permissions (the `World`) may change between any two events: a step takes the permissions at that
+moment. `resolved` (ghost) records every modifier that found its target, with the target as it
+was, whether it was accepted, and the permissions that was decided on.
 -/
 
 namespace Modifiers
@@ -213,8 +214,9 @@ structure S where
   pending : List Entry
   next : Nat
   now : Nat
-  /-- Ghost: every modifier that found its target: the target as it was, and the decision. -/
-  resolved : List (Mod × Row × Bool)
+  /-- Ghost: every modifier that found its target: the target as it was, the decision, and the
+  permissions it was made on. -/
+  resolved : List (Mod × Row × Bool × World)
   /-- Ghost: a nested application ran out of fuel (never, if the fuel suffices). -/
   exhausted : Bool
   deriving Repr
@@ -241,7 +243,7 @@ def applyMod (w : World) : Nat → S → Mod → Bool → S
     | none => if keep then { s with pending := kept s.pending ⟨m, s.now⟩ pendingLimit s.now } else s
     | some r =>
       let ok := accepts w r m
-      let s1 := { s with resolved := (m, r, ok) :: s.resolved }
+      let s1 := { s with resolved := (m, r, ok, w) :: s.resolved }
       if ok then
         let s2 := { s1 with rows := update s1.rows r.gen (effect · m) }
         if m.kind == .edit then
@@ -277,11 +279,20 @@ def step (w : World) (s : S) : Ev → S
   | .forget a t => { s with rows := s.rows.filter fun x => !(x.author == a && x.sentAt == t) }
   | .tick n => { s with now := s.now + n }
 
-def run (w : World) (s : S) (evs : List Ev) : S := evs.foldl (step w) s
+/-- What happens in a run: events, and changes of permission between them (membership,
+administrators, attribute access, blocks). -/
+inductive Act | ev (e : Ev) | world (w : World)
+  deriving Repr
 
-inductive Reach (w : World) : S → Prop
-  | init : Reach w S.init
-  | step {s} (e : Ev) : Reach w s → Reach w (step w s e)
+def run (w : World) (s : S) (acts : List Act) : S :=
+  (acts.foldl (fun (w, s) a => match a with
+    | .ev e => (w, step w s e)
+    | .world w' => (w', s)) (w, s)).2
+
+/-- The states reached under permissions that may change before every event. -/
+inductive Reach : S → Prop
+  | init : Reach S.init
+  | step {s} (w : World) (e : Ev) : Reach s → Reach (step w s e)
 
 /-- Rows by their ghost identity. -/
 def S.get (s : S) (g : Nat) : Option Row := s.rows.find? (·.gen == g)

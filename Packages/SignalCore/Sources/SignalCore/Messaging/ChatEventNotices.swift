@@ -86,12 +86,10 @@ enum ChatEventNotices {
         var blocked: Bool
 
         static func of(_ db: Database, conversationId: String) throws -> RequestState {
-            let row = try Row.fetchOne(db, sql: "SELECT serviceId, groupId, json FROM conversations WHERE id = ?", arguments: [conversationId])
+            let row = try Row.fetchOne(db, sql: "SELECT json FROM conversations WHERE id = ?", arguments: [conversationId])
             let json = try MessageStore.jsonObject(row?["json"] ?? "{}")
-            var blocked = false
-            if let groupId: String = row?["groupId"] { blocked = try BlockedList.groups.blockedAt(db, groupId).blocked }
-            if let serviceId: String = row?["serviceId"] { blocked = try blocked || BlockedList.serviceIds.blockedAt(db, serviceId).blocked }
-            return RequestState(response: (json["messageRequestResponseType"] as? NSNumber)?.intValue, blocked: blocked)
+            return RequestState(response: (json["messageRequestResponseType"] as? NSNumber)?.intValue,
+                                blocked: try BlockedList.contains(db, conversationId: conversationId))
         }
     }
 

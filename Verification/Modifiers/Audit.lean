@@ -26,6 +26,8 @@ open Modifiers
 #print kept
 #print applyMod
 #print step
+#print Act
+#print run
 #print fresh
 #print Reach
 #print S.get
@@ -73,7 +75,7 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure accepts_conversation accepts_edit_conversation accepts_author accepts_admin accepts_member accepts_sent deleted_accepts_nothing edit_newer edit_refuses evict_heaviest evict_spares_lighter kept_sub resolvedCorrect_holds pendingUnresolvable_holds newestShown_holds stepOk_holds
+#audit_closure accepts_conversation accepts_edit_conversation accepts_author accepts_admin accepts_member accepts_sent deleted_accepts_nothing edit_newer edit_refuses evict_heaviest evict_spares_lighter kept_sub resolvedCorrect_holds pendingUnresolvable_holds newestShown_holds stepOk_holds changed_authorized
 
 #check @accepts_conversation
 #check @accepts_edit_conversation
@@ -91,6 +93,7 @@ elab "#audit_closure " roots:ident* : command => do
 #check @pendingUnresolvable_holds
 #check @newestShown_holds
 #check @stepOk_holds
+#check @changed_authorized
 
 open Lean Elab Command in
 /-- `collectAxioms` for each theorem, on one line each. -/
@@ -101,4 +104,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms accepts_conversation accepts_edit_conversation accepts_author accepts_admin accepts_member accepts_sent deleted_accepts_nothing edit_newer edit_refuses evict_heaviest evict_spares_lighter kept_sub resolvedCorrect_holds pendingUnresolvable_holds newestShown_holds stepOk_holds
+#audit_axioms accepts_conversation accepts_edit_conversation accepts_author accepts_admin accepts_member accepts_sent deleted_accepts_nothing edit_newer edit_refuses evict_heaviest evict_spares_lighter kept_sub resolvedCorrect_holds pendingUnresolvable_holds newestShown_holds stepOk_holds changed_authorized

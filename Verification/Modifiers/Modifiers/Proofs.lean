@@ -265,13 +265,13 @@ theorem lookup_none (rows : List Row) (m : Mod) (h : lookup rows m = none) : ∀
 
 /-! ## 3. The receiver -/
 
-structure Inv (w : World) (s : S) : Prop where
+structure Inv (s : S) : Prop where
   genLt : ∀ r ∈ s.rows, r.gen < s.next
   nodup : (s.rows.map (·.gen)).Nodup
   resLt : ∀ x ∈ s.resolved, x.2.1.gen < s.next
-  res : ResolvedCorrect w s
+  res : ResolvedCorrect s
   pend : PendingUnresolvable s
-  newest : NewestShown w s
+  newest : NewestShown s
   clean : ∀ r ∈ s.rows, r.deleted = true → r.poll = false
 
 def Evolves (r r' : Row) : Prop :=
@@ -279,18 +279,19 @@ def Evolves (r r' : Row) : Prop :=
 
 /-- Within a step: no stored message disappears, each evolves, and one changes only through an
 accepted modifier that named it. -/
-def R (s s' : S) : Prop :=
-  ∃ new, s'.resolved = new ++ s.resolved ∧
-    ∀ g r, s.get g = some r → ∃ r', s'.get g = some r' ∧ Evolves r r' ∧ (r' ≠ r → ∃ x ∈ new, x.2.1.gen = g ∧ x.2.2 = true)
+def R (w : World) (s s' : S) : Prop :=
+  ∃ new, s'.resolved = new ++ s.resolved ∧ (∀ x ∈ new, x.2.2.2 = w) ∧
+    ∀ g r, s.get g = some r → ∃ r', s'.get g = some r' ∧ Evolves r r' ∧ (r' ≠ r → ∃ x ∈ new, x.2.1.gen = g ∧ x.2.2.1 = true)
 
 theorem Evolves.refl (r : Row) : Evolves r r := ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => rfl⟩
 
-theorem R.refl (s : S) : R s s := ⟨[], by simp, fun _ r h => ⟨r, h, Evolves.refl r, fun h => absurd rfl h⟩⟩
+theorem R.refl (w : World) (s : S) : R w s s := ⟨[], by simp, by simp, fun _ r h => ⟨r, h, Evolves.refl r, fun h => absurd rfl h⟩⟩
 
-theorem R.trans {s1 s2 s3 : S} (h1 : R s1 s2) (h2 : R s2 s3) : R s1 s3 := by
-  obtain ⟨new1, e1, f1⟩ := h1
-  obtain ⟨new2, e2, f2⟩ := h2
-  refine ⟨new2 ++ new1, by rw [e2, e1, List.append_assoc], ?_⟩
+theorem R.trans {w : World} {s1 s2 s3 : S} (h1 : R w s1 s2) (h2 : R w s2 s3) : R w s1 s3 := by
+  obtain ⟨new1, e1, w1, f1⟩ := h1
+  obtain ⟨new2, e2, w2, f2⟩ := h2
+  refine ⟨new2 ++ new1, by rw [e2, e1, List.append_assoc],
+    fun x hx => (List.mem_append.mp hx).elim (w2 x) (w1 x), ?_⟩
   intro g r hr
   obtain ⟨r1, hr1, ev1, c1⟩ := f1 g r hr
   obtain ⟨r2, hr2, ev2, c2⟩ := f2 g r1 hr1
@@ -309,8 +310,9 @@ theorem R.trans {s1 s2 s3 : S} (h1 : R s1 s2) (h2 : R s2 s3) : R s1 s3 := by
     · obtain ⟨x, hx, hg⟩ := c1 h
       exact ⟨x, List.mem_append_right _ hx, hg⟩
 
-theorem R_same {s s' : S} (hr : s'.rows = s.rows) (new : List (Mod × Row × Bool)) (hres : s'.resolved = new ++ s.resolved) : R s s' :=
-  ⟨new, hres, fun g r h => ⟨r, by unfold S.get at *; rw [hr]; exact h, Evolves.refl r, fun h => absurd rfl h⟩⟩
+theorem R_same {w : World} {s s' : S} (hr : s'.rows = s.rows) (new : List (Mod × Row × Bool × World)) (hres : s'.resolved = new ++ s.resolved)
+    (hw : ∀ x ∈ new, x.2.2.2 = w) : R w s s' :=
+  ⟨new, hres, hw, fun g r h => ⟨r, by unfold S.get at *; rw [hr]; exact h, Evolves.refl r, fun h => absurd rfl h⟩⟩
 
 theorem same_gen : ∀ {rows : List Row}, (rows.map (·.gen)).Nodup → ∀ {r r' : Row}, r ∈ rows → r' ∈ rows →
     r.gen = r'.gen → r = r'
@@ -377,10 +379,10 @@ theorem resolves_effect (r : Row) (m e : Mod) (h : resolves (effect r m) e = tru
 
 /-! ### One modifier -/
 
-theorem keep_case (w : World) (s s' : S) (m : Mod) (h : Inv w s) (hno : ∀ r ∈ s.rows, resolves r m = false)
+theorem keep_case (w : World) (s s' : S) (m : Mod) (h : Inv s) (hno : ∀ r ∈ s.rows, resolves r m = false)
     (hrows : s'.rows = s.rows) (hnext : s'.next = s.next) (hres : s'.resolved = s.resolved)
-    (hp : ∀ e ∈ s'.pending, e ∈ s.pending ∨ e.mod = m) : Inv w s' ∧ R s s' := by
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, R_same hrows [] (by simp [hres])⟩
+    (hp : ∀ e ∈ s'.pending, e ∈ s.pending ∨ e.mod = m) : Inv s' ∧ R w s s' := by
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, R_same hrows [] (by simp [hres]) (by simp)⟩
   · rw [hrows, hnext]; exact h.genLt
   · rw [hrows]; exact h.nodup
   · rw [hres, hnext]; exact h.resLt
@@ -396,10 +398,10 @@ theorem keep_case (w : World) (s s' : S) (m : Mod) (h : Inv w s) (hno : ∀ r �
     exact h.newest r hr
   · rw [hrows]; exact h.clean
 
-theorem refused_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv w s) (hr : r ∈ s.rows) (hrs : resolves r m = true)
+theorem refused_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv s) (hr : r ∈ s.rows) (hrs : resolves r m = true)
     (hok : accepts w r m = false) (hrows : s'.rows = s.rows) (hnext : s'.next = s.next)
-    (hres : s'.resolved = (m, r, false) :: s.resolved) (hp : s'.pending = s.pending) : Inv w s' ∧ R s s' := by
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, R_same hrows [(m, r, false)] (by simp [hres])⟩
+    (hres : s'.resolved = (m, r, false, w) :: s.resolved) (hp : s'.pending = s.pending) : Inv s' ∧ R w s s' := by
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, R_same hrows [(m, r, false, w)] (by simp [hres]) (by simp)⟩
   · rw [hrows, hnext]; exact h.genLt
   · rw [hrows]; exact h.nodup
   · intro x hx
@@ -434,10 +436,10 @@ theorem refused_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv w s) (h
       · rw [hres]; exact .inr ⟨x, List.mem_cons_of_mem _ hx, hx'⟩
   · rw [hrows]; exact h.clean
 
-theorem accepted_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv w s) (hr : r ∈ s.rows) (hrs : resolves r m = true)
+theorem accepted_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv s) (hr : r ∈ s.rows) (hrs : resolves r m = true)
     (hok : accepts w r m = true) (hrows : s'.rows = update s.rows r.gen (effect · m)) (hnext : s'.next = s.next)
-    (hres : s'.resolved = (m, r, true) :: s.resolved) (hp : ∀ e ∈ s'.pending, e ∈ s.pending)
-    (hpe : ∀ e ∈ s'.pending, m.kind = .edit → targets (m.sender, m.ts) e = false) : Inv w s' ∧ R s s' := by
+    (hres : s'.resolved = (m, r, true, w) :: s.resolved) (hp : ∀ e ∈ s'.pending, e ∈ s.pending)
+    (hpe : ∀ e ∈ s'.pending, m.kind = .edit → targets (m.sender, m.ts) e = false) : Inv s' ∧ R w s s' := by
   have hgen : ∀ x, (effect x m).gen = x.gen := fun x => effect_gen x m
   have hnd : r.deleted = false := by
     cases hd : r.deleted
@@ -501,7 +503,7 @@ theorem accepted_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv w s) (
       by_cases hk : m.kind = .edit
       · rw [effect_edit r m hk]
         have hlt := edit_newer w r m hk hok
-        refine ⟨fun _ x hx hg hk' hv => ?_, .inr ⟨(m, r, true), by rw [hres]; exact List.mem_cons_self .., rfl, hk, rfl, rfl⟩⟩
+        refine ⟨fun _ x hx hg hk' hv => ?_, .inr ⟨(m, r, true, w), by rw [hres]; exact List.mem_cons_self .., rfl, hk, rfl, rfl⟩⟩
         rw [hres] at hx
         rcases List.mem_cons.mp hx with rfl | hx
         · exact Nat.le_refl _
@@ -521,7 +523,7 @@ theorem accepted_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv w s) (
     rcases hrow r' hr' with ⟨hr0, _⟩ | rfl
     · exact h.clean r' hr0 hd
     · exact effect_poll r m hd (h.clean r hr) hnd
-  · refine ⟨[(m, r, true)], by simp [hres], fun g r0 hg => ?_⟩
+  · refine ⟨[(m, r, true, w)], by simp [hres], by simp, fun g r0 hg => ?_⟩
     have ⟨hr0, hg0⟩ := mem_of_get hg
     by_cases hgr : g = r.gen
     · have := same_gen h.nodup hr0 hr (hg0.trans hgr)
@@ -537,7 +539,7 @@ theorem accepted_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv w s) (
         · rw [effect_edit r0 m hk]; exact Nat.le_of_lt (edit_newer w r0 m hk hok)
         · rw [effect_rev r0 m hk]; exact Nat.le_refl _
       · intro hd; rw [hnd] at hd; exact absurd hd (by decide)
-      · intro _; exact ⟨(m, r0, true), List.mem_singleton_self _, hgr.symm, rfl⟩
+      · intro _; exact ⟨(m, r0, true, w), List.mem_singleton_self _, hgr.symm, rfl⟩
     · refine ⟨r0, ?_, Evolves.refl r0, fun h => absurd rfl h⟩
       unfold S.get
       rw [hrows, find_update_ne _ hgen _ _ hgr]
@@ -545,21 +547,21 @@ theorem accepted_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv w s) (
 
 
 theorem fold_inv (w : World) (n : Nat)
-    (ih : ∀ s m keep, Inv w s → Inv w (applyMod w n s m keep) ∧ R s (applyMod w n s m keep)) :
-    ∀ (l : List Entry) (s : S), Inv w s →
-      Inv w (l.foldl (fun s e => applyMod w n s e.mod false) s) ∧ R s (l.foldl (fun s e => applyMod w n s e.mod false) s)
-  | [], s, h => ⟨h, R.refl s⟩
+    (ih : ∀ s m keep, Inv s → Inv (applyMod w n s m keep) ∧ R w s (applyMod w n s m keep)) :
+    ∀ (l : List Entry) (s : S), Inv s →
+      Inv (l.foldl (fun s e => applyMod w n s e.mod false) s) ∧ R w s (l.foldl (fun s e => applyMod w n s e.mod false) s)
+  | [], s, h => ⟨h, R.refl w s⟩
   | e :: es, s, h => by
     simp only [List.foldl_cons]
     have ⟨h1, r1⟩ := ih s e.mod false h
     have ⟨h2, r2⟩ := fold_inv w n ih es _ h1
     exact ⟨h2, r1.trans r2⟩
 
-theorem applyMod_inv (w : World) : ∀ (n : Nat) (s : S) (m : Mod) (keep : Bool), Inv w s →
-    Inv w (applyMod w n s m keep) ∧ R s (applyMod w n s m keep)
+theorem applyMod_inv (w : World) : ∀ (n : Nat) (s : S) (m : Mod) (keep : Bool), Inv s →
+    Inv (applyMod w n s m keep) ∧ R w s (applyMod w n s m keep)
   | 0, s, m, keep, h => by
     simp only [applyMod]
-    exact ⟨⟨h.genLt, h.nodup, h.resLt, h.res, h.pend, h.newest, h.clean⟩, R_same rfl [] (by simp)⟩
+    exact ⟨⟨h.genLt, h.nodup, h.resLt, h.res, h.pend, h.newest, h.clean⟩, R_same rfl [] (by simp) (by simp)⟩
   | n + 1, s, m, keep, h => by
     cases hl : lookup s.rows m with
     | none =>
@@ -576,19 +578,19 @@ theorem applyMod_inv (w : World) : ∀ (n : Nat) (s : S) (m : Mod) (keep : Bool)
       | false =>
         have e : applyMod w (n + 1) s m false = s := by simp [applyMod, hl]
         rw [e]
-        exact ⟨h, R.refl s⟩
+        exact ⟨h, R.refl w s⟩
     | some r =>
       have ⟨hr, hrs⟩ := lookup_some s.rows m r hl
       cases hok : accepts w r m with
       | false =>
-        have e : applyMod w (n + 1) s m keep = { s with resolved := (m, r, false) :: s.resolved } := by
+        have e : applyMod w (n + 1) s m keep = { s with resolved := (m, r, false, w) :: s.resolved } := by
           simp [applyMod, hl, hok]
         rw [e]
         exact refused_case w s _ m r h hr hrs hok rfl rfl rfl rfl
       | true =>
         by_cases hk : m.kind = .edit
         · let k := (m.sender, m.ts)
-          let s3 : S := { s with resolved := (m, r, true) :: s.resolved, rows := update s.rows r.gen (effect · m),
+          let s3 : S := { s with resolved := (m, r, true, w) :: s.resolved, rows := update s.rows r.gen (effect · m),
                                  pending := s.pending.filter (!targets k ·) }
           have e : applyMod w (n + 1) s m keep =
               (sortTs (s.pending.filter (targets k))).foldl (fun s e => applyMod w n s e.mod false) s3 := by
@@ -600,15 +602,15 @@ theorem applyMod_inv (w : World) : ∀ (n : Nat) (s : S) (m : Mod) (keep : Bool)
           have ⟨h4, r4⟩ := fold_inv w n (applyMod_inv w n) (sortTs (s.pending.filter (targets k))) s3 h3
           exact ⟨h4, r3.trans r4⟩
         · have e : applyMod w (n + 1) s m keep =
-              { s with resolved := (m, r, true) :: s.resolved, rows := update s.rows r.gen (effect · m) } := by
+              { s with resolved := (m, r, true, w) :: s.resolved, rows := update s.rows r.gen (effect · m) } := by
             simp [applyMod, hl, hok, hk]
           rw [e]
           exact accepted_case w s _ m r h hr hrs hok rfl rfl rfl (fun e he => he) (fun _ _ hk' => absurd hk' hk)
 
 /-! ### Events -/
 
-theorem recv_inv (w : World) (s : S) (r0 : Row) (h : Inv w s) (hnew : (s.rows.any fun x => x.author == r0.author && x.sentAt == r0.sentAt) = false) :
-    Inv w (step w s (.recv r0)) ∧ R s (step w s (.recv r0)) := by
+theorem recv_inv (w : World) (s : S) (r0 : Row) (h : Inv s) (hnew : (s.rows.any fun x => x.author == r0.author && x.sentAt == r0.sentAt) = false) :
+    Inv (step w s (.recv r0)) ∧ R w s (step w s (.recv r0)) := by
   let fr := fresh s r0
   let k := (fr.author, fr.sentAt)
   let s1 : S := { s with rows := s.rows ++ [fr], next := s.next + 1 }
@@ -618,7 +620,7 @@ theorem recv_inv (w : World) (s : S) (r0 : Row) (h : Inv w s) (hnew : (s.rows.an
     simp [step, hnew, s3, s1, k, fr]
   rw [e]
   have hfr : fr.gen = s.next := rfl
-  have h3 : Inv w s3 := by
+  have h3 : Inv s3 := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro r hr
       simp only [s3, s1, List.mem_append, List.mem_singleton] at hr ⊢
@@ -664,22 +666,22 @@ theorem recv_inv (w : World) (s : S) (r0 : Row) (h : Inv w s) (hnew : (s.rows.an
       rcases hr with hr | rfl
       · exact h.clean r hr hd
       · simp [fr, fresh] at hd
-  have r3 : R s s3 := by
-    refine ⟨[], by simp [s3, s1], fun g r hg => ⟨r, ?_, Evolves.refl r, fun h => absurd rfl h⟩⟩
+  have r3 : R w s s3 := by
+    refine ⟨[], by simp [s3, s1], by simp, fun g r hg => ⟨r, ?_, Evolves.refl r, fun h => absurd rfl h⟩⟩
     unfold S.get at hg ⊢
     simp only [s3, s1, List.find?_append, hg]
     rfl
   have ⟨h4, r4⟩ := fold_inv w (s1.pending.length + 1) (applyMod_inv w _) (sortTs (s1.pending.filter (targets k))) s3 h3
   exact ⟨h4, r3.trans r4⟩
 
-theorem forget_inv (w : World) (s : S) (a t : Nat) (h : Inv w s) : Inv w (step w s (.forget a t)) := by
+theorem forget_inv (w : World) (s : S) (a t : Nat) (h : Inv s) : Inv (step w s (.forget a t)) := by
   simp only [step]
   have hsub : ∀ r ∈ s.rows.filter (fun x => !(x.author == a && x.sentAt == t)), r ∈ s.rows := fun r hr => (List.mem_filter.mp hr).1
   refine ⟨fun r hr => h.genLt r (hsub r hr), ?_, h.resLt, h.res, fun e he r hr => h.pend e he r (hsub r hr),
     fun r hr => h.newest r (hsub r hr), fun r hr => h.clean r (hsub r hr)⟩
   exact h.nodup.sublist (List.filter_sublist.map _)
 
-theorem step_inv (w : World) (s : S) (e : Ev) (h : Inv w s) : Inv w (step w s e) := by
+theorem step_inv (w : World) (s : S) (e : Ev) (h : Inv s) : Inv (step w s e) := by
   cases e with
   | recv r0 =>
     by_cases hd : (s.rows.any fun x => x.author == r0.author && x.sentAt == r0.sentAt) = true
@@ -689,18 +691,18 @@ theorem step_inv (w : World) (s : S) (e : Ev) (h : Inv w s) : Inv w (step w s e)
   | forget a t => exact forget_inv w s a t h
   | tick n => simp only [step]; exact ⟨h.genLt, h.nodup, h.resLt, h.res, h.pend, h.newest, h.clean⟩
 
-theorem init_inv (w : World) : Inv w S.init :=
+theorem init_inv : Inv S.init :=
   ⟨by simp [S.init], by simp [S.init], by simp [S.init], by simp [ResolvedCorrect, S.init], by simp [PendingUnresolvable, S.init],
    by simp [NewestShown, S.init], by simp [S.init]⟩
 
-theorem reach_inv (w : World) {s : S} (h : Reach w s) : Inv w s := by
+theorem reach_inv {s : S} (h : Reach s) : Inv s := by
   induction h with
-  | init => exact init_inv w
-  | step e _ ih => exact step_inv w _ e ih
+  | init => exact init_inv
+  | step w e _ ih => exact step_inv w _ e ih
 
-theorem R.stepOk {s s' : S} (h : R s s') : StepOk s s' := by
-  obtain ⟨new, he, f⟩ := h
-  refine ⟨new, he, fun g r hg => .inr ?_⟩
+theorem R.stepOk {w : World} {s s' : S} (h : R w s s') : StepOk w s s' := by
+  obtain ⟨new, he, hw, f⟩ := h
+  refine ⟨new, he, hw, fun g r hg => .inr ?_⟩
   obtain ⟨r', hr', ⟨_, ha, hs, hc, hrev, hd⟩, hch⟩ := f g r hg
   exact ⟨r', hr', ha, hs, hc, hrev, hd, hch⟩
 
@@ -708,29 +710,29 @@ theorem R.stepOk {s s' : S} (h : R s s') : StepOk s s' := by
 
 /-- **A modifier acts only on the message it names, by the decision on that message** — in
 every reachable state, for everything that has reached its target. -/
-theorem resolvedCorrect_holds (w : World) {s : S} (h : Reach w s) : ResolvedCorrect w s := (reach_inv w h).res
+theorem resolvedCorrect_holds {s : S} (h : Reach s) : ResolvedCorrect s := (reach_inv h).res
 
 /-- **Modifiers arriving before their target**: nothing waits whose target is there. -/
-theorem pendingUnresolvable_holds (w : World) {s : S} (h : Reach w s) : PendingUnresolvable s := (reach_inv w h).pend
+theorem pendingUnresolvable_holds {s : S} (h : Reach s) : PendingUnresolvable s := (reach_inv h).pend
 
 /-- **Older edits do not overwrite newer revisions**: a message shows the newest valid edit that
 reached it, else its original. -/
-theorem newestShown_holds (w : World) {s : S} (h : Reach w s) : NewestShown w s := (reach_inv w h).newest
+theorem newestShown_holds {s : S} (h : Reach s) : NewestShown s := (reach_inv h).newest
 
 /-- **No resurrection, only the target changes**: in every step a stored message keeps its
 identity, its revision never goes back, once deleted for everyone it never changes again, and it
 changes only through an accepted modifier that named it — or it is removed here. -/
-theorem stepOk_holds (w : World) {s : S} (hs : Reach w s) (e : Ev) : StepOk s (step w s e) := by
-  have h := reach_inv w hs
+theorem stepOk_holds (w : World) {s : S} (hs : Reach s) (e : Ev) : StepOk w s (step w s e) := by
+  have h := reach_inv hs
   cases e with
   | recv r0 =>
     by_cases hd : (s.rows.any fun x => x.author == r0.author && x.sentAt == r0.sentAt) = true
-    · simp only [step, hd, ite_true]; exact (R.refl s).stepOk
+    · simp only [step, hd, ite_true]; exact (R.refl w s).stepOk
     · exact (recv_inv w s r0 h (by simpa using hd)).2.stepOk
   | mod m => exact (applyMod_inv w _ s m _ h).2.stepOk
-  | tick n => exact (R_same (s' := step w s (.tick n)) rfl [] (by simp [step])).stepOk
+  | tick n => exact (R_same (s' := step w s (.tick n)) rfl [] (by simp [step]) (by simp)).stepOk
   | forget a t =>
-    refine ⟨[], by simp [step], fun g r hg => ?_⟩
+    refine ⟨[], by simp [step], by simp, fun g r hg => ?_⟩
     have ⟨hr, hgr⟩ := mem_of_get hg
     simp only [step, S.get]
     by_cases hk : (!(r.author == a && r.sentAt == t)) = true
@@ -745,5 +747,21 @@ theorem stepOk_holds (w : World) {s : S} (hs : Reach w s) (e : Ev) : StepOk s (s
       have := same_gen h.nodup hx'.1 hr (by simpa [hgr] using hxg)
       subst this
       exact hk hx'.2
+
+/-- **A change of permission counts from the next event on, also for what waited**: if a stored
+message changes in a step, a modifier that names it was accepted on the permissions at that
+step, whenever it was sent or first received. -/
+theorem changed_authorized (w : World) {s : S} (hs : Reach s) (e : Ev) (g : Nat) (r r' : Row) (hr : s.get g = some r)
+    (hr' : (step w s e).get g = some r') (hne : r' ≠ r) :
+    ∃ m t, t.gen = g ∧ resolves t m = true ∧ accepts w t m = true := by
+  obtain ⟨new, he, hw, f⟩ := stepOk_holds w hs e
+  rcases f g r hr with h | ⟨r1, h1, _, _, _, _, _, hch⟩
+  · rw [h] at hr'; cases hr'
+  · rw [h1] at hr'; injection hr' with hr'; subst hr'
+    obtain ⟨x, hx, hg, hok⟩ := hch hne
+    have hmem : x ∈ (step w s e).resolved := by rw [he]; exact List.mem_append_left _ hx
+    have ⟨h2, h3⟩ := resolvedCorrect_holds (.step w e hs) x hmem
+    rw [hw x hx, hok] at h3
+    exact ⟨x.1, x.2.1, hg, h2, h3.symm⟩
 
 end Modifiers
