@@ -767,7 +767,7 @@ struct BackupImporter {
             var quote: [String: Any] = ["referencedMessageNotFound": !q.hasTargetSentTimestamp,
                                         "isViewOnce": q.type == .viewOnce, "isGiftBadge": q.type == .giftBadge,
                                         "attachments": q.attachments.map { qa -> [String: Any] in
-                                            ["contentType": qa.hasContentType ? qa.contentType : "application/octet-stream",
+                                            ["contentType": MessageAttachment.contentTypeOrOctetStream(qa.hasContentType ? qa.contentType : nil),
                                              "fileName": qa.hasFileName ? MessageAttachment.safeFileName(qa.fileName) : NSNull()]
                                         }]
             quote["id"] = q.hasTargetSentTimestamp ? (Self.ms(q.targetSentTimestamp) as Any) : NSNull()

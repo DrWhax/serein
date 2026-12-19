@@ -42,6 +42,8 @@ public struct ConversationDetailsModel {
     public var isEditMemberLabelEnabled = true
     public var isTerminateGroupEnabled = true
     public var isGroupSuperRemoveEnabled = false
+    /// Invited, or asking to join: `left`, but never a member.
+    public var isInvitedOrRequesting = false
     /// An admin removed us, or ended the group, and the group's data was deleted here.
     public var deleteData = false
     /// `canHaveNicknameAndNote(conversation)`
@@ -260,7 +262,7 @@ public struct ConversationDetails: View {
         AxoContainer.Root {
             ConversationDetailsHeader(avatar: m.avatar, title: m.title, canEdit: m.canEditGroupInfo, isGroup: m.isGroup, isMe: m.isMe,
                                       isSignalConversation: m.isSignalConversation, isInSystemContacts: m.isInSystemContacts, terminated: m.terminated,
-                                      left: m.left, deleteData: m.deleteData,
+                                      left: m.left && !m.isInvitedOrRequesting, deleteData: m.deleteData,
                                       groupDescription: m.groupDescription, about: m.about, membersCount: m.membersCount,
                                       showAvatar: callbacks.showAvatar, startEditing: { _ in callbacks.editGroup() },
                                       toggleAboutContactModal: callbacks.toggleAboutContactModal)

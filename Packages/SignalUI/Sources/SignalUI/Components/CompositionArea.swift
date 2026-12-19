@@ -146,7 +146,9 @@ public struct CompositionArea: View {
             MessageRequestActions(model: m.messageRequest)
         } else if m.conversationType == .direct && m.isSmsOnlyOrUnregistered {
             smsOnly
-        } else if m.left {
+        } else if m.left && !m.areWePendingApproval {
+            // Not while a request to join waits (upstream 8.39.1 hides its Cancel here: it counts
+            // a requester as having left).
             notice("icu:CompositionArea--group-no-longer-member")
         } else if (m.conversationType == .direct || (m.conversationType == .group && m.groupVersion == 1)) && m.isMissingMandatoryProfileSharing {
             MandatoryProfileSharingActions(model: m.messageRequest)

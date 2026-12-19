@@ -243,7 +243,6 @@ public actor GroupsService {
             state = next
         }
         guard let final = state else { return [] }
-        let previousAvatar = stored.state?.avatarUrl
         // Just removed, or the group just ended, with its data to be deleted.
         let wasMember = stored.state?.isMember(ourAci) == true
         let justLeft = wasMember && !final.isMember(ourAci), justTerminated = stored.state?.terminated != true && final.terminated
@@ -266,7 +265,7 @@ public actor GroupsService {
         }
         onChangeMessages?(ids, stored.conversationId)
         if deleting { return ids }
-        if final.avatarUrl != previousAvatar { try? await refreshAvatar(stored.keys, conversationId: stored.conversationId, url: final.avatarUrl) }
+        if final.avatarUrl != nil { try? await refreshAvatar(stored.keys, conversationId: stored.conversationId) }
         // Endorsements decode only against the exact member list they were issued for; a
         // partial local state (right after a join) keeps the old ones until the next fetch.
         if let endorsements, final.isMember(ourAci) { try? await saveEndorsements(endorsements, keys: stored.keys, members: final.membersV2.map(\.aci)) }
@@ -283,20 +282,51 @@ public actor GroupsService {
         return image
     }
 
-    /// `applyNewAvatar`: downloads and stores the avatar (encrypted at rest), or removes it.
-    func refreshAvatar(_ keys: GroupKeys, conversationId: String, url: String?) async throws {
-        guard let url else {
-            try await database.pool.write { try MessageStore.updateConversationJSON($0, conversationId: conversationId) { $0["avatar"] = nil } }
-            return
-        }
+    /// `applyNewAvatar`: downloads the photo the group's state names and stores it, encrypted at
+    /// rest, unless we have it. Not while we are only invited or have not accepted the group:
+    /// `downloadDeferredAvatars` fetches it then.
+    func refreshAvatar(_ keys: GroupKeys, conversationId: String) async throws {
         guard let store else { return }
+        let ourAci = self.ourAci, ourPni = self.ourPni
+        guard let url = try await database.pool.read({ try Self.avatarToDownload($0, conversationId, ourAci: ourAci, ourPni: ourPni) }) else { return }
         let image = try Self.decryptAvatar(try await api.avatar(url), keys: keys)
         let saved = try store.storeLocally(image)
-        try await database.pool.write { db in
+        let kept = try await database.pool.write { db -> Bool in
+            guard try Self.avatar(db, conversationId)?.url == url else { return false }     // changed or deleted meanwhile
             try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
                 json["avatar"] = ["url": url, "path": saved.path, "localKey": saved.localKey.base64EncodedString(), "hash": saved.plaintextHash,
                                   "size": image.count]
             }
+            return true
+        }
+        if !kept { try? store.delete(saved.path) }
+    }
+
+    static func avatarToDownload(_ db: Database, _ conversationId: String, ourAci: String, ourPni: String?) throws -> String? {
+        guard let avatar = try avatar(db, conversationId), avatar.path == nil, let url = avatar.url,
+              let state = try GroupStore.load(db, conversationId: conversationId)?.state,
+              !state.isPending(ourAci), ourPni.map(state.isPending) != true,
+              try ConversationState.isAccepted(db, conversationId: conversationId, ourAci: ourAci) else { return nil }
+        return url
+    }
+
+    private static func avatar(_ db: Database, _ conversationId: String) throws -> (url: String?, path: String?)? {
+        guard let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE id = ?", arguments: [conversationId]).map(MessageStore.jsonObject),
+              let avatar = json["avatar"] as? [String: Any] else { return nil }
+        return (avatar["url"] as? String, avatar["path"] as? String)
+    }
+
+    /// The photos not fetched while their group was a message request: after one is accepted,
+    /// here or on another of our devices.
+    public func downloadDeferredAvatars() async {
+        let waiting = try? await database.pool.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT id FROM conversations WHERE type = 'group'
+                  AND json_extract(json, '$.avatar.url') IS NOT NULL AND json_extract(json, '$.avatar.path') IS NULL
+                """).compactMap { try GroupStore.load(db, conversationId: $0) }
+        }
+        for group in waiting ?? [] {
+            try? await serialized(group.keys.groupIdBase64) { try await self.refreshAvatar(group.keys, conversationId: group.conversationId) }
         }
     }
 

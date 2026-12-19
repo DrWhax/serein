@@ -229,4 +229,34 @@ import Testing
             #expect(number == "+15550100" && none == nil)
         }
     }
+
+    /// `applyNewAvatar`: no photo of a group we were only invited to, or have not accepted.
+    @Test func groupPhotoWaitsForAcceptance() throws {
+        let (db, _) = try LinkedClient.temporaryDatabase()
+        let us = "11111111-2222-4111-8111-111111111111", alice = "22222222-2222-4222-8222-222222222222"
+        let keys = try GroupKeys(masterKey: Data(repeating: 5, count: 32))
+        try db.pool.write { db in
+            let id = try GroupStore.conversation(db, keys: keys).conversationId
+            func url() throws -> String? { try GroupsService.avatarToDownload(db, id, ourAci: us, ourPni: nil) }
+            var state = GroupV2State()
+            state.avatarUrl = "groups/a"
+            state.membersV2 = [GroupMember(aci: alice, role: GroupRole.administrator, joinedAtVersion: 0)]
+            state.pendingMembersV2 = [GroupPendingMember(serviceId: us, addedByUserId: alice, timestamp: 1, role: GroupRole.default)]
+            try GroupStore.save(db, conversationId: id, state: state, ourAci: us)
+            try ConversationState.applyResponse(db, conversationId: id, .accept, ourAci: us)
+            let invited = try url()
+            state.pendingMembersV2 = []
+            state.membersV2.append(GroupMember(aci: us, role: GroupRole.default, joinedAtVersion: 1))
+            try GroupStore.save(db, conversationId: id, state: state, ourAci: us)
+            let accepted = try url()
+            try MessageStore.updateConversationJSON(db, conversationId: id) { $0["messageRequestResponseType"] = nil; $0["profileSharing"] = nil }
+            let request = try url()
+            try MessageStore.updateConversationJSON(db, conversationId: id) { json in
+                json["messageRequestResponseType"] = 1
+                json["avatar"] = ["url": "groups/a", "path": "x"]
+            }
+            let present = try url()
+            #expect(invited == nil && accepted == "groups/a" && request == nil && present == nil)
+        }
+    }
 }

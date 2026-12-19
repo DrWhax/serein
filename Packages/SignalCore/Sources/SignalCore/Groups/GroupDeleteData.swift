@@ -61,6 +61,11 @@ extension GroupStore {
                                       arguments: [conversationId, keeping, kept]) {
             try DeleteForMe.deleteMessage(db, id)
         }
+        // The group's photo, as its messages' files go (PendingFileDeleter).
+        try db.execute(sql: """
+            INSERT OR IGNORE INTO serein_pendingFileDeletes (path)
+            SELECT json_extract(json, '$.avatar.path') FROM conversations WHERE id = ? AND json_extract(json, '$.avatar.path') IS NOT NULL
+            """, arguments: [conversationId])
         try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
             for field in superRemoveFields { json[field] = nil }
             json["expireTimerVersion"] = 1

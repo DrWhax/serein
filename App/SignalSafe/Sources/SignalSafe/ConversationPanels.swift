@@ -144,6 +144,7 @@ struct ConversationPanelView: View {
         m.isArchived = d?.isArchived ?? conversation.isArchived
         m.isBlocked = d?.isBlocked ?? false
         m.left = d?.left ?? false
+        m.isInvitedOrRequesting = group.map { $0.isPending(me) || $0.isPendingApproval(me) } ?? false
         m.terminated = group?.terminated ?? false
         m.muteExpiresAt = d?.muteExpiresAt.map(Double.init)
         m.expireTimer = d?.expireTimer

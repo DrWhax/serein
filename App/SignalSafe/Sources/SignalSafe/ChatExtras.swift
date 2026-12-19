@@ -331,14 +331,16 @@ struct CustomColorEditing {
     }
 
     func doForward(to conversationIds: [String], drafts: [MessageForwardDraft]) {
-        guard let session = signalSession, let shown = forwardSources else { return }
+        guard let session = signalSession, let db = clientDatabase, let shown = forwardSources else { return }
         forwardSources = nil
-        // One that has gone since the dialog opened (disappeared, deleted for everyone) is left
-        // out; the others keep their own text.
-        let sources = zip(shown, drafts).filter { m, _ in messages.contains { $0.id == m.id && !$0.isDeleted } }.map { ($0, $1.messageBody) }
         let targets = conversationIds.compactMap { id in conversation(id) ?? composable.first { $0.id == id } }
         let store = session.attachmentStore
         Task {
+            // One that has gone since the dialog opened (disappeared, deleted for everyone) is
+            // left out; the others keep their own text. Asked of the database: another chat may
+            // be open by now.
+            let left = (try? await db.pool.read { db in try ConversationQueries.forwardable(db, ids: shown.map(\.id)) }) ?? []
+            let sources = zip(shown, drafts).filter { m, _ in left.contains(m.id) }.map { ($0, $1.messageBody) }
             messages: for (m, body) in sources {
                 var attachments: [OutgoingAttachment] = []
                 for a in m.attachments.map(\.attachment) {

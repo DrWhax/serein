@@ -641,6 +641,14 @@ public enum ConversationQueries {
         titleNoDefault(row, json: json, kind: kind) ?? (kind == .group ? "Group" : "Unknown contact")
     }
 
+    /// Those of `ids` still here with their contents (not disappeared or deleted for everyone).
+    public static func forwardable(_ db: Database, ids: [String]) throws -> Set<String> {
+        Set(try ids.filter { id in
+            try Row.fetchOne(db, sql: "SELECT json FROM messages WHERE id = ?", arguments: [id])
+                .map { try MessageStore.jsonObject($0["json"])["deletedForEveryone"] as? Bool != true } ?? false
+        })
+    }
+
     /// getTitleNoDefault: groups their name; direct chats the nickname, the system contact
     /// name, the profile name, the number, the username, then a shared contact's name.
     /// `isShort`: the given name alone (`titleShortNoDefault`).

@@ -235,6 +235,7 @@ extension Messenger {
             _ = try await sender.send(OutgoingPayload(content: content, timestamp: data.timestamp, contentHint: .implicit, urgent: false), to: serviceId, messageIds: [])
         }
         jobs.poke()
+        if type == .accept, groupId != nil { await groups?.downloadDeferredAvatars() }
     }
 
     /// `isConversationAccepted`

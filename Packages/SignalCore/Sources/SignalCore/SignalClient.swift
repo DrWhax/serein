@@ -426,6 +426,8 @@ public actor SignalClient {
         Task {
             for await e in session.receiver.events {
                 if case .message = e { await session.downloads.tick() }
+                // Accepted or blocked on another device.
+                if case .sync("messageRequestResponse", _) = e { Task { await session.groups.downloadDeferredAvatars() } }
                 if case .groupContext(let masterKey, let revision, let change, let deleteData, _, let timestamp) = e, let keys = try? GroupKeys(masterKey: masterKey) {
                     _ = try? await session.groups.update(keys, newRevision: revision, groupChange: change, timestamp: timestamp, deleteData: deleteData)
                 }
