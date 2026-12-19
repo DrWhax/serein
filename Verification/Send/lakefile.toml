@@ -2,6 +2,18 @@ name = "Send"
 version = "0.1.0"
 defaultTargets = ["Send", "oracle"]
 
+[[require]]
+name = "Identity"
+path = "../Identity"
+
+[[require]]
+name = "Resend"
+path = "../Resend"
+
+[[require]]
+name = "Group"
+path = "../Group"
+
 [[lean_lib]]
 name = "Send"
 

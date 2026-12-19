@@ -92,8 +92,9 @@ unchanged. The table is added by a database migration.
 
 `CrossSliceSendTests` sends and logs a real group payload, removes its recipient, and verifies
 resend refuses it; blocking the group also refuses it. A separate case covers context persistence
-for key distributions and legacy refusal. This composition is tested in Swift, not proved by the
-standalone retry model.
+for key distributions and legacy refusal. The [Send model](../Send/README.md#8-held-encrypted-sends-and-retries)
+uses this model's delivery invariant to prove retry provenance at the final authorization
+read. The representation of the complete payload context in SQLite is tested in Swift.
 
 ## 5. Assumptions and limitations
 

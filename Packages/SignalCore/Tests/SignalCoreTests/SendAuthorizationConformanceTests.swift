@@ -22,7 +22,7 @@ enum SendOracle {
     }
     static var available: Bool { FileManager.default.isExecutableFile(atPath: path) }
 
-    static func decide(_ cases: [String]) throws -> [String] {
+    static func decide(_ cases: [String], mode: String = "decide") throws -> [String] {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("serein-send-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -31,7 +31,7 @@ enum SendOracle {
         FileManager.default.createFile(atPath: outURL.path, contents: nil)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = ["decide"]
+        p.arguments = [mode]
         p.standardInput = try FileHandle(forReadingFrom: inURL)
         p.standardOutput = try FileHandle(forWritingTo: outURL)
         try p.run()

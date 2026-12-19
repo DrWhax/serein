@@ -158,7 +158,233 @@ fun p e p' =>
           some { target := Target.group g, content := c, ids := ids, phase := Phase.started (recipients p.s g) }
     | x => true
   | x => true
-168 definitions
+def Send.Submission.member : S → Nat → Option Nat → Bool :=
+fun s peer x =>
+  match x with
+  | none => true
+  | some g => !(Group.planOf (s.members g) [peer] false).fst.isEmpty
+def Send.Submission.sameIdentity : Identity.S → Submission.Held → Bool :=
+fun s h =>
+  match s.rows h.peer with
+  | some r => r.key == h.key && r.trusted
+  | none => false
+def Send.Submission.retryValid : Submission.Context → Submission.View → Submission.Held → Bool :=
+fun c v h =>
+  match h.source with
+  | Submission.Source.fresh body => true
+  | Submission.Source.retry d p =>
+    !v.send.blocked h.peer && decide (Resend.answer c.stories v.log h.peer d p.ts 0 = Resend.Answer.resend p)
+def Send.Submission.permits : Submission.Context → Submission.View → Submission.Held → Bool :=
+fun c v h =>
+  have b := h.body c;
+  authorized v.send (b.target h.peer) b.content b.ids && Submission.member v.send h.peer b.group &&
+      Submission.retryValid c v h &&
+    Submission.sameIdentity v.identity h
+def Send.Submission.Eligible : Submission.Context → Submission.View → Submission.Held → Prop :=
+fun c v h =>
+  have b := h.body c;
+  (∃ r,
+      v.identity.rows h.peer = some r ∧ r.key = h.key ∧ r.verified ≠ Identity.VS.unverified ∧ r.needsApproval = false) ∧
+    (match b.group with
+      | none => v.send.blocked h.peer = false
+      | some g => ¬g ∈ v.send.blockedGroups ∧ h.peer ∈ v.send.members g) ∧
+      (b.content.onlyRetracts = true ∨ ∀ (i : Nat), i ∈ b.ids → v.send.msgs i = Msg.live) ∧
+        match h.source with
+        | Submission.Source.fresh body => True
+        | Submission.Source.retry d p =>
+          v.send.blocked h.peer = false ∧ Resend.answer c.stories v.log h.peer d p.ts 0 = Resend.Answer.resend p
+def Send.Submission.storedKey : Identity.S → Nat → Option Nat :=
+fun s peer => Option.map (fun x => x.key) (s.rows peer)
+def Send.Submission.trustedForSending : Identity.S → Nat → Nat → Bool :=
+fun s peer key =>
+  match s.rows peer with
+  | none => true
+  | some r => r.key == key && !r.needsReview
+389 definitions
+Group.planOf 1760101 188772927
+Identity.Ev 3931117990 9115643371063718813
+Identity.Ev.account 2410260345 -
+Identity.Ev.casesOn 2669765295 1474514647
+Identity.Ev.commit 933905333 -
+Identity.Ev.confirm 1945418936 -
+Identity.Ev.key 2410260345 -
+Identity.Ev.race 1133977116 -
+Identity.Ev.rec 2308379674 -
+Identity.Ev.storage 1318409000 -
+Identity.Ev.sync 933905333 -
+Identity.Ev.verify 4075938441 -
+Identity.Ev.view 933905333 -
+Identity.Ev.window 933905333 -
+Identity.Reach 2855759894 11956095245937781666
+Identity.Reach.init 4017723324 -
+Identity.Reach.step 1057169151 -
+Identity.Res 3931117990 2139073804888358748
+Identity.Res.none 89687032 -
+Identity.Res.ok 89687032 -
+Identity.Res.stale 89687032 -
+Identity.Row 3931117990 14953826502650696778
+Identity.Row.approved 1122222354 3386506050
+Identity.Row.firstUse 1122222354 3423407350
+Identity.Row.key 1875540131 3797330197
+Identity.Row.mk 818263752 -
+Identity.Row.needsApproval 1122222354 345463560
+Identity.Row.needsReview 1122222354 3421045658
+Identity.Row.recent 1122222354 51962726
+Identity.Row.trusted 1122222354 3192893767
+Identity.Row.verified 551590107 3293402142
+Identity.S 3931117990 10788323537029659439
+Identity.S.aci 2589180679 3344390029
+Identity.S.grant 500212550 3635817351
+Identity.S.held 745928417 236227509
+Identity.S.init 1777126481 811304363
+Identity.S.jobs 1366673973 1797992845
+Identity.S.keyChanges 1109187714 964609671
+Identity.S.last 2576436704 2255706842
+Identity.S.localNotices 1109187714 2536667396
+Identity.S.mk 2166073941 -
+Identity.S.ourKey 2589180679 1895505848
+Identity.S.pending 3618925102 653944219
+Identity.S.remoteNotices 1109187714 41976405
+Identity.S.rows 431556549 3560681205
+Identity.S.sent 1366673973 853880143
+Identity.S.shown 745928417 43313730
+Identity.Snap 3931117990 10181239963070959379
+Identity.Snap.aci 801247965 3697035795
+Identity.Snap.key 801247965 2969455083
+Identity.Snap.mk 3796275405 -
+Identity.Snap.ourKey 801247965 1239376573
+Identity.Snap.peer 801247965 1871244287
+Identity.Src 3931117990 9027489280187549591
+Identity.Src.sync 1503987664 -
+Identity.Src.user 1503987664 -
+Identity.Sync 3931117990 6295517573120435602
+Identity.Sync.mk 3811522049 -
+Identity.VS 3931117990 11146556566810347132
+Identity.VS.casesOn 2833133449 1474876821
+Identity.VS.ctorIdx 4003150505 447573559
+Identity.VS.dflt 3541521056 -
+Identity.VS.rec 3179827953 -
+Identity.VS.unverified 3541521056 -
+Identity.VS.verified 3541521056 -
+Identity.approve 3415290176 1043140763
+Identity.approveOne 2755473449 3225107980
+Identity.bump 3882896259 1571822541
+Identity.commitAt 801029779 394051029
+Identity.commitAt.match_1 1926325423 1563251863
+Identity.instDecidableEqVS 2886275344 2685486973
+Identity.instDecidableEqVS._proof_1 993126120 -
+Identity.instDecidableEqVS._proof_2 1471816026 -
+Identity.instReprEv.repr.match_1 2506410902 3326924138
+Identity.saveKey 1852135894 2260582297
+Identity.saveKey.match_1 2976082733 4213216182
+Identity.setVer 3260165109 2412995389
+Identity.showSnap 801029779 2855841052
+Identity.step 3653530832 4051166623
+Identity.stepCore 3653530832 3836763531
+Identity.stepCore.match_1 1904420040 3680641827
+Identity.stepCore.match_3 1646203994 3849487261
+Identity.storage 3203635259 3327031428
+Identity.upd 1185834565 2932600256
+Identity.valid 2291728747 2643019009
+Identity.valid.match_1 3487359276 4044455144
+Resend.Answer 3931117990 10619969996564580816
+Resend.Answer.casesOn 1831206709 1644554832
+Resend.Answer.nothing 3550570294 -
+Resend.Answer.null 3550570294 -
+Resend.Answer.rec 3826404333 -
+Resend.Answer.resend 3392002228 -
+Resend.Ev 3931117990 20444264828142581
+Resend.Ev.casesOn 2553890984 2506541241
+Resend.Ev.rec 3927588254 -
+Resend.Ev.receipt 1233490832 -
+Resend.Ev.retry 1233490832 -
+Resend.Ev.send 2947964701 -
+Resend.Ev.setList 2199579991 -
+Resend.Ev.story 385808251 -
+Resend.Ev.tick 2831551752 -
+Resend.Out 3931117990 7718688421834116928
+Resend.Out.mk 1637245601 -
+Resend.Payload 3931117990 14506503571072769520
+Resend.Payload.casesOn 2311457883 3197196906
+Resend.Payload.content 2502436155 3916737753
+Resend.Payload.id 2502436155 1184449407
+Resend.Payload.mk 3772434598 -
+Resend.Payload.rec 3944467543 -
+Resend.Payload.ts 2502436155 550518708
+Resend.Reach 2541399225 565763658394961119
+Resend.Reach.init 2517449131 -
+Resend.Reach.step 2676065354 -
+Resend.Row 3931117990 12748946995443922531
+Resend.Row.casesOn 439345351 771934961
+Resend.Row.device 303409396 90245981
+Resend.Row.id 303409396 702246528
+Resend.Row.mk 1096040245 -
+Resend.Row.rec 1045892199 -
+Resend.Row.recipient 303409396 426372248
+Resend.S 3931117990 14025571272273102887
+Resend.S.counts 1120695495 3288444481
+Resend.S.delivered 1456432447 3216193749
+Resend.S.init 2847624708 2116595857
+Resend.S.lists 1674803722 2624784709
+Resend.S.mk 3206199921 -
+Resend.S.next 2999542325 3487499399
+Resend.S.now 2999542325 3859600614
+Resend.S.out 2047965686 3157583216
+Resend.S.payloads 1408877771 3753864920
+Resend.S.rows 1947860542 3373895783
+Resend.S.stories 2210566632 2562343653
+Resend.SList 3931117990 12918893971460201473
+Resend.SList.block 4143687844 1067689324
+Resend.SList.deleted 4143687844 2797179586
+Resend.SList.id 2075527112 637661539
+Resend.SList.members 2129992154 1866927267
+Resend.SList.mk 3266499067 -
+Resend.World 3931117990 5525022603005431885
+Resend.World.mk 78965337 -
+Resend.World.story 86333398 93117928
+Resend.addRow 3842819748 1997894376
+Resend.answer 552961396 1912276794
+Resend.answer.match_1 1824201783 1029121130
+Resend.bump 2498628756 3864589142
+Resend.countOf 1766736832 2142302184
+Resend.find 3597046170 2676734470
+Resend.instDecidableEqAnswer 627206520 1505926282
+Resend.instDecidableEqAnswer.decEq 1238410710 1324197740
+Resend.instDecidableEqAnswer.decEq._proof_1 3761624307 -
+Resend.instDecidableEqAnswer.decEq._proof_2 2328511789 -
+Resend.instDecidableEqAnswer.decEq._proof_3 1010388670 -
+Resend.instDecidableEqAnswer.decEq._proof_4 2911616802 -
+Resend.instDecidableEqAnswer.decEq._proof_5 811054265 -
+Resend.instDecidableEqAnswer.decEq._proof_6 4074017093 -
+Resend.instDecidableEqAnswer.decEq._proof_7 2840511490 -
+Resend.instDecidableEqAnswer.decEq._proof_8 3618823052 -
+Resend.instDecidableEqAnswer.decEq.match_1 2565141846 730010381
+Resend.instDecidableEqPayload 2985545453 1962320883
+Resend.instDecidableEqPayload.decEq 1532089270 4158983973
+Resend.instDecidableEqPayload.decEq._proof_1 2249744057 -
+Resend.instDecidableEqPayload.decEq._proof_2 282427379 -
+Resend.instDecidableEqPayload.decEq._proof_3 4191227308 -
+Resend.instDecidableEqPayload.decEq._proof_4 1696275774 -
+Resend.instDecidableEqPayload.decEq.match_1 3994528148 51444581
+Resend.instDecidableEqRow 16909026 3061172749
+Resend.instDecidableEqRow.decEq 3678679925 3495530442
+Resend.instDecidableEqRow.decEq._proof_1 2822592203 -
+Resend.instDecidableEqRow.decEq._proof_2 2259094688 -
+Resend.instDecidableEqRow.decEq._proof_3 1834436141 -
+Resend.instDecidableEqRow.decEq._proof_4 3809278685 -
+Resend.instDecidableEqRow.decEq.match_1 30388606 1348138070
+Resend.instReprAnswer.repr.match_1 3643157649 1655096084
+Resend.instReprEv.repr.match_1 2220895101 284108583
+Resend.listed 2013559545 4027372015
+Resend.listed.match_1 1595908424 1073585262
+Resend.maxAge 421340980 39555484
+Resend.payloadFor 3223092406 1241671198
+Resend.payloadFor.match_1 878294310 3556000405
+Resend.prune 3686518627 3228616268
+Resend.receipt 2506533215 2091400489
+Resend.record 3194077142 632313158
+Resend.retryLimit 421340980 4112022521
+Resend.step 257080594 4272715755
 Send.Content 3931117990 9613469592649286579
 Send.Content.carries 1325114353 1522850214
 Send.Content.casesOn 623659442 336016141
@@ -230,6 +456,43 @@ Send.S.blockedNums 1568371564 1492959791
 Send.S.members 170382723 3408183269
 Send.S.mk 1821369060 -
 Send.S.msgs 3641890927 4151270359
+Send.Submission.Body 3931117990 14056959586175454250
+Send.Submission.Body.content 1621496746 1609466891
+Send.Submission.Body.group 4070487455 3519501388
+Send.Submission.Body.ids 2635638989 1282419350
+Send.Submission.Body.mk 3746544507 -
+Send.Submission.Body.target 2519710143 2468342523
+Send.Submission.Body.target.match_1 3175174048 749409309
+Send.Submission.Context 3931117990 15631036053800867712
+Send.Submission.Context.decode 2178050579 1015191503
+Send.Submission.Context.mk 1295601951 -
+Send.Submission.Context.stories 3487168904 4021563196
+Send.Submission.Eligible 1050631408 2263237295
+Send.Submission.Held 3931117990 8504395834680196501
+Send.Submission.Held.body 398425953 4177032801
+Send.Submission.Held.body.match_1 901530556 3706389499
+Send.Submission.Held.key 1731649716 1750258676
+Send.Submission.Held.mk 3489840411 -
+Send.Submission.Held.peer 1731649716 1273109302
+Send.Submission.Held.source 2790304971 580145011
+Send.Submission.Source 3931117990 2430195589659465124
+Send.Submission.Source.casesOn 2702073705 3429032637
+Send.Submission.Source.fresh 2965922584 -
+Send.Submission.Source.rec 1473708668 -
+Send.Submission.Source.retry 1893862064 -
+Send.Submission.View 3931117990 2908149390732278574
+Send.Submission.View.identity 3352434284 1737501243
+Send.Submission.View.log 3547145835 1069580831
+Send.Submission.View.mk 2478498991 -
+Send.Submission.View.send 3500248045 1696270549
+Send.Submission.member 253611406 4097305530
+Send.Submission.permits 3614911063 3990782833
+Send.Submission.retryValid 3614911063 670292316
+Send.Submission.sameIdentity 2908120118 1873688779
+Send.Submission.sameIdentity.match_1 3487359276 4044455144
+Send.Submission.storedKey 3811228689 1284950959
+Send.Submission.trustedForSending 2697946905 972426059
+Send.Submission.trustedForSending.match_1 2976082733 4213216182
 Send.Target 3931117990 14217059233788652635
 Send.Target.casesOn 1731170125 1691096475
 Send.Target.ctorIdx 673869678 3576627024
@@ -366,6 +629,47 @@ submitAuthorized_holds : ∀ (p : P) (e : Ev), submitAuthorized p e (step p e) =
 contentNeedsSource_holds : ∀ (p : P) (e : Ev), contentNeedsSource p e (step p e) = true
 retractionGoes_holds : ∀ (p : P) (e : Ev), retractionGoes p e (step p e) = true
 groupRecipients_holds : ∀ (p : P) (e : Ev), groupRecipients p e (step p e) = true
+Submission.identity_iff : ∀ (s : Identity.S) (h : Submission.Held),
+  Submission.sameIdentity s h = true ↔
+    ∃ r, s.rows h.peer = some r ∧ r.key = h.key ∧ r.verified ≠ Identity.VS.unverified ∧ r.needsApproval = false
+Submission.member_iff : ∀ (s : S) (a g : Nat), Submission.member s a (some g) = true ↔ a ∈ s.members g
+Submission.permits_iff : ∀ (c : Submission.Context) (v : Submission.View) (h : Submission.Held),
+  Submission.permits c v h = true ↔ Submission.Eligible c v h
+Submission.grant_for_encryption_key : ∀ (c : Submission.Context) (v : Submission.View) (h : Submission.Held),
+  Identity.Reach v.identity →
+    Submission.permits c v h = true →
+      ∃ r,
+        v.identity.rows h.peer = some r ∧
+          r.key = h.key ∧
+            (r.approved = true ∨ r.verified = Identity.VS.verified →
+              ∃ src,
+                v.identity.grant h.peer = some (h.key, src) ∧
+                  (src = Identity.Src.user → ∃ x, x ∈ v.identity.shown ∧ x.peer = h.peer ∧ x.key = h.key))
+Submission.replaced_key_refused : ∀ (c : Submission.Context) (v : Submission.View) (h : Submission.Held)
+  (r : Identity.Row), v.identity.rows h.peer = some r → r.key ≠ h.key → Submission.permits c v h = false
+Submission.live_sources : ∀ (c : Submission.Context) (v : Submission.View) (h : Submission.Held),
+  Submission.permits c v h = true →
+    (h.body c).content.carries = true → ∀ (i : Nat), i ∈ (h.body c).ids → v.send.msgs i = Msg.live
+Submission.retry_provenance : ∀ (c : Submission.Context) (v : Submission.View) (a k d : Nat) (p : Resend.Payload),
+  Resend.Reach c.stories v.log →
+    Submission.permits c v { peer := a, key := k, source := Submission.Source.retry d p } = true →
+      v.send.blocked a = false ∧
+        (p.ts, p.content, a, d) ∈ v.log.delivered ∧
+          v.log.now ≤ p.ts + Resend.maxAge ∧
+            (c.stories.story.contains p.content = true → Resend.listed v.log a p.ts = true)
+Submission.first_contact : ∀ (s : Identity.S) (h : Submission.Held),
+  s.rows h.peer = none →
+    Submission.trustedForSending s h.peer h.key = true ∧
+      Submission.sameIdentity s h = false ∧ Submission.sameIdentity (Identity.saveKey h.peer h.key s) h = true
+Submission.persisted_and_trusted : ∀ (s : Identity.S) (h : Submission.Held),
+  Submission.sameIdentity s h = true ↔
+    Submission.storedKey s h.peer = some h.key ∧ Submission.trustedForSending s h.peer h.key = true
+Submission.submission_preserves_key : ∀ (c : Submission.Context) (before : Identity.S) (v : Submission.View)
+  (h : Submission.Held),
+  Submission.storedKey before h.peer = some h.key →
+    Submission.permits c v h = true →
+      Submission.storedKey v.identity h.peer = Submission.storedKey before h.peer ∧
+        Submission.trustedForSending v.identity h.peer h.key = true
 Send.onlyRetracts_carries depends on axioms: [propext]
 Send.onlyRetracts_extra depends on axioms: [propext]
 Send.group_ignores_contacts depends on axioms: [propext]
@@ -380,3 +684,13 @@ Send.submitAuthorized_holds depends on axioms: [Classical.choice, Quot.sound, pr
 Send.contentNeedsSource_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Send.retractionGoes_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Send.groupRecipients_holds depends on axioms: [propext]
+Send.Submission.identity_iff depends on axioms: [Quot.sound, propext]
+Send.Submission.member_iff depends on axioms: [Quot.sound, propext]
+Send.Submission.permits_iff depends on axioms: [Quot.sound, propext]
+Send.Submission.grant_for_encryption_key depends on axioms: [Quot.sound, propext]
+Send.Submission.replaced_key_refused depends on axioms: [Quot.sound, propext]
+Send.Submission.live_sources depends on axioms: [Quot.sound, propext]
+Send.Submission.retry_provenance depends on axioms: [Classical.choice, Quot.sound, propext]
+Send.Submission.first_contact depends on axioms: [Classical.choice, Quot.sound, propext]
+Send.Submission.persisted_and_trusted depends on axioms: [Classical.choice, Quot.sound, propext]
+Send.Submission.submission_preserves_key depends on axioms: [Classical.choice, Quot.sound, propext]

@@ -1,6 +1,7 @@
 import Send.Model
 import Send.Props
 import Send.Trace
+import Send.SubmissionCases
 
 /-!
 # The oracle executable
@@ -10,6 +11,7 @@ import Send.Trace
   `MessageSender.authorization`, `OutgoingPayload.onlyRetracts` and `GroupSender`'s recipients.
 * `oracle explore <seed> <traces> <length>`: random pipeline traces, every property after every step.
 * `oracle check`: which properties each pipeline trace on stdin falsifies.
+* `oracle submission`: final authorization of a held single-peer send or retry.
 -/
 
 open Send
@@ -100,6 +102,12 @@ def forLines (f : String → IO Bool) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["submission"] =>
+    forLines fun line => do
+      match Submission.decisions (line.splitOn " ") with
+      | none => IO.eprintln s!"bad submission: {line}"; return false
+      | some (allowed, sameKey, trusted) =>
+        IO.println s!"{b01 allowed} {b01 sameKey} {b01 trusted}"; return true
   | ["decide"] =>
     forLines fun line => do
       match parseCase line with
@@ -117,4 +125,4 @@ def main (args : List String) : IO UInt32 := do
         IO.println s!"fails=[{", ".intercalate fails}] {traceCode es}"
         return true
   | ["explore", seed, count, len] => explore seed.toNat! count.toNat! len.toNat!; return 0
-  | _ => IO.eprintln "usage: oracle decide | check | explore <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle decide | submission | check | explore <seed> <traces> <length>"; return 2

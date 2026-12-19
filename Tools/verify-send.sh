@@ -10,8 +10,8 @@
 #      regression trace may falsify a property;
 #   5. Swift: production SignalCore's decisions (MessageSender.authorization,
 #      OutgoingPayload.onlyRetracts, GroupSender's recipients) against the Lean oracle on random
-#      database states and random payloads (SEREIN_SEND_CASES, default 5000), and the transport's
-#      check at the submission boundary.
+#      database states and random payloads (SEREIN_SEND_CASES, default 5000), the transport's
+#      check at submission, and 1024 held requests including identity-store callbacks.
 #
 #   Tools/verify-send.sh                    everything
 #   SKIP_SWIFT=1 Tools/verify-send.sh       only the Lean side
@@ -73,6 +73,10 @@ cd "$root/Packages/SignalCore"
 echo "== 5. Swift: decisions against the oracle, the submission boundary"
 status=0
 SEREIN_SEND_ORACLE="$oracle" SEREIN_SEND_CASES="${SEREIN_SEND_CASES:-5000}" \
-  swift test --filter 'SendAuthorizationConformanceTests|SubmissionBoundaryTests|CrossSliceSendTests|BoundaryReviewRegressionTests' > "$tmp/swift" 2>&1 || status=$?
+  swift test --filter 'SendAuthorizationConformanceTests|SubmissionConformanceTests|SubmissionBoundaryTests|CrossSliceSendTests|BoundaryReviewRegressionTests' > "$tmp/swift" 2>&1 || status=$?
+if [ "$status" -ne 0 ]; then tail -80 "$tmp/swift" >&2; exit "$status"; fi
+if ! grep -q 'heldSubmissions() passed' "$tmp/swift"; then
+  echo "error: held submission conformance test did not pass" >&2
+  exit 1
+fi
 grep -E 'Test run|passed after|failed after|disagree|model |trace:' "$tmp/swift" | tail -40
-[ "$status" -eq 0 ] || exit "$status"

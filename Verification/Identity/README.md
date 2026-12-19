@@ -108,7 +108,9 @@ transaction and transport authorization rechecks that exact key and current trus
 of a replacement key cannot authorize ciphertext made for the old one. Tests suspend real sends
 after encryption and during uploads. `GroupReservationTests` changes an identity during key
 distribution and checks that late completion cannot clear the reset requirement. These are
-cross-slice Swift tests, not consequences of the standalone identity proofs.
+cross-slice Swift tests. The [Send model](../Send/README.md#8-held-encrypted-sends-and-retries)
+now proves the key match and approval requirements at the final read for held single-peer
+sends. Capturing the key during encryption remains a caller obligation.
 
 ## 5. Assumptions and limitations
 

@@ -139,9 +139,10 @@ The slice's README says everything its rig covers.
 | `MessageModifiers`, `MessageStore` | `lean:modifiers` `test:core` |
 | A new, renamed or deleted source file in SignalCore, SignalMediaService or SignalRingRTC; a Lean file; a verify script | `models` `lean:runners` |
 | View-once media: the app's `ViewOnce.swift`, `Messenger.openViewOnce`, `TimelineMessage.isViewOnce` | `lean:modifiers` `test:core` `test:app`, and one real view-once photo in the app |
-| `SendLog` | `lean:resend` `test:core` |
+| `SendLog` | `lean:resend` `lean:send` `test:core` |
 | `JobQueue` | `lean:queue` `test:core` |
-| `Identity`, `ProtocolStore`, `Messenger+IdentityApproval`, `StorageRecords+Conversations` | `lean:identity` `test:core` |
+| `Identity`, `ProtocolStore`, `Messenger+IdentityApproval`, `StorageRecords+Conversations` | `lean:identity` `lean:send` `test:core` |
+| libsignal identity-store interface or a change to the Identity, Group or Resend Lean definitions | `lean:identity` `lean:group` `lean:resend` `lean:send` `test:core`. Review the Send audit diff for changes to imported definitions. |
 | `Calls.swift`, `CallsExtras.swift` (group rings, peek, raised hands, reactions), `CallLinksAndPresenting.swift`, SignalUI `ScreenShare.swift` | `lean:calls` `test:app` `test:ui` |
 | SignalRingRTC (`RingRTC`, `RingRTC+Events`, `Call`, `GroupCall`, `CallXPC`, `CallService`), `CallingService`, `Sandbox/SignalCalling.sb` | `lean:callboundary` `test:ringrtc` `test:core` `lean:calls` `app:sandbox` |
 | SwiftCalling speech codec, ICE, SRTP or TURN | `lint:calling` `test:ringrtc` `calling:speech` `calling:speech-relay` `calling:turn-streams` |

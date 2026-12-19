@@ -120,7 +120,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver+GroupCallUpdate
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSearch.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift  Group Send Crypto Resend
-Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  - MessageActionsTests IdentityTrustTests
+Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  Send
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift  Modifiers
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift  Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+LongText.swift  - AttachmentTests Upstream839RuleTests
@@ -129,7 +129,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Quotes.swift  - Messa
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+RetryRequests.swift  Resend
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift  - ViewOnceSendTests CrossSliceSendTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ReceiveEvent.swift  - ReceiveConformanceTests ReceiveMessageTests
-Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift  Resend
+Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift  Resend Send
 Packages/SignalCore/Sources/SignalCore/Messaging/SenderCertificates.swift  - SendMessageTests
 Packages/SignalCore/Sources/SignalCore/Messaging/SharedContacts.swift  - ShareContactCandidatesTests SharedContactTests
 
@@ -150,7 +150,7 @@ Packages/SignalCore/Sources/SignalCore/Profiles/ProfileWriter.swift  - ProfileWr
 Packages/SignalCore/Sources/SignalCore/Profiles/ProfilesV2.swift  - ProfilesV2Tests
 
 Packages/SignalCore/Sources/SignalCore/Protocol/PreKeyMaintenance.swift  - PreKeyMaintenanceTests DatabaseTests
-Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift  Identity
+Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift  Identity Send
 
 Packages/SignalCore/Sources/SignalCore/Provisioning/DeviceLinker.swift  - ProtocolStoreTests ReceiveConformanceTests
 Packages/SignalCore/Sources/SignalCore/Provisioning/ProvisioningCipher.swift  Crypto

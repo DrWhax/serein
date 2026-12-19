@@ -23,16 +23,23 @@ open Send
 #print contentNeedsSource
 #print retractionGoes
 #print groupRecipients
+#print Submission.member
+#print Submission.sameIdentity
+#print Submission.retryValid
+#print Submission.permits
+#print Submission.Eligible
+#print Submission.storedKey
+#print Submission.trustedForSending
 
 
 open Lean Elab Command in
-/-- Every constant of the Send modules that the statements of `roots` use, following
+/-- Every constant of the four local models that the statements of `roots` use, following
 types and definition bodies (theorems' proofs are not followed), sorted, with hashes. -/
 elab "#audit_closure " roots:ident* : command => do
   let env ← getEnv
   let ours (c : Name) : Bool :=
     match env.getModuleIdxFor? c with
-    | some i => (env.header.moduleNames[i.toNat]!).getRoot == `Send
+    | some i => [`Send, `Identity, `Group, `Resend].contains (env.header.moduleNames[i.toNat]!).getRoot
     | none => false
   let mut todo : Array Name := #[]
   for r in roots do
@@ -63,6 +70,8 @@ elab "#audit_closure " roots:ident* : command => do
     logInfo m!"{c} {ci.type.hash} {v}"
 
 #audit_closure onlyRetracts_carries onlyRetracts_extra group_ignores_contacts direct_ignores_groups blocked_contact_refused blocked_group_refused retraction_ignores_messages content_needs_live recipients_mem step_out submitAuthorized_holds contentNeedsSource_holds retractionGoes_holds groupRecipients_holds
+  Submission.identity_iff Submission.member_iff Submission.permits_iff Submission.grant_for_encryption_key Submission.replaced_key_refused Submission.live_sources Submission.retry_provenance
+  Submission.first_contact Submission.persisted_and_trusted Submission.submission_preserves_key
 
 #check @onlyRetracts_carries
 #check @onlyRetracts_extra
@@ -78,6 +87,16 @@ elab "#audit_closure " roots:ident* : command => do
 #check @contentNeedsSource_holds
 #check @retractionGoes_holds
 #check @groupRecipients_holds
+#check @Submission.identity_iff
+#check @Submission.member_iff
+#check @Submission.permits_iff
+#check @Submission.grant_for_encryption_key
+#check @Submission.replaced_key_refused
+#check @Submission.live_sources
+#check @Submission.retry_provenance
+#check @Submission.first_contact
+#check @Submission.persisted_and_trusted
+#check @Submission.submission_preserves_key
 
 open Lean Elab Command in
 /-- `collectAxioms` for each theorem, on one line each. -/
@@ -89,3 +108,5 @@ elab "#audit_axioms " roots:ident* : command => do
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
 #audit_axioms onlyRetracts_carries onlyRetracts_extra group_ignores_contacts direct_ignores_groups blocked_contact_refused blocked_group_refused retraction_ignores_messages content_needs_live recipients_mem step_out submitAuthorized_holds contentNeedsSource_holds retractionGoes_holds groupRecipients_holds
+  Submission.identity_iff Submission.member_iff Submission.permits_iff Submission.grant_for_encryption_key Submission.replaced_key_refused Submission.live_sources Submission.retry_provenance
+  Submission.first_contact Submission.persisted_and_trusted Submission.submission_preserves_key
