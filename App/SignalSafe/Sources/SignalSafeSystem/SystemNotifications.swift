@@ -15,7 +15,8 @@ public struct NotificationClick: Sendable, Hashable {
 }
 
 public enum NotificationContent {
-    public static let fallbackTitle = "Signal"
+    /// With names hidden: the app's name (upstream "Signal").
+    public static let fallbackTitle = "Serein"
 
     /// `redactMessageNotificationContent`: title and body for the setting (nil when off).
     public static func content(_ p: PendingNotification, setting: NotificationSetting, i18n: Localizer,

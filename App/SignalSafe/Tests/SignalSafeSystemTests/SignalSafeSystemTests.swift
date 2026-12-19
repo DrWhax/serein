@@ -44,7 +44,7 @@ import SignalI18n
         let name = try #require(NotificationContent.content(pending(), setting: .name, i18n: i18n))
         #expect(name.title == "Alice" && name.body == i18n("icu:newMessage"))
         let count = try #require(NotificationContent.content(pending(), setting: .count, i18n: i18n))
-        #expect(count.title == "Signal" && count.body == i18n("icu:newMessage"))
+        #expect(count.title == "Serein" && count.body == i18n("icu:newMessage"))
         let group = try #require(NotificationContent.content(pending(group: "Book club"), setting: .message, i18n: i18n))
         #expect(group.title == i18n("icu:notificationSenderInGroup", ["sender": .string("Alice"), "group": .string("Book club")]))
         #expect(group.title.contains("Alice") && group.title.contains("Book club"))
