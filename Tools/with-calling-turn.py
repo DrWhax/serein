@@ -28,13 +28,22 @@ def run(command, transport, stun_only=False, command_timeout=None):
         # relay candidates. Coturn translates the TEST-NET address in both directions
         # when encoding/decoding TURN attributes. Its actual sockets all use loopback.
         args = [executable, '-n', '--listening-ip=127.0.0.1', '--relay-ip=127.0.0.1',
-                f'--listening-port={port}', '--no-dtls', '--no-tcp-relay',
-                '--no-cli', '--allow-loopback-peers', '--no-multicast-peers',
+                f'--listening-port={port}', '--no-tcp-relay',
+                '--allow-loopback-peers', '--no-multicast-peers',
                 '--denied-peer-ip=0.0.0.0-255.255.255.255', '--allowed-peer-ip=127.0.0.1',
                 '--denied-peer-ip=::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', '--relay-threads=1',
                 '--lt-cred-mech', '--fingerprint', '--realm=serein.test', '--user=serein:serein-test-relay',
                 '--user-quota=16', '--total-quota=16', '--no-auth-pings', f'--userdb={work / "users"}',
                 f'--pidfile={work / "pid"}', '--log-file=stdout', '--simple-log', '-v']
+        # DTLS and the admin console were on by default in older coturn. Newer versions start them
+        # only when asked, and refuse the options that turned them off.
+        usage = subprocess.run([executable, '--help'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               cwd=work, timeout=10).stdout.decode(errors='replace')
+        for feature in ('dtls', 'cli'):
+            if f'--no-{feature}' in usage:
+                args.append(f'--no-{feature}')
+            elif f'--{feature}' not in usage:
+                raise RuntimeError(f'cannot tell how this coturn turns {feature} off')
         env = dict(os.environ, SEREIN_TEST_TURN_PORT=str(port))
         if stun_only:
             # Binding responses must report the listener's actual routable loopback address.

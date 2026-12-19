@@ -20,10 +20,13 @@ CN = Serein local TURN test
 [root]
 basicConstraints = critical,CA:true
 keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
 [server]
 basicConstraints = critical,CA:false
 keyUsage = critical,digitalSignature,keyEncipherment
 extendedKeyUsage = serverAuth
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
 subjectAltName = DNS:localhost,DNS:relay.invalid
 """)
     def openssl(*args):
