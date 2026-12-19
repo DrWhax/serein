@@ -138,6 +138,7 @@ private struct Perms {
 /// An account with three contacts and two groups, and its other device. Everyone can encrypt to it.
 private final class World {
     let db: SignalDatabase
+    private let databaseURL: URL
     let account: Account
     let acis: [String]
     let numbers = (0..<4).map { "+1415555010\($0)" }
@@ -152,7 +153,7 @@ private final class World {
     let base = UInt64(Date().timeIntervalSince1970 * 1000) - 3_600_000
 
     init() throws {
-        (db, _) = try LinkedClient.temporaryDatabase()
+        (db, databaseURL) = try LinkedClient.temporaryDatabase()
         let us = UUID().uuidString.lowercased()
         let acis = [us] + (1..<4).map { _ in UUID().uuidString.lowercased() }
         self.acis = acis
@@ -187,6 +188,11 @@ private final class World {
             try processPreKeyBundle(keys, for: ours, ourAddress: try ProtocolAddress(name: acis[i], deviceId: 1), sessionStore: stores[i],
                                     identityStore: stores[i], context: NullContext())
         }
+    }
+
+    func close() {
+        try? db.pool.close()
+        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: databaseURL.path + suffix) }
     }
 
     /// Synchronous: the rig is one thread, and blocks briefly.
@@ -322,9 +328,11 @@ private final class World {
     }
 
     /// The envelope as the server delivers it.
-    func encrypted(_ m: Msg, _ n: Int, _ r: inout SplitMix) throws -> Data {
+    func encrypted(_ m: Msg, _ n: Int, _ r: inout SplitMix, photos: [Signalservice_AttachmentPointer] = []) throws -> Data {
         var e = envelope(m, n)
-        let plain = try content(m, n, &r).serializedData() + [0x80]
+        var message = try content(m, n, &r)
+        if !photos.isEmpty { message.dataMessage.attachments = photos }
+        let plain = try message.serializedData() + [0x80]
         let store = stores[m.src], ctx = NullContext()
         let from = try ProtocolAddress(name: acis[m.src], deviceId: 1)
         let inner = m.encrypted
@@ -385,6 +393,240 @@ private final class World {
 }
 
 private struct Undo: Error {}
+
+// The normal chat path in Verification/Receive/Receive/Effects.lean. Run dispatch in
+// its own transaction so group refreshes and invalid envelopes unwind before inspection.
+extension ReceiveConformanceTests {
+    private enum Route: CaseIterable {
+        case direct, sharing, blocked, number, plaintext, storyFlag
+        case group, groupBlocked, removed, left, announcements, admin, terminated
+        case unknown, behind, refreshed
+
+        func setup(accepted: Bool, sealed: Bool) -> (Perms, Msg) {
+            var p = Perms(), m = Msg()
+            m.sealed = sealed
+            switch self {
+            case .direct: break
+            case .sharing: p.shares = [1]
+            case .blocked: p.blocked = [1]
+            case .number: p.blockedNumbers = [1]
+            case .plaintext: m.encrypted = false
+            case .storyFlag: m.storyFlag = true
+            default:
+                m.group = 10
+                m.rev = 2
+                var group = Grp(rev: 2, members: [0, 1])
+                switch self {
+                case .groupBlocked: p.blockedGroups = [10]
+                case .removed: group.members = [0]
+                case .left: group.members = [1]
+                case .announcements: group.announce = true
+                case .admin: group.announce = true; group.admins = [1]
+                case .terminated: group.terminated = true
+                case .behind, .refreshed: group.rev = 1
+                default: break
+                }
+                if self != .unknown { p.groups[10] = group }
+            }
+            if accepted { p.accepted = [m.group ?? m.src] }
+            return (p, m)
+        }
+    }
+
+    private enum Files: String, CaseIterable {
+        case text, photos, document
+
+        var pointers: [Signalservice_AttachmentPointer] {
+            let count = self == .text ? 0 : self == .document ? 1 : 2
+            return (0..<count).map { index in
+                var pointer = Signalservice_AttachmentPointer()
+                pointer.contentType = self == .photos ? "image/jpeg" : "application/pdf"
+                pointer.cdnKey = "file-\(index)"
+                pointer.cdnNumber = 3
+                pointer.size = 128
+                pointer.digest = Data(repeating: UInt8(index + 1), count: 32)
+                pointer.key = Data(repeating: 3, count: 64)
+                return pointer
+            }
+        }
+    }
+
+    private func seedEffects(_ world: World, _ p: Perms, _ m: Msg, muted: Bool,
+                             settings: AttachmentPolicy.AutoDownload) throws -> Int {
+        try world.write { db in
+            try db.execute(sql: "DELETE FROM attachment_downloads")
+            try db.execute(sql: "DELETE FROM message_attachments")
+            try world.clear(db)
+            try world.apply(p, db)
+            try Items.set(db, "auto-download-attachment", settings)
+            if muted, let chat = world.chats.first(where: { $0.value == (m.group ?? m.src) })?.key {
+                try MessageStore.updateConversationJSON(db, conversationId: chat) { $0["muteExpiresAt"] = Int64.max }
+            }
+            return try Int.fetchOne(db, sql: "SELECT count(*) FROM messages") ?? 0
+        }
+    }
+
+    @Test func committedEffects() throws {
+        let world = try World()
+        defer { world.close() }
+        let receiver = MessageReceiver(account: world.account, database: world.db, trustRoots: [], parser: InProcessMessageParser(),
+                                       groupRefresher: { _, _, _, _, _ in .retry })
+        var random = SplitMix(s: 73)
+        var lines: [String] = [], actual: [String] = []
+        for route in Route.allCases {
+            for mask in 0..<32 {
+                let (p, m) = route.setup(accepted: mask & 1 != 0, sealed: mask & 2 != 0)
+                let muted = mask & 4 != 0, refreshed = route == .refreshed
+                var settings = AttachmentPolicy.AutoDownload()
+                settings.photos = mask & 8 != 0
+                settings.documents = mask & 16 != 0
+                let options = [refreshed, settings.photos, settings.documents, muted].map { $0 ? "1" : "0" }
+                for files in Files.allCases {
+                    let n = lines.count
+                    lines.append("\(p.code) | \(m.code) | \(options.joined(separator: " ")) \(files.rawValue)")
+                    let seedCount = try seedEffects(world, p, m, muted: muted, settings: settings)
+                    var content = try world.content(m, n, &random)
+                    content.dataMessage.attachments = files.pointers
+                    let d = MessageReceiver.Decrypted(sender: world.acis[m.src], senderDevice: 1, content: content,
+                        sealed: m.sealed, groupId: nil, wasEncrypted: m.encrypted)
+                    let envelope = world.envelope(m, n)
+                    var events: [ReceiveEvent] = []
+                    var verdict = "drop"
+                    do {
+                        events = try world.write { try receiver.dispatch(d, envelope: envelope, $0, groupRefreshed: refreshed) }
+                    } catch let request as GroupRefreshNeeded {
+                        let group = try #require(world.groupKeys.first { $0.value.masterKey == request.masterKey }?.key)
+                        verdict = "refresh:\(group)"
+                    } catch ReceiveError.invalidEnvelope {
+                        verdict = "invalid"
+                    }
+                    let observation = try world.read { db in
+                        try committedObservation(db, world, n, seedCount, events, verdict)
+                    }
+                    actual.append(observation)
+                }
+            }
+        }
+        let expected = try ReceiveOracle.call("effects", lines)
+        try #require(lines.count == 1536 && expected.count == lines.count && actual.count == lines.count)
+        let mismatches = lines.indices.filter { actual[$0] != expected[$0] }
+        for i in mismatches.prefix(3) {
+            Issue.record("disagree \(lines[i]): model \(expected[i]) | Swift \(actual[i])")
+        }
+        #expect(mismatches.isEmpty, "\(mismatches.count) out of \(lines.count) cases disagree")
+    }
+
+    /// Two photos arrive while the stored group is a revision behind. Change the
+    /// permissions before letting the refresh finish or restarting a deferred receiver.
+    @Test func delayedEffects() async throws {
+        let world = try World()
+        defer { world.close() }
+        var random = SplitMix(s: 174)
+        var lines: [String] = [], actual: [String] = []
+        for route in [Route.group, .groupBlocked, .removed, .left, .announcements, .admin, .terminated] {
+            for mask in 0..<32 {
+                let sealed = mask & 1 != 0, restart = mask & 2 != 0, accepted = mask & 4 != 0
+                let muted = mask & 8 != 0, photos = mask & 16 != 0
+                let (initial, message) = Route.behind.setup(accepted: !accepted, sealed: sealed)
+                let (final, _) = route.setup(accepted: accepted, sealed: sealed)
+                let n = lines.count
+                let options = [restart, muted, photos].map { $0 ? "1" : "0" }.joined(separator: " ")
+                lines.append("\(initial.code) | \(final.code) | \(message.code) | \(options)")
+                var initialSettings = AttachmentPolicy.AutoDownload()
+                initialSettings.photos = !photos
+                let seed = try seedEffects(world, initial, message, muted: false, settings: initialSettings)
+                let pipeline = Pipeline(world)
+                pipeline.deliver(try world.encrypted(message, n, &random, photos: Files.photos.pointers))
+                let waiting = try await pipeline.waitingFor()
+                try #require(waiting == 10)
+                let firstEvents = await pipeline.reported()
+                let paused = try world.read { db in
+                    try #require(try Int.fetchOne(db, sql: "SELECT count(*) FROM unprocessed") == 1)
+                    return try committedObservation(db, world, n, seed, firstEvents, "refresh:10")
+                }
+                if restart { try await pipeline.answer(.retry) }
+                try world.write { db in
+                    try world.apply(final, db)
+                    let group = try #require(world.chats.first { $0.value == 10 }?.key)
+                    if muted { try MessageStore.updateConversationJSON(db, conversationId: group) { $0["muteExpiresAt"] = Int64.max } }
+                    var setting = AttachmentPolicy.AutoDownload()
+                    setting.photos = photos
+                    try Items.set(db, "auto-download-attachment", setting)
+                }
+                if restart { pipeline.restart() } else { try await pipeline.answer(.done) }
+                let events = await pipeline.reported()
+                let committed = try world.read { db in
+                    try #require(try Int.fetchOne(db, sql: "SELECT count(*) FROM unprocessed") == 0)
+                    return try committedObservation(db, world, n, seed, events, "drop")
+                }
+                pipeline.restart()
+                let repeated = await pipeline.reported()
+                let repeats = repeated.filter { if case .message = $0 { return true }; return false }.count
+                // Re-read durable effects with the original event, counting fresh events independently.
+                let after = try world.read { try committedObservation($0, world, n, seed, events, "drop") }
+                try #require(after == committed)
+                actual.append("\(paused) / \(committed) / \(repeats)")
+            }
+        }
+        let expected = try ReceiveOracle.call("delayed", lines)
+        try #require(lines.count == 224 && expected.count == lines.count && actual.count == lines.count)
+        compare(lines, model: expected, swift: actual)
+    }
+
+    private func committedObservation(_ db: Database, _ world: World, _ n: Int, _ seedCount: Int,
+                                      _ events: [ReceiveEvent], _ outcome: String) throws -> String {
+        let time = world.timestamp(n)
+        let rows = try Row.fetchAll(db, sql: "SELECT id, conversationId, sourceServiceId, type FROM messages WHERE sent_at = ?",
+                                    arguments: [Int64(time)])
+        try #require(rows.count <= 1)
+        let count = try Int.fetchOne(db, sql: "SELECT count(*) FROM messages")
+        #expect(count == seedCount + rows.count)
+        let id: String? = rows.first?["id"]
+        let conversation: String? = rows.first?["conversationId"]
+        let chat = conversation.map { String(world.chats[$0] ?? -1) } ?? "-"
+        var notify = 0
+        if let id {
+            #expect(rows.first?["type"] as String? == "incoming")
+            #expect(rows.first?["sourceServiceId"] as String? == world.acis[1])
+            if let pending = try NotificationPolicy.pending(db, messageId: id, ourAci: world.account.aci) {
+                #expect(pending.messageId == id && pending.conversationId == conversation && pending.sentAt == time)
+                notify = 1
+            }
+        }
+        var reported: [String] = []
+        for event in events {
+            if case let .message(messageId, c, sender, _, timestamp, _, _, _) = event {
+                #expect(messageId == id && c == conversation && sender == world.acis[1] && timestamp == time)
+                reported.append(String(world.chats[c] ?? -1))
+            }
+        }
+        try #require(reported.count <= 1)
+        let eventChat = reported.first ?? "-"
+        let jobs = try String.fetchAll(db, sql: "SELECT data FROM jobs WHERE queueType = ?", arguments: [ConversationJob.queueType])
+            .map { try JSONDecoder().decode(ConversationJob.self, from: Data($0.utf8)) }
+        var receipts = 0
+        for job in jobs where job.type == .receipts {
+            #expect(job.receiptsType == .delivery)
+            let targets = try #require(job.receipts)
+            #expect(targets.count == 1)
+            for target in targets {
+                #expect(target.messageId == id && target.conversationId == conversation)
+                #expect(target.senderAci == world.acis[1] && target.timestamp == time)
+                receipts += 1
+            }
+        }
+        let files = try String.fetchAll(db, sql: "SELECT messageId FROM message_attachments")
+        let downloads = try Row.fetchAll(db, sql: "SELECT messageId, attachmentSignature FROM attachment_downloads")
+        #expect(files.allSatisfy { $0 == id })
+        #expect(downloads.allSatisfy { ($0["messageId"] as String) == id })
+        let pointers = try id.map { try MessageAttachments.fetch(db, messageId: $0).map(\.1) } ?? []
+        let pending = pointers.filter { $0.pending == true }
+        #expect(pointers.count == files.count)
+        #expect(pending.map(\.signature).sorted() == downloads.map { $0["attachmentSignature"] as String }.sorted())
+        let verdict = reported.isEmpty ? outcome : "accept:\(eventChat):\(receipts)"
+        return "\(verdict) \(chat) \(eventChat) \(receipts) \(notify) \(files.count) \(pending.count) \(downloads.count)"
+    }
+}
 
 /// The receiver under test, its group server and its clock.
 private final class Pipeline {
@@ -480,6 +722,7 @@ struct ReceiveConformanceTests {
 
     @Test func decisions() throws {
         let world = try World()
+        defer { world.close() }
         let receiver = MessageReceiver(account: world.account, database: world.db, trustRoots: [], parser: InProcessMessageParser(),
                                        groupRefresher: { _, _, _, _, _ in .retry })
         var r = SplitMix(s: 61)
@@ -513,6 +756,7 @@ struct ReceiveConformanceTests {
 
     @Test func runs() async throws {
         let world = try World()
+        defer { world.close() }
         var r = SplitMix(s: 67)
         var lines: [String] = [], swift: [String] = []
         var number = 0

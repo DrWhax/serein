@@ -13,7 +13,7 @@ proved, what is only tested, and what is assumed.
 | [Media](Media/README.md) | Media revocation: message–attachment authorization, viewers closing, re-checks after decoding and the save panel | `Tools/verify-media.sh` |
 | [Queue](Queue/README.md) | Worker ownership, shutdown, [unlink and relink](Queue/README.md#6-account-lifecycle), and where jobs in the next session came from | `Tools/verify-queue.sh` |
 | [Group](Group/README.md) | Group authorization and sender-key rotation: when a membership change takes effect, who gets content and our key, rotation after removals | `Tools/verify-group.sh` |
-| [Receive](Receive/README.md) | Incoming messages while permissions change: who gets in, judged when processed and not when received; blocks, membership, administrators, stories and message requests changing while a message is cached, waits for its group or survives a restart; each ends once | `Tools/verify-receive.sh` |
+| [Receive](Receive/README.md) | Incoming permissions across refresh and restart, plus [committed message effects](Receive/README.md#7-committed-message-effects) on chats, receipts, notification eligibility and downloads | `Tools/verify-receive.sh` |
 | [Modifiers](Modifiers/README.md) | Edits, deletes and replay: the right author, message and conversation, newest revision shown, no resurrection, modifiers before their target, a fair waiting list | `Tools/verify-modifiers.sh` |
 | [Resend](Resend/README.md) | Retry and resend: the send log as a boundary, only what that device was delivered goes back, a day, story lists, the retry limit | `Tools/verify-resend.sh` |
 | [Attachments](Attachments/README.md) | Attachment authentication, bounded transfers and [download publication across unlink and relink](Attachments/README.md#7-downloads-across-unlink-and-relink) | `Tools/verify-attachments.sh` |
@@ -42,12 +42,9 @@ interface checked here on a libsignal upgrade. Queue, Identity and Attachments c
 successful unlink and relink for persisted jobs, retained safety-number reviews and leased
 downloads. The vendor binary is outside these proofs.
 
-Next steps, in suggested order:
-
-1. Relate receive decisions to their observable effects in the database, notifications
-   and media work. Specify which bookkeeping may remain after a refusal.
-2. Prove that changing private message text leaves a hidden-preview notification unchanged.
-   Exercise the same policy with the app's notification-content tests.
+Receive now covers ordinary chat effects through the notification eligibility decision.
+The next step is to prove that changing private message text leaves a hidden-preview
+notification unchanged and compare the property with the app's notification-content tests.
 
 ## Missing and stale models
 

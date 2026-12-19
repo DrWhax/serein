@@ -34,6 +34,12 @@ open Receive
 #print shut
 #print ids
 #print Once
+#print Effects.Input
+#print Effects.Output
+#print Effects.ordinary
+#print Effects.project
+#print Effects.outputs
+#print Effects.delta
 
 
 open Lean Elab Command in
@@ -74,6 +80,7 @@ elab "#audit_closure " roots:ident* : command => do
     logInfo m!"{c} {ci.type.hash} {v}"
 
 #audit_closure judge_authorized judge_current step_done ended_authorized ended_current waiting_holds run_done blocked_stays_out shut_stays_out reach_once ended_not_again
+  Effects.rejected_silent Effects.project_iff Effects.network_effects Effects.request_private Effects.muted_silent Effects.step_origin Effects.ledger_step Effects.unique_effects Effects.effect_authorized Effects.waiting_silent Effects.rejected_step Effects.never_again Effects.blocked_run Effects.closed_group_run
 
 #check @judge_authorized
 #check @judge_current
@@ -86,6 +93,20 @@ elab "#audit_closure " roots:ident* : command => do
 #check @shut_stays_out
 #check @reach_once
 #check @ended_not_again
+#check @Effects.rejected_silent
+#check @Effects.project_iff
+#check @Effects.network_effects
+#check @Effects.request_private
+#check @Effects.muted_silent
+#check @Effects.step_origin
+#check @Effects.ledger_step
+#check @Effects.unique_effects
+#check @Effects.effect_authorized
+#check @Effects.waiting_silent
+#check @Effects.rejected_step
+#check @Effects.never_again
+#check @Effects.blocked_run
+#check @Effects.closed_group_run
 
 open Lean Elab Command in
 /-- `collectAxioms` for each theorem, on one line each. -/
@@ -97,3 +118,4 @@ elab "#audit_axioms " roots:ident* : command => do
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
 #audit_axioms judge_authorized judge_current step_done ended_authorized ended_current waiting_holds run_done blocked_stays_out shut_stays_out reach_once ended_not_again
+  Effects.rejected_silent Effects.project_iff Effects.network_effects Effects.request_private Effects.muted_silent Effects.step_origin Effects.ledger_step Effects.unique_effects Effects.effect_authorized Effects.waiting_silent Effects.rejected_step Effects.never_again Effects.blocked_run Effects.closed_group_run

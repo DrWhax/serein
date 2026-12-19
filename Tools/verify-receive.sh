@@ -10,7 +10,8 @@
 #   5. Swift: MessageReceiver.dispatch's decisions (on a real database), and whole runs of the receive
 #      pipeline with envelopes encrypted by libsignal while permissions change, against the Lean
 #      oracle (SEREIN_RECEIVE_CASES decisions, default 3000, and a fifteenth as many runs), and the
-#      permission changes the app makes (ReceivePermissionTests).
+#      permission changes the app makes (ReceivePermissionTests). Compare committed
+#      effects in 1,536 dispatch cases and 224 delayed encrypted-envelope cases.
 #
 #   Tools/verify-receive.sh                    everything
 #   SKIP_SWIFT=1 Tools/verify-receive.sh       only the Lean side
@@ -68,6 +69,12 @@ cd "$root/Packages/SignalCore"
 echo "== 5. Swift: decisions and runs against the oracle"
 status=0
 SEREIN_RECEIVE_ORACLE="$oracle" SEREIN_RECEIVE_CASES="${SEREIN_RECEIVE_CASES:-3000}" \
-  swift test --filter 'ReceiveConformanceTests|ReceivePermissionTests' > "$tmp/swift" 2>&1 || status=$?
+  swift test --filter 'ReceiveConformanceTests|ReceivePermissionTests|NotificationProfileTests|NotificationPolicyTests' > "$tmp/swift" 2>&1 || status=$?
+if [ "$status" -ne 0 ]; then tail -80 "$tmp/swift" >&2; exit "$status"; fi
+for test in committedEffects delayedEffects incomingMessageNotifiesUnlessMutedOrProfiled; do
+  if ! grep -Fq "$test() passed" "$tmp/swift"; then
+    echo "error: $test conformance test did not pass" >&2
+    exit 1
+  fi
+done
 grep -E 'Test run|passed after|failed after|disagree|model |no run had' "$tmp/swift" | tail -40
-[ "$status" -eq 0 ] || exit "$status"

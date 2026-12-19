@@ -4,3 +4,4 @@ import Receive.Proofs
 import Receive.Trace
 import Receive.Regression
 import Receive.Nonvacuity
+import Receive.EffectCases

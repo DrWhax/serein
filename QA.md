@@ -136,6 +136,7 @@ The slice's README says everything its rig covers.
 | SignalCore `MediaAvailability`; the app's image cache and viewers (`SignalSession`, `MediaAvailability.swift`, `MediaViewer.swift`) | `lean:media` `test:core` `test:app` |
 | `MessageSender`, `GroupSender`, `SocketManager` | `lean:send` `lean:group` `test:core` |
 | `MessageReceiver`, `GroupMessageGate`, `StoryReceiver`, `BlockedList`, `ConversationState` | `lean:receive` `test:core` |
+| Incoming message effects in `MessageStore+Attachments`, `AttachmentPolicy`, `NotificationPolicy` or delivery receipts | `lean:receive` `test:core`. The two effects tests compare persisted rows, message events, notification candidates and queued work. |
 | `MessageModifiers`, `MessageStore` | `lean:modifiers` `test:core` |
 | A new, renamed or deleted source file in SignalCore, SignalMediaService or SignalRingRTC; a Lean file; a verify script | `models` `lean:runners` |
 | View-once media: the app's `ViewOnce.swift`, `Messenger.openViewOnce`, `TimelineMessage.isViewOnce` | `lean:modifiers` `test:core` `test:app`, and one real view-once photo in the app |

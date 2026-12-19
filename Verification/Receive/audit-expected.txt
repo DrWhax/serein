@@ -312,7 +312,46 @@ def Receive.ids : S → List Nat :=
 fun s => List.map (fun x => x.msg.id) s.queue ++ List.map (fun x => x.msg.id) s.done
 def Receive.Once : S → Prop :=
 fun s => (ids s).Nodup ∧ ∀ (i : Nat), i ∈ ids s ↔ i < s.next
-140 definitions
+structure Receive.Effects.Input : Type
+number of parameters: 0
+fields:
+  Receive.Effects.Input.files : List Effects.FileKind
+  Receive.Effects.Input.photos : Bool
+  Receive.Effects.Input.documents : Bool
+  Receive.Effects.Input.muted : Bool
+constructor:
+  Receive.Effects.Input.mk (files : List Effects.FileKind) (photos documents muted : Bool) : Effects.Input
+structure Receive.Effects.Output : Type
+number of parameters: 0
+fields:
+  Receive.Effects.Output.id : Nat
+  Receive.Effects.Output.sender : Nat
+  Receive.Effects.Output.chat : Conv
+  Receive.Effects.Output.receipt : Bool
+  Receive.Effects.Output.notify : Bool
+  Receive.Effects.Output.files : List Effects.FileKind
+  Receive.Effects.Output.downloads : List Effects.FileKind
+constructor:
+  Receive.Effects.Output.mk (id sender : Nat) (chat : Conv) (receipt notify : Bool)
+    (files downloads : List Effects.FileKind) : Effects.Output
+def Receive.Effects.ordinary : Msg → Bool :=
+fun m => m.kind == Kind.message && !m.reply && !m.delete
+def Receive.Effects.project : Effects.Input → Done → Option Effects.Output :=
+fun i d =>
+  if Effects.ordinary d.msg = true then
+    match d.verdict with
+    | Verdict.accept c b =>
+      have jobs := if isAccepted d.perms c = true then List.filter (Effects.enabled i) i.files else [];
+      some
+        { id := d.msg.id, sender := d.msg.src, chat := c, receipt := b, notify := !i.muted, files := i.files,
+          downloads := jobs }
+    | x => none
+  else none
+def Receive.Effects.outputs : (Nat → Effects.Input) → List Done → List Effects.Output :=
+fun input ds => List.filterMap (fun d => Effects.project (input d.msg.id) d) ds
+def Receive.Effects.delta : (Nat → Effects.Input) → S → Ev → List Effects.Output :=
+fun input s e => Effects.outputs input (newDone s (step s e))
+169 definitions
 Receive.Conv 3931117990 13072177415636252859
 Receive.Conv.casesOn 810688892 3390049317
 Receive.Conv.direct 3319395613 -
@@ -324,6 +363,34 @@ Receive.Done.msg 4012923456 3215603596
 Receive.Done.perms 3474766153 768179039
 Receive.Done.refreshed 455197379 1999109787
 Receive.Done.verdict 3886744936 3041209934
+Receive.Effects.FileKind 3931117990 8449993093918953052
+Receive.Effects.FileKind.casesOn 954296200 271404823
+Receive.Effects.FileKind.document 2680428386 -
+Receive.Effects.FileKind.photo 2680428386 -
+Receive.Effects.FileKind.rec 1727712620 -
+Receive.Effects.Input 3931117990 16783949590500960959
+Receive.Effects.Input.documents 1013472637 878025105
+Receive.Effects.Input.files 1502221159 924471685
+Receive.Effects.Input.mk 4066041770 -
+Receive.Effects.Input.muted 1013472637 1014920345
+Receive.Effects.Input.photos 1013472637 3698578759
+Receive.Effects.Output 3931117990 9579809731173458680
+Receive.Effects.Output.chat 3049059230 2741029519
+Receive.Effects.Output.downloads 2944431906 306374092
+Receive.Effects.Output.files 2944431906 3028958804
+Receive.Effects.Output.id 1984642955 109038825
+Receive.Effects.Output.mk 4238600509 -
+Receive.Effects.Output.notify 1469639755 109973915
+Receive.Effects.Output.receipt 1469639755 3530860827
+Receive.Effects.Output.sender 1984642955 3497606466
+Receive.Effects.delta 1867988908 1878259435
+Receive.Effects.enabled 1756160276 3035671840
+Receive.Effects.instReprFileKind.repr.match_1 164967003 437082597
+Receive.Effects.ordinary 1117452567 304219783
+Receive.Effects.outputs 3106706868 1332918493
+Receive.Effects.project 4282377236 1837366022
+Receive.Effects.project._sparseCasesOn_1 3431246755 1112299410
+Receive.Effects.project.match_1 2981256566 1675310308
 Receive.Ended 3438022915 14444904801955155988
 Receive.Ended.mk 1051284467 -
 Receive.Env 3931117990 9742696625312269292
@@ -444,6 +511,7 @@ Receive.keeps._sparseCasesOn_1 2791318286 3987473815
 Receive.keeps._sparseCasesOn_2 2334663261 1385501301
 Receive.keeps.match_1 3552931186 2327962779
 Receive.mayPost 2626997407 1354414830
+Receive.newDone 529054049 1048071455
 Receive.postable 2038962291 1334733988
 Receive.refreshAttempts 421340980 4006447239
 Receive.run 3029361978 1239291825
@@ -497,6 +565,64 @@ shut_stays_out : ∀ (g a : Nat) (s : S) (evs : List Ev),
 @reach_once : ∀ {s : S}, Reach s → Once s
 @ended_not_again : ∀ {s : S},
   Reach s → ∀ (d d' : Done), d ∈ s.done → ∀ (e : Ev), (step s e).done = d' :: s.done → d'.msg.id ≠ d.msg.id
+Effects.rejected_silent : ∀ (i : Effects.Input) (d : Done), d.verdict.accepted = false → Effects.project i d = none
+Effects.project_iff : ∀ (i : Effects.Input) (d : Done) (o : Effects.Output),
+  Effects.project i d = some o ↔
+    Effects.ordinary d.msg = true ∧
+      d.verdict = Verdict.accept o.chat o.receipt ∧
+        o.id = d.msg.id ∧
+          o.sender = d.msg.src ∧
+            o.notify = !i.muted ∧
+              o.files = i.files ∧
+                o.downloads = if isAccepted d.perms o.chat = true then List.filter (Effects.enabled i) i.files else []
+@Effects.network_effects : ∀ {s t : S} {d : Done},
+  Ended s t d →
+    ∀ (i : Effects.Input) (o : Effects.Output),
+      Effects.project i d = some o →
+        (o.receipt = true → d.msg.sealed = true ∧ isAccepted s.perms o.chat = true) ∧
+          ∀ (f : Effects.FileKind),
+            f ∈ o.downloads → f ∈ o.files ∧ Effects.enabled i f = true ∧ isAccepted s.perms o.chat = true
+@Effects.request_private : ∀ {s t : S} {d : Done},
+  Ended s t d →
+    ∀ (i : Effects.Input) (o : Effects.Output),
+      Effects.project i d = some o →
+        isAccepted s.perms o.chat = false → o.receipt = false ∧ o.downloads = [] ∧ o.files = i.files
+Effects.muted_silent : ∀ (i : Effects.Input) (d : Done) (o : Effects.Output),
+  Effects.project i d = some o → i.muted = true → o.notify = false
+Effects.step_origin : ∀ (input : Nat → Effects.Input) (s : S) (e : Ev) (o : Effects.Output),
+  o ∈ Effects.delta input s e →
+    ∃ d, (step s e).done = d :: s.done ∧ Ended s (step s e) d ∧ Effects.project (input d.msg.id) d = some o
+Effects.ledger_step : ∀ (input : Nat → Effects.Input) (s : S) (e : Ev),
+  Effects.outputs input (step s e).done = Effects.delta input s e ++ Effects.outputs input s.done ∧
+    (Effects.delta input s e).length ≤ 1
+Effects.unique_effects : ∀ (input : Nat → Effects.Input) (s : S),
+  Reach s → (List.map (fun x => x.id) (Effects.outputs input s.done)).Nodup
+Effects.effect_authorized : ∀ (input : Nat → Effects.Input) (s : S) (e : Ev) (o : Effects.Output),
+  o ∈ Effects.delta input s e →
+    ∃ env,
+      env ∈ s.queue ∧
+        env.msg.id = o.id ∧
+          env.msg.src = o.sender ∧
+            authorized s.perms env.msg o.chat o.receipt = true ∧
+              (step s e).queue = List.filter (fun x => x.msg.id != o.id) s.queue
+Effects.waiting_silent : ∀ (input : Nat → Effects.Input) (s : S) (id : Nat),
+  s.waiting.isSome = true → Effects.delta input s (Ev.process id) = []
+Effects.rejected_step : ∀ (input : Nat → Effects.Input) (s : S) (e : Ev) (d : Done),
+  (step s e).done = d :: s.done → d.verdict.accepted = false → Effects.delta input s e = []
+Effects.never_again : ∀ (input : Nat → Effects.Input) (s : S),
+  Reach s → ∀ (d : Done), d ∈ s.done → ∀ (e : Ev) (o : Effects.Output), o ∈ Effects.delta input s e → o.id ≠ d.msg.id
+Effects.blocked_run : ∀ (input : Nat → Effects.Input) (a : Nat),
+  a ≠ 0 →
+    ∀ (s : S) (es : List Ev),
+      isBlocked s.perms a = true →
+        Keeps (fun x => isBlocked x a = true) s es →
+          ∃ new, (run s es).done = new ++ s.done ∧ ∀ (o : Effects.Output), o ∈ Effects.outputs input new → o.sender ≠ a
+Effects.closed_group_run : ∀ (input : Nat → Effects.Input) (g a : Nat) (s : S) (es : List Ev),
+  shut g a s.perms →
+    Keeps (shut g a) s es →
+      ∃ new,
+        (run s es).done = new ++ s.done ∧
+          ∀ (o : Effects.Output), o ∈ Effects.outputs input new → o.sender = a → o.chat ≠ Conv.group g
 Receive.judge_authorized depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.judge_current depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.step_done depends on axioms: [Quot.sound, propext]
@@ -508,3 +634,17 @@ Receive.blocked_stays_out depends on axioms: [Classical.choice, Quot.sound, prop
 Receive.shut_stays_out depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.reach_once depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.ended_not_again depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Effects.rejected_silent depends on axioms: [propext]
+Receive.Effects.project_iff depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Effects.network_effects depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Effects.request_private depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Effects.muted_silent depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Effects.step_origin depends on axioms: [Quot.sound, propext]
+Receive.Effects.ledger_step depends on axioms: [Quot.sound, propext]
+Receive.Effects.unique_effects depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Effects.effect_authorized depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Effects.waiting_silent depends on axioms: [Quot.sound, propext]
+Receive.Effects.rejected_step depends on axioms: [propext]
+Receive.Effects.never_again depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Effects.blocked_run depends on axioms: [Classical.choice, Quot.sound, propext]
+Receive.Effects.closed_group_run depends on axioms: [Classical.choice, Quot.sound, propext]

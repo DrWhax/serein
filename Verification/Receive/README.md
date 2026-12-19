@@ -100,8 +100,8 @@ Blocked sync), the group contexts without a key, and the quotes.
 - Envelopes that do not decrypt, the retry requests sent for them, and what happens when the parser
   is unavailable or does not finish in time (the envelope is kept and tried again: `ParserTimeoutTests`,
   `ParserOutageTests`) are not modelled. Neither is the content of a message.
-- What a kind does once it is let in is another slice's (Modifiers, Media, Attachments,
-  CallBoundary) or only tested.
+- Section 7 covers the effects of ordinary incoming chat messages. Other kinds are
+  covered separately by Modifiers, Media, Attachments or CallBoundary, or only tested.
 - Whether a chat is accepted is modelled for a chat that has messages and none of ours. The other
   ways (`ConversationState.isAccepted`) are only tested.
 - That the group server's answer is what the group is, is the group service's to check.
@@ -110,4 +110,59 @@ Blocked sync), the group contexts without a key, and the quotes.
 
 `Receive/Model.lean`, `Receive/Props.lean`, `Receive/Proofs.lean`, `Receive/Regression.lean` and
 `Receive/Nonvacuity.lean` (cases the kernel evaluates), `Receive/Trace.lean`, `Main.lean` (the
-`oracle`: `judge`, `run`, `explore`), `Audit.lean`, `audit-expected.txt`, `explore-expected.txt`.
+`oracle` modes include `judge`, `run`, `effects`, `delayed` and `explore`), `Audit.lean`,
+`audit-expected.txt`, `explore-expected.txt`.
+
+## 7. Committed message effects
+
+[Effects.lean](Receive/Effects.lean) projects completed decisions onto the work caused
+by a fresh, ordinary incoming message. One observation represents its stored row and
+message event in the admitted conversation, a queued delivery receipt if applicable,
+eligibility for a notification, attachment pointers and automatic download jobs.
+It is a history of decisions at processing time. It does not track later reads, erasure,
+OS delivery or subsequent user actions.
+
+An accepted envelope and an accepted **chat request** are distinct. A message in a
+pending request can create an unread row and store attachment pointers. It queues
+neither a delivery receipt nor an automatic download. An unmuted message can still
+qualify for a notification. Muting suppresses the ordinary notification candidate
+without changing whether the message is stored.
+
+| Theorem | Guarantee |
+|---|---|
+| `project_iff`, `rejected_silent`, `rejected_step` | Only a successful ordinary-message decision produces a record. Invalid and dropped envelopes produce none of these effects. |
+| `step_origin`, `effect_authorized` | Every record comes from a cached envelope removed in the same step, authorized on that step's permissions for the indicated sender and chat. |
+| `ledger_step`, `unique_effects`, `never_again` | A step adds at most one record. In every reachable state the records have distinct envelope IDs. Processing cannot add a second record for an ended envelope. |
+| `blocked_run`, `closed_group_run`, `waiting_silent` | A block or loss of posting permission held throughout a run excludes the corresponding new effects. A paused group refresh does not publish them. |
+| `network_effects`, `request_private` | A delivery receipt requires sealed delivery and an accepted chat. Each queued file must be present, enabled and in an accepted chat. |
+| `muted_silent` | A muted ordinary message does not qualify for a notification in this model. |
+
+### Swift comparison
+
+[EffectCases.lean](Receive/EffectCases.lean) includes independent kernel examples and
+two oracle modes. Run `Tools/verify-receive.sh` to check both comparisons.
+
+- `committedEffects` covers 1,536 combinations. Sixteen direct and group cases vary
+  contact and number blocks, invalid input, membership, announcement roles, termination
+  and refresh status. Each runs with both acceptance and delivery modes, mute on or off,
+  four combinations of automatic download settings, and text, two photos or one document.
+  The fixture commits setup separately and reads the database after dispatch returns or
+  its transaction rolls back. It checks row and event IDs, receipt destinations, pending
+  notification targets and the signatures on queued downloads.
+- `delayedEffects` sends 224 encrypted two-photo messages through the receive pipeline.
+  The group starts one revision behind. The test changes acceptance and download settings
+  and applies a group state while the message waits. It either answers the refresh or
+  restarts the receiver after a retryable failure. It checks the paused and committed
+  observations, then restarts once more to check for repeated events and durable work.
+
+### Limits
+
+The effects model assumes a nonempty ordinary chat payload with no modifiers, story
+context, mentions, quotes, active notification profile or existing duplicate message.
+Pointers are valid, distinct and small enough for automatic download. The tests compare
+the decision to queue a download, not the later transfer. Notification eligibility is
+the result of `NotificationPolicy.pending`, before system presentation and preview policy.
+Cache updates, acknowledgements, retry timers, group refresh requests, protocol-store
+changes and diagnostic reporting can still occur independently of these effects.
+The uniqueness proof concerns one cached envelope ID, not application-level deduplication
+of separately delivered envelopes.

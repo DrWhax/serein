@@ -49,7 +49,7 @@ Packages/SignalCore/Sources/SignalCore/Attachments/BackupMediaTier.swift  - Link
 Packages/SignalCore/Sources/SignalCore/Attachments/MediaAvailability.swift  Media Attachments
 Packages/SignalCore/Sources/SignalCore/Attachments/MediaQuality.swift  - AttachmentTests
 Packages/SignalCore/Sources/SignalCore/Attachments/MessageAttachment.swift  - AttachmentTests UpstreamLimitsTests
-Packages/SignalCore/Sources/SignalCore/Attachments/MessageStore+Attachments.swift  ! stores pointers the Receive decision let in; downloads are the Attachments slice
+Packages/SignalCore/Sources/SignalCore/Attachments/MessageStore+Attachments.swift  Receive
 Packages/SignalCore/Sources/SignalCore/Attachments/PendingFileDeleter.swift  - DisappearingMessageDeletionTests
 Packages/SignalCore/Sources/SignalCore/Attachments/VideoAttachments.swift  - VideoAttachmentTests
 
@@ -139,7 +139,7 @@ Packages/SignalCore/Sources/SignalCore/Net/SignalEnvironment.swift  - UpstreamVe
 Packages/SignalCore/Sources/SignalCore/Net/SocketManager+Profiles.swift  ! profile requests over the sockets; no test names it
 Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift  Send
 
-Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift  - NotificationTests GroupDeleteDataTests
+Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift  Receive
 Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfileEditing.swift  - BoundaryReviewRegressionTests
 Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfiles.swift  - NotificationTests MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Notifications/ReleaseNotes.swift  - AnnouncementTests IdentityTrustTests
