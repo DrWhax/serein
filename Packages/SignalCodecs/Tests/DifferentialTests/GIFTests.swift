@@ -110,7 +110,10 @@ import ImagePNG
         + Resources.files("Pillow") { $0.hasSuffix(".gif") }.map { "Pillow/" + $0 }
 
     /// Files we reject on purpose; ImageIO repairs them (see GIFGrammar policy).
-    static let rejectedByPolicy: Set<String> = ["GIFTestSuite/invalid-code.gif", "GIFTestSuite/invalid-colors.gif"]
+    /// max-height and max-width are 65535 pixels long, past DecodeLimits.maxDimension (ImageIO
+    /// decodes them since macOS 27.3).
+    static let rejectedByPolicy: Set<String> = ["GIFTestSuite/invalid-code.gif", "GIFTestSuite/invalid-colors.gif",
+                                                "GIFTestSuite/max-height.gif", "GIFTestSuite/max-width.gif"]
 
     @Test(arguments: files)
     func paintedPixelsMatchImageIO(path: String) throws {

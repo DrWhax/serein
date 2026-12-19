@@ -118,7 +118,7 @@ mutant "D3: accepting keeps the call on screen" "$calls" \
 mutant "D4: a second share leaves the first running" "$presenting" \
   's/        if screenCapture != nil \{ clearScreenShare\(\) \}\n//'
 mutant "D5: setup task skips its start check" "$calls" \
-  's/guard self\?\.callGeneration == generation else \{ return \}\n[ ]*defer/defer/'
+  's/guard self\?\.callGeneration == generation else \{ return \}\n[ ]*(defer [^\n]*\n[ ]*do \{\n.*?)[ ]*guard self\?\.callGeneration == generation else \{ return \}\n/$1/s'
 mutant "D5: sources task skips its start check" "$presenting" \
   's/(spawn\("screen\.sources"\) \{ \[self\] in\n(?:[ ]*\/\/[^\n]*\n)*)[ ]*guard isCurrentScreenShare\(token, generation: generation, conversationId: id\) else \{ return \}\n/$1/'
 echo "10 mutants killed"
