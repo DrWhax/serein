@@ -210,6 +210,7 @@ struct RootView: View {
             .axoViewport()
         }
         .environment(\.i18n, i18n)
+        .environment(\.messageClockTimes, true)
         .environment(\.layoutDirection, i18n.direction == .rightToLeft ? .rightToLeft : .leftToRight)
         .frame(minWidth: 300, minHeight: 200)
         // A chat's or contact's stories open in the stories tab (it hands the request on).

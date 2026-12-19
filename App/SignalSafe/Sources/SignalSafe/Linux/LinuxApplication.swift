@@ -15,6 +15,7 @@ struct LinuxApplication: SwiftUI.App {
     init() {
         AppSandbox.requireConfinement()
         AxoFonts.register()
+        FormatTimestamp.uses24Hours.withLock { $0 = FormatTimestamp.systemUses24Hours }
         model = AppModel()
         session = SignalSession()
         i18n = Localizer(locale: AppLanguage.resolvedLocale, rebrand: Rebrand(name: "Serein", messages: [

@@ -27,9 +27,10 @@ public struct MessageMetadata: View {
     let withImageNoCaption: Bool
     let textPending: Bool
     let actions: Actions
+    let now: Date
+    let clockTimes: Bool
     @Environment(\.i18n) var i18n
     @Environment(\.timeZone) var timeZone
-    @Environment(\.conversationListNow) var fixedNow
 
     public struct Actions {
         public var showEditHistory: (() -> Void)?
@@ -42,7 +43,9 @@ public struct MessageMetadata: View {
     public init(direction: MessageDirection, timestamp: Date, status: MessageStatus? = nil, expiration: (length: TimeInterval, timestamp: Date?)? = nil,
                 isPinned: Bool = false, isEdited: Bool = false, isSMS: Bool = false, deletedForEveryone: Bool = false,
                 canRetryDeleteForEveryone: Bool = false, isOutlineOnlyBubble: Bool = false, isSticker: Bool = false, withImageNoCaption: Bool = false,
-                textPending: Bool = false, actions: Actions = Actions()) {
+                textPending: Bool = false, now: Date = .now, clockTimes: Bool = false, actions: Actions = Actions()) {
+        self.now = now
+        self.clockTimes = clockTimes
         self.direction = direction
         self.timestamp = timestamp
         self.status = status
@@ -68,9 +71,9 @@ public struct MessageMetadata: View {
     }
 
     /// The time, or the error / paused / partial text in its place.
-    var timestampText: (String, (() -> Void)?) { timestampText(i18n: i18n, now: fixedNow ?? .now, timeZone: timeZone) }
+    var timestampText: (String, (() -> Void)?) { timestampText(i18n: i18n, timeZone: timeZone) }
 
-    func timestampText(i18n: Localizer, now: Date, timeZone: TimeZone) -> (String, (() -> Void)?) {
+    func timestampText(i18n: Localizer, timeZone: TimeZone) -> (String, (() -> Void)?) {
         let outgoingOrDelete = direction == .outgoing || deletedForEveryone
         if status == .error && outgoingOrDelete {
             if deletedForEveryone && canRetryDeleteForEveryone { return (i18n("icu:deleteFailedClickForDetails"), actions.retryDeleteForEveryone) }
@@ -82,7 +85,7 @@ public struct MessageMetadata: View {
         if status == .partialSent && outgoingOrDelete {
             return (i18n(deletedForEveryone ? "icu:partiallyDeleted--clickForDetails" : "icu:partiallySent"), actions.showMessageDetails)
         }
-        return (FormatTimestamp.time(timestamp, now: now, i18n: i18n, timeZone: timeZone), nil)
+        return (FormatTimestamp.time(timestamp, now: now, i18n: i18n, timeZone: timeZone, clockAfterAMinute: clockTimes), nil)
     }
 
     /// An outgoing message without a status still renders `.module-message__metadata__status-icon`
@@ -103,13 +106,13 @@ public struct MessageMetadata: View {
 
     /// The metadata's width (for the inline spacer in the message text), from the same pieces.
     /// The caller passes its environment: this view is not in the hierarchy yet.
-    @MainActor func width(i18n: Localizer, now: Date, timeZone: TimeZone) -> CGFloat {
+    @MainActor func width(i18n: Localizer, timeZone: TimeZone) -> CGFloat {
         let style = Self.style
         func text(_ t: String) -> CGFloat { CSSTextLayout.make(t, style, wrap: .nowrap, maxWidth: nil).width }
         func glyph(_ name: AxoSymbol.Name) -> CGFloat {
             CSSTextLayout.make(String(AxoSymbol.inlineGlyph(name)), AxoSymbol.style(size: style.size, weight: 400), wrap: .nowrap, maxWidth: nil).width
         }
-        var w = text(timestampText(i18n: i18n, now: now, timeZone: timeZone).0)
+        var w = text(timestampText(i18n: i18n, timeZone: timeZone).0)
         if isPinned { w += glyph("pin-fill") + 4 }
         if isEdited && actions.showEditHistory != nil { w += text(i18n("icu:MessageMetadata__edited")) + 6 }
         if isSMS { w += glyph("lock-open") + 6 }

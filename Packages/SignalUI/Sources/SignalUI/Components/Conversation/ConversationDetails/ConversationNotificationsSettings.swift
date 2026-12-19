@@ -26,7 +26,7 @@ public enum MuteExpirationTime {
             f.locale = locale
             f.timeZone = timeZone
             f.calendar = calendar
-            f.dateFormat = DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: locale)
+            f.dateFormat = DateFormatter.dateFormat(fromTemplate: FormatTimestamp.skeleton(template), options: 0, locale: locale)
             return f.string(from: date)
         }
         let time = format("jmm")

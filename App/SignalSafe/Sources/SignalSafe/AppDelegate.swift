@@ -28,6 +28,7 @@ import SwiftUI
     func applicationDidFinishLaunching(_ notification: Notification) {
         AxoFonts.register()
         CSSText.setDocumentLanguage(i18n.locale)
+        FormatTimestamp.uses24Hours.withLock { $0 = FormatTimestamp.systemUses24Hours }
         if ProcessInfo.processInfo.environment["SIGNALSAFE_RINGRTC_SMOKE"] == "1" { _ = CallingLink.checkService() }
         let options = MainMenu.Options(platform: "darwin", isProduction: true, includeSetup: model.appView == .installer,
                                           includeSignalLinks: false)

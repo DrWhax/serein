@@ -225,6 +225,9 @@ public struct Message: View {
     @Environment(\.i18n) var i18n
     @Environment(\.messageContainerMaxWidth) var maxWidth
     @Environment(\.conversationListNow) var fixedNow
+    @Environment(\.messageClockTimes) var clockTimes
+    /// When the time's text last changed (refreshingTime).
+    @State private var refreshed: Date?
     /// `.module-message` padding-inline (0 in EditHistoryMessagesModal).
     @Environment(\.messagePaddingInline) var paddingInline
     @Environment(\.messageShrinkWrapped) var shrinkWrapped
@@ -292,6 +295,8 @@ public struct Message: View {
         props.conversationType == .group && props.direction == .incoming && !props.shouldCollapseAbove
     }
 
+    var now: Date { fixedNow ?? max(refreshed ?? .now, .now) }
+
     var metadata: MessageMetadata {
         MessageMetadata(direction: props.direction, timestamp: props.timestamp, status: props.status,
                         expiration: props.expirationLength > 0 ? (props.expirationLength, props.expirationTimestamp) : nil,
@@ -299,7 +304,7 @@ public struct Message: View {
                         canRetryDeleteForEveryone: props.canRetryDeleteForEveryone,
                         isOutlineOnlyBubble: props.deletedForEveryone || (props.attachmentDroppedDueToSize && (props.text ?? "").isEmpty),
                         isSticker: isStickerLike,
-                        withImageNoCaption: isShowingImage, textPending: props.textPending, actions: {
+                        withImageNoCaption: isShowingImage, textPending: props.textPending, now: now, clockTimes: clockTimes, actions: {
                             var a = MessageMetadata.Actions()
                             a.showEditHistory = props.showEditHistory
                             a.retryDeleteForEveryone = props.retryDeleteForEveryone
@@ -384,7 +389,7 @@ public struct Message: View {
         // reserves only the avatar column (28 + 8px, or nothing) for those 38px. The bubble ends
         // up that much short of its text + metadata spacer, which wraps the metadata.
         let deficit: CGFloat = 38 - (props.conversationType == .group && props.direction == .incoming ? 36 : 0)
-        let spacer = metadataPlacement == .inlineWithText ? metadata.width(i18n: i18n, now: fixedNow ?? .now, timeZone: timeZone).rounded(.up) : nil
+        let spacer = metadataPlacement == .inlineWithText ? metadata.width(i18n: i18n, timeZone: timeZone).rounded(.up) : nil
         let natural = CSSTextLayout.make(runs: [Emojify.run(text)] + spacerRuns(spacer), Self.textStyle, wrap: .nowrap, maxWidth: nil, colors: nil).width
         return min(base, max(0, natural - deficit))
     }
@@ -408,6 +413,7 @@ public struct Message: View {
         .offset(x: props.isSelectMode && props.direction == .incoming ? 38 : 0)
         .modifier(SelectModeWrapper(isSelectMode: props.isSelectMode, isSelected: props.isSelected,
                                     authorTitle: props.author.title, toggle: props.toggleSelectMessage))
+        .refreshingTime(of: props.timestamp, now: $refreshed)
     }
 
     /// `#renderError`: a 28px column with the 20px error circle 4px from the bottom, 8px from
@@ -697,7 +703,7 @@ public struct Message: View {
         let label = i18n(props.attachments.isEmpty ? "icu:message--attachmentTooBig--one" : "icu:message--attachmentTooBig--multiple")
         let bottomBorder = !hasText || colorScheme == .dark
         let spacer = !hasText && metadataPlacement == .inlineWithText
-            ? metadata.width(i18n: i18n, now: fixedNow ?? .now, timeZone: timeZone).rounded(.up) : nil
+            ? metadata.width(i18n: i18n, timeZone: timeZone).rounded(.up) : nil
         return CSSText(runs: [CSSTextRun(label, fontName: AxoFonts.interName(weight: 400, italic: true))] + spacerRuns(spacer), style: Self.textStyle,
                        color: AxoColor(light: LegacyColor.gray90, dark: LegacyColor.gray05))
             .environment(\.cssTextWrapWidth, contentWidth)
@@ -818,7 +824,7 @@ public struct Message: View {
             // #updateMetadataWidth keeps Math.ceil of the measured width.
             let inline = placement == .inlineWithText
             text(spacer: inline && !props.textAttachmentUndownloadable
-                    ? meta.width(i18n: i18n, now: fixedNow ?? .now, timeZone: timeZone).rounded(.up) : nil)
+                    ? meta.width(i18n: i18n, timeZone: timeZone).rounded(.up) : nil)
                 // float: inline-end puts the metadata at the content box's end, even when a
                 // wider sibling (quote, too-big block) widens the bubble past the text.
                 .frame(maxWidth: inline ? .infinity : nil, alignment: .leading)

@@ -4,6 +4,7 @@
 
 import SignalI18n
 import SwiftUI
+import Synchronization
 
 /// `SocketStatus` (ts/types/SocketStatus.std.ts)
 public enum SocketStatus: Sendable { case connecting, open, closing, closed }
@@ -145,13 +146,30 @@ public struct DialogExpiredBuild: View {
 
 /// `formatTimestamp` (ts/util/formatTimestamp.dom.ts) for the Intl styles upstream uses.
 public enum FormatTimestamp {
+    /// Whether times use the 24-hour clock (upstream: the system's locales and its
+    /// `getHourCyclePreference`). nil: as the text's own language has it (stories and tests).
+    public static let uses24Hours = Mutex<Bool?>(nil)
+
+    /// The system's clock: its region and its 24-hour setting.
+    public static var systemUses24Hours: Bool {
+        DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current).map { $0.contains("H") || $0.contains("k") } ?? false
+    }
+
+    /// "j" (the locale's hour) as the clock setting has it.
+    static func skeleton(_ template: String) -> String { skeleton(template, uses24Hours: uses24Hours.withLock { $0 }) }
+
+    static func skeleton(_ template: String, uses24Hours: Bool?) -> String {
+        guard let h24 = uses24Hours else { return template }
+        return template.replacingOccurrences(of: "j", with: h24 ? "H" : "h")
+    }
+
     /// `Intl.DateTimeFormat` for a skeleton (e.g. "jmm" for `{hour: 'numeric', minute: '2-digit'}`).
     public static func format(_ date: Date, template: String, locale: String, timeZone: TimeZone) -> String {
         let loc = Locale(identifier: locale)
         let f = DateFormatter()
         f.locale = loc
         f.timeZone = timeZone
-        var pattern = DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: loc) ?? template
+        var pattern = DateFormatter.dateFormat(fromTemplate: skeleton(template), options: 0, locale: loc) ?? template
         // A date + time skeleton: Apple's ICU joins the two with CLDR's "atTime" glue
         // ("Jan 12, 1970 'at' 1:27 AM"); Chromium's Intl.DateTimeFormat uses the standard
         // medium glue "{1}, {0}" ("Jan 12, 1970, 1:27 AM").
@@ -162,13 +180,23 @@ public enum FormatTimestamp {
         return f.string(from: date).replacingOccurrences(of: "\u{202F}", with: " ")
     }
 
-    /// `formatTime`: "Now", "5m", else the clock time.
-    public static func time(_ date: Date, now: Date, i18n: Localizer, timeZone: TimeZone, relative: Bool = false) -> String {
+    /// `formatTime`: "Now", "5m", else the clock time. `clockAfterAMinute`: the clock time right
+    /// after "Now".
+    public static func time(_ date: Date, now: Date, i18n: Localizer, timeZone: TimeZone, relative: Bool = false,
+                            clockAfterAMinute: Bool = false) -> String {
         let diff = now.timeIntervalSince(date) * 1000
         if diff < 60_000 { return i18n("icu:justNow") }
-        if diff < 3_600_000 { return i18n("icu:minutesAgo", ["minutes": .number(Double(Int(diff / 60_000)))]) }
+        if diff < 3_600_000, !clockAfterAMinute { return i18n("icu:minutesAgo", ["minutes": .number(Double(Int(diff / 60_000)))]) }
         if relative { return i18n("icu:hoursAgo", ["hours": .number(Double(Int(diff / 3_600_000)))]) }
         return format(date, template: "jmm", locale: i18n.locale, timeZone: timeZone)
+    }
+
+    /// How long until `time` reads differently; nil: it stays as it is.
+    static func timeUntilChange(_ date: Date, now: Date, clockAfterAMinute: Bool) -> TimeInterval? {
+        let diff = now.timeIntervalSince(date)
+        if diff < 60 { return 60 - diff }
+        guard !clockAfterAMinute, diff < 3600 else { return nil }
+        return 60 - diff.truncatingRemainder(dividingBy: 60)
     }
 
     /// `formatDateTimeShort`: time today (or within the hour), weekday this week and month,
@@ -194,7 +222,7 @@ public enum FormatTimestamp {
             f.timeZone = timeZone
         }
         d.dateStyle = .medium
-        t.dateFormat = DateFormatter.dateFormat(fromTemplate: "jmmssz", options: 0, locale: loc)
+        t.dateFormat = DateFormatter.dateFormat(fromTemplate: skeleton("jmmssz"), options: 0, locale: loc)
         // ICU's localized GMT format: Intl writes a zero offset as "GMT+0".
         // Chromium's Intl keeps a plain space before the day period where newer ICU data
         // (Foundation) uses U+202F NARROW NO-BREAK SPACE.

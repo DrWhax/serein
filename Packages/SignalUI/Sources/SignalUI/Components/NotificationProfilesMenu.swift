@@ -43,12 +43,7 @@ public struct NotificationProfilesMenu: View {
     }
 
     func short(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: i18n.locale)
-        f.timeZone = zone
-        f.dateStyle = .none
-        f.timeStyle = .short
-        return f.string(from: date)
+        FormatTimestamp.format(date, template: "jmm", locale: i18n.locale, timeZone: zone)
     }
 
     /// 6 PM today, or 8 AM today before then, or 8 AM tomorrow after 6 PM.

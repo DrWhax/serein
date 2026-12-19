@@ -63,6 +63,8 @@ public struct CallingNotification: View {
     let onDelete: () -> Void
     @Environment(\.i18n) var i18n
     @Environment(\.conversationListNow) var fixedNow
+    @Environment(\.messageClockTimes) var clockTimes
+    @State private var refreshed: Date?
     @Environment(\.timeZone) var timeZone
 
     public init(callHistory: CallHistoryDetails?, callCreator: Creator?, conversationId: String, activeConversationId: String? = nil,
@@ -85,7 +87,7 @@ public struct CallingNotification: View {
         self.onDelete = onDelete
     }
 
-    var now: Date { fixedNow ?? .now }
+    var now: Date { fixedNow ?? max(refreshed ?? .now, .now) }
 
     /// `isMoreRecentThan(timestamp, 5 * MINUTE)`
     func isRecent(_ d: Date) -> Bool { now.timeIntervalSince(d) < 5 * 60 }
@@ -182,10 +184,11 @@ public struct CallingNotification: View {
     public var body: some View {
         if let h = callHistory, let text {
             let contents = [CSSTextRun(text + " \u{00B7} "),
-                            CSSTextRun(FormatTimestamp.time(h.timestamp, now: now, i18n: i18n, timeZone: timeZone))]
+                            CSSTextRun(FormatTimestamp.time(h.timestamp, now: now, i18n: i18n, timeZone: timeZone, clockAfterAMinute: clockTimes))]
             SystemMessage(.icon(icon), contents: contents, kind: kind == .danger ? .danger : .normal, expireTimer: expireTimer) {
                 if let spec = button { buttonView(spec) }
             }
+            .refreshingTime(of: h.timestamp, now: $refreshed)
             .allowsHitTesting(!isSelectMode)
             .contextMenu {
                 if !isSelectMode {

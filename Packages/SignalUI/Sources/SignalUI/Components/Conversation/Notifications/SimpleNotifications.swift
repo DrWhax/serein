@@ -72,8 +72,8 @@ public struct ProfileChangeNotification: View {
 
 /// The inline "&nbsp;·&nbsp;<MessageTimestamp>" ending ChangeNumber / JoinedSignal.
 struct TimestampSuffix {
-    static func runs(_ date: Date, now: Date, i18n: Localizer, timeZone: TimeZone) -> [CSSTextRun] {
-        [CSSTextRun("\u{00A0}·\u{00A0}"), CSSTextRun(FormatTimestamp.time(date, now: now, i18n: i18n, timeZone: timeZone))]
+    static func runs(_ date: Date, now: Date, i18n: Localizer, timeZone: TimeZone, clockTimes: Bool) -> [CSSTextRun] {
+        [CSSTextRun("\u{00A0}·\u{00A0}"), CSSTextRun(FormatTimestamp.time(date, now: now, i18n: i18n, timeZone: timeZone, clockAfterAMinute: clockTimes))]
     }
 }
 
@@ -84,6 +84,8 @@ public struct ChangeNumberNotification: View {
     @Environment(\.i18n) var i18n
     @Environment(\.timeZone) var timeZone
     @Environment(\.conversationListNow) var fixedNow
+    @Environment(\.messageClockTimes) var clockTimes
+    @State private var refreshed: Date?
 
     public init(senderTitle: String, timestamp: Date) {
         self.senderTitle = senderTitle
@@ -94,7 +96,8 @@ public struct ChangeNumberNotification: View {
         SystemMessage(.icon("v3/phone/phone-compact"),
                       contents: CSSTextRun.runs(i18n.richText("icu:ChangeNumber--notification", ["sender": .element("sender")]),
                                                 elements: ["sender": Emojify.run(senderTitle)])
-                        + TimestampSuffix.runs(timestamp, now: fixedNow ?? .now, i18n: i18n, timeZone: timeZone))
+                        + TimestampSuffix.runs(timestamp, now: fixedNow ?? max(refreshed ?? .now, .now), i18n: i18n, timeZone: timeZone, clockTimes: clockTimes))
+            .refreshingTime(of: timestamp, now: $refreshed)
     }
 }
 
@@ -104,13 +107,16 @@ public struct JoinedSignalNotification: View {
     @Environment(\.i18n) var i18n
     @Environment(\.timeZone) var timeZone
     @Environment(\.conversationListNow) var fixedNow
+    @Environment(\.messageClockTimes) var clockTimes
+    @State private var refreshed: Date?
 
     public init(timestamp: Date) { self.timestamp = timestamp }
 
     public var body: some View {
         SystemMessage(.icon("v3/info/info-compact"),
                       contents: CSSTextRun.runs(i18n.richText("icu:JoinedSignal--notification"))
-                        + TimestampSuffix.runs(timestamp, now: fixedNow ?? .now, i18n: i18n, timeZone: timeZone))
+                        + TimestampSuffix.runs(timestamp, now: fixedNow ?? max(refreshed ?? .now, .now), i18n: i18n, timeZone: timeZone, clockTimes: clockTimes))
+            .refreshingTime(of: timestamp, now: $refreshed)
     }
 }
 
