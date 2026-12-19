@@ -61,6 +61,8 @@ export function verdict(fn) {
   try {
     return { ok: true, ...fn() };
   } catch (error) {
+    // A function upstream removed or renamed is not upstream refusing the input.
+    if (/is not a function|is not defined|Cannot read properties of/.test(error.message)) throw error;
     return { ok: false, error: String(error.message).slice(0, 80) };
   }
 }
@@ -80,15 +82,41 @@ export function flip(bytes, index) {
 export const unhex = text => new Uint8Array(Buffer.from(text, 'hex'));
 
 /**
- * A ProvisioningCipher whose key pair is `privateKey`: upstream generates it internally, so
- * it is pinned at the libsignal boundary for the one call that creates it.
+ * The provisioning envelope composed from Desktop's primitives. Since 8.39 ProvisioningCipher
+ * does this in libsignal, with a key pair that cannot be pinned: generate.mjs asks it about the
+ * same cases under its own key, and checks this reference against it both ways.
+ * `change` alters the body, given what is signed and a function that signs anything.
  */
-export function provisioningCipher(PrivateKey, privateKey) {
-  const cipher = new ProvisioningCipher();
-  const generate = PrivateKey.generate;
-  PrivateKey.generate = () => privateKey;
-  try { cipher.getPublicKey(); } finally { PrivateKey.generate = generate; }
-  if (hex(cipher.getPublicKey().serialize()) !== hex(privateKey.getPublicKey().serialize())) throw new Error('could not pin the provisioning key pair');
-  return cipher;
+export function sealProvisioning(sender, recipientPublicKey, message, iv, change = ({ body }) => body) {
+  const [aesKey, macKey] = provisioningKeys(sender, recipientPublicKey);
+  const signed = cat([1], iv, C.encrypt(CipherType.AES256CBC, { key: aesKey, iv, plaintext: message }));
+  const sign = b => cat(b, C.hmacSha256(macKey, b));
+  return encodeEnvelope(sender.getPublicKey().serialize(), change({ body: sign(signed), signed, sign }));
 }
-
+/** The message in an envelope to `recipient`, or an error. */
+export function openProvisioning(PublicKey, recipient, envelope) {
+  const [publicKey, body] = decodeEnvelope(envelope);
+  const [aesKey, macKey] = provisioningKeys(recipient, PublicKey.deserialize(Buffer.from(publicKey)));
+  const signed = body.subarray(0, body.length - 32);
+  if (body[0] !== 1 || hex(C.hmacSha256(macKey, signed)) !== hex(body.subarray(body.length - 32))) throw new Error('provisioning envelope: bad version or MAC');
+  return C.decrypt(CipherType.AES256CBC, { key: aesKey, iv: signed.subarray(1, 17), ciphertext: signed.subarray(17) });
+}
+// ProvisionEnvelope { bytes publicKey = 1; bytes body = 2; }: only libsignal has the message now.
+function encodeEnvelope(...fields) {
+  const varint = n => (n < 128 ? [n] : [(n & 127) | 128, ...varint(n >>> 7)]);
+  return cat(...fields.map((bytes, i) => cat([((i + 1) << 3) | 2, ...varint(bytes.byteLength)], bytes)));
+}
+function decodeEnvelope(envelope) {
+  const fields = [];
+  for (let at = 0; at < envelope.length;) {
+    if (envelope[at++] !== (((fields.length + 1) << 3) | 2)) throw new Error('provisioning envelope: unexpected field');
+    let length = 0;
+    for (let shift = 0; ; shift += 7) { const b = envelope[at++]; length |= (b & 127) << shift; if (b < 128) break; }
+    fields.push(envelope.subarray(at, at += length));
+  }
+  if (fields.length !== 2) throw new Error('provisioning envelope: missing field');
+  return fields;
+}
+function provisioningKeys(privateKey, publicKey) {
+  return C.deriveSecrets(new Uint8Array(privateKey.agree(publicKey)), new Uint8Array(32), utf8('TextSecure Provisioning Message'));
+}

@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
 import { PrivateKey, PublicKey } from '@signalapp/libsignal-client';
-import { A, C, Proto, hex, unhex, unpad, provisioningCipher } from './upstream.mjs';
+import { A, C, Proto, hex, unhex, unpad, openProvisioning } from './upstream.mjs';
 
 const input = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 let checks = 0;
@@ -72,12 +72,12 @@ for (const c of input.stickers.cases) {
   });
 }
 
-// Provisioning envelope (ProvisioningCipher.decrypt).
+// Provisioning envelope, by the reference generate.mjs checks against libsignal.
 attempt('provisioning envelope', () => {
   const p = input.provisioning;
-  const cipher = provisioningCipher(PrivateKey, PrivateKey.deserialize(Buffer.from(unhex(p.recipientPrivateKey))));
-  const result = cipher.decrypt(Proto.ProvisionEnvelope.decode(unhex(p.envelope)));
-  check('provisioning envelope', [result.aci, result.number, result.provisioningCode, hex(result.aciKeyPair.privateKey.serialize())],
+  const recipient = PrivateKey.deserialize(Buffer.from(unhex(p.recipientPrivateKey)));
+  const result = Proto.ProvisionMessage.decode(openProvisioning(PublicKey, recipient, unhex(p.envelope)));
+  check('provisioning envelope', [result.aci, result.number, result.provisioningCode, hex(result.aciIdentityKeyPrivate)],
     [p.aci, p.number, p.provisioningCode, p.aciPrivateKey]);
 });
 

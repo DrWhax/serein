@@ -19,10 +19,10 @@ import { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { transform } from 'esbuild';
 import { PrivateKey, PublicKey } from '@signalapp/libsignal-client';
+import { ProvisioningPublicKey, encryptProvisionMessage } from '@signalapp/libsignal-client/dist/Provisioning.js';
 
 import {
-  desktop, up, C, A, CipherType, logPadSize, getAesCbcCiphertextSize, getAttachmentCiphertextSize, MediaTier, Proto,
-  padMessage, unpad, hex, utf8, cat, det, pattern, verdict, scalar, flip, provisioningCipher,
+  desktop, up, C, A, CipherType, logPadSize, getAesCbcCiphertextSize, getAttachmentCiphertextSize, MediaTier, Proto, padMessage, unpad, hex, utf8, cat, det, pattern, verdict, scalar, flip, ProvisioningCipher, openProvisioning, sealProvisioning,
 } from './upstream.mjs';
 
 // Pinned randomness (see the header): upstream's getRandomBytes goes through node:crypto's
@@ -66,7 +66,7 @@ out.aesCbc = [0, 1, 15, 16, 17, 31, 32, 33, 1000].map(n => {
   for (let i = 0; i < 40; i += 1) inputs.push(flip(good, -1 - (i % 20)), cat(det(`cbc-junk-${i}`, 32)));
   out.aesCbcDecrypt = inputs.map(ciphertext => ({
     key: hex(key), iv: hex(iv), ciphertext: hex(ciphertext),
-    ...verdict(() => ({ plaintext: hex(C.decryptAes256CbcPkcsPadding(key, ciphertext, iv)) })),
+    ...verdict(() => ({ plaintext: hex(C.decrypt(CipherType.AES256CBC, { key, ciphertext, iv })) })),
   }));
 }
 out.aesCtr = [
@@ -185,6 +185,9 @@ out.accessKeyVerifier = [det('access', 16), det('access2', 16)].map(k => ({ acce
 
 // MARK: attachments
 
+// encryptAttachmentV2 reads its plaintext from a stream and is told the size.
+const streamed = bytes => ({ stream: Readable.from([Buffer.from(bytes)]), size: bytes.byteLength });
+
 {
   const keys = det('attachment-keys', 64);
   const iv = det('attachment-iv', 16);
@@ -211,7 +214,7 @@ out.accessKeyVerifier = [det('access', 16), det('access2', 16)].map(k => ({ acce
   for (const size of [0, 1, 541, 542, 4096, 65536, 300000, 1500000]) {
     const chunks = [];
     const sink = new Writable({ write(chunk, _enc, done) { chunks.push(Buffer.from(chunk)); done(); } });
-    const result = await A.encryptAttachmentV2({ _testOnlyDangerousIv: iv, keys, needIncrementalMac: true, plaintext: { data: pattern(size) }, sink });
+    const result = await A.encryptAttachmentV2({ _testOnlyDangerousIv: iv, keys, needIncrementalMac: true, plaintext: streamed(pattern(size)), sink });
     const blob = Buffer.concat(chunks);
     out.attachmentV2.push({
       size, keys: hex(keys), iv: hex(iv), ciphertextSize: blob.byteLength, digest: hex(result.digest), blobSha256: hex(createHash('sha256').update(blob).digest()),
@@ -232,7 +235,7 @@ out.accessKeyVerifier = [det('access', 16), det('access2', 16)].map(k => ({ acce
   async function encrypt(plaintext, { skipPadding = false, size = plaintext.byteLength } = {}) {
     const chunks = [];
     const sink = new Writable({ write(chunk, _enc, done) { chunks.push(Buffer.from(chunk)); done(); } });
-    const options = { _testOnlyDangerousIv: iv, keys, needIncrementalMac: !skipPadding, plaintext: { data: plaintext }, sink };
+    const options = { _testOnlyDangerousIv: iv, keys, needIncrementalMac: !skipPadding, plaintext: streamed(plaintext), sink };
     if (skipPadding) options._testOnlyDangerousSkipPadding = true;
     const result = await A.encryptAttachmentV2(options);
     return { blob: new Uint8Array(Buffer.concat(chunks)), digest: result.digest, incrementalMac: result.incrementalMac, chunkSize: result.chunkSize, size };
@@ -308,11 +311,12 @@ out.accessKeyVerifier = [det('access', 16), det('access2', 16)].map(k => ({ acce
 // MARK: provisioning
 
 {
-  // Upstream generates its key pair internally; pin it at the libsignal boundary so the
-  // Swift side can hold the same private key.
+  // The stored envelopes are to a key the Swift side holds. Upstream's cipher makes its own key
+  // pair, so its verdict on each case is on the same case under that key.
   const ours = PrivateKey.deserialize(Buffer.from(det('provisioning-ours', 32)));
   const primary = PrivateKey.deserialize(Buffer.from(det('provisioning-primary', 32)));
-  const cipher = provisioningCipher(PrivateKey, ours);
+  const cipher = new ProvisioningCipher();
+  const live = PublicKey.deserialize(Buffer.from(cipher.getPublicKey().serialize()));
   const describe = r => ({
     aci: r.aci, pni: r.pni ?? null, number: r.number ?? null, provisioningCode: r.provisioningCode ?? null, userAgent: r.userAgent ?? null,
     readReceipts: r.readReceipts, aciPrivateKey: hex(r.aciKeyPair.privateKey.serialize()), pniPrivateKey: r.pniKeyPair ? hex(r.pniKeyPair.privateKey.serialize()) : null,
@@ -327,27 +331,25 @@ out.accessKeyVerifier = [det('access', 16), det('access2', 16)].map(k => ({ acce
     number: '+15550001111', provisioningCode: '123-456', userAgent: 'vectors', profileKey: det('profile', 32), readReceipts: true,
     accountEntropyPool: 'p4lbvh0z5kqbd8hbnrhrq0u1pe0c1dn4ld2mkx0r6k8qwbfsfnbl2ws0bjwdxzf3'.slice(0, 64), provisioningVersion: 1,
   });
-  // The primary's side, composed from upstream primitives exactly as decrypt() undoes it;
-  // decrypt() below is the oracle that says whether the result is acceptable.
-  const secret = primary.agree(ours.getPublicKey());
-  const [aesKey, macKey] = C.deriveSecrets(new Uint8Array(secret), new Uint8Array(32), utf8('TextSecure Provisioning Message'));
   const iv = det('provisioning-iv', 16);
-  const signed = cat([1], iv, C.encrypt(CipherType.AES256CBC, { key: aesKey, iv, plaintext: message }));
-  const body = cat(signed, C.hmacSha256(macKey, signed));
-  const publicKey = primary.getPublicKey().serialize();
-  const remac = b => cat(b, C.hmacSha256(macKey, b));
-  const bodies = {
-    valid: body, flippedCiphertext: flip(body, 30), flippedIv: flip(body, 5), flippedMac: flip(body, -1), truncated: body.subarray(0, body.length - 1),
-    version2: remac(cat([2], signed.subarray(1))), noCiphertext: remac(cat([1], iv)), shortCiphertext: remac(cat([1], iv, det('short', 16))),
-    oddCiphertext: remac(signed.subarray(0, signed.length - 3)), empty: new Uint8Array(0),
+  const changes = {
+    valid: ({ body }) => body, flippedCiphertext: ({ body }) => flip(body, 30), flippedIv: ({ body }) => flip(body, 5),
+    flippedMac: ({ body }) => flip(body, -1), truncated: ({ body }) => body.subarray(0, body.length - 1),
+    version2: ({ signed, sign }) => sign(cat([2], signed.subarray(1))), noCiphertext: ({ sign }) => sign(cat([1], iv)),
+    shortCiphertext: ({ sign }) => sign(cat([1], iv, det('short', 16))),
+    oddCiphertext: ({ signed, sign }) => sign(signed.subarray(0, signed.length - 3)), empty: () => new Uint8Array(0),
   };
   out.provisioning = {
     ourPrivateKey: hex(ours.serialize()),
-    cases: Object.entries(bodies).map(([label, b]) => {
-      const envelope = Proto.ProvisionEnvelope.encode({ publicKey, body: b });
-      return { label, envelope: hex(envelope), ...verdict(() => ({ result: describe(cipher.decrypt(Proto.ProvisionEnvelope.decode(envelope))) })) };
-    }),
+    cases: Object.entries(changes).map(([label, change]) => ({
+      label, envelope: hex(sealProvisioning(primary, ours.getPublicKey(), message, iv, change)),
+      ...verdict(() => ({ result: describe(cipher.decryptEnvelope(sealProvisioning(primary, live, message, iv, change))) })),
+    })),
   };
+  if (!out.provisioning.cases[0].ok) throw new Error('upstream refuses the reference provisioning envelope');
+  // And the other way: verify.mjs opens Swift's envelopes with the reference.
+  const theirs = encryptProvisionMessage(ProvisioningPublicKey.deserialize(ours.getPublicKey().serialize()), message);
+  if (hex(openProvisioning(PublicKey, ours, theirs)) !== hex(message)) throw new Error('the reference cannot open upstream\'s provisioning envelope');
 }
 
 // MARK: safety numbers
