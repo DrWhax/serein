@@ -343,6 +343,10 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             guard e.serverTimestamp > 0 else { throw ReceiveError.invalidEnvelope("sealed sender without serverTimestamp") }
             let usmc = try UnidentifiedSenderMessageContent(message: e.content, identityStore: store, context: ctx)
             let certificate = usmc.senderCertificate
+            // Upstream (8.39) drops a certificate whose sender is not an ACI.
+            guard (try? Aci.parseFrom(serviceIdString: certificate.senderUuid)) != nil else {
+                throw ReceiveError.invalidEnvelope("sender certificate without ACI")
+            }
             let sender = certificate.senderUuid.lowercased()
             let device = certificate.deviceId
             if sender == account.aci, device == account.deviceId { throw ReceiveError.fromSelf }
@@ -439,10 +443,14 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                 throw ReceiveError.invalidEnvelope("unencrypted content that is not a decryption error message")
             }
         }
-        if c.hasSenderKeyDistributionMessage && d.wasEncrypted {
-            let skdm = try SenderKeyDistributionMessage(bytes: c.senderKeyDistributionMessage)
-            try processSenderKeyDistributionMessage(skdm, from: try ProtocolAddress(name: d.sender, deviceId: d.senderDevice), store: aciStore, context: ctx)
-            events.append(.senderKeyDistribution(sender: d.sender, senderDevice: d.senderDevice, distributionId: skdm.distributionId))
+        // A distribution message that fails to process is skipped and the rest of the content
+        // goes through the checks below as usual (upstream 8.39 #decryptAndProcess).
+        if c.hasSenderKeyDistributionMessage && !c.senderKeyDistributionMessage.isEmpty && d.wasEncrypted {
+            do {
+                let skdm = try SenderKeyDistributionMessage(bytes: c.senderKeyDistributionMessage)
+                try processSenderKeyDistributionMessage(skdm, from: try ProtocolAddress(name: d.sender, deviceId: d.senderDevice), store: aciStore, context: ctx)
+                events.append(.senderKeyDistribution(sender: d.sender, senderDevice: d.senderDevice, distributionId: skdm.distributionId))
+            } catch {}
         }
         let fromOurDevice = d.sender == account.aci
 
@@ -898,7 +906,7 @@ extension MessageReceiver {
     static let maxBodyRangesPerType = 250
 
     /// `filterAndClean`: mentions and styled ranges, at most 250 of each kind; a range with no
-    /// valid mention or with style NONE is dropped.
+    /// valid ACI mention or with style NONE is dropped.
     static func bodyRangesJSON(_ ranges: [Signalservice_BodyRange]) -> [[String: Any]] {
         var counts: [String: Int] = [:]
         func admit(_ kind: String) -> Bool {
@@ -910,7 +918,9 @@ extension MessageReceiver {
             switch r.associatedValue {
             case .mentionAci?, .mentionAciBinary?:
                 guard let aci = serviceIdString(binary: r.mentionAciBinary.isEmpty ? nil : r.mentionAciBinary,
-                                                string: r.mentionAci.isEmpty ? nil : r.mentionAci), admit("mention") else { return nil }
+                                                string: r.mentionAci.isEmpty ? nil : r.mentionAci),
+                      // 8.39: a mention of anything but an ACI is dropped.
+                      (try? Aci.parseFrom(serviceIdString: aci)) != nil, admit("mention") else { return nil }
                 out["mentionAci"] = aci
             case .style(let style)?:
                 guard style.rawValue != 0, admit("style:\(style.rawValue)") else { return nil }
@@ -931,7 +941,7 @@ extension MessageReceiver {
         guard let author = serviceIdString(binary: q.hasAuthorAciBinary ? q.authorAciBinary : nil, string: q.hasAuthorAci ? q.authorAci : nil) else { return nil }
         // processQuote keeps the first quoted attachment.
         let attachments: [[String: Any]] = q.attachments.prefix(1).map { a in
-            var o: [String: Any] = ["contentType": a.contentType]
+            var o: [String: Any] = ["contentType": MessageAttachment.contentTypeOrOctetStream(a.contentType)]
             if a.hasFileName { o["fileName"] = a.fileName }
             return o
         }

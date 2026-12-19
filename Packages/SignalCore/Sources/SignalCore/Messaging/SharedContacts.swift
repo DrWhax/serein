@@ -58,6 +58,10 @@ public enum SharedContacts {
     static func phoneType(_ raw: Int) -> Int { (1 ... 4).contains(raw) ? raw : 1 }
     static func addressType(_ raw: Int) -> Int { (1 ... 3).contains(raw) ? raw : 1 }
 
+    /// Most phone numbers, emails or addresses kept and shown for a shared contact (upstream
+    /// MAX_CONTACT_FIELD_ENTRIES, 8.39).
+    public static let maxFieldEntries = 100
+
     /// `processContact`: the stored form of a received (or synced) contact; its avatar is stored
     /// apart, as a `contact` attachment.
     static func json(_ c: Signalservice_DataMessage.Contact) -> [String: Any] {
@@ -72,17 +76,17 @@ public enum SharedContacts {
             }
             out["name"] = n
         }
-        out["number"] = c.number.filter { !$0.value.isEmpty }.map { p -> [String: Any] in
+        out["number"] = c.number.prefix(maxFieldEntries).filter { !$0.value.isEmpty }.map { p -> [String: Any] in
             var m: [String: Any] = ["value": p.value, "type": phoneType(p.type.rawValue)]
             if p.hasLabel { m["label"] = p.label }
             return m
         }
-        out["email"] = c.email.filter { !$0.value.isEmpty }.map { e -> [String: Any] in
+        out["email"] = c.email.prefix(maxFieldEntries).filter { !$0.value.isEmpty }.map { e -> [String: Any] in
             var m: [String: Any] = ["value": e.value, "type": phoneType(e.type.rawValue)]
             if e.hasLabel { m["label"] = e.label }
             return m
         }
-        out["address"] = c.address.map { a -> [String: Any] in
+        out["address"] = c.address.prefix(maxFieldEntries).map { a -> [String: Any] in
             var m: [String: Any] = ["type": addressType(a.type.rawValue)]
             for (k, v, has) in [("label", a.label, a.hasLabel), ("street", a.street, a.hasStreet), ("pobox", a.pobox, a.hasPobox),
                                 ("neighborhood", a.neighborhood, a.hasNeighborhood), ("city", a.city, a.hasCity), ("region", a.region, a.hasRegion),

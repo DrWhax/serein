@@ -77,8 +77,25 @@ public struct MessageAttachment: Sendable, Hashable {
             let ext = name[name.index(after: dot)...]
             if !ext.isEmpty { return String(ext) }
         }
-        if let slash = contentType.firstIndex(of: "/") { return String(contentType[contentType.index(after: slash)...]) }
-        return nil
+        // 8.39: only a valid `type/subtype` gives an extension (isValidContentType).
+        guard Self.isValidContentType(contentType), let slash = contentType.firstIndex(of: "/") else { return nil }
+        return String(contentType[contentType.index(after: slash)...])
+    }
+
+    /// `isValidContentType` (as SignalCore's MessageAttachment.isValidContentType): a bare
+    /// `type/subtype` of RFC 6838 restricted-name characters.
+    static func isValidContentType(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        guard let slash = bytes.firstIndex(of: UInt8(ascii: "/")) else { return false }
+        func isAlnum(_ c: UInt8) -> Bool {
+            (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(c) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(c)
+                || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(c)
+        }
+        func restrictedName(_ part: ArraySlice<UInt8>) -> Bool {
+            guard let first = part.first, (1...127).contains(part.count), isAlnum(first) else { return false }
+            return part.dropFirst().allSatisfy { isAlnum($0) || "!#$&^_.+-".utf8.contains($0) }
+        }
+        return restrictedName(bytes[..<slash]) && restrictedName(bytes[(slash + 1)...])
     }
 
     static let dangerousTypes: Set<String> = [

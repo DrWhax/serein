@@ -27,6 +27,15 @@ public struct BodyRange: Sendable, Hashable {
     }
 
     var isMention: Bool { if case .mention = kind { true } else { false } }
+
+    /// `BodyRange.overlaps` (the ends saturate: ranges come from messages).
+    func overlaps(_ other: BodyRange) -> Bool {
+        func end(_ r: BodyRange) -> Int {
+            let (sum, overflow) = r.start.addingReportingOverflow(r.length)
+            return overflow ? .max : sum
+        }
+        return max(start, other.start) < min(end(self), end(other))
+    }
 }
 
 /// `DisplayNode`

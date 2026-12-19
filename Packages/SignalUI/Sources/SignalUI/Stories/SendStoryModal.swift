@@ -82,9 +82,13 @@ public struct SendStoryModal: View {
     var myStories: StoryDistributionList { stagedMyStories ?? initialMyStories }
 
     var selectedStoryNames: [String] {
-        distributionLists.filter { selectedListIds.contains($0.id) }.map { $0.displayName(i18n) }
-            + groupStories.filter { selectedGroupIds.contains($0.id) }.map(\.title)
+        selectedLists.map { $0.displayName(i18n) } + selectedGroups.map(\.title)
     }
+
+    /// The chosen destinations still shown (8.39): a list or group removed while the dialog is
+    /// open stays in the selection, but is not sent to.
+    var selectedLists: [StoryDistributionList] { distributionLists.filter { selectedListIds.contains($0.id) } }
+    var selectedGroups: [GroupStoryInfo] { groupStories.filter { selectedGroupIds.contains($0.id) } }
 
     /// `getListMemberServiceIds`: My Story as a block list is every connection not excluded.
     func memberServiceIds(_ list: StoryDistributionList) -> [String] {
@@ -320,8 +324,8 @@ public struct SendStoryModal: View {
             }
         } footer: {
             SendStoryFooter(names: names, buttonLabel: i18n("icu:SendStoryModal__send"), icon: "v3/send/send-fill",
-                            disabled: selectedListIds.isEmpty && selectedGroupIds.isEmpty) {
-                actions.onSend(selectedListIds, Array(selectedGroupIds))
+                            disabled: selectedLists.isEmpty && selectedGroups.isEmpty) {
+                actions.onSend(selectedLists.map(\.id), selectedGroups.map(\.id))
             }
         }
         .noBodyBottomPadding()

@@ -56,6 +56,42 @@ public struct MessageAttachment: Codable, Sendable, Equatable {
     /// Up to 100 waveform samples. An empty protobuf bytes field means no waveform.
     public var audioWaveform: Data?
 
+    /// Whether `value` is a bare `type/subtype` of RFC 6838 restricted-name characters, without
+    /// parameters (upstream 8.39 isValidContentType: other clients compare them as exact strings).
+    public static func isValidContentType(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        guard let slash = bytes.firstIndex(of: UInt8(ascii: "/")) else { return false }
+        func restrictedName(_ part: ArraySlice<UInt8>) -> Bool {
+            guard let first = part.first, (1...127).contains(part.count), isAlnum(first) else { return false }
+            return part.dropFirst().allSatisfy { isAlnum($0) || "!#$&^_.+-".utf8.contains($0) }
+        }
+        func isAlnum(_ c: UInt8) -> Bool {
+            (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(c) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(c)
+                || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(c)
+        }
+        return restrictedName(bytes[..<slash]) && restrictedName(bytes[(slash + 1)...])
+    }
+
+    /// `getContentTypeOrOctetStream`: a missing or invalid received content type becomes
+    /// `application/octet-stream`.
+    public static func contentTypeOrOctetStream(_ contentType: String?) -> String {
+        guard let contentType, !contentType.isEmpty, isValidContentType(contentType) else { return "application/octet-stream" }
+        return contentType
+    }
+
+    /// The blurhash only if it has a decodable shape (upstream getValidBlurHash, blurhash's
+    /// isBlurhashValid): at least 6 characters, and 4 + 2 × the component count given by the
+    /// first character.
+    static func validBlurHash(_ hash: String?) -> String? {
+        guard let hash, !hash.isEmpty else { return nil }
+        let chars = Array(hash.utf8)
+        guard chars.count >= 6 else { return nil }
+        let alphabet = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~".utf8)
+        guard let size = alphabet.firstIndex(of: chars[0]) else { return nil }
+        let components = (size / 9 + 1) * (size % 9 + 1)
+        return chars.count == 4 + 2 * components ? hash : nil
+    }
+
     static func waveform(_ bytes: Data?) -> Data? {
         guard let bytes, !bytes.isEmpty else { return nil }
         return Data(bytes.prefix(WaveformBuilder.maxSize))
@@ -120,7 +156,7 @@ public struct MessageAttachment: Codable, Sendable, Equatable {
 
     /// `processAttachment`: an incoming pointer.
     public init(pointer p: Signalservice_AttachmentPointer) {
-        self.init(contentType: p.hasContentType ? p.contentType : "application/octet-stream", size: Int(p.size))
+        self.init(contentType: Self.contentTypeOrOctetStream(p.hasContentType ? p.contentType : nil), size: Int(p.size))
         switch p.attachmentIdentifier {
         case .cdnKey(let k): cdnKey = k
         case .cdnID(let id): cdnKey = id == 0 ? nil : String(id)
@@ -137,7 +173,7 @@ public struct MessageAttachment: Codable, Sendable, Equatable {
         width = p.hasWidth ? Int(p.width) : nil
         height = p.hasHeight ? Int(p.height) : nil
         caption = p.hasCaption ? p.caption : nil
-        blurHash = p.hasBlurHash ? p.blurHash : nil
+        blurHash = Self.validBlurHash(p.hasBlurHash ? p.blurHash : nil)
         audioWaveform = Self.waveform(p.audioWaveform)
         if p.hasAudioDurationSeconds { setAudioDuration(p.audioDurationSeconds) }
         clientUuid = p.hasClientUuid ? UUID(data: p.clientUuid)?.uuidString.lowercased() : nil

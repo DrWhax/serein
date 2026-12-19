@@ -57,6 +57,8 @@ public struct ContactDetailFields: Sendable, Hashable {
 }
 
 public struct ContactDetail: View {
+    /// Contacts saved before 8.39's receive limit can have more entries (MAX_CONTACT_FIELD_ENTRIES).
+    static let maxFieldEntries = 100
     let contact: SharedContact
     let fields: ContactDetailFields
     let hasActiveCall: Bool
@@ -168,14 +170,14 @@ public struct ContactDetail: View {
     }
 
     @ViewBuilder var items: some View {
-        ForEach(Array(fields.number.enumerated()), id: \.offset) { _, phone in
+        ForEach(Array(fields.number.prefix(Self.maxFieldEntries).enumerated()), id: \.offset) { _, phone in
             // formatPhoneNumber(ourRegionCode): these story values aren't valid numbers and stay as given.
             ContactDataItem(label: label(phone, fallback: "icu:phone-v2"), lines: [phone.value])
         }
-        ForEach(Array(fields.email.enumerated()), id: \.offset) { _, email in
+        ForEach(Array(fields.email.prefix(Self.maxFieldEntries).enumerated()), id: \.offset) { _, email in
             ContactDataItem(label: label(email, fallback: "icu:email-v2"), lines: [email.value])
         }
-        ForEach(Array(fields.address.enumerated()), id: \.offset) { _, a in
+        ForEach(Array(fields.address.prefix(Self.maxFieldEntries).enumerated()), id: \.offset) { _, a in
             let cityLine = [a.city, a.region, a.postcode].contains { $0 != nil }
                 ? "\(a.city ?? "") \(a.region ?? "") \(a.postcode ?? "")" : nil
             let lines = [a.street, a.pobox.map { "\(i18n("icu:poBox")) \($0)" }, a.neighborhood, cityLine, a.country].compactMap { $0 }

@@ -59,15 +59,19 @@ public enum MessageTextRenderer {
         // Spoilers are numbered in order; mentions sort after the other ranges.
         var spoilerCount = 0
         var prepared: [BodyRange] = []
+        // Collapsed spoilers and mentions don't show the original text (8.39).
+        var hidden: [BodyRange] = []
         for range in bodyRanges.sorted(by: { ($0.isMention ? 1 : 0) < ($1.isMention ? 1 : 0) }) {
             if case .formatting(.spoiler, _) = range.kind {
                 spoilerCount += 1
                 prepared.append(BodyRange(start: range.start, length: range.length, kind: .formatting(.spoiler, spoilerId: spoilerCount)))
+                if !(isSpoilerExpanded[spoilerCount] ?? false) { hidden.append(range) }
             } else if range.start < length {
                 prepared.append(range)
+                if range.isMention { hidden.append(range) }
             }
         }
-        let nodes = BodyRanges.groupContiguousSpoilers(BodyRanges.collapseToDisplayNodes(text, links + prepared))
+        let nodes = BodyRanges.groupContiguousSpoilers(BodyRanges.collapseToDisplayNodes(text, removeHiddenLinks(links, hidden) + prepared))
         let context = Context(style: style, direction: direction, disableLinks: disableLinks, jumboEmojiSize: jumboEmojiSize,
                               linkColor: linkColor, linksBreakAll: renderLocation == .timeline)
         var out: [CSSTextRun] = []
@@ -92,6 +96,12 @@ public enum MessageTextRenderer {
             }
         }
         return out
+    }
+
+    /// `removeHiddenLinks`: drops links that overlap a range whose text isn't shown, so a partly
+    /// visible link is never rendered as a link.
+    static func removeHiddenLinks(_ links: [BodyRange], _ hidden: [BodyRange]) -> [BodyRange] {
+        links.filter { link in !hidden.contains { link.overlaps($0) } }
     }
 
     struct Context {

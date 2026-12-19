@@ -1,0 +1,119 @@
+// Receive rules Signal-Desktop added in 8.39: content types, blurhashes, mentions, shared
+// contacts, profile keys in group changes, sender-key distribution failures.
+
+import Foundation
+import GRDB
+import LibSignalClient
+import SignalProtos
+import Testing
+@testable import SignalCore
+
+@Suite struct Upstream839RuleTests {
+    /// ts/util/getContentTypeOrOctetStream.std.ts
+    @Test func contentTypes() {
+        for good in ["image/jpeg", "image/svg+xml", "application/vnd.ms-excel", "a/b", "video/x-matroska", "x/" + String(repeating: "a", count: 127)] {
+            #expect(MessageAttachment.contentTypeOrOctetStream(good) == good)
+        }
+        for bad in ["", "image", "image/", "/png", "image/png; charset=utf-8", "image/png\n", "image//png", "image/p/ng", "../../x", ".a/b", "image/\u{202E}gnp",
+                    "x/" + String(repeating: "a", count: 128)] {
+            #expect(MessageAttachment.contentTypeOrOctetStream(bad) == "application/octet-stream", "\(bad)")
+        }
+        #expect(MessageAttachment.contentTypeOrOctetStream(nil) == "application/octet-stream")
+        var p = Signalservice_AttachmentPointer()
+        p.contentType = "text/html; x=<script>"
+        #expect(MessageAttachment(pointer: p).contentType == "application/octet-stream")
+    }
+
+    /// blurhash's isBlurhashValid: the length the first character announces.
+    @Test func blurHashes() {
+        #expect(MessageAttachment.validBlurHash("LEHV6nWB2yk8pyo0adR*.7kCMdnj") == "LEHV6nWB2yk8pyo0adR*.7kCMdnj")
+        #expect(MessageAttachment.validBlurHash("00TSUA") == "00TSUA")      // 1×1 components
+        for bad in ["", "0", "00TSU", "LEHV6nWB2yk8pyo0adR*.7kCMdn", "LEHV6nWB2yk8pyo0adR*.7kCMdnjj", "\u{1F600}0TSUA"] {
+            #expect(MessageAttachment.validBlurHash(bad) == nil, "\(bad)")
+        }
+    }
+
+    @Test func mentionsNeedAnACI() {
+        let uuid = "6b8ae5a6-2a3e-4b2c-8b44-2b3f1d0c9a11"
+        func json(_ set: (inout Signalservice_BodyRange) -> Void) -> [[String: Any]] {
+            var r = Signalservice_BodyRange()
+            r.length = 1
+            set(&r)
+            return MessageReceiver.bodyRangesJSON([r])
+        }
+        #expect(json { $0.mentionAci = uuid }.first?["mentionAci"] as? String == uuid)
+        #expect(json { $0.mentionAci = "PNI:" + uuid }.isEmpty)
+        #expect(json { $0.mentionAci = "not a uuid" }.isEmpty)
+        #expect(json { $0.mentionAciBinary = Data([1]) + Data(repeating: 7, count: 16) }.isEmpty)     // a PNI's binary form
+    }
+
+    @Test func sharedContactEntriesAreLimited() {
+        var c = Signalservice_DataMessage.Contact()
+        c.number = (0..<150).map { i in var p = Signalservice_DataMessage.Contact.Phone(); p.value = "\(i)"; return p }
+        c.email = (0..<150).map { i in var e = Signalservice_DataMessage.Contact.Email(); e.value = "\(i)"; return e }
+        c.address = (0..<150).map { i in var a = Signalservice_DataMessage.Contact.PostalAddress(); a.city = "\(i)"; return a }
+        let json = SharedContacts.json(c)
+        for field in ["number", "email", "address"] { #expect((json[field] as? [[String: Any]])?.count == 100, "\(field)") }
+        #expect((json["number"] as? [[String: Any]])?.last?["value"] as? String == "99")
+    }
+
+    /// `canAcceptProfileKey`: an adder cannot replace a key we know; the member itself can.
+    @Test func addedMembersKeepTheirKnownProfileKey() {
+        let us = "11111111-1111-4111-8111-111111111111", alice = "22222222-2222-4222-8222-222222222222", bob = "33333333-3333-4333-8333-333333333333"
+        let key = Data(repeating: 7, count: 32)
+        var old = GroupV2State()
+        old.revision = 3
+        old.membersV2 = [GroupMember(aci: us, role: GroupRole.default, joinedAtVersion: 0)]
+        var add = DecryptedGroupActions(version: 4), request = DecryptedGroupActions(version: 4)
+        add.addMembers = [.init(aci: bob, role: GroupRole.default, profileKey: key, joinFromInviteLink: false)]
+        request.addMembersPendingAdminApproval = [.init(aci: bob, timestamp: 1, profileKey: key)]
+        for base in [add, request] {
+            func keys(source: String, known: Bool) -> [String: Data] {
+                var d = base
+                d.sourceServiceId = source
+                return GroupChangeApply.apply(d, to: old, ourAci: us, hasProfileKey: { _ in known }).profileKeys
+            }
+            #expect(keys(source: alice, known: false) == [bob: key])
+            #expect(keys(source: alice, known: true).isEmpty)
+            #expect(keys(source: bob, known: true) == [bob: key])
+        }
+    }
+}
+
+@Suite(.serialized) struct Upstream839FlowTests {
+    /// A sender-key distribution that does not parse is skipped; the message with it still goes
+    /// through the checks and arrives (upstream #decryptAndProcess).
+    @Test func badSenderKeyDistributionDoesNotDropTheMessage() async throws {
+        try await LinkedClient.with { c in
+            let ts = TestClock.next(), alice = c.aliceAci
+            @Sendable func decrypted(_ text: String, story: Bool) -> (MessageReceiver.Decrypted, Signalservice_Envelope) {
+                var m = Signalservice_DataMessage()
+                m.body = text
+                m.timestamp = ts
+                var content = Signalservice_Content()
+                content.dataMessage = m
+                content.senderKeyDistributionMessage = Data([1, 2, 3])
+                var e = Signalservice_Envelope()
+                e.clientTimestamp = ts
+                e.serverTimestamp = ts
+                e.story = story
+                return (.init(sender: alice, senderDevice: 1, content: content, sealed: true, groupId: nil, wasEncrypted: true), e)
+            }
+            let receiver = c.receiver
+            let events = try await c.database.pool.write { db -> [ReceiveEvent] in
+                let (d, e) = decrypted("kept", story: false)
+                return try receiver.dispatch(d, envelope: e, db)
+            }
+            #expect(!events.contains { if case .senderKeyDistribution = $0 { true } else { false } })
+            let kept = try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM messages WHERE body = 'kept'") }
+            #expect(kept == 1)
+            // The story checks still apply to it.
+            await #expect(throws: (any Error).self) {
+                try await c.database.pool.write { db in
+                    let (d, e) = decrypted("not a story", story: true)
+                    _ = try receiver.dispatch(d, envelope: e, db)
+                }
+            }
+        }
+    }
+}

@@ -165,13 +165,16 @@ public enum GroupChangeApply {
             if members[m.aci] == nil { order.append(m.aci) }
             members[m.aci] = m
         }
+        /// `canAcceptProfileKey`: only the member itself replaces a key we already know (8.39 also
+        /// for added members and join requests).
+        func canAcceptProfileKey(_ aci: String) -> Bool { aci == d.sourceServiceId || !hasProfileKey(aci) }
         let version = d.version
         s.revision = version
         for add in d.addMembers where members[add.aci] == nil {
             addMember(GroupMember(aci: add.aci, role: add.role, joinedAtVersion: version, joinedFromLink: add.joinFromInviteLink))
             pending[add.aci] = nil
             approvals[add.aci] = nil
-            if let k = add.profileKey { keys[add.aci] = k }
+            if let k = add.profileKey, canAcceptProfileKey(add.aci) { keys[add.aci] = k }
         }
         for aci in d.deleteMembers { members[aci] = nil }
         for (aci, role) in d.modifyMemberRoles where members[aci] != nil { members[aci]!.role = role }
@@ -179,7 +182,7 @@ public enum GroupChangeApply {
             members[aci]!.labelEmoji = emoji
             members[aci]!.labelString = label
         }
-        for (aci, key) in d.modifyMemberProfileKeys where aci == d.sourceServiceId || !hasProfileKey(aci) { keys[aci] = key }
+        for (aci, key) in d.modifyMemberProfileKeys where canAcceptProfileKey(aci) { keys[aci] = key }
         for p in d.addMembersPendingProfileKey where pending[p.serviceId] == nil && members[p.serviceId] == nil {
             pending[p.serviceId] = p
             pendingOrder.append(p.serviceId)
@@ -207,7 +210,7 @@ public enum GroupChangeApply {
         for p in d.addMembersPendingAdminApproval where members[p.aci] == nil && pending[p.aci] == nil && approvals[p.aci] == nil {
             approvals[p.aci] = GroupPendingAdminApproval(aci: p.aci, timestamp: p.timestamp)
             approvalOrder.append(p.aci)
-            if let k = p.profileKey { keys[p.aci] = k }
+            if let k = p.profileKey, canAcceptProfileKey(p.aci) { keys[p.aci] = k }
         }
         for aci in d.deleteMembersPendingAdminApproval { approvals[aci] = nil }
         for (aci, role) in d.promoteMembersPendingAdminApproval {

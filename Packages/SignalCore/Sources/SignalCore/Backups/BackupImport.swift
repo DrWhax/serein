@@ -704,7 +704,7 @@ struct BackupImporter {
     /// convertFilePointerToAttachment: transit-tier locators download from the CDN.
     func attachment(_ p: BackupProto_FilePointer) -> MessageAttachment {
         let l = p.locatorInfo
-        var a = MessageAttachment(contentType: p.hasContentType && !p.contentType.isEmpty ? p.contentType : "application/octet-stream", size: Int(l.size))
+        var a = MessageAttachment(contentType: MessageAttachment.contentTypeOrOctetStream(p.hasContentType ? p.contentType : nil), size: Int(l.size))
         if !l.key.isEmpty { a.key = l.key.base64EncodedString() }
         if !l.plaintextHash.isEmpty { a.plaintextHash = l.plaintextHash.hexString }
         if !l.encryptedDigest.isEmpty { a.digest = l.encryptedDigest.base64EncodedString() }
@@ -719,7 +719,7 @@ struct BackupImporter {
         if p.hasWidth { a.width = Int(p.width) }
         if p.hasHeight { a.height = Int(p.height) }
         if p.hasCaption { a.caption = p.caption }
-        if p.hasBlurHash { a.blurHash = p.blurHash }
+        if p.hasBlurHash { a.blurHash = MessageAttachment.validBlurHash(p.blurHash) }
         if p.hasIncrementalMac, !p.incrementalMac.isEmpty, p.hasIncrementalMacChunkSize {
             a.incrementalMac = p.incrementalMac.base64EncodedString()
             a.chunkSize = Int(p.incrementalMacChunkSize)
@@ -794,8 +794,9 @@ struct BackupImporter {
         for (k, v) in [("givenName", c.name.givenName), ("familyName", c.name.familyName), ("prefix", c.name.prefix), ("suffix", c.name.suffix),
                        ("middleName", c.name.middleName), ("nickname", c.name.nickname)] where !v.isEmpty { name[k] = v }
         if !name.isEmpty { out["name"] = name }
-        if !c.number.isEmpty { out["number"] = c.number.map { ["value": $0.value, "type": $0.type.rawValue, "label": $0.label] } }
-        if !c.email.isEmpty { out["email"] = c.email.map { ["value": $0.value, "type": $0.type.rawValue, "label": $0.label] } }
+        let limit = SharedContacts.maxFieldEntries
+        if !c.number.isEmpty { out["number"] = c.number.prefix(limit).map { ["value": $0.value, "type": $0.type.rawValue, "label": $0.label] } }
+        if !c.email.isEmpty { out["email"] = c.email.prefix(limit).map { ["value": $0.value, "type": $0.type.rawValue, "label": $0.label] } }
         if !c.organization.isEmpty { out["organization"] = c.organization }
         return out
     }
