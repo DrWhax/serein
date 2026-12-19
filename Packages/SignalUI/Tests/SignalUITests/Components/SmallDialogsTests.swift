@@ -27,6 +27,8 @@ import Testing
             ("components-safetynumbermodal--not-ready", AnyView(SafetyNumberModal(isAvailable: false) { EmptyView() })),
             ("components-usernameonboardingmodal--normal", AnyView(UsernameOnboardingModal())),
             ("components-safetytipsmodal--default", AnyView(SafetyTipsModal())),
+            ("components-maybetransfermodal--unlinked-maybe-transfer-modal", AnyView(MaybeTransferModal())),
+            ("components-maybetransfermodal--delete-data-confirmation-dialog", AnyView(DeleteDataAndRelinkConfirmationDialog())),
             ("components-groupmemberlabelinfomodal--no-existing-label", AnyView(GroupMemberLabelInfoModal(canAddLabel: true, hasLabel: false, isEditMemberLabelEnabled: true))),
             ("components-groupmemberlabelinfomodal--existing-label", AnyView(GroupMemberLabelInfoModal(canAddLabel: true, hasLabel: true, isEditMemberLabelEnabled: true))),
             ("components-groupmemberlabelinfomodal--cannot-add-label", AnyView(GroupMemberLabelInfoModal(canAddLabel: false, hasLabel: false, isEditMemberLabelEnabled: true))),

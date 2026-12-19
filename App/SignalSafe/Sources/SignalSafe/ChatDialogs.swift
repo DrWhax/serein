@@ -89,6 +89,18 @@ struct ChatDialogs: View {
             }
         }
         if let messages = session.forwardSources { forward(messages) }
+        if let step = session.relinkStep {
+            AxoBaseDialog.Host(onDismiss: { session.relinkStep = step == .confirmDeletion ? .maybeTransfer : nil }) {
+                switch step {
+                case .maybeTransfer:
+                    MaybeTransferModal(onDontTransfer: { session.relink() },
+                                       onTransfer: { session.relinkStep = .confirmDeletion })
+                case .confirmDeletion:
+                    DeleteDataAndRelinkConfirmationDialog(onCancel: { session.relinkStep = .maybeTransfer },
+                                                          onConfirm: { session.relinkStep = nil; session.deleteAllData() })
+                }
+            }
+        }
         if let text = session.shareText {
             ForwardMessagesModal(drafts: [MessageForwardDraft(messageBody: text, isSticker: false, hasVoiceMessage: false, attachmentCount: 0,
                                                               attachmentsDownloaded: true)],

@@ -15,6 +15,9 @@ public enum LinkError: Error, Equatable {
     case provisioningClosed(String)
     case invalidProvisionMessage(String)
     case unexpectedResponse(String)
+    /// This device's chats belong to another account than the one that scanned the code: they
+    /// have to be deleted first (upstream's data deletion confirmation).
+    case differentAccount
 }
 
 public struct LinkOptions: Sendable {
@@ -44,6 +47,9 @@ public final class DeviceLinker: Sendable {
                      onScanned: @Sendable () async -> Void = {}) async throws -> Account {
         let cipher = RecvProvisionCiphertextState.generate()
         let events = ProvisioningEvents()
+        // With chats here already the phone's history would not be imported (`isCleanStart`), so
+        // it is not asked for.
+        let cleanStart = try await database.pool.read { try Unlinking.previousAci($0) } == nil
         let connection = try await net.connectProvisioning()
         connection.start(listener: events)
         defer { Task { try? await connection.disconnect() } }
@@ -53,7 +59,7 @@ public final class DeviceLinker: Sendable {
             switch event {
             case .address(let address):
                 await onURL(ProvisioningCipher.linkURL(address: address, publicKey: cipher.publicKey.serialize(),
-                                                        capabilities: ["nopni", "nopni2", LinkAndSync.capability]))
+                                                        capabilities: ["nopni", "nopni2"] + (cleanStart ? [LinkAndSync.capability] : [])))
             case .envelope(let data):
                 message = try Signalservice_ProvisionMessage(serializedBytes: cipher.decryptEnvelope(data))
             }
@@ -69,6 +75,8 @@ public final class DeviceLinker: Sendable {
             throw LinkError.invalidProvisionMessage("missing identity, number or provisioning code")
         }
         let aci = try Self.aci(from: m)
+        let previousAci = try await database.pool.read { try Unlinking.previousAci($0) }
+        guard previousAci == nil || previousAci == aci else { throw LinkError.differentAccount }
         let aciIdentity = try Self.identity(privateKey: m.aciIdentityKeyPrivate)
         let pniIdentity = m.hasPniIdentityKeyPrivate && !m.pniIdentityKeyPrivate.isEmpty ? try Self.identity(privateKey: m.pniIdentityKeyPrivate) : nil
         let pni = Self.pni(from: m)
@@ -112,10 +120,11 @@ public final class DeviceLinker: Sendable {
 
         // Persist account and every private key before using the new credentials.
         try await database.pool.write { db in
+            if previousAci != nil { try Unlinking.prepareRelink(db) }
             try account.save(db)
             // `onRegistrationDone`: the first password change is a week from now.
             try Items.set(db, PasswordRotation.changedAtKey, MessageStore.now())
-            if m.hasEphemeralBackupKey, m.ephemeralBackupKey.count == 32 {
+            if previousAci == nil, m.hasEphemeralBackupKey, m.ephemeralBackupKey.count == 32 {
                 try Items.set(db, LinkAndSync.ephemeralKeyItem, m.ephemeralBackupKey.base64EncodedString())
             }
             // The media tier's root key (upstream backupMediaRootKey): a link-and-sync backup

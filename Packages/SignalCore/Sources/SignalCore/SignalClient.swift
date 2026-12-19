@@ -85,6 +85,10 @@ public actor SignalClient {
     private var preKeyTask: Task<Void, Never>?
     private var capabilitiesTask: Task<Void, Never>?
     private var remoteConfigTask: Task<Void, Never>?
+    /// The server refused this device while a session was being started: acted on after that.
+    private var isStarting = false, unlinkPending = false
+    private var unlinkTask: Task<Void, Never>?
+    private var onUnlinked: (@Sendable () -> Void)?
 
     public init(config: Config, directory: URL, keyStore: any DatabaseKeyStore = KeychainDatabaseKeyStore(), media: any MediaProcessing,
                 parser: any StructuredMessageParser) throws {
@@ -125,6 +129,8 @@ public actor SignalClient {
                      onScanned: @escaping @Sendable () -> Void = {},
                      onSync: @escaping @Sendable (LinkAndSyncProgress) -> Void = { _ in },
                      control: LinkAndSyncControl = LinkAndSyncControl()) async throws -> Account {
+        await finishUnlinking()     // what the last link left is cleared first
+        await watchForUnlink()
         let linker = DeviceLinker(net: net, socket: socket, database: database)
         let account = try await linker.link(LinkOptions(deviceName: deviceName), onURL: onURL, onScanned: onScanned)
         guard try await hasLinkAndSync() else {
@@ -153,6 +159,7 @@ public actor SignalClient {
     /// everything) and the database key are deleted. The client is unusable afterwards; the app
     /// starts afresh.
     public func deleteAllData(keyStore: any DatabaseKeyStore) async {
+        await finishUnlinking()
         if let account = try? await storedAccount() {
             do { _ = try await socket.authenticatedRequest("DELETE", "/v1/devices/\(account.deviceId)") } catch {
                 Self.diagnose("unlink failed, deleting anyway: \(String(describing: error).prefix(120))")
@@ -162,6 +169,53 @@ public actor SignalClient {
         do { try database.pool.close() } catch { Self.diagnose("database close failed: \(error)") }
         do { try FileManager.default.removeItem(at: directory) } catch { Self.diagnose("data folder not removed: \(error)") }
         do { try keyStore.deleteKey() } catch { Self.diagnose("database key not removed: \(error)") }
+    }
+
+    /// `body` once the server refuses this device (unlinked from the phone) and what its account
+    /// left has been cleared: the session has ended, the chats are still here.
+    public func setOnUnlinked(_ body: @escaping @Sendable () -> Void) { onUnlinked = body }
+
+    /// This device was linked and is not any more.
+    public func isUnlinked() async -> Bool {
+        await finishUnlinking()
+        return (try? await database.pool.read { try Unlinking.isUnlinked($0) }) ?? false
+    }
+
+    /// The refusal's own message may still be on its way here.
+    func finishUnlinking() async {
+        if await socket.isUnlinked { deviceWasRefused() }
+        await unlinkTask?.value
+    }
+
+    func watchForUnlink() async {
+        await socket.setOnUnlinked { [weak self] in Task { await self?.deviceWasRefused() } }
+    }
+
+    func deviceWasRefused() {
+        guard !isStarting else {
+            unlinkPending = true
+            return
+        }
+        guard unlinkTask == nil else { return }
+        unlinkTask = Task {
+            await self.unlinkAndDisconnect()
+            self.unlinkTask = nil
+        }
+    }
+
+    /// `unlinkAndDisconnect`
+    func unlinkAndDisconnect() async {
+        // Linked again in the meantime: the refusal was about the last link.
+        guard await socket.isUnlinked else { return }
+        Self.diagnose("the server refuses this device: it was unlinked")
+        await stopWorkers()
+        session = nil
+        await socket.disconnect()
+        await socket.clearCredentials()
+        do { try await database.pool.write { try Unlinking.removeAllConfiguration($0) } } catch {
+            Self.diagnose("unlink: the old configuration was not removed: \(String(describing: error).prefix(120))")
+        }
+        onUnlinked?()
     }
 
     /// The Mac woke or the network changed: reconnect now (SocketManager.reconnectNow).
@@ -195,12 +249,14 @@ public actor SignalClient {
                        control: LinkAndSyncControl = LinkAndSyncControl()) async throws -> Session? {
         guard let account = try await storedAccount() else { return nil }
         await socket.setCredentials(account.credentials)
+        await watchForUnlink()
         try? await RemoteConfig.applyToLibsignal(net, db: database.pool)
         if try await hasLinkAndSync() {
             try await socket.connect(listener: HoldingListener())
             try await linkAndSync(account, control: control, progress: onSync)
         }
         try await start(account, uploadOneTimeKeys: nil)
+        await finishUnlinking()
         return session
     }
 
@@ -208,6 +264,18 @@ public actor SignalClient {
     public func isLinkAndSyncPending() async -> Bool { (try? await hasLinkAndSync()) ?? false }
 
     func start(_ account: Account, uploadOneTimeKeys linker: DeviceLinker?) async throws {
+        isStarting = true
+        defer {
+            isStarting = false
+            if unlinkPending {
+                unlinkPending = false
+                deviceWasRefused()
+            }
+        }
+        try await startSession(account, uploadOneTimeKeys: linker)
+    }
+
+    private func startSession(_ account: Account, uploadOneTimeKeys linker: DeviceLinker?) async throws {
         // One session's workers at a time: a running session's are drained first. Two job
         // queues over one database would both run the same job.
         if session != nil {

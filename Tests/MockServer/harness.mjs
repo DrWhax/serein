@@ -601,6 +601,14 @@ const commands = {
       server.setRemoteConfig(key, value == null ? { enabled: false } : { enabled: true, value });
     }
   },
+  // The phone removes the linked device: its password is refused from now on.
+  async unlinkDesktop() {
+    const device = needDesktop();
+    const socket = server.webSockets.get(device);
+    await phone.unlink(device);
+    await server.removeDeviceByServiceId(device.aci, device.deviceId);
+    socket?.close(4401);
+  },
   // The linked device's password as the server has it.
   async setDesktopPassword({ password }) {
     server.setDeviceAuthPassword(desktop, password);

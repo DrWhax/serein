@@ -221,7 +221,7 @@ struct RootView: View {
     var appView: AppViewType {
         switch session.phase {
         case .starting: .blank
-        case .linking, .linkInProgress, .linkError, .syncing, .failed, .deletingData: .installer
+        case .linking, .linkInProgress, .confirmDataDeletion, .linkError, .syncing, .failed, .deletingData: .installer
         case .ready: model.appView
         }
     }
@@ -231,6 +231,10 @@ struct RootView: View {
         switch session.phase {
         case .linking(let url):
             InstallScreenQrCodeNotScannedStep(provisioningUrl: url, isStaging: session.isStaging, retryGetQrCode: { session.link() })
+        case .confirmDataDeletion:
+            // Continue deletes and starts afresh; the code is scanned again after that.
+            InstallScreenQrCodeNotScannedStep(provisioningUrl: .loading, isStaging: session.isStaging, isConfirmingDataDeletion: true,
+                                              restartInstall: { session.link() }, continueInstallWithDataDeletion: { session.deleteAllData() })
         case .linkInProgress:
             InstallScreenLinkInProgressStep()
         case .linkError(let error):
@@ -419,6 +423,10 @@ struct RootView: View {
         }
         // The idle-primary-device banners (`getServerAlertToShow`).
         var dialogs = LeftPaneDialogs()
+        dialogs.hasRelinkDialog = session.isUnlinked
+        dialogs.renderRelinkDialog = { breakpoint in
+            AnyView(DialogRelink(containerWidthBreakpoint: breakpoint, onRelinkClick: { session.relinkStep = .maybeTransfer }))
+        }
         dialogs.serverAlert = session.serverAlertBanner(model.navTabsCollapsed ? .narrow : .wide)
         return LeftPane(helper: helper, context: context, dialogs: dialogs,
                         preferredLeftPaneWidth: model.preferredLeftPaneWidth,

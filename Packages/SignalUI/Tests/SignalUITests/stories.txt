@@ -264,6 +264,8 @@ components-dialognetworkstatus--outage-narrow
 components-dialognetworkstatus--outage-wide
 components-dialogrelink--iterations
 components-dialogrelink--iterations-standalone
+components-maybetransfermodal--unlinked-maybe-transfer-modal
+components-maybetransfermodal--delete-data-confirmation-dialog
 components-dialogupdate--cannot-update-beta-narrow
 components-dialogupdate--cannot-update-beta-wide
 components-dialogupdate--cannot-update-narrow

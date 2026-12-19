@@ -25,6 +25,9 @@ import SignalUI
         case starting
         /// Install screen: the QR code (or its loading/error state).
         case linking(InstallScreenProvisioningURL)
+        /// The code was scanned with another account than the one whose chats are here: they are
+        /// deleted first, if the user agrees.
+        case confirmDataDeletion
         /// The code was scanned: the link is being finished (InstallScreenLinkInProgressStep).
         case linkInProgress
         case linkError(InstallScreenError)
@@ -375,7 +378,6 @@ import SignalUI
     var chatColorsTask: Task<Void, Never>?
     var conversationColorTask: Task<Void, Never>?
     var customColorEditor: CustomColorEditing?
-    /// ForwardMessagesModal: the messages being forwarded.
     /// The messages being forwarded, as they were when the dialog opened.
     var forwardSources: [TimelineMessage]?
     /// Compose's sub-screens (new group, find by username / phone number) and their state.
@@ -486,6 +488,11 @@ import SignalUI
     /// View-once media being viewed (ViewOnce.swift): already erased, shown from memory.
     var viewOnceViewer: ViewOnceViewer?
     var signalSession: SignalClient.Session? { session }
+
+    /// This device was unlinked from the phone, and how far linking it again has been asked for.
+    private(set) var isUnlinked = false
+    enum RelinkStep { case maybeTransfer, confirmDeletion }
+    var relinkStep: RelinkStep?
     /// Largest side of a decoded timeline image (the bubble is at most ~ 480 pt wide at 2×).
     static let displayMaxDimension = 1024
     private(set) var session: SignalClient.Session?
@@ -593,6 +600,9 @@ import SignalUI
 
     private func resumeOrLink() async {
         guard let client else { return }
+        await client.setOnUnlinked { [weak self] in Task { @MainActor in self?.wasUnlinked() } }
+        // Unlinked in an earlier run: the chats, with the banner that offers to link again.
+        if await client.isUnlinked() { return wasUnlinked() }
         let pendingSync = await client.isLinkAndSyncPending()
         if pendingSync { phase = .syncing(.waitForBackup, nil) }
         syncControl = LinkAndSyncControl()
@@ -619,6 +629,7 @@ import SignalUI
             deleteAllData()
             return
         } catch {
+            if await client.isUnlinked() { return wasUnlinked() }
             // History still to come but no connection: the retriable error (Retry runs this again).
             if pendingSync {
                 Self.trace("link and sync could not go on: \(error)")
@@ -630,6 +641,31 @@ import SignalUI
             // show the inbox; SocketManager keeps reconnecting.
             if (try? await client.storedAccount()) != nil { phase = .ready; return }
         }
+        if await client.isUnlinked() { return wasUnlinked() }
+        link()
+    }
+
+    /// The phone unlinked this device (SignalCore has ended the session and cleared the old
+    /// keys): the chats stay readable, under the "Unlinked" banner (DialogRelink).
+    private func wasUnlinked() {
+        switch phase {
+        case .linking, .linkInProgress, .confirmDataDeletion, .deletingData: return     // linking again already
+        default: break
+        }
+        Self.trace("this device was unlinked")
+        if activeCall != nil { hangUp() }
+        calling = nil
+        connectivity?.stop()
+        connectivity = nil
+        for task in [eventsTask, identityStopsTask, announcementsTask] { task?.cancel() }
+        session = nil
+        isUnlinked = true
+        phase = .ready
+    }
+
+    /// MaybeTransferModal "Don't transfer" (`relinkDevice`): the QR code again, keeping the chats.
+    func relink() {
+        relinkStep = nil
         link()
     }
 
@@ -735,6 +771,8 @@ import SignalUI
                     Self.trace("sync request failed: \(error)")
                 }
             } catch is CancellationError {
+            } catch LinkError.differentAccount {
+                phase = .confirmDataDeletion
             } catch let e as LinkAndSyncError where e == .relinkRequested || e == .canceled {
                 // Upstream: cancelled, given up after an error, or the primary asked to link
                 // again (RelinkRequestedError): the device is unlinked and starts over.
@@ -840,6 +878,7 @@ import SignalUI
 
     private func becameReady(_ session: SignalClient.Session, client: SignalClient) {
         self.session = session
+        isUnlinked = false
         observeMediaAvailability()
         connectivity?.stop()
         connectivity = ConnectivityMonitor {

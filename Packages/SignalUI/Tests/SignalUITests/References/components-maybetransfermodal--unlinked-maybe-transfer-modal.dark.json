@@ -1,0 +1,25 @@
+{
+ "id": "components-maybetransfermodal--unlinked-maybe-transfer-modal",
+ "theme": "dark",
+ "width": 1200,
+ "height": 900,
+ "scale": 2,
+ "background": [
+  18,
+  18,
+  18,
+  1
+ ],
+ "offset": [
+  0,
+  0
+ ],
+ "portals": [
+  [
+   400,
+   247.67,
+   400,
+   404.66
+  ]
+ ]
+}

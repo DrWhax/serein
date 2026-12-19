@@ -48,6 +48,12 @@ public actor SocketManager {
     var stopped = false
     /// Told which password the server accepts or refuses (PasswordRotation).
     let passwords: DevicePasswords?
+    /// The server refuses this device whatever password it uses: it was unlinked. Nothing
+    /// connects again until there are new credentials.
+    private(set) var isUnlinked = false
+    /// Connects in a row in which every password was refused.
+    private var refusals = 0
+    private var onUnlinked: (@Sendable () -> Void)?
 
     public init(net: Net, credentials: ChatCredentials? = nil, passwords: DevicePasswords? = nil) {
         self.net = net
@@ -55,7 +61,20 @@ public actor SocketManager {
         self.passwords = passwords
     }
 
-    public func setCredentials(_ c: ChatCredentials) { credentials = c }
+    public func setCredentials(_ c: ChatCredentials) {
+        credentials = c
+        isUnlinked = false
+        refusals = 0
+    }
+
+    /// The refused ones go, with what is known about them.
+    func clearCredentials() {
+        credentials = nil
+        isUnlinked = false
+        refusals = 0
+    }
+
+    func setOnUnlinked(_ body: @escaping @Sendable () -> Void) { onUnlinked = body }
 
     // MARK: unauthenticated
 
@@ -135,16 +154,35 @@ public actor SocketManager {
     var isConnected: Bool { authenticated != nil }
 
     /// Connects; a password the server refuses is replaced by the other one a change left
-    /// behind, if there is one (`onUnlinkRequested`).
+    /// behind, if there is one (`onUnlinkRequested`). When there is none the device was unlinked.
+    /// With two, a late change may have been applied just between them, so both have to be
+    /// refused twice.
     func connectAuthenticated() async throws {
-        guard let used = credentials else { throw ChatRequestError.notConnected }
-        do {
-            try await connectOnce(used)
-        } catch SignalError.deviceDeregistered(let message) {
-            guard let next = try? await passwords?.refused(used.password) else { throw SignalError.deviceDeregistered(message) }
-            try Task.checkCancellation()
-            credentials?.password = next
-            try await connectOnce(ChatCredentials(username: used.username, password: next))
+        guard var used = credentials, !isUnlinked else { throw ChatRequestError.notConnected }
+        var tried: Set<String> = []
+        while true {
+            do {
+                try await connectOnce(used)
+                refusals = 0
+                return
+            } catch SignalError.deviceDeregistered(let message) {
+                tried.insert(used.password)
+                // Not knowing the other password (the database failed) is no verdict: that throws.
+                let next = try await passwords?.refused(used.password)
+                try Task.checkCancellation()
+                guard credentials?.username == used.username else { throw CancellationError() }
+                if let next, !tried.contains(next) {
+                    credentials?.password = next
+                    used.password = next
+                    continue
+                }
+                refusals += 1
+                if tried.count == 1 || refusals > 1 {
+                    isUnlinked = true
+                    onUnlinked?()
+                }
+                throw SignalError.deviceDeregistered(message)
+            }
         }
     }
 
@@ -176,14 +214,14 @@ public actor SocketManager {
     /// (`immediately`).
     func scheduleReconnect(immediately: Bool = false) {
         authenticated = nil
-        guard !stopped, reconnectTask == nil else { return }
+        guard !stopped, !isUnlinked, reconnectTask == nil else { return }
         reconnectGeneration += 1
         let generation = reconnectGeneration
         reconnectTask = Task {
             var delay: UInt64 = immediately ? 0 : 250_000_000
             while !Task.isCancelled {
                 if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
-                if self.stopped || Task.isCancelled { break }
+                if self.stopped || self.isUnlinked || Task.isCancelled { break }
                 do {
                     try await self.connectAuthenticated()
                     break
@@ -199,7 +237,7 @@ public actor SocketManager {
     /// replaced now, and a reconnect waiting out its backoff goes at once instead of up to 30 s
     /// later. (The unauthenticated one reopens at its next request.)
     public func reconnectNow() {
-        guard !stopped, credentials != nil, listener != nil else { return }
+        guard !stopped, !isUnlinked, credentials != nil, listener != nil else { return }
         if let u = unauthenticated {
             unauthenticated = nil
             Task { try? await u.disconnect() }
