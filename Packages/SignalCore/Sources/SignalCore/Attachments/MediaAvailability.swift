@@ -1,5 +1,50 @@
 import Foundation
 import GRDB
+import Synchronization
+
+/// ContinuousClock includes sleep. Only persist deadlines we have actually
+/// crossed, so authorizing a frame does not write a timestamp on every read.
+final class MediaClock: Sendable {
+    private let anchor = Mutex<(time: Int64, instant: ContinuousClock.Instant)?>(nil)
+    static let key = "serein.mediaExpiredThrough"
+
+    static func sample(previous: Int64, elapsed: Int64, wall: Int64) -> Int64 {
+        let (advanced, overflow) = previous.addingReportingOverflow(max(0, elapsed))
+        return overflow ? .max : max(wall, advanced)
+    }
+
+    func now(_ db: Database, wall: Int64 = MessageStore.now(), instant: ContinuousClock.Instant = .now) throws -> Int64 {
+        let floor = try Items.get(db, Self.key, as: Int64.self) ?? 0
+        return anchor.withLock { anchor in
+            guard var state = anchor else {
+                let first = max(wall, floor)
+                anchor = (first, instant)
+                return first
+            }
+            let delta = state.instant.duration(to: instant).components
+            let elapsed = delta.seconds * 1000 + delta.attoseconds / 1_000_000_000_000_000
+            let time = Self.sample(previous: state.time, elapsed: elapsed, wall: max(wall, floor))
+            // Preserve fractional milliseconds across frequent reads.
+            if time > state.time {
+                let advanced = state.time.addingReportingOverflow(elapsed)
+                state.instant = !advanced.overflow && elapsed > 0 && time == advanced.partialValue
+                    ? state.instant.advanced(by: .milliseconds(elapsed)) : max(state.instant, instant)
+                state.time = time
+                anchor = state
+            }
+            return time
+        }
+    }
+
+    func checkpoint(_ db: Database, wall: Int64 = MessageStore.now(), instant: ContinuousClock.Instant = .now) throws -> Int64 {
+        let time = try now(db, wall: wall, instant: instant)
+        if let deadline = try Int64.fetchOne(db, sql: "SELECT max(expiresAt) FROM messages WHERE expiresAt <= ?", arguments: [time]),
+           deadline > (try Items.get(db, Self.key, as: Int64.self) ?? 0) {
+            try Items.set(db, Self.key, deadline)
+        }
+        return time
+    }
+}
 
 /// References which still authorize displaying cached attachment data.
 public struct MediaAvailability: Sendable, Equatable {
@@ -53,10 +98,13 @@ extension MediaAvailability {
         guard let path = a.path else { throw AttachmentStoreError.invalidPath("") }
         // A WAL read snapshot would allow deletion to commit while the file is being written.
         // Serialize the authorization and export with revocation writes.
-        try database.pool.write { db in
-            guard try permits(db, path: path, messageId: messageId) else { throw AttachmentStoreError.invalidPath(path) }
+        let exported = try database.pool.write { db in
+            guard try permits(db, path: path, messageId: messageId, now: database.mediaClock.checkpoint(db)) else { return false }
             try store.export(a, to: url)
+            return true
         }
+        // A refusal must commit the expiry checkpoint too.
+        if !exported { throw AttachmentStoreError.invalidPath(path) }
     }
 
     /// `export` for a story's media: the story must also still be one the feed shows, within its
@@ -77,10 +125,29 @@ extension MediaAvailability {
 }
 
 extension SignalDatabase {
+    public func mediaDelay(until deadline: Int64) async throws -> Int64 {
+        try await pool.read { [mediaClock] db in
+            let time = try mediaClock.now(db)
+            return deadline <= time ? 1 : deadline - time
+        }
+    }
+
+    public func mediaPermitted(path: String, messageId: String?) throws -> Bool {
+        let allowed = try pool.read { db in
+            try MediaAvailability.permits(db, path: path, messageId: messageId, now: mediaClock.now(db))
+        }
+        if !allowed { _ = try pool.write { try mediaClock.checkpoint($0) } }
+        return allowed
+    }
+
+    public func checkpointMediaExpiration() async throws {
+        _ = try await pool.write { [mediaClock] in try mediaClock.checkpoint($0) }
+    }
+
     public func mediaAvailabilityUpdates() -> AsyncThrowingStream<MediaAvailability, Error> {
-        observe { try MediaAvailability.fetch($0) }
+        observe { [mediaClock] in try MediaAvailability.fetch($0, now: mediaClock.now($0)) }
     }
     public func mediaAvailability() async throws -> MediaAvailability {
-        try await pool.read { try MediaAvailability.fetch($0) }
+        try await pool.write { [mediaClock] in try MediaAvailability.fetch($0, now: mediaClock.checkpoint($0)) }
     }
 }

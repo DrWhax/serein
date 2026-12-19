@@ -13,24 +13,22 @@ public enum GIFDecoder {
     public static func decode(_ file: GIFFile, limits: DecodeLimits = .default) throws(ParseFailure) -> DecodedImage {
         let anim = try composite(file, limits: limits)
         if anim.frames.count == 1 { return .still(anim.frames[0].image) }
-        let bytesNeeded = anim.width * anim.height * 4
-        if bytesNeeded.multipliedReportingOverflow(by: anim.frames.count).overflow || bytesNeeded * anim.frames.count > limits.maxAnimationBytes {
-            return .still(anim.frames[0].image)
-        }
         return .animated(anim, poster: anim.frames[0].image)
     }
 
     /// All composited frames, in order (one frame for still GIFs).
     public static func composite(_ file: GIFFile, limits: DecodeLimits = .default) throws(ParseFailure) -> AnimatedImage {
         let W = file.width, H = file.height
+        guard let budget = limits.animationBudget(width: W, height: H) else {
+            throw ParseFailure(offset: 0, rule: "gif", reason: .limitExceeded("canvas dimensions"))
+        }
         var canvas = PixelBuffer(transparentWidth: W, height: H)
         let loop = file.loopCount.map { $0 == 0 ? 0 : $0 } ?? 1
         guard !file.images.isEmpty else {
             return AnimatedImage(width: W, height: H, frames: [AnimationFrame(image: canvas, delayMilliseconds: 0)], loopCount: loop)
         }
         // Compositing memory: cap the number of retained canvases.
-        let canvasBytes = W * H * 4
-        let maxRetained = max(1, limits.maxAnimationBytes / max(1, canvasBytes))
+        let maxRetained = max(1, budget.frames)
 
         var frames: [AnimationFrame] = []
         for (n, image) in file.images.enumerated() {

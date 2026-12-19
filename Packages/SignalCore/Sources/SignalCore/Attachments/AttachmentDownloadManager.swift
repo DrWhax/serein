@@ -286,22 +286,29 @@ public actor AttachmentDownloadManager {
 
     func run(_ job: AttachmentDownloadJob) async {
         let now = clock()
+        var unpublished: MessageAttachment?
         do {
             let updated = try await download(job)
-            // Cancelled (`cancelDownloads`) while finishing: the user stopped it; keep nothing.
-            if Task.isCancelled { return }
+            unpublished = updated
+            try Task.checkCancellation()
             await beforePublication?()
             let store = store
-            try await db.write { db in
+            let current = try await db.write { db in
+                try Task.checkCancellation()
                 let replacedCurrent = try Self.replace(db, job: job) { _ in updated }
                 // A long-message attachment is the whole body (`addAttachmentToMessage`).
                 if job.attachmentType == .longMessage, replacedCurrent, let text = try store.plaintext(of: updated) {
                     try MessageStore.applyLongBody(db, messageId: job.messageId, text)
                 }
                 try Self.finish(db, job: job)
+                return replacedCurrent
             }
+            // An edit-history row might still own these files even if no
+            // current row changed. Check references before removing anything.
+            if !current { await discardUnpublished(updated, original: job.attachment) }
             onUpdate?(job.messageId)
         } catch {
+            if let unpublished { await discardUnpublished(unpublished, original: job.attachment) }
             if Task.isCancelled || error is CancellationError { return }
             let permanent: Bool
             switch error {
@@ -325,6 +332,26 @@ public actor AttachmentDownloadManager {
             }
             if permanent { onUpdate?(job.messageId) }
         }
+    }
+
+    private static func newPaths(_ result: MessageAttachment, original: MessageAttachment) -> Set<String> {
+        let paths = Set([result.path, result.thumbnail?.path, result.screenshot?.path].compactMap { $0 })
+        return paths.subtracting([original.path, original.thumbnail?.path, original.screenshot?.path].compactMap { $0 })
+    }
+
+    /// Cleanup is joined by the worker but must run even when the worker
+    /// itself was cancelled. A failed cleanup stays queued for maintenance.
+    private func discardUnpublished(_ result: MessageAttachment, original: MessageAttachment) async {
+        let paths = Self.newPaths(result, original: original)
+        guard !paths.isEmpty else { return }
+        _ = await Task { [db, store] in
+            try? await db.write { db in
+                for path in paths {
+                    try db.execute(sql: "INSERT OR IGNORE INTO serein_pendingFileDeletes(path) VALUES (?)", arguments: [path])
+                }
+                _ = try store.deletePendingFiles(db)
+            }
+        }.value
     }
 
     /// A signature can also name pending references with different authenticated inputs.
@@ -384,6 +411,14 @@ public actor AttachmentDownloadManager {
         let local = try AttachmentCipher.reencryptLocally(blob, keys: keys, size: a.size, integrity: integrity,
                                                           incrementalMac: a.incrementalMac.flatMap { Data(base64Encoded: $0) }, chunkSize: a.chunkSize)
         a.path = try store.write(local.blob)
+        var prepared = false
+        defer {
+            // An error making an auxiliary image can precede publication.
+            // These fresh names have never been offered to a database writer.
+            if !prepared {
+                for path in Self.newPaths(a, original: job.attachment) { try? store.delete(path) }
+            }
+        }
         a.localKey = local.localKey.base64EncodedString()
         a.version = 2
         a.plaintextHash = local.plaintextHash
@@ -405,6 +440,7 @@ public actor AttachmentDownloadManager {
         if AttachmentPolicy.isVideo(a.contentType), a.screenshot == nil, let media, let plaintext = try? store.plaintext(of: a) {
             try await VideoAttachments.addScreenshot(&a, data: plaintext, media: media, store: store)
         }
+        prepared = true
         return a
     }
 }

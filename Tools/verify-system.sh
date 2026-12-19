@@ -46,7 +46,7 @@ swift test --package-path "$root/Packages/SignalCore" --filter 'SystemStoreConfo
   { tail -80 "$tmp/store" >&2; exit 1; }
 swift test --package-path "$root/App/SignalSafe" --filter SystemViewerTests > "$tmp/viewer" 2>&1 ||
   { tail -80 "$tmp/viewer" >&2; exit 1; }
-for name in durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingleUse concurrentPublicOpens closeDropsViewer viewerHandoff committedGrantToViewer refusedVideoIsUnloaded; do
+for name in durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingleUse concurrentPublicOpens closeDropsViewer viewerHandoff committedGrantToViewer refusedVideoIsUnloaded clockAgainstLean sleepRollbackAndRestart quitDeadlineWhileDraining; do
   if ! grep -Fq "$name() passed" "$tmp/store" "$tmp/viewer"; then
     echo "error: $name did not pass" >&2
     exit 1

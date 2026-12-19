@@ -20,6 +20,7 @@ public enum Unlinking {
         "preferredReactionEmoji", "reaction-notification", "sent-media-quality", "showStickerPickerHint", "showStickersIntroduction",
         "emojiSkinToneDefault", "textFormatting", "unreadCountBadgeType", "zoomFactor",
         // Bookkeeping keys
+        MediaClock.key, // The messages and their expiration decisions survive unlink.
         "attachmentMigration_lastProcessedIndex", "attachmentMigration_isComplete", "blockedMessageMigrationVersion", "chromiumRegistrationDoneEver",
         "version", "number_id", "uuid_id", "pni",
         // Items required for local backups

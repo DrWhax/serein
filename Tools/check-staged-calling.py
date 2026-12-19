@@ -38,7 +38,9 @@ def smoke(bundle):
         (contents / 'MacOS').mkdir(parents=True)
         shutil.copy2(products / 'CallServiceCheck', contents / 'MacOS/StagedCallHost')
         host_info = {'CFBundleIdentifier': peers['app'], 'CFBundleExecutable': 'StagedCallHost', 'CFBundlePackageType': 'APPL',
-                     'SereinXPCPeers': peers, 'SereinXPCSameTeam': app_info.get('SereinXPCSameTeam', False)}
+                     'SereinXPCPeers': peers}
+        if 'SereinXPCSameTeam' in app_info:
+            host_info['SereinXPCSameTeam'] = app_info['SereinXPCSameTeam']
         (contents / 'Info.plist').write_bytes(plistlib.dumps(host_info))
         service = contents / 'XPCServices/SignalCalling.xpc'
         shutil.copytree(source, service, symlinks=True)

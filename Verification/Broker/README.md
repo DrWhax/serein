@@ -205,6 +205,17 @@ recording fetcher is handed when production's `LinkPreviewFetcherClient` fetches
 
 ## 6. Files
 
+`BrokerPeerTests.peerRequirements` checks the eight roles, missing and swapped
+signing identifiers and malformed team flags. A named service channel refuses
+to activate without a requirement. Anonymous test endpoints remain supported.
+`Tools/check-xpc-bundles.py` compares each bundle's signed identifier, team,
+peer map and exact entitlements with the profile inputs. It also checks the
+parser child's team and hardening entitlements. Run
+`Tools/check-sandbox-profile.sh --peers-only` after building the app for the
+static checks and a local positive and negative parser handshake. The full
+profile test also exercises audio, video, calls and online services. Ad-hoc
+builds lack a signing team.
+
 `Broker/Model.lean`, `Broker/Props.lean`, `Broker/Proofs.lean`, `Broker/Trace.lean`, `Main.lean`
 (the `oracle`: `step`, `deputy`, `explore`), `Audit.lean`, `audit-expected.txt`,
 `explore-expected.txt`.

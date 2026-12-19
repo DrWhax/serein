@@ -86,6 +86,35 @@ import Testing
 }
 
 @Suite(.serialized) struct NotificationPolicyTests {
+    @Test func authorizationRetirement() async throws {
+        try await LinkedClient.with { c in
+            let (id, _) = try await c.receiveFromAlice("ping", withProfileKey: true)
+            let aci = c.account.aci
+            try await c.database.pool.write { db in
+                let auth = try #require(try NotificationAuthorization.load(db, messageId: id, aci: aci))
+                #expect(try auth.current(db))
+                for setting in [NotificationSetting.count, .off, .name] {
+                    var changed = auth.settings
+                    changed.setting = setting
+                    try changed.save(db)
+                    #expect(try !auth.current(db))
+                }
+                try auth.settings.save(db)
+                let account = try #require(try Account.load(db))
+                var other = account
+                other.deviceId += 1
+                try other.save(db)
+                #expect(try !auth.current(db))
+                try account.save(db)
+                #expect(try auth.current(db))
+                try ConversationState.setMessageTimer(db, messageId: id, seconds: 1, startedAt: 1)
+                #expect(try !auth.current(db))
+                try DeleteForMe.deleteMessage(db, id)
+                #expect(try !auth.current(db))
+            }
+        }
+    }
+
     @Test func incomingMessageNotifiesUnlessMutedOrProfiled() async throws {
         try await LinkedClient.with { c in
             let (id, _) = try await c.receiveFromAlice("ping", withProfileKey: true)

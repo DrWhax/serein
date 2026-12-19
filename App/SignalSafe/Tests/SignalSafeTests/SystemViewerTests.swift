@@ -44,6 +44,23 @@ import Testing
         }
     }
 
+    @Test func quitDeadlineWhileDraining() async throws {
+        let blocked = ViewerGate(), finished = ViewerGate()
+        let watchdog = Task {
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            Issue.record("quit waited for a non-cooperative handler")
+            blocked.release()
+        }
+        defer { watchdog.cancel(); blocked.release(); finished.release() }
+        await SignalSession.waitForQuit(timeout: .milliseconds(5)) {
+            await blocked.wait()
+            await finished.wait()
+        }
+        try await blocked.entered()
+        blocked.release()
+        try await finished.entered()
+    }
+
     @Test func closeDropsViewer() {
         let session = SignalSession()
         for message in ["first", "second"] {

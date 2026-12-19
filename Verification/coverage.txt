@@ -13,17 +13,23 @@ folder Packages/SignalRingRTC/Sources
 except Packages/SignalCore/Sources/SignalProtos  generated from upstream's .proto files
 except Packages/SignalRingRTC/Sources/SwiftCalling  the media engine, behind CallBoundary in its own sandbox; tested by SignalRingRTC's own tests and the calling: steps
 
+App/SignalSafe/Sources/SignalSafe/AppDelegate.swift  System Receive
 App/SignalSafe/Sources/SignalSafe/CallLinksAndPresenting.swift  CallCapture
 App/SignalSafe/Sources/SignalSafe/Calls.swift  CallCapture
-App/SignalSafe/Sources/SignalSafe/MediaAvailability.swift  Media
+App/SignalSafe/Sources/SignalSafe/MediaAvailability.swift  Media System
 App/SignalSafe/Sources/SignalSafe/SignalSession.swift  System
 App/SignalSafe/Sources/SignalSafe/ViewOnce.swift  System
-App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift  Receive
+App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift  Receive System
 
 Packages/SignalCodecs/Sources/CodecCore/Bits/MSBBitReader.swift  Codecs
 
 Packages/SignalCodecs/Sources/CodecCore/Grammar/ByteSlice.swift  Codecs
 Packages/SignalCodecs/Sources/CodecCore/Grammar/Parser.swift  Codecs
+Packages/SignalCodecs/Sources/CodecCore/Image/FrameCapacity.swift  Codecs
+Packages/SignalCodecs/Sources/CodecCore/Image/PixelBuffer.swift  Codecs
+Packages/SignalCodecs/Sources/ImageGIF/GIFDecoder.swift  Codecs
+Packages/SignalCodecs/Sources/ImagePNG/PNGDecoder.swift  Codecs
+Packages/SignalCodecs/Sources/ImageWebP/WebP.swift  Codecs
 
 Packages/SignalCodecs/Sources/ContainerMP4/MP4Grammar.swift  Codecs
 
@@ -46,10 +52,10 @@ Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue Identity A
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentCipher.swift  Attachments Crypto
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift  Attachments
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentServices.swift  - VideoAttachmentTests CrossSliceSendTests
-Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentStore.swift  Attachments
+Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentStore.swift  Attachments System
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentUploader.swift  - CrossSliceSendTests VideoAttachmentTests
 Packages/SignalCore/Sources/SignalCore/Attachments/BackupMediaTier.swift  - LinkAndSyncTests
-Packages/SignalCore/Sources/SignalCore/Attachments/MediaAvailability.swift  Media Attachments
+Packages/SignalCore/Sources/SignalCore/Attachments/MediaAvailability.swift  Media Attachments System
 Packages/SignalCore/Sources/SignalCore/Attachments/MediaQuality.swift  - AttachmentTests
 Packages/SignalCore/Sources/SignalCore/Attachments/MessageAttachment.swift  - AttachmentTests UpstreamLimitsTests
 Packages/SignalCore/Sources/SignalCore/Attachments/MessageStore+Attachments.swift  Receive
@@ -78,7 +84,7 @@ Packages/SignalCore/Sources/SignalCore/Contacts/ContactSync.swift  - ChatEventNo
 Packages/SignalCore/Sources/SignalCore/Database/DatabaseKeyStore.swift  - ConnectedSurfacesTests SignalClientTests
 Packages/SignalCore/Sources/SignalCore/Database/KeychainKeyStore.swift  ! Keychain access needs the signed app; not run by the tests
 Packages/SignalCore/Sources/SignalCore/Database/SecretServiceKeyStore.swift  - ContactDiscoveryTests CryptoConformanceTests
-Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift  ! opens the encrypted database; every SignalCore test uses it
+Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift  System
 Packages/SignalCore/Sources/SignalCore/Database/UpstreamSchema.generated.swift  ! generated from upstream (Tools/gen-db-schema.py)
 
 Packages/SignalCore/Sources/SignalCore/Export/PlaintextExport.swift  - LinkAndSyncTests PlaintextExportTests
@@ -142,7 +148,7 @@ Packages/SignalCore/Sources/SignalCore/Net/SignalEnvironment.swift  - UpstreamVe
 Packages/SignalCore/Sources/SignalCore/Net/SocketManager+Profiles.swift  ! profile requests over the sockets; no test names it
 Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift  Send
 
-Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift  Receive
+Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift  Receive System
 Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfileEditing.swift  - BoundaryReviewRegressionTests
 Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfiles.swift  - NotificationTests MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Notifications/ReleaseNotes.swift  - AnnouncementTests IdentityTrustTests
@@ -160,7 +166,7 @@ Packages/SignalCore/Sources/SignalCore/Provisioning/ProvisioningCipher.swift  Cr
 
 Packages/SignalCore/Sources/SignalCore/RemoteConfig/RemoteConfig.swift  - PasswordRotationTests AttachmentConformanceTests
 
-Packages/SignalCore/Sources/SignalCore/SignalClient.swift  Queue
+Packages/SignalCore/Sources/SignalCore/SignalClient.swift  Queue System
 
 Packages/SignalCore/Sources/SignalCore/Stickers/HiddenStickerPacks.swift  - HiddenStickerPackTests
 Packages/SignalCore/Sources/SignalCore/Stickers/MessageStore+Stickers.swift  ! stores a sticker the Receive decision let in
@@ -213,7 +219,7 @@ Packages/SignalMediaService/Sources/MediaXPCInterface/ServiceSandbox.swift  ! en
 Packages/SignalMediaService/Sources/MediaXPCInterface/Video.swift  - VideoTests VideoScalingTests
 Packages/SignalMediaService/Sources/MediaXPCInterface/WebServices.swift  Broker
 Packages/SignalMediaService/Sources/MediaXPCInterface/Wire.swift  - BrokerConformanceTests ContainmentTests
-Packages/SignalMediaService/Sources/MediaXPCInterface/XPCPeer.swift  ! the peer requirement: app:sandbox
+Packages/SignalMediaService/Sources/MediaXPCInterface/XPCPeer.swift  - BrokerConformanceTests
 Packages/SignalMediaService/Sources/MediaXPCInterface/XPCTransport.swift  Broker
 
 Packages/SignalMediaService/Sources/SignalGifSearchService/main.swift  ! service start and containment: app:sandbox

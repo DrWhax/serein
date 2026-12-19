@@ -19,7 +19,7 @@ import MediaXPCInterface
 import SignalRingRTC
 
 if CommandLine.arguments.dropFirst().first == "--refused" {
-    let channel = XPCChannel(.service(RemoteCallEndpoint.serviceName), peer: nil, timeout: .seconds(10))
+    let channel = XPCChannel(.service(RemoteCallEndpoint.serviceName), peer: XPCPeer.required(.calling, by: "CallServiceCheck"), timeout: .seconds(10))
     let refused: Bool
     do {
         _ = try channel.sendSync(Data(), timeout: .seconds(10), maxReply: 1 << 10)
@@ -52,8 +52,7 @@ var failed = false
 }
 
 let staged = CommandLine.arguments.dropFirst() == ["--staged-video"]
-let factory = staged ? RemoteCallEndpoint.factory()
-                     : RemoteCallEndpoint.factory(.service(RemoteCallEndpoint.serviceName), peer: nil)
+let factory = RemoteCallEndpoint.factory()
 #if !SEREIN_CALL_TEST_PEER
 if CommandLine.arguments.dropFirst() == ["--test-peer-devices"] || CommandLine.arguments.contains("--live-voice") {
     print("FAILED: this CallServiceCheck was built without the test peer; build it with -Xswiftc -DSEREIN_CALL_TEST_PEER")

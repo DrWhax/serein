@@ -7,6 +7,29 @@
 import Foundation
 import GRDB
 
+/// An exact snapshot of a locally eligible message and its disclosure policy.
+/// Only public account identifiers and key material are retained.
+public struct NotificationAuthorization: Sendable, Equatable {
+    public let pending: PendingNotification
+    public let settings: NotificationSettings
+    private let aci: String
+    private let device: UInt32
+    private let identity: Data
+
+    public static func load(_ db: Database, messageId: String, aci: String) throws -> Self? {
+        guard let account = try Account.load(db), account.aci == aci,
+              let pending = try NotificationPolicy.pending(db, messageId: messageId, ourAci: aci) else { return nil }
+        let settings = try NotificationSettings.load(db)
+        guard settings.setting != .off else { return nil }
+        return Self(pending: pending, settings: settings, aci: aci, device: account.deviceId,
+                    identity: account.aciIdentity.publicKey.serialize())
+    }
+
+    public func current(_ db: Database) throws -> Bool {
+        try Self.load(db, messageId: pending.messageId, aci: aci) == self
+    }
+}
+
 /// `NotificationSetting` (`notification-setting`).
 public enum NotificationSetting: String, Sendable, CaseIterable {
     case off, count, name, message
@@ -152,8 +175,10 @@ public enum NotificationPolicy {
     public static func pending(_ db: Database, messageId: String, ourAci: String, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
                                calendar: Calendar = .current) throws -> PendingNotification? {
         guard let row = try Row.fetchOne(db, sql: """
-            SELECT conversationId, type, readStatus, sourceServiceId, sent_at, storyId, mentionsMe, expireTimer, json FROM messages WHERE id = ?
-            """, arguments: [messageId]) else { return nil }
+            SELECT conversationId, type, readStatus, sourceServiceId, sent_at, storyId, mentionsMe, expireTimer, json FROM messages
+            WHERE id = ? AND (expiresAt IS NULL OR expiresAt > ?)
+              AND COALESCE(json ->> '$.isErased', 0) = 0 AND COALESCE(json ->> '$.deletedForEveryone', 0) = 0
+            """, arguments: [messageId, now]) else { return nil }
         let groupChange: Data?
         if row["type"] as String? == "group-v2-change" {
             guard let change = try notifyingGroupChange(MessageStore.jsonObject(row["json"]), ourAci: ourAci) else { return nil }

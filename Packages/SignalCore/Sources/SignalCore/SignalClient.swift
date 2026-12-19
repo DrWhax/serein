@@ -89,6 +89,7 @@ public actor SignalClient {
     private var isStarting = false, unlinkPending = false
     private var unlinkTask: Task<Void, Never>?
     private var onUnlinked: (@Sendable () -> Void)?
+    private var onUnlinking: (@Sendable (Messenger) -> Void)?
 
     public init(config: Config, directory: URL, keyStore: any DatabaseKeyStore = KeychainDatabaseKeyStore(), media: any MediaProcessing,
                 parser: any StructuredMessageParser) throws {
@@ -175,6 +176,10 @@ public actor SignalClient {
     /// left has been cleared: the session has ended, the chats are still here.
     public func setOnUnlinked(_ body: @escaping @Sendable () -> Void) { onUnlinked = body }
 
+    /// Retire the UI's handle before waiting for a worker. Completion of
+    /// account cleanup is reported separately through setOnUnlinked.
+    public func setOnUnlinking(_ body: @escaping @Sendable (Messenger) -> Void) { onUnlinking = body }
+
     /// This device was linked and is not any more.
     public func isUnlinked() async -> Bool {
         await finishUnlinking()
@@ -208,6 +213,7 @@ public actor SignalClient {
         // Linked again in the meantime: the refusal was about the last link.
         guard await socket.isUnlinked else { return }
         Self.diagnose("the server refuses this device: it was unlinked")
+        if let session { onUnlinking?(session.messenger) }
         await stopWorkers()
         session = nil
         await socket.disconnect()
@@ -227,18 +233,23 @@ public actor SignalClient {
         let preKeys = preKeyTask
         preKeyTask = nil
         preKeys?.cancel()
-        capabilitiesTask?.cancel()
+        let capabilities = capabilitiesTask
+        capabilities?.cancel()
         capabilitiesTask = nil
         let remoteConfig = remoteConfigTask
         remoteConfigTask = nil
         remoteConfig?.cancel()
         if let session {
-            await session.maintenance.stopAndWait()
-            await session.jobs.stopAndWait()
-            await session.stickerJobs.stopAndWait()
-            await session.downloads.stopAndWait()
+            // A stalled worker must not delay cancellation of its siblings.
+            // Relinking and deleting data still require every drain to finish.
+            async let maintenance: Void = session.maintenance.stopAndWait()
+            async let jobs: Void = session.jobs.stopAndWait()
+            async let stickers: Void = session.stickerJobs.stopAndWait()
+            async let downloads: Void = session.downloads.stopAndWait()
+            _ = await (maintenance, jobs, stickers, downloads)
         }
         await preKeys?.value
+        await capabilities?.value
         await remoteConfig?.value
     }
 

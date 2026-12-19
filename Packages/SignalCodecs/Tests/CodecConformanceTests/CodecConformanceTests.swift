@@ -141,6 +141,33 @@ func randomGrammar(_ r: inout Mix, depth: Int) -> (String, Parser<Node>) {
 
 @Suite(.serialized, .enabled(if: CodecsOracle.available, "build the oracle: Tools/verify-codecs.sh, or lake build in Verification/Codecs"))
 struct CodecConformanceTests {
+    @Test func animationCapacity() throws {
+        let points: [UInt] = [0, 1, 2, 3, 4, 4096, 65536, UInt(Int.max), UInt.max - 1, .max]
+        var input: [String] = [], results: [String] = []
+        for frames in points {
+            for bytes in points {
+                for canvas in points {
+                    input.append("\(frames) \(bytes) \(canvas)")
+                    results.append(String(frameCapacity(frames, bytes, canvas)))
+                }
+            }
+        }
+        #expect(try CodecsOracle.call("capacity", input) == results)
+        var limits = DecodeLimits()
+        limits.maxFrames = 2
+        limits.maxAnimationBytes = 63
+        #expect(limits.animationBudget(width: 4, height: 2)?.frames == 1)
+        limits.maxAnimationBytes = 64
+        #expect(limits.animationBudget(width: 4, height: 2)?.frames == 2)
+        limits.maxAnimationBytes = .max
+        #expect(limits.animationBudget(width: 4, height: 2)?.frames == 2)
+        limits.maxDimension = .max
+        limits.maxPixels = .max
+        #expect(limits.animationBudget(width: .max, height: 2) == nil)
+        #expect(limits.animationBudget(width: 1, height: .max) == nil)
+        #expect(limits.animationBudget(width: 0, height: 2) == nil)
+    }
+
     static var count: Int { ProcessInfo.processInfo.environment["SEREIN_CODECS_CASES"].flatMap { Int($0) } ?? 5000 }
 
     @Test func randomGrammars() throws {

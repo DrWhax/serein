@@ -15,10 +15,8 @@ public enum PNGDecoder {
         let still = try decodeImage(file.imageData, width: h.width, height: h.height, file: file, rule: "IDAT")
         guard let anim = file.animation else { return .still(still) }
 
-        let canvasBytes = h.width * h.height * 4
-        guard anim.frames.count <= limits.maxFrames,
-              canvasBytes.multipliedReportingOverflow(by: anim.frames.count).overflow == false,
-              canvasBytes * anim.frames.count <= limits.maxAnimationBytes else {
+        guard let budget = limits.animationBudget(width: h.width, height: h.height),
+              anim.frames.count <= budget.frames else {
             return .still(still)  // too large to animate: show the default image
         }
         return .animated(try composite(anim, still: still, file: file), poster: still)

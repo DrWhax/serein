@@ -1,0 +1,49 @@
+# Only trusted pushes run on the release Mac. No PR code or release credentials.
+name: Libsignal contracts
+on:
+  push:
+    branches: [main]
+    paths:
+      - vendor/libsignal
+      - Tools/vendor-patches/libsignal-*.patch
+      - Tools/apply-vendor-patches.sh
+      - Tools/check-libsignal-upgrade.sh
+      - .github/workflows/libsignal-contracts.yml
+      - Tools/crypto-vectors/**
+      - Packages/SignalCore/Tests/SignalCoreTests/Resources/Crypto/upstream-vectors.json
+      - Verification/Send/Send/LibsignalContract.lean
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ${{ fromJSON(vars.RELEASE_RUNS_ON || '["self-hosted", "macOS", "ARM64"]') }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: desktop
+        name: Read the Desktop revision used for the committed vectors
+        run: |
+          python3 -I -c 'import json,re
+          sha=json.load(open("Packages/SignalCore/Tests/SignalCoreTests/Resources/Crypto/upstream-vectors.json"))["desktopCommit"]
+          if not re.fullmatch("[0-9a-f]{40}",sha): raise ValueError("invalid Desktop revision")
+          print("sha="+sha)' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: signalapp/Signal-Desktop
+          ref: ${{ steps.desktop.outputs.sha }}
+          path: Signal-Desktop
+          persist-credentials: false
+      - name: Build the pinned Swift FFI and local fixtures
+        run: |
+          git submodule update --init -- vendor/libsignal vendor/GRDB.swift
+          Tools/apply-vendor-patches.sh
+          CARGO_BUILD_TARGET=aarch64-apple-darwin vendor/libsignal/swift/build_ffi.sh --release
+          Tools/build-mock-server.sh
+          npm ci --prefix Tools/crypto-vectors --no-audit --no-fund
+      - name: Verify the interface, authorization models and interoperability
+        run: sh Tools/check-libsignal-upgrade.sh

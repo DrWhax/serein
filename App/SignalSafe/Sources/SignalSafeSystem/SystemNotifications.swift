@@ -79,7 +79,10 @@ public final class SystemNotifications: NSObject, UNUserNotificationCenterDelega
     private let i18n: Localizer
     private var queued: (PendingNotification, NotificationSettings)?
     private var debounce: Task<Void, Never>?
-    private var lastShown: String?
+    private(set) var lastShown: (id: String, click: NotificationClick)?
+    private var valid: @MainActor () -> Bool = { false }
+    private var observation: Task<Void, Never>?
+    public private(set) var generation = UUID()
     public private(set) var isEnabled = false
 
     /// `center` nil: nothing is posted (tests, or an unbundled binary that has no center).
@@ -103,12 +106,26 @@ public final class SystemNotifications: NSObject, UNUserNotificationCenterDelega
         log("notifications: enabled \(isEnabled), status \(settings.authorizationStatus.rawValue), alerts \(settings.alertSetting.rawValue)")
     }
 
-    public func disable() { isEnabled = false }
+    public func disable() { isEnabled = false; clear() }
 
     /// `add`: shown a second later, unless replaced or the app is focused by then.
-    public func add(_ pending: PendingNotification, settings: NotificationSettings) {
+    public func add(_ pending: PendingNotification, settings: NotificationSettings,
+                    valid: @escaping @MainActor () -> Bool,
+                    updates: AsyncThrowingStream<Bool, Error>? = nil) {
+        guard valid() else { return }
+        discard()
+        self.valid = valid
         queued = (pending, settings)
-        debounce?.cancel()
+        if let updates {
+            observation = Task { [weak self] in
+                do {
+                    for try await eligible in updates {
+                        if !eligible { break }
+                    }
+                } catch { /* Fail closed when the database observation stops. */ }
+                if !Task.isCancelled { self?.clear() }
+            }
+        }
         debounce = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
@@ -120,32 +137,37 @@ public final class SystemNotifications: NSObject, UNUserNotificationCenterDelega
     func flush() {
         guard let (pending, settings) = queued else { return }
         queued = nil
-        if NSApp?.isActive == true { return log("notifications: skipped (app focused)") }
-        guard isEnabled else { return log("notifications: skipped (not authorized)") }
-        guard let content = NotificationContent.content(pending, setting: settings.setting, i18n: i18n) else { return log("notifications: skipped (setting off)") }
+        guard NSApp?.isActive != true, isEnabled, valid(),
+              let content = NotificationContent.content(pending, setting: settings.setting, i18n: i18n) else {
+            discard()
+            return log("notifications: no longer eligible")
+        }
         if settings.drawAttention { NSApp?.requestUserAttention(.informationalRequest) }
         post(title: content.title, body: content.body, sound: settings.playSound ? "pop.wav" : nil,
              click: NotificationClick(conversationId: pending.conversationId, messageId: pending.messageId, storyId: pending.storyId))
     }
 
     /// `rawNotify`: replaces the last shown notification.
-    public func post(title: String, body: String, sound: String?, click: NotificationClick) {
+    func post(title: String, body: String, sound: String?, click: NotificationClick) {
+        guard valid() else { return discard() }
         clearLastShown()
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = sound.map { UNNotificationSound(named: UNNotificationSoundName($0)) }
         content.threadIdentifier = click.conversationId
-        content.userInfo = ["conversationId": click.conversationId, "messageId": click.messageId ?? "", "storyId": click.storyId ?? ""]
         let id = UUID().uuidString
-        lastShown = id
+        lastShown = (id, click)
         guard let center else { return }
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         Task {
+            guard accepts(id) else { return }
             do {
                 try await center.add(request)
+                guard accepts(id) else { remove(id); return }
                 log("notifications: posted")
             } catch {
+                if lastShown?.id == id { discard() }
                 log("notifications: post failed: \(error)")
             }
         }
@@ -153,14 +175,39 @@ public final class SystemNotifications: NSObject, UNUserNotificationCenterDelega
 
     /// `clear`: the shown notification goes (a chat was opened, the app focused).
     public func clear() {
+        generation = UUID()
+        discard()
+    }
+
+    private func discard() {
         queued = nil
         debounce?.cancel()
+        observation?.cancel()
+        observation = nil
+        valid = { false }
         clearLastShown()
     }
 
+    private func remove(_ id: String) {
+        center?.removePendingNotificationRequests(withIdentifiers: [id])
+        center?.removeDeliveredNotifications(withIdentifiers: [id])
+    }
+
     private func clearLastShown() {
-        if let lastShown { center?.removeDeliveredNotifications(withIdentifiers: [lastShown]) }
+        if let lastShown { remove(lastShown.id) }
         lastShown = nil
+    }
+
+    func accepts(_ id: String) -> Bool {
+        guard lastShown?.id == id else { return false }
+        guard valid() else { discard(); return false }
+        return true
+    }
+
+    func takeClick(_ id: String) -> NotificationClick? {
+        guard accepts(id), let click = lastShown?.click else { return nil }
+        clear()
+        return click
     }
 
     /// The Dock badge (`setBadgeCount`).
@@ -171,13 +218,12 @@ public final class SystemNotifications: NSObject, UNUserNotificationCenterDelega
     // MARK: UNUserNotificationCenterDelegate
 
     public nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
-        guard let conversationId = info["conversationId"] as? String else { return }
-        let messageId = (info["messageId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        let storyId = (info["storyId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let id = response.notification.request.identifier
         await MainActor.run {
+            guard let click = takeClick(id) else { return }
             NSApp?.activate()
-            onClick(NotificationClick(conversationId: conversationId, messageId: messageId, storyId: storyId))
+            onClick(click)
         }
     }
 
@@ -185,7 +231,8 @@ public final class SystemNotifications: NSObject, UNUserNotificationCenterDelega
     public nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
         -> UNNotificationPresentationOptions
     {
-        [.banner, .sound]
+        let id = notification.request.identifier
+        return await accepts(id) ? [.banner, .sound] : []
     }
 }
 #endif

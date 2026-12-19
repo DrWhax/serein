@@ -7,7 +7,7 @@ proved, what is only tested, and what is assumed.
 
 | Slice | What it covers | Run |
 |---|---|---|
-| [System](System/README.md) | View-once storage and viewer contract, revocation, transaction interruption and restart | `Tools/verify-system.sh` |
+| [System](System/README.md) | View-once storage and viewer contract, expiry checkpoints, revocation, notification tokens, drain barriers and restart | `Tools/verify-system.sh` |
 | [CallCapture](CallCapture/README.md) | Call and capture lifecycle: call events, camera, screen sharing, under any main-actor schedule | `Tools/verify-calls.sh` |
 | [Identity](Identity/README.md) | Identity-key approval, verification and syncs, including [reviews held across account changes](Identity/README.md#7-retained-safety-number-reviews) | `Tools/verify-identity.sh` |
 | [Send](Send/README.md) | [Held sends and retries](Send/README.md#8-held-encrypted-sends-and-retries), [group fan-out and rotation](Send/README.md#9-group-fan-out-and-rotation), and authorization at the final transport read | `Tools/verify-send.sh` |
@@ -41,12 +41,16 @@ individual and group authorization with the Identity, Group and Resend models. T
 [outgoing identity-store contract](Send/Send/LibsignalContract.lean) is the first
 interface checked here on a libsignal upgrade. Queue, Identity and Attachments cover
 successful unlink and relink for persisted jobs, retained safety-number reviews and leased
-downloads. The vendor binary is outside these proofs.
+downloads. [The upgrade workflow](../.github/workflows/libsignal-contracts.yml)
+rebuilds the pinned FFI on trusted pushes to main that change the gitlink, patches
+or contract inputs. Run `sh Tools/check-libsignal-upgrade.sh` locally after preparing
+the FFI, Desktop checkout and mock server. The vendor binary is outside these proofs.
 
 Receive now connects notification eligibility to visible title and body selection.
 The privacy proofs cover hidden previews and the abstract queue. The app tests compare
-the formatter with Lean across all bundled locales. Actual OS delivery and click routing
-remain outside these checks.
+the formatter with Lean across all bundled locales. Swift revalidates the policy
+before posting and routing a click. System models the single live token. Actual
+OS delivery and the timing of withdrawal are outside these checks.
 
 Media connects view-once storage and disappearing-message timers to permission
 checks. [System](System/README.md) composes those rules with session replacement,
@@ -65,7 +69,9 @@ or `null` when none is linked. A test reference is not proof of the assumption.
 `Tools/release-qa.py report` lists the obligations without a linked test separately,
 alongside the checked-in audit statements and any current clean-tree records.
 Read the [release notes in QA.md](../QA.md#reading-the-evidence) before using the report
-to assess a build. No record here establishes binary-level verification.
+to assess a build. The [arm64 capacity comparison](Codecs/README.md#animation-capacity)
+checks one optimized object function. The report lists it under `object_checks`.
+No record establishes verification of the full executable.
 
 ## Missing and stale models
 

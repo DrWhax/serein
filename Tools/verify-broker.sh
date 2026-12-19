@@ -68,6 +68,7 @@ cd "$root/Packages/SignalMediaService"
 echo "== 5. Swift: runs against the oracle"
 status=0
 SEREIN_BROKER_ORACLE="$oracle" SEREIN_BROKER_CASES="${SEREIN_BROKER_CASES:-3000}" \
-  swift test --filter 'BrokerConformanceTests' > "$tmp/swift" 2>&1 || status=$?
+  swift test --filter 'BrokerConformanceTests|BrokerPeerTests' > "$tmp/swift" 2>&1 || status=$?
+if ! grep -Fq 'peerRequirements() passed' "$tmp/swift"; then tail -30 "$tmp/swift"; exit 1; fi
 grep -E 'Test run|passed after|failed after|disagree|model ' "$tmp/swift" | tail -40
 [ "$status" -eq 0 ] || exit "$status"

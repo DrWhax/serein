@@ -32,8 +32,10 @@
 # The host is compiled with MediaXPCInterface's sources, so it calls them as the app does.
 # Usage: Tools/check-sandbox-profile.sh   (after Tools/build-app.sh; same SIGNALSAFE_SIGN_IDENTITY)
 set -eu
+case "${1:-}" in ""|--peers-only) ;; *) echo "usage: $0 [--peers-only]" >&2; exit 2 ;; esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/App/SignalSafe/.build/Serein.app"
+python3 "$root/Tools/check-xpc-bundles.py" "$app"
 services="SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalCalling SignalMessageParser"
 for s in $services; do
   [ -d "$app/Contents/XPCServices/$s.xpc" ] || { echo "error: build the app first (Tools/build-app.sh)" >&2; exit 1; }
@@ -57,6 +59,21 @@ ringpkg="$root/Packages/SignalRingRTC"
 (cd "$ringpkg" && swift build -c release --product CallServiceCheck >/dev/null)
 callcheck="$ringpkg/.build/out/Products/Release/CallServiceCheck"
 
+# Require the same named peers as the app. A deliberately ad-hoc negative
+# host has no team, so it only pins the service identifier on its side.
+configure_peers() {
+  python3 -I - "$app/Contents/Info.plist" "$1/Contents/Info.plist" "$2" <<'PY'
+import pathlib, plistlib, sys
+source, target = map(pathlib.Path, sys.argv[1:3])
+app = plistlib.loads(source.read_bytes())
+host = plistlib.loads(target.read_bytes())
+host["SereinXPCPeers"] = app["SereinXPCPeers"]
+if sys.argv[3] != "-" and app.get("SereinXPCSameTeam"):
+    host["SereinXPCSameTeam"] = True
+target.write_bytes(plistlib.dumps(host))
+PY
+}
+
 # makehost <bundle> <signing identifier>: a host app with the probe services and copies of the
 # real services.
 makehost() {
@@ -72,6 +89,7 @@ makehost() {
   <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
+  configure_peers "$mh_bundle" "${3:-$sign}"
   for s in $services; do cp -R "$app/Contents/XPCServices/$s.xpc" "$mh_bundle/Contents/XPCServices/"; done
 }
 host="$work/ProbeHost.app"
@@ -107,9 +125,16 @@ codesign --force --sign "$sign" --timestamp=none -i org.signalsafe.not-the-app "
 adhoc=""
 if [ "$sign" != "-" ]; then
   adhoc="$work/AdhocHost.app"
-  makehost "$adhoc" org.signalsafe.SignalSafe
+  makehost "$adhoc" org.signalsafe.SignalSafe -
   codesign --force --sign - --timestamp=none -i org.signalsafe.SignalSafe "$adhoc" 2>/dev/null
 fi
+
+# Run a local, non-interactive positive and negative handshake before the
+# wider profiles. The narrow mode never starts audio, calls or web services.
+"$host/Contents/MacOS/ProbeHost" --parser-only
+"$refused/Contents/MacOS/RefusedHost" --parser-refused
+if [ -n "$adhoc" ]; then "$adhoc/Contents/MacOS/AdhocHost" --parser-refused; fi
+if [ "${1:-}" = --peers-only ]; then exit 0; fi
 
 # The calling service's hosts: one signed as the app (with an identity also an ad-hoc one,
 # which must be refused like any other), one signed otherwise.
@@ -125,6 +150,7 @@ makecallhost() {   # bundle identifier signing-identity
   <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
+  configure_peers "$1" "$3"
   cp -R "$app/Contents/XPCServices/SignalCalling.xpc" "$1/Contents/XPCServices/"
   codesign --force --sign "$3" --timestamp=none -i "$2" "$1" 2>/dev/null
 }

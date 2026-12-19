@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-117 definitions
+143 definitions
 Media.Db 3931117990 1336385436704099376
 Media.Db.mk 3427712000 -
 Media.Db.now 1938727245 149762440
@@ -180,6 +180,7 @@ Media.Row.mk 804342424 -
 Media.live 1113639291 2710105485
 Media.live.match_1 276797149 4147062414
 Media.permits 2405896160 1948053889
+Queue.Lifecycle.Draining 415135821 3701563855
 Queue.Lifecycle.Store 3931117990 4934165886975592281
 Queue.Lifecycle.Store.blocks 2559608360 1205178104
 Queue.Lifecycle.Store.credentials 1833988795 780375667
@@ -190,6 +191,20 @@ Queue.Lifecycle.Store.mk 622404807 -
 Queue.Lifecycle.Store.owner 821322562 2647908023
 Queue.Lifecycle.clear 235385589 2848729957
 Queue.Lifecycle.relink 2018511545 1642183057
+Queue.Outcome 3931117990 10991664775586494181
+Queue.Outcome.cancelled 712290417 -
+Queue.Outcome.ok 712290417 -
+Queue.Outcome.permanent 712290417 -
+Queue.Outcome.retry 712290417 -
+Queue.Phase 3931117990 17098337040662336052
+Queue.Phase.after 1643977511 -
+Queue.Phase.executing 2067024895 -
+Queue.Phase.select 3181729543 -
+Queue.Phase.waiting 3181729543 -
+Queue.S 3931117990 7348419591185749149
+Queue.S.draining 1025414688 122738163
+Queue.S.loop 800210530 345341398
+Queue.S.mk 2114638934 -
 SereinSystem.Account 3931117990 3744442406
 SereinSystem.Disk 3931117990 1902064297958014174
 SereinSystem.Disk.account 2708328892 3267632149
@@ -210,6 +225,10 @@ SereinSystem.Event.syncOpen 3067269105 -
 SereinSystem.Event.unlink 3067269105 -
 SereinSystem.Event.write 916678096 -
 SereinSystem.Message 3931117990 1223280093
+SereinSystem.Notice 3931117990 7696818442099610339
+SereinSystem.Notice.live 3495555132 2911979654
+SereinSystem.Notice.mk 1330962311 -
+SereinSystem.Notice.serial 1971537214 1167088919
 SereinSystem.Reach 3237812542 12622948425403839289
 SereinSystem.Reach.init 190194139 -
 SereinSystem.Reach.next 2617255378 -
@@ -237,6 +256,9 @@ SereinSystem.State.mk 3115090446 -
 SereinSystem.State.shown 3841647453 4274977667
 SereinSystem.State.stage 3331739278 127894327
 SereinSystem.State.token 3841647453 2407578279
+SereinSystem.acceptsNotice 2057634881 4216748682
+SereinSystem.canHandoff 2359828491 1836509900
+SereinSystem.checkpoint 3512939730 2415346374
 SereinSystem.consumed 2467374462 1086684229
 SereinSystem.eligible 1916364013 2646938432
 SereinSystem.initial 1097297629 330013943
@@ -245,10 +267,34 @@ SereinSystem.instDecidableEqStage._proof_1 3104742991 -
 SereinSystem.instDecidableEqStage._proof_2 625994220 -
 SereinSystem.instReprEvent.repr.match_1 2431082005 2060418272
 SereinSystem.instReprResult.repr.match_1 4165714731 4265409409
+SereinSystem.retireNotice 157666406 4046171448
+SereinSystem.retryDelete 603921427 3959417808
 SereinSystem.run 2712388980 4135937872
+SereinSystem.sampleTime 3512939730 1828724699
 SereinSystem.step 2433147528 1786881150
 SereinSystem.step.match_1 2784539099 2996407935
+SereinSystem.submitNotice 157666406 2858021598
 SereinSystem.write 2661974275 197755746
+time_advance : ∀ (p e w : Nat), p + e < 2 ^ 63 → p + e ≤ sampleTime p e w
+time_no_revival : ∀ (p e w deadline : Nat), deadline < 2 ^ 63 → deadline ≤ p → deadline ≤ sampleTime p e w
+reboot_expired : ∀ (m : Message) (floor deadline wall : Nat),
+  Media.Lifetime.deadline m = some deadline →
+    deadline < 2 ^ 63 →
+      deadline ≤ m.now →
+        Media.Lifetime.due
+            { phase := m.phase, seconds := m.seconds, started := m.started,
+              now := sampleTime 0 0 (max wall (checkpoint floor deadline m.now)), shared := m.shared } =
+          true
+notice_authority : ∀ (s : Notice) (t : Nat) (ok : Bool),
+  acceptsNotice s t ok = true ↔ s.live = true ∧ t = s.serial ∧ ok = true
+stale_notice : ∀ (s : Notice) (t : Nat) (ok : Bool),
+  t ≤ s.serial → acceptsNotice (retireNotice s) t ok = false ∧ acceptsNotice (submitNotice s) t ok = false
+drained_all : ∀ (workers : List Queue.S),
+  (∀ (w : Queue.S), w ∈ workers → Queue.Lifecycle.Draining w) →
+    canHandoff workers → ∀ (w : Queue.S), w ∈ workers → w.loop = none
+stalled_blocks : ∀ (workers : List Queue.S) (w : Queue.S), w ∈ workers → w.draining ≠ 0 → ¬canHandoff workers
+cleanup_pending : ∀ (referenced removed : Bool),
+  retryDelete referenced removed = true ↔ referenced = false ∧ removed = false
 step_safe : ∀ (s : State), Safe s → ∀ (e : Event), Safe (step s e)
 @reachable_safe : ∀ {s : State}, Reach s → Safe s
 @run_reachable : ∀ {s : State}, Reach s → ∀ (es : List Event), Reach (run s es)
@@ -322,3 +368,11 @@ SereinSystem.retired_step depends on axioms: [Classical.choice, Quot.sound, prop
 SereinSystem.retired_run depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.retired_ignored depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.progress depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.time_advance depends on axioms: [Quot.sound, propext]
+SereinSystem.time_no_revival depends on axioms: [Quot.sound, propext]
+SereinSystem.reboot_expired depends on axioms: [Quot.sound, propext]
+SereinSystem.notice_authority depends on axioms: [Quot.sound, propext]
+SereinSystem.stale_notice depends on axioms: [Quot.sound, propext]
+SereinSystem.drained_all depends on axioms: []
+SereinSystem.stalled_blocks depends on axioms: []
+SereinSystem.cleanup_pending depends on axioms: [propext]

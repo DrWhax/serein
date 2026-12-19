@@ -391,7 +391,7 @@ extension Messenger {
     private func consumeViewOnce(_ id: String, matching message: TimelineMessage?) async throws -> ViewOnceGrant? {
         let grant = try await database.pool.write { db in
             try Task.checkCancellation()
-            return try self.claimViewOnce(db, id: id, matching: message, now: MessageStore.now())
+            return try self.claimViewOnce(db, id: id, matching: message, now: self.database.mediaClock.checkpoint(db))
         }
         guard let grant else { return nil }
         let ourAci = account.aci
@@ -477,7 +477,7 @@ extension Messenger {
         }
         guard first else { return false }
         return try database.pool.read { db in
-            let now = MessageStore.now()
+            let now = try database.mediaClock.now(db)
             guard now < grant.expiresAt, try ownsViewOnceStore(db) else { return false }
             return try Bool.fetchOne(db, sql: """
                 SELECT EXISTS(SELECT 1 FROM messages WHERE id = ? AND conversationId = ?

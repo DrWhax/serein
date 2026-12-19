@@ -312,6 +312,8 @@ def evidence(step, log):
         return "part of it was skipped"
     if step.startswith(("test:", "lean:")) and step != "lean:runners" and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
         return "no test ran"
+    if step == "lean:codecs" and not re.search(r"^frameCapacity matched [1-9]\d* audited arm64 instructions in SwiftPM release object$", text, re.M):
+        return "missing arm64 frameCapacity object comparison"
     return None
 
 
@@ -392,6 +394,13 @@ def report():
         "records": records, "missing_steps": missing, "assumptions": rows,
         "assumptions_without_test": [row["id"] for row in rows if row["test"] is None],
         "implementation_refinement": "not established", "machine_code_verification": "not established",
+        "object_checks": {
+            "CodecCore.frameCapacity": {
+                "scope": "Darwin arm64 SwiftPM release object, isolated leaf under modeled instruction semantics",
+                "statement": "Codecs.Arm64.leaf_correct", "step": "lean:codecs",
+                "recorded": "lean:codecs" in records,
+            }
+        } if "Codecs" in models else {},
     }
 
 

@@ -4,7 +4,7 @@ import SignalCore
 @MainActor extension SignalSession {
     func mediaIsAvailable(path: String, messageId: String? = nil) -> Bool {
         guard let db = clientDatabase else { return false }
-        return (try? db.pool.read { try MediaAvailability.permits($0, path: path, messageId: messageId) }) == true
+        return (try? db.mediaPermitted(path: path, messageId: messageId)) == true
     }
 
     func observeMediaAvailability() {
@@ -17,6 +17,7 @@ import SignalCore
         mediaAvailabilityTask = Task { [weak self] in
             do {
                 for try await state in db.mediaAvailabilityUpdates() {
+                    try await db.checkpointMediaExpiration()
                     guard let self, !Task.isCancelled, generation == mediaObservationGeneration else { return }
                     applyMediaAvailability(state)
                     scheduleMediaExpiry(state, database: db, generation: generation)
@@ -33,7 +34,7 @@ import SignalCore
         guard let expiration = state.nextExpiration else { return }
         mediaExpiryTask = Task { [weak self] in
             do {
-                let delay = max(1, expiration - Int64(Date().timeIntervalSince1970 * 1000))
+                let delay = try await database.mediaDelay(until: expiration)
                 try await Task.sleep(for: .milliseconds(delay))
                 let next = try await database.mediaAvailability()
                 guard let self, !Task.isCancelled, generation == mediaObservationGeneration else { return }

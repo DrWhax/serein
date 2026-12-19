@@ -48,6 +48,7 @@ import SwiftUI
     /// Received messages → system notifications (after the policy and the user's settings);
     /// the Dock badge follows the unread count; a click opens the chat.
     func wireNotifications() {
+        session.retireNotifications = { [weak self] in self?.notifications.clear() }
         notifications.onClick = { [weak self] click in
             guard let self else { return }
             model.selectedTab = .chats
@@ -67,9 +68,17 @@ import SwiftUI
                     session.markRead(conversationId, force: true)
                     return
                 }
+                guard let owner = session.signalSession?.messenger else { return }
+                let generation = notifications.generation
                 Task {
-                    guard let (pending, settings) = await session.notification(for: messageId, i18n: self.i18n) else { return SignalSession.trace("notifications: none for this message (policy)") }
-                    self.notifications.add(pending, settings: settings)
+                    guard let (pending, auth) = await session.notification(for: messageId, i18n: self.i18n),
+                          generation == self.notifications.generation, session.signalSession?.messenger === owner else { return }
+                    let database = owner.database
+                    self.notifications.add(pending, settings: auth.settings, valid: { [weak current = session] in
+                        guard current?.signalSession?.messenger === owner,
+                              current?.notificationSettings == auth.settings else { return false }
+                        return (try? database.pool.read { try auth.current($0) }) == true
+                    }, updates: database.observe { try auth.current($0) })
                 }
             default:
                 break

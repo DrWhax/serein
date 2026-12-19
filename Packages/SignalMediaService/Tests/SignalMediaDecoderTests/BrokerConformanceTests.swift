@@ -16,6 +16,34 @@ import Synchronization
 import Testing
 import XPC
 
+@Suite struct BrokerPeerTests {
+    @Test func peerRequirements() throws {
+        let peers = Dictionary(uniqueKeysWithValues: XPCPeer.allCases.map { ($0.rawValue, $0.signingIdentifier) })
+        #expect(Set(peers.values).count == 8)
+        for peer in XPCPeer.allCases {
+            var info: [String: Any] = [XPCPeer.infoKey: peers]
+            #expect(XPCPeer.requirement(peer, info: info) != nil)
+            info[XPCPeer.sameTeamKey] = true
+            #expect(XPCPeer.requirement(peer, info: info) != nil)
+            for flag: Any in [false, 1, "true"] as [Any] {
+                info[XPCPeer.sameTeamKey] = flag
+                #expect(XPCPeer.requirement(peer, info: info) == nil)
+            }
+            #expect(XPCPeer.requirement(peer, info: [:]) == nil)
+            for other in XPCPeer.allCases where other != peer {
+                #expect(XPCPeer.requirement(peer, info: [XPCPeer.infoKey: [peer.rawValue: other.signingIdentifier]]) == nil)
+            }
+        }
+        let channel = XPCChannel(.service(XPCPeer.decoder.signingIdentifier), peer: nil, timeout: .seconds(1))
+        do {
+            _ = try channel.current()
+            Issue.record("named channel opened without a requirement")
+        } catch XPCServiceError.lost(let reason) {
+            #expect(reason == "missing service peer requirement")
+        }
+    }
+}
+
 enum BrokerOracle {
     static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../../Verification/Broker").standardized

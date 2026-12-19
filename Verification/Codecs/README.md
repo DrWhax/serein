@@ -8,8 +8,33 @@ use the grammar combinators, so their budget proof does not cover it: the TIFF d
 directory, raster and strips (`ImageTIFF`, reached only by `convertTIFF`, a pasted bitmap's
 conversion to PNG).
 
-**The other decoders are not verified.** The proofs are about the models; that production
-behaves like them is tested.
+The individual decoder implementations remain outside the proofs. The shared
+animation capacity calculation has a separate object check below.
+
+## Animation capacity
+
+The GIF, APNG and WebP compositors use `DecodeLimits.animationBudget`. It
+checks dimensions, multiplication and RGBA byte count before calculating how
+many canvases fit. A still GIF poster can be kept under the pixel limit even
+when no animation frames fit. This budget excludes scratch memory, compressed
+input, process overhead and a separately decoded poster.
+
+[Capacity.lean](Codecs/Capacity.lean) proves that the result fits both limits
+and is maximal for positive canvas size. Zero size admits zero frames.
+Swift compares 1,000 triples including zero and UInt.max against the oracle.
+
+On Darwin arm64, [check-frame-capacity.py](../../Tools/check-frame-capacity.py)
+builds CodecCore in release mode in a new scratch directory. It requires the
+public Swift symbol at the start of the only relocation-free text section of
+`FrameCapacity.o` and compares its entire contents with `oracle arm64`.
+`Arm64.leaf_correct` proves the seven instruction words return the specified
+capacity for all three 64-bit inputs and any initial temporary and LO condition.
+The small interpreter models just those encodings. It assumes their instruction
+meanings, unsigned register values, the Swift argument convention and return
+behavior. It does not check the linker, callers, other functions, the CPU or
+the final app. A compiler change that changes the bytes requires review of
+the new code and semantics before updating the proof. Other hosts can run
+the model tests. A release record requires the object comparison.
 
 ```
 Tools/verify-codecs.sh                 # everything

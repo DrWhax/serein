@@ -92,15 +92,18 @@ import Testing
             let running = Task { await manager.run(job) }
             do { try await gate.waitUntilEntered() }
             catch { await gate.release(); running.cancel(); await running.value; throw error }
+            #expect(try store.allPaths().count == 1)
             running.cancel()
             await gate.release()
             await running.value
+            #expect(try store.allPaths().isEmpty)
             #expect(try await database.pool.read { try MessageAttachments.fetch($0, messageId: job.messageId).first?.1.path } == nil,
                     "cancelled writer published validated bytes")
             await manager.setBeforePublication(nil)
             await manager.run(job)
             let stored = try await database.pool.read { try #require(try MessageAttachments.fetch($0, messageId: job.messageId).first?.1) }
             #expect(try store.plaintext(of: stored) == Data([1, 2, 3]), "uncancelled retry did not publish")
+            #expect(try store.allPaths() == [stored.path].compactMap { $0 })
         } catch { await server.stop(); throw error }
         await server.stop()
     }

@@ -18,7 +18,8 @@ import Foundation
 /// One probe service's report (its HTTPS probe alone may take 20 s).
 func probe(_ name: String) async -> String {
     do {
-        let report = try await XPCChannel(.service(name), peer: nil, timeout: .seconds(120))
+        let peer = XPCPeer.requirement(identifier: name, sameTeam: Bundle.main.object(forInfoDictionaryKey: XPCPeer.sameTeamKey) as? Bool == true)
+        let report = try await XPCChannel(.service(name), peer: peer, timeout: .seconds(120))
             .request(XPCMessage(payload: Data(String(getpid()).utf8)), maxReply: 1 << 20) { try $0.result() }
         return String(decoding: report, as: UTF8.self)
     } catch { return "xpc error: \(error)" }
@@ -54,6 +55,22 @@ var failed = false
 }
 
 let args = CommandLine.arguments.dropFirst()
+let parserPeer = XPCPeer.required(.messageParser, by: "ProbeHost")
+if args.first == "--parser-only" || args.first == "--parser-refused" {
+    let channel = XPCChannel(.service(messageParserName), peer: parserPeer, timeout: .seconds(10))
+    let refused = args.first == "--parser-refused"
+    do {
+        let trees = try await parseMessage(channel)
+        guard !refused, trees.count == 1, trees[0].nodes.last?.d == Data("hi".utf8) else { exit(1) }
+        print("ok: expected host received the parser reply")
+    } catch XPCServiceError.lost where refused {
+        print("ok: parser refused the other host")
+    } catch {
+        print("unexpected parser result: \(error)")
+        exit(1)
+    }
+    exit(0)
+}
 if args.first == "--refused" {
     // Signed with another identifier: every service must refuse the connection.
     let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
@@ -61,7 +78,7 @@ if args.first == "--refused" {
     let refusedFetcher = (try? await LinkPreviewFetcherClient(timeout: .seconds(10)).page("https://signal.org/")) == nil
     let refusedGifs = (try? await GifSearchClient(timeout: .seconds(10)).trending(limit: 1, offset: nil)) == nil
     let refusedVoice = (try? await MediaXPCClient(timeout: .seconds(10)).startVoiceNote(sampleRate: 48_000)) == nil
-    let refusedParser = (try? await parseMessage(XPCChannel(.service(messageParserName), peer: nil, timeout: .seconds(10)))) == nil
+    let refusedParser = (try? await parseMessage(XPCChannel(.service(messageParserName), peer: parserPeer, timeout: .seconds(10)))) == nil
     print("\(refusedDecoder ? "refused" : "SERVED"): decoder; \(refusedFetcher ? "refused" : "SERVED"): fetcher; \(refusedGifs ? "refused" : "SERVED"): gifs; "
           + "\(refusedVoice ? "refused" : "SERVED"): voice notes; \(refusedParser ? "refused" : "SERVED"): message parser")
     exit(refusedDecoder && refusedFetcher && refusedGifs && refusedVoice && refusedParser ? 0 : 1)
@@ -142,7 +159,7 @@ await check("voice note from the microphone") {
 }
 // Recording is the voice-note service's alone: the decoder, asked directly, refuses.
 await check("decoder refuses voice notes") {
-    let direct = MediaXPCClient(timeout: .seconds(10), voice: .service(MediaXPCClient.serviceName))
+    let direct = MediaXPCClient(timeout: .seconds(10), voice: .service(MediaXPCClient.serviceName), voicePeer: XPCPeer.requirement(.decoder))
     return (try? await direct.startVoiceNote(sampleRate: 48_000)) == nil ? "refused" : "SERVED"
 }
 
@@ -156,7 +173,7 @@ await check("link preview fetch") {
 }
 // The parser takes no HTML from the app: its service only hands out the endpoint.
 await check("parser refuses html from the app") {
-    let direct = LinkPreviewParserClient(.service(LinkPreviewParserClient.serviceName), timeout: .seconds(10))
+    let direct = LinkPreviewParserClient(.service(LinkPreviewParserClient.serviceName), peer: XPCPeer.requirement(.parser), timeout: .seconds(10))
     if (try? await direct.linkPreviewHTML(Data("<title>x</title>".utf8), httpCharset: nil)) != nil { throw MediaProcessingError.invalidResult }
     return "refused"
 }
@@ -164,7 +181,7 @@ await check("gif search") {
     let page = try await GifSearchClient(timeout: .seconds(60)).trending(limit: 4, offset: nil)
     return "\(page.gifs.count) gifs"
 }
-let parserChannel = XPCChannel(.service(messageParserName), peer: nil, timeout: .seconds(10))
+let parserChannel = XPCChannel(.service(messageParserName), peer: parserPeer, timeout: .seconds(10))
 let expected = [ProtoTree.Node(p: 0, f: 0, k: .message, v: 0, d: Data()), ProtoTree.Node(p: 0, f: 1, k: .message, v: 0, d: Data()),
                 ProtoTree.Node(p: 1, f: 1, k: .bytes, v: 0, d: Data("hi".utf8))]
 await check("message parser") {
@@ -175,7 +192,7 @@ await check("message parser") {
 // A link-and-sync backup, in two pieces: the child inflates it as it comes (its gzip under the
 // service's profile), the records come back once complete, and the end is checked.
 await check("message parser backup") {
-    let channel = XPCChannel(.service(messageParserName), peer: nil, timeout: .seconds(10))
+    let channel = XPCChannel(.service(messageParserName), peer: parserPeer, timeout: .seconds(10))
     defer { channel.reset() }
     var trees = try await parse(channel, .backupData, backupGzip.prefix(13))
     trees += try await parse(channel, .backupData, backupGzip.dropFirst(13))

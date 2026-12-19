@@ -187,6 +187,29 @@ final class QueueRig: @unchecked Sendable {   // driven by one serialized test
 
 @Suite(.serialized, .enabled(if: QueueOracle.available, "build the oracle: Tools/verify-queue.sh, or lake build in Verification/Queue"))
 struct QueueConformanceTests {
+    @Test func stalledHandlerBlocksHandoff() async throws {
+        try await QueueRig.withDatabase { database in
+            let queue = JobQueue(database: database)
+            let gate = AsyncTestGate()
+            await queue.register("held") { _ in await gate.hold() }
+            _ = try await queue.enqueue(queueType: "held", payload: 1)
+            await queue.start()
+            do { try await gate.waitUntilEntered() }
+            catch { await gate.release(); await queue.stopAndWait(); throw error }
+            let drain = Task { await queue.stopAndWait() }
+            let deadline = ContinuousClock.now + .seconds(5)
+            while await queue.draining == 0 && ContinuousClock.now < deadline { await Task.yield() }
+            await queue.start()
+            #expect(await queue.draining == 1)
+            #expect(await !queue.wantsRunning)
+            #expect(await queue.busy)
+            await gate.release()
+            await drain.value
+            #expect(await queue.loop == nil)
+            #expect(await queue.draining == 0)
+        }
+    }
+
     func check(_ traces: [[String]], names: [String]) async throws {
         let model = try QueueOracle.replay(traces)
         try #require(model.count == traces.count)

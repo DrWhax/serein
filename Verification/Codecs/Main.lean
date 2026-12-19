@@ -1,4 +1,5 @@
 import Codecs.Model
+import Codecs.Capacity
 import Codecs.Props
 import Codecs.Trace
 import Codecs.TIFF
@@ -194,6 +195,10 @@ def forLines (f : String → Option String) : IO UInt32 := do
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["grammar"] => forLines grammarAnswer
+  | ["capacity"] => forLines capacityCase
+  | ["arm64"] =>
+    IO.println (String.intercalate " " (Arm64.words.map toString))
+    return 0
   | ["cursor"] => forLines cursorAnswer
   | ["boxes"] => forLines boxesAnswer
   | ["bits"] => forLines bitsAnswer

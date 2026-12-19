@@ -87,7 +87,10 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure need_spec prim_within run_within region_exact run_budget children_within children_budget bitsVal_lt readBits_spec TIFF.directory_within TIFF.tiff_dims TIFF.tiff_strips_within TIFF.tiff_pixels_exact TIFF.tiff_budget
+#audit_closure need_spec prim_within run_within region_exact run_budget children_within children_budget bitsVal_lt readBits_spec TIFF.directory_within TIFF.tiff_dims TIFF.tiff_strips_within TIFF.tiff_pixels_exact TIFF.tiff_budget capacity_budget capacity_exact Arm64.leaf_correct
+#check @capacity_budget
+#check @capacity_exact
+#check @Arm64.leaf_correct
 
 #check @need_spec
 #check @prim_within
@@ -113,4 +116,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms need_spec prim_within run_within region_exact run_budget children_within children_budget bitsVal_lt readBits_spec TIFF.directory_within TIFF.tiff_dims TIFF.tiff_strips_within TIFF.tiff_pixels_exact TIFF.tiff_budget
+#audit_axioms need_spec prim_within run_within region_exact run_budget children_within children_budget bitsVal_lt readBits_spec TIFF.directory_within TIFF.tiff_dims TIFF.tiff_strips_within TIFF.tiff_pixels_exact TIFF.tiff_budget capacity_budget capacity_exact Arm64.leaf_correct

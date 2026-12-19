@@ -49,7 +49,29 @@ import Testing
         let order = try await first.database.pool.read { try Items.get($0, "receivedAtCounter", as: Int64.self) }
 
         // Unlinked while connected: the server closes the connection and refuses the next one.
-        _ = try await server.call("unlinkDesktop")
+        let current = try #require(await first.session)
+        let gate = AsyncTestGate()
+        let retired = Mutex(false)
+        await first.setOnUnlinking { owner in retired.withLock { $0 = owner === current.messenger } }
+        await current.jobs.register("held-for-unlink") { _ in await gate.hold() }
+        _ = try await current.jobs.enqueue(queueType: "held-for-unlink", payload: 1)
+        do {
+            try await gate.waitUntilEntered()
+            _ = try await server.call("unlinkDesktop")
+            try await PasswordRotationTests.waitUntil("retirement before drain") { retired.withLock { $0 } }
+            let deadline = ContinuousClock.now + .seconds(5)
+            while ContinuousClock.now < deadline {
+                if await current.jobs.draining != 0, await !current.downloads.running,
+                   await !current.stickerJobs.wantsRunning, await !current.maintenance.isRunning { break }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            #expect(await current.jobs.draining != 0)
+            #expect(await !current.downloads.running)
+            #expect(await !current.stickerJobs.wantsRunning)
+            #expect(await !current.maintenance.isRunning)
+            #expect(unlinked.withLock { $0 } == 0)
+        } catch { await gate.release(); throw error }
+        await gate.release()
         try await PasswordRotationTests.waitUntil("the unlink") { unlinked.withLock { $0 } == 1 }
         #expect(await first.isUnlinked())
         #expect(await first.session == nil)

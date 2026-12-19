@@ -54,10 +54,41 @@ import SignalI18n
 
     @Test func queuedNotificationWithoutPermissionDoesNothing() {
         let n = SystemNotifications(i18n: i18n, center: nil)
-        n.add(pending(), settings: NotificationSettings())
+        n.add(pending(), settings: NotificationSettings(), valid: { true })
         n.flush()
         #expect(!n.isEnabled)
         n.setBadgeCount(3)
+    }
+
+    @Test func notificationRetirement() async throws {
+        let n = SystemNotifications(i18n: i18n, center: nil)
+        let destination = NotificationClick(conversationId: "c", messageId: "m", storyId: nil)
+        final class Policy { var current = true }
+        let policy = Policy()
+        func submit(_ updates: AsyncThrowingStream<Bool, Error>? = nil) throws -> String {
+            n.add(pending(), settings: NotificationSettings(), valid: { policy.current }, updates: updates)
+            n.post(title: "name", body: "message", sound: nil, click: destination)
+            return try #require(n.lastShown?.id)
+        }
+        let first = try submit(), next = try submit()
+        #expect(!n.accepts(first))
+        #expect(n.takeClick(first) == nil)
+        #expect(n.takeClick(next) == destination)
+        #expect(n.takeClick(next) == nil)
+        let revoked = try submit()
+        policy.current = false
+        #expect(n.takeClick(revoked) == nil)
+        policy.current = true
+        #expect(!n.accepts(revoked))
+        let (updates, producer) = AsyncThrowingStream<Bool, Error>.makeStream()
+        let observed = try submit(updates)
+        producer.yield(false)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while n.lastShown != nil && ContinuousClock.now < deadline { await Task.yield() }
+        #expect(!n.accepts(observed))
+        let disabled = try submit()
+        n.disable()
+        #expect(n.takeClick(disabled) == nil)
     }
 }
 

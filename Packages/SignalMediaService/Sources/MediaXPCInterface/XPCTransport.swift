@@ -160,7 +160,9 @@ public final class XPCChannel: Sendable {
         // Made outside the lock: activation may cancel the session (and run that handler).
         let session: XPCSession
         switch target {
-        case .service(let name): session = try XPCSession(xpcService: name, options: .inactive, cancellationHandler: cancelled)
+        case .service(let name):
+            guard peer != nil else { throw XPCServiceError.lost("missing service peer requirement") }
+            session = try XPCSession(xpcService: name, options: .inactive, cancellationHandler: cancelled)
         case .endpoint(let endpoint): session = try XPCSession(endpoint: endpoint, options: .inactive, cancellationHandler: cancelled)
         }
         if let peer { session.setPeerRequirement(peer) }

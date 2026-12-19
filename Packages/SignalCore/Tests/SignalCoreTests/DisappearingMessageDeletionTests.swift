@@ -8,12 +8,37 @@ import Testing
 @testable import SignalCore
 
 @Suite struct DisappearingMessageDeletionTests {
+    @Test func failedRemovalRetriesAfterReopen() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try AttachmentStore(root: root)
+        let path = try store.write(Data([1, 2, 3]))
+        let url = root.appendingPathComponent("messages.sqlite")
+        let key = SignalCrypto.randomBytes(32)
+        let first = try SignalDatabase(url: url, key: key)
+        try first.pool.write { db in
+            try db.execute(sql: "INSERT INTO serein_pendingFileDeletes(path) VALUES (?)", arguments: [path])
+            let removed = try store.deletePendingFiles(db) { _ in throw CocoaError(.fileWriteNoPermission) }
+            #expect(removed == 0)
+        }
+        try first.pool.close()
+        let second = try SignalDatabase(url: url, key: key)
+        defer { try? second.pool.close() }
+        try second.pool.write { db throws in
+            #expect(try store.read(path) == Data([1, 2, 3]))
+            #expect(try store.deletePendingFiles(db) == 1)
+            #expect(try store.deletePendingFiles(db) == 0)
+            #expect(try !FileManager.default.fileExists(atPath: store.url(path).path))
+        }
+    }
+
     @Test func expiredMessageIsGoneFromTheDatabaseAndDisk() async throws {
         let (database, url) = try LinkedClient.temporaryDatabase()
         let root = url.appendingPathExtension("attachments")
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try AttachmentStore(root: root)
         let stored = try store.storeLocally(Data("photo bytes".utf8))
+        let temporary = try store.write(Data([1])), thumbnail = try store.write(Data([2])), screenshot = try store.write(Data([3]))
         let fileURL = try store.url(stored.path)
 
         let (id, keep) = try await database.pool.write { db -> (String, String) in
@@ -32,6 +57,8 @@ import Testing
             a.localKey = stored.localKey.base64EncodedString()
             try MessageAttachments.upsert(db, .init(messageId: id, type: .attachment, order: 0), conversationId: conversation,
                                           sentAt: 100, receivedAt: 100, messageType: "incoming", a)
+            try db.execute(sql: "UPDATE message_attachments SET downloadPath = ?, thumbnailPath = ?, screenshotPath = ? WHERE messageId = ?",
+                           arguments: [temporary, thumbnail, screenshot, id])
             try db.execute(sql: "INSERT INTO reactions (conversationId, emoji, fromId, messageId, timestamp) VALUES (?, '❤️', ?, ?, 1)",
                            arguments: [conversation, peer, id])
             return (id, keep)
@@ -60,6 +87,7 @@ import Testing
         #expect(try await maintenance.runOnce(now: 61_000, cleanOrphans: false).expiredMessages == 1)
         #expect(try await traces() == ["messages": 0, "fts": 0, "attachments": 0, "reactions": 0])
         #expect(!FileManager.default.fileExists(atPath: fileURL.path))
+        #expect(try store.allPaths().isEmpty)
         #expect(try await count("SELECT count(*) FROM serein_pendingFileDeletes") == 0)
         #expect(try await count("SELECT count(*) FROM messages WHERE body LIKE '%old lighthouse%' OR json LIKE '%old lighthouse%'") == 0)
         // The other message in the chat is untouched (and still searchable).

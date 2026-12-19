@@ -73,7 +73,7 @@ status=0
 SEREIN_RECEIVE_ORACLE="$oracle" SEREIN_RECEIVE_CASES="${SEREIN_RECEIVE_CASES:-3000}" \
   swift test --filter 'ReceiveConformanceTests|ReceivePermissionTests|NotificationProfileTests|NotificationPolicyTests' > "$tmp/swift" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then tail -80 "$tmp/swift" >&2; exit "$status"; fi
-for test in committedEffects delayedEffects incomingMessageNotifiesUnlessMutedOrProfiled; do
+for test in committedEffects delayedEffects incomingMessageNotifiesUnlessMutedOrProfiled authorizationRetirement; do
   if ! grep -Fq "$test() passed" "$tmp/swift"; then
     echo "error: $test conformance test did not pass" >&2
     exit 1
@@ -85,7 +85,7 @@ echo "== 6. Swift app: notification preview privacy"
 cd "$root/App/SignalSafe"
 SEREIN_RECEIVE_ORACLE="$oracle" swift test --filter 'NotificationContentTests|NotificationPrivacyTests' > "$tmp/app" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then tail -80 "$tmp/app" >&2; exit "$status"; fi
-for test in previewRecipes hiddenTextAcrossLocales expiringPreviewDefault; do
+for test in previewRecipes hiddenTextAcrossLocales expiringPreviewDefault notificationRetirement; do
   if ! grep -Fq "$test() passed" "$tmp/app"; then
     echo "error: $test notification test did not pass" >&2
     exit 1

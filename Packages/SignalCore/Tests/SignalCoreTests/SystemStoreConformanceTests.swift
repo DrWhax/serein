@@ -12,7 +12,7 @@ private enum SystemOracle {
             .appendingPathComponent("../../../../Verification/System/.lake/build/bin/oracle").standardized.path
     static var available: Bool { FileManager.default.isExecutableFile(atPath: path) }
 
-    static func replay(_ traces: [String]) throws -> [String] {
+    static func replay(_ traces: [String], mode: String = "replay") throws -> [String] {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("serein-system-\(UUID())")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -25,7 +25,7 @@ private enum SystemOracle {
         defer { try? writer.close() }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = ["replay"]
+        p.arguments = [mode]
         p.standardInput = reader
         p.standardOutput = writer
         try p.run()
@@ -158,6 +158,50 @@ private struct SystemFixture {
 /// Independent of the oracle executable. These exercise the same Swift writer and
 /// presentation check that the app uses, including the mock-server sync path.
 @Suite(.serialized) struct ViewOnceGrantTests {
+    @Test(.enabled(if: SystemOracle.available)) func clockAgainstLean() throws {
+        var input: [String] = [], expected: [String] = []
+        let boundaries: [Int64] = [0, 1, 999, 1000, 2999, 3000, 3001, 86400000, .max - 1, .max]
+        for previous in boundaries {
+            for elapsed in boundaries {
+                for wall in boundaries {
+                    input.append("\(previous) \(elapsed) \(wall)")
+                    expected.append(String(MediaClock.sample(previous: previous, elapsed: elapsed, wall: wall)))
+                }
+            }
+        }
+        #expect(try SystemOracle.replay(input, mode: "clock") == expected)
+    }
+
+    @Test func sleepRollbackAndRestart() throws {
+        let f = SystemFixture()
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        try f.seed()
+        let first = try SignalDatabase(url: f.url, key: f.key)
+        let start = ContinuousClock.now
+        let (_, message) = try SystemFixture.prepared(first)
+        try first.pool.write { db in
+            let clock = first.mediaClock
+            #expect(try clock.checkpoint(db, wall: 1000, instant: start) == 1000)
+            let before = try clock.checkpoint(db, wall: 500, instant: start + .milliseconds(1999))
+            #expect(try MediaAvailability.permits(db, path: "file", messageId: message.id, now: before))
+            let due = try clock.checkpoint(db, wall: 100, instant: start + .seconds(2))
+            #expect(due == 3000)
+            #expect(try !MediaAvailability.permits(db, path: "file", messageId: message.id, now: due))
+        }
+        try first.pool.close()
+        let second = try SignalDatabase(url: f.url, key: f.key)
+        defer { try? second.pool.close() }
+        let (messenger, _) = try SystemFixture.prepared(second)
+        try second.pool.write { db in
+            let after = try second.mediaClock.checkpoint(db, wall: 2)
+            #expect(after >= 3000)
+            #expect(try MediaAvailability.fetch(db, now: after).paths.isEmpty)
+            #expect(try messenger.claimViewOnce(db, id: message.id, matching: message, now: after) == nil)
+            try Unlinking.removeAllConfiguration(db)
+            #expect(try MediaClock().now(db, wall: 1) >= 3000)
+        }
+    }
+
     private enum Change: CaseIterable {
         case noChange, replacedPath, replacedKey, linkedOpen, expired, deleted, unlinked, accountKey, device, lostViewOnce
 

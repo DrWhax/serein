@@ -50,6 +50,15 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_codecs_needs_arm64_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "summary"
+            log.write_text("Test run with 6 tests passed\n")
+            self.assertIsNotNone(gate.evidence("lean:codecs", log))
+            log.write_text("frameCapacity matched 7 audited arm64 instructions in SwiftPM release object\n"
+                           "Test run with 6 tests passed\n")
+            self.assertIsNone(gate.evidence("lean:codecs", log))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="release-qa-")
         self.addCleanup(self.tmp.cleanup)

@@ -43,12 +43,14 @@ without stopping the running session's: two queues over one database would both 
 the same job. The app does not start a second session in a running process today (it links only
 when no account is stored); the guard makes that a property of `SignalClient` instead of the app.
 
-**Q2: quitting shuts the client down** (`applicationShouldTerminate` → `.terminateLater`,
-`SignalClient.shutdown()`, at most 3 seconds), as upstream does before quitting. The app returned
-`.terminateNow` and never called `shutdown()`. Now the job queue's handler is cancelled and has
-ended (with its database work) before the process exits, downloads and timers have stopped, and
-the connection is closed. A send cancelled this way keeps its job and may go out again at the next
-start, as before (recipients drop a repeated timestamp); this does not change that.
+**Q2: quitting starts shutdown and bounds the UI wait.** `applicationShouldTerminate`
+uses `.terminateLater` while the client cancels its workers. The process may exit
+at the quit deadline even if a handler is still running. A send cancelled this
+way can remain queued until the next start. Relinking and deleting data still
+await the drain. During unlink, the UI receives a retirement signal tied to the
+old Messenger before the worker waits begin. Maintenance, downloads and both
+job queues drain concurrently. `UnlinkTests` holds a real job across server
+refusal and checks the sibling workers and the final handoff.
 
 ## 3. What the rig showed about production
 

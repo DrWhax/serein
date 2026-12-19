@@ -29,6 +29,7 @@ actor SilentPlayback: VoiceCallSpeaker {
             VoiceCallDevices(microphone: DisabledMicrophone(), speaker: SilentPlayback())
         })
         let handler = CallXPCHandler(makeEndpoint: endpoint, onSessionEnd: { exit(0) })
-        XPCServer.serve(RemoteCallEndpoint.serviceName, requirement: XPCPeer.required(.app, by: "SignalCalling"), handler)
+        let host = XPCPeer.requirement(identifier: "org.signalsafe.LocalPeerFixture", sameTeam: false)
+        XPCServer.serve(RemoteCallEndpoint.serviceName, requirement: host, handler)
     }
 }

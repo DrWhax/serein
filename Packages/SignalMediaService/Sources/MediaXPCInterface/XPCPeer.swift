@@ -32,10 +32,34 @@ public enum XPCPeer: String, Sendable, CaseIterable {
     public static let infoKey = "SereinXPCPeers"
     public static let sameTeamKey = "SereinXPCSameTeam"
 
+    var signingIdentifier: String {
+        let name = switch self {
+        case .app: "SignalSafe"
+        case .decoder: "SignalMediaDecoder"
+        case .parser: "SignalLinkPreviewParser"
+        case .fetcher: "SignalLinkPreviewFetcher"
+        case .gifs: "SignalGifSearch"
+        case .voice: "SignalVoiceNoteEncoder"
+        case .calling: "SignalCalling"
+        case .messageParser: "SignalMessageParser"
+        }
+        return "org.signalsafe." + name
+    }
+
+    static func requirement(_ peer: XPCPeer, info: [String: Any]) -> XPCPeerRequirement? {
+        guard let peers = info[infoKey] as? [String: String],
+              peers[peer.rawValue] == peer.signingIdentifier else { return nil }
+        // The build omits the flag for ad-hoc signing. A malformed flag
+        // must never silently downgrade a team requirement.
+        if let team = info[sameTeamKey] {
+            guard let flag = team as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID(), flag.boolValue else { return nil }
+        }
+        return requirement(identifier: peer.signingIdentifier, sameTeam: info[sameTeamKey] != nil)
+    }
+
     /// The requirement for `peer`, from this bundle's Info.plist (nil outside a built bundle).
     public static func requirement(_ peer: XPCPeer, bundle: Bundle = .main) -> XPCPeerRequirement? {
-        guard let identifier = (bundle.object(forInfoDictionaryKey: infoKey) as? [String: String])?[peer.rawValue], !identifier.isEmpty else { return nil }
-        return requirement(identifier: identifier, sameTeam: bundle.object(forInfoDictionaryKey: sameTeamKey) as? Bool ?? false)
+        requirement(peer, info: bundle.infoDictionary ?? [:])
     }
 
     /// A peer signed with `identifier`, and with `sameTeam` by this process's team.

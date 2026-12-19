@@ -103,3 +103,41 @@ UUIDs for these tokens. A database read is the authorization point. Delivery of 
 removal observation can lag the commit. The tests do not automate the whole lightbox
 on a real device or establish OS pixel erasure, physical file disposal, receipt
 delivery or simultaneous presentation limits across independent devices.
+
+## Clock and other handoffs
+
+[Boundaries.lean](System/Boundaries.lean) adds separate statements alongside the
+viewer transition system. `time_advance` and `time_no_revival` bound a saturating
+clock sample. `reboot_expired` shows that Media's deadline stays due after a
+checkpoint even when the new wall time is earlier. The Swift clock advances by
+continuous elapsed milliseconds including sleep. A later wall reading can move
+it forward. The encrypted store retains the greatest observed expired message
+deadline across unlink and restart. A denied export commits this checkpoint.
+The observation and the checkpoint are separate operations. A crash before
+the checkpoint can lose the observation. The clock cannot infer time while
+powered off if the wall clock rolls back, and a forward clock jump can make an
+expiry permanent. The checkpoint concerns message deadlines. Story age and
+other time-based policies use their own clocks.
+
+`clockAgainstLean` compares 1,000 boundary triples with the `clock` oracle.
+`sleepRollbackAndRestart` supplies continuous instants and wall samples, checks
+expiry at equality, then reopens SQLCipher and tests unlink. No system time changes.
+
+`notice_authority` and `stale_notice` model a live notification and an abstract
+policy decision. Swift holds a destination in memory under a fresh request ID.
+It recomputes the account, message and settings snapshot before submission,
+after asynchronous submission, before foreground presentation and on click.
+Replacement or cancellation removes pending and delivered requests by ID.
+Clicks after a process restart have no live destination. The OS can still
+show a notification between submission and withdrawal.
+
+`drained_all` composes Queue's drain predicate across workers. `stalled_blocks`
+requires the last return before handoff. The app can stop waiting on quit.
+Unlink signals presentation retirement before waiting for concurrent drains.
+The held-handler test checks that sibling workers stop and final cleanup waits.
+There is no general termination guarantee for an external handler.
+
+`cleanup_pending` gives the retry decision for an unreferenced file.
+The Swift attachment tests check actual file names, including temporary,
+thumbnail and screenshot paths, cancellation before publication, shared
+references and a simulated removal failure followed by a database reopen.

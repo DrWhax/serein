@@ -81,7 +81,10 @@ import SignalUI
     var notificationProfiles = NotificationProfilesMenuState(profiles: [], activeProfileId: nil, enabledOverrideEndsAt: nil)
     private var profilesTask: Task<Void, Never>?
     /// Settings → Notifications, and Settings → Privacy → Blocked (conversation ids).
-    private(set) var notificationSettings = SignalCore.NotificationSettings()
+    @ObservationIgnored var retireNotifications: () -> Void = {}
+    private(set) var notificationSettings = SignalCore.NotificationSettings() {
+        didSet { if oldValue != notificationSettings { retireNotifications() } }
+    }
     private(set) var blockedConversationIds: [String] = []
     private var notificationSettingsTask: Task<Void, Never>?
     private var blockedTask: Task<Void, Never>?
@@ -455,12 +458,20 @@ import SignalUI
     func shutdownClient(timeout: Duration) async {
         closeViewOnce()
         guard let client else { return }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await client.shutdown() }
-            group.addTask { try? await Task.sleep(for: timeout) }
-            await group.next()
-            group.cancelAll()
+        await Self.waitForQuit(timeout: timeout) { await client.shutdown() }
+    }
+
+    /// Process termination only. A timeout does not grant permission to reuse
+    /// the database. Leave shutdown running even if the UI stops waiting.
+    static func waitForQuit(timeout: Duration, drain: @escaping @Sendable () async -> Void) async {
+        let (events, completion) = AsyncStream<Void>.makeStream()
+        Task { await drain(); completion.finish() }
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            completion.finish()
         }
+        defer { timer.cancel() }
+        for await _ in events {}
     }
     var signalClient: SignalClient? { client }
     /// The Fun picker's GIFs: SignalGifSearch.xpc talks to Giphy through Signal's content proxy
@@ -499,7 +510,7 @@ import SignalUI
     /// Largest side of a decoded timeline image (the bubble is at most ~ 480 pt wide at 2×).
     static let displayMaxDimension = 1024
     private(set) var session: SignalClient.Session? {
-        willSet { closeViewOnce() }
+        willSet { closeViewOnce(); retireNotifications() }
     }
     private var inboxTask: Task<Void, Never>?
     private var contactsTask: Task<Void, Never>?
@@ -605,6 +616,12 @@ import SignalUI
 
     private func resumeOrLink() async {
         guard let client else { return }
+        await client.setOnUnlinking { [weak self] owner in
+            Task { @MainActor in
+                guard let self, self.session?.messenger === owner else { return }
+                self.session = nil
+            }
+        }
         await client.setOnUnlinked { [weak self] in Task { @MainActor in self?.wasUnlinked() } }
         // Unlinked in an earlier run: the chats, with the banner that offers to link again.
         if await client.isUnlinked() { return wasUnlinked() }
@@ -734,6 +751,7 @@ import SignalUI
     func deleteAllData() {
         guard let client, let keys = databaseKeys, phase != .deletingData else { return }
         closeViewOnce()
+        retireNotifications()
         phase = .deletingData
         if activeCall != nil { hangUp() }
         Task {
@@ -1590,21 +1608,21 @@ import SignalUI
 
     /// A received message's notification (upstream maybeNotify): nil when the policy says
     /// none (muted, profile, read already, our own, a story we do not show…).
-    func notification(for messageId: String, i18n: Localizer) async -> (PendingNotification, SignalCore.NotificationSettings)? {
-        guard let db = client?.database, let aci = ourAci else { return nil }
-        let found = try? await db.pool.read { db -> (PendingNotification, SignalCore.NotificationSettings, GroupV2State?)? in
-            guard let p = try NotificationPolicy.pending(db, messageId: messageId, ourAci: aci) else { return nil }
-            let group = p.groupChange == nil ? nil : try GroupStore.load(db, conversationId: p.conversationId)?.state
-            return (p, try SignalCore.NotificationSettings.load(db), group)
+    func notification(for messageId: String, i18n: Localizer) async -> (PendingNotification, NotificationAuthorization)? {
+        guard let db = client?.database, let aci = ourAci, let owner = session?.messenger else { return nil }
+        let found = try? await db.pool.read { db -> (NotificationAuthorization, GroupV2State?)? in
+            guard let auth = try NotificationAuthorization.load(db, messageId: messageId, aci: aci) else { return nil }
+            let group = auth.pending.groupChange == nil ? nil : try GroupStore.load(db, conversationId: auth.pending.conversationId)?.state
+            return (auth, group)
         }
-        guard let (stored, settings, group) = found else { return nil }
-        var pending = stored
+        guard let (auth, group) = found, session?.messenger === owner else { return nil }
+        var pending = auth.pending
         if let json = pending.groupChange, let change = try? JSONDecoder().decode(GroupV2ChangeModel.self, from: json) {
             let renderer = GroupChangeRenderer(i18n: i18n, ourAci: aci, ourPni: nil, areWeAdmin: group?.isAdmin(aci) ?? false,
                                                renderContact: { CSSTextRun(bidiIsolate(self.contactTitle($0))) })
             pending.body = renderer.render(change).map { $0.text.map(\.text).joined() }.joined(separator: " ")
         }
-        return (pending, settings)
+        return (pending, auth)
     }
 
     /// The Dock badge (upstream getUnreadCountForBadge), live.

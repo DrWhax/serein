@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise real verification scripts with an oracle that fails before or after output."""
 import os
+import runpy
+import struct
 from pathlib import Path
 import re
 import shutil
@@ -14,6 +16,25 @@ AUDIT = "1 definitions\ntest depends on axioms: []\n"
 
 
 class VerificationRunnerTests(unittest.TestCase):
+    def test_machine_match_requires_exact_code_entry_and_no_relocation(self):
+        checker = runpy.run_path(str(ROOT / "Tools/check-frame-capacity.py"))
+        symbol = checker["SYMBOL"] + b"\0"
+        obj = bytearray(256) + symbol
+        struct.pack_into("<5I", obj, 0, 0xfeedfacf, 0x100000c, 0, 1, 2)
+        struct.pack_into("<II", obj, 32, 0x19, 152)
+        struct.pack_into("<I", obj, 96, 1)
+        struct.pack_into("<16s16sQQ4I", obj, 104, b"__text", b"__TEXT", 0, 4, 208, 2, 0, 0)
+        struct.pack_into("<6I", obj, 184, 2, 24, 224, 1, 256, len(symbol))
+        struct.pack_into("<IBBHQ", obj, 224, 0, 0x0f, 1, 0, 0)
+        obj[208:212] = b"leaf"
+        checker["compare"](obj, b"leaf")
+        for offset in (208, 232, 164, 256):
+            with self.subTest(offset=offset):
+                changed = obj.copy()
+                changed[offset] ^= 1
+                with self.assertRaises((ValueError, SystemExit)):
+                    checker["compare"](changed, b"leaf")
+
     def run_script(self, script, failure):
         with tempfile.TemporaryDirectory(prefix="verification-runner-") as tmp:
             root = Path(tmp)

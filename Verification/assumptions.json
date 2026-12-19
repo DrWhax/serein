@@ -36,8 +36,8 @@
     "model": "System",
     "owner": "SignalCore",
     "claim": "The time used to authorize display is nondecreasing across the operation.",
-    "enforcement": "The model advances a logical millisecond clock. Real clock discontinuities require a separate check.",
-    "test": null
+    "enforcement": "Continuous elapsed time includes sleep. A database checkpoint retains expired deadlines across restart and unlink. Elapsed time while powered off is unknown if the wall clock rolls back.",
+    "test": "SystemStoreConformanceTests"
   },
   {
     "id": "Media.fresh-target",
@@ -68,8 +68,16 @@
     "model": "Queue",
     "owner": "JobQueue",
     "claim": "A handler can eventually return during shutdown.",
-    "enforcement": "The progress proof exhibits one completing schedule. External tasks need their own termination guarantees.",
+    "enforcement": "The quit deadline releases only the UI waiter. External termination still requires cooperation. The transfer barrier has separate stall tests.",
     "test": null
+  },
+  {
+    "id": "Queue.stalled-handoff",
+    "model": "Queue",
+    "owner": "SignalClient",
+    "claim": "Unlink signals UI retirement and drains sibling workers even while a job is stalled. Final cleanup waits for that job.",
+    "enforcement": "The unlink fixture holds a handler during server refusal, observes retirement and sibling cancellation, then releases the job before relinking.",
+    "test": "UnlinkTests"
   },
   {
     "id": "Receive.writer",
@@ -92,8 +100,24 @@
     "model": "Receive",
     "owner": "SignalSafeSystem",
     "claim": "The message displayed by the OS corresponds to the submitted title and body.",
-    "enforcement": "The privacy proof ends before OS delivery and does not cover click routing.",
+    "enforcement": "The formatter and the local click gate have separate tests. Notification Center delivery and already rendered pixels remain outside these checks.",
     "test": null
+  },
+  {
+    "id": "Receive.click",
+    "model": "Receive",
+    "owner": "SystemNotifications",
+    "claim": "Only the active request may open its locally retained destination, once.",
+    "enforcement": "Test replacement, withdrawal, policy revocation and duplicate clicks. AppDelegate rechecks the local database snapshot before disclosure.",
+    "test": "SignalSafeSystemTests"
+  },
+  {
+    "id": "Receive.snapshot",
+    "model": "Receive",
+    "owner": "NotificationAuthorization",
+    "claim": "The account, pending message and settings must still agree with the snapshot.",
+    "enforcement": "Recompute notification eligibility from the current database for posting and routing.",
+    "test": "NotificationTests"
   },
   {
     "id": "Attachments.fresh-lease",
@@ -108,8 +132,16 @@
     "model": "Attachments",
     "owner": "AttachmentStore",
     "claim": "Logical deletion of a reference and physical removal of file contents are separate operations.",
-    "enforcement": "The model does not establish physical deletion guarantees on a particular filesystem.",
-    "test": null
+    "enforcement": "Tests check removal of named files, retry after reopening, shared references and temporary paths. Secure physical erasure is outside scope.",
+    "test": "DisappearingMessageDeletionTests"
+  },
+  {
+    "id": "Attachments.unpublished",
+    "model": "Attachments",
+    "owner": "AttachmentDownloadManager",
+    "claim": "A cancelled download discards new unreferenced files before the worker returns on a functioning store.",
+    "enforcement": "A real encrypted download is suspended before publication and its store inspected before cancellation, after cancellation and after retry.",
+    "test": "AttachmentPublicationTests"
   },
   {
     "id": "Group.membership",
@@ -164,8 +196,8 @@
     "model": "Broker",
     "owner": "MediaXPCInterface",
     "claim": "The application reaches the intended sandboxed helper.",
-    "enforcement": "Peer identity and sandbox deployment are external to the reply state machine.",
-    "test": null
+    "enforcement": "A named channel requires a peer rule. Swift tests cover the mapping and team flag. The sandbox gate separately checks the signed bundles and runtime probes. Ad-hoc signing cannot establish team membership.",
+    "test": "BrokerConformanceTests"
   },
   {
     "id": "CallBoundary.endpoint",
@@ -188,15 +220,23 @@
     "model": "Codecs",
     "owner": "SignalCodecs",
     "claim": "Allocations represented by the model are charged to the configured limits.",
-    "enforcement": "The model covers selected decoder components. Total process memory is outside its scope.",
-    "test": null
+    "enforcement": "The Swift animation capacity is compared with Lean and its Darwin arm64 release object is checked against the audited instruction list. Tests also cover selected grammar and raster bounds. Total process memory is outside scope.",
+    "test": "CodecConformanceTests"
   },
   {
     "id": "Crypto.primitive-contract",
     "model": "Crypto",
     "owner": "SignalCore",
     "claim": "The primitive implementations meet their specified functional contracts.",
-    "enforcement": "Primitive implementation correctness is external to the format proofs.",
+    "enforcement": "Functional correctness of the complete library is external to the format proofs. Interoperability vectors are a separate obligation.",
     "test": null
+  },
+  {
+    "id": "Crypto.upgrade-vectors",
+    "model": "Crypto",
+    "owner": "SignalCore",
+    "claim": "Swift agrees with the pinned Desktop vectors and Desktop can read the Swift outputs.",
+    "enforcement": "The libsignal upgrade workflow checks the pinned sources, rebuilds the FFI and runs interface conformance and bidirectional interoperability.",
+    "test": "UpstreamVectorTests"
   }
 ]

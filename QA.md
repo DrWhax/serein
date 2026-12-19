@@ -130,7 +130,7 @@ The slice's README says everything its rig covers.
 | You changed | Steps |
 |---|---|
 | `CodecCore`: `ByteSlice.swift` (byte cursor), `Parser.swift`, the bit readers | `lean:codecs` `test:codecs` `lint:codecs` |
-| A decoder in SignalCodecs (PNG, GIF, WebP, JPEG, HEIF, AV1, HEVC, H.264, audio) | `test:codecs` `test:media` `lint:codecs` (decoders are not modelled in Lean) |
+| A decoder in SignalCodecs (PNG, GIF, WebP, JPEG, HEIF, AV1, HEVC, H.264, audio) | `test:codecs` `test:media` `lint:codecs`. Include `lean:codecs` for GIF, PNG and WebP animation limits. |
 | `MediaXPCInterface` (`XPCTransport`, `MediaXPC`, `Containment`, `WebServices`), a service's handler or `main.swift`, a `.sb` profile | `lean:broker` `test:media` `app:sandbox` |
 | SignalCore `AttachmentCipher`, `AttachmentDownloadManager`, `HTTPClient` | `lean:attachments` `test:core`. Run `lean:attachments` also after changing Queue lifecycle or Media permission definitions. |
 | SignalCore `MediaAvailability`; the app's image cache and viewers (`SignalSession`, `MediaAvailability.swift`, `MediaViewer.swift`) | `lean:media` `test:core` `test:app` |
@@ -170,8 +170,11 @@ The slice's README says everything its rig covers.
 
 ## 6. Baseline
 
-The last full run, for comparison: the counts to expect and roughly how long each step takes on
-this machine. The Lean column is the number of theorems in `audit-expected.txt`.
+The Lean column counts statements in `audit-expected.txt`. The December 19
+development runs updated the model counts and the Swift counts for the core,
+app, media service and codec packages. They include one skipped optional SFU
+endorsement fixture in core. The full sandbox row and the remaining package
+times below are historical. See the JSON report for release evidence.
 
 2026-11-11, on top of 3c15ad7 with the changes committed after it; the whole run took about an
 hour. The SignalMediaService, SignalUI, SignalCore and app tests, Broker, the lint, the sandbox
@@ -183,27 +186,28 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 
 | Step | Lean theorems | Swift | Time |
 |---|---|---|---|
-| `lean:attachments` | 5 | rig: 4 tests | |
-| `lean:broker` | 19 | rig: 4 tests | |
+| `lean:attachments` | 24 | 14 tests | |
+| `lean:broker` | 19 | 5 tests | |
 | `lean:callboundary` | 9 | rig: 1 test (200 runs) | |
 | `lean:calls` | 15 | rig: 16 tests | |
-| `lean:codecs` | 9 | rig: 4 tests | |
+| `lean:codecs` | 17 | 6 tests plus Darwin arm64 object comparison | |
 | `lean:crypto` | 32 | rig: 9 tests | |
-| `lean:group` | 7 | rig: 3 tests | |
-| `lean:identity` | 8 | rig: 2 tests | |
-| `lean:media` | 9 | rig: 2 tests | |
+| `lean:group` | 8 | 9 tests | |
+| `lean:identity` | 20 | 4 tests | |
+| `lean:media` | 38 | 16 tests in 2 runs | |
 | `lean:modifiers` | 17 | rig: 3 tests | |
-| `lean:queue` | 5 | rig: 2 tests | |
-| `lean:receive` | 11 | rig: 2 tests, and 5 of the changes | |
-| `lean:resend` | 6 | rig: 1 test | |
-| `lean:send` | 14 | rig: 3 tests | |
-| `test:codecs` | | 146 tests (12 test runs) | 0.5 min |
-| `test:core` | | 292 tests | 1 min |
+| `lean:queue` | 17 | 8 tests | |
+| `lean:receive` | 43 | 26 tests in 2 runs | |
+| `lean:resend` | 6 | 4 tests | |
+| `lean:send` | 41 | 14 tests | |
+| `lean:system` | 27 | 12 tests in 2 runs | |
+| `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
+| `test:core` | | 521 tests including the optional SFU fixture | 1.6 min |
 | `test:i18n` | | 24 tests | 5 s |
-| `test:media` | | 80 tests | 10 s |
+| `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 17 tests | 1.5 min |
 | `test:ui` | | 569 tests | 14 min |
-| `test:app` | | 36 + 5 tests | 20 s |
+| `test:app` | | 82 tests in 2 runs | 12 s |
 | `lint:codecs` | | ok | 3 s |
 | `app:sandbox` | | build, then `check-sandbox-profile: ok` | 2.5 min |
 | `vectors` | | upstream read all 34 Swift outputs | 5 s |
@@ -221,7 +225,23 @@ The report lists the commit, tree, required steps still missing, recorded log ha
 audited theorem names and [assumptions](Verification/assumptions.json) for each model.
 A dirty checkout reports no release records, even after successful development tests.
 The `release_ready` field concerns the existing QA gate. A passing gate cannot establish
-the assumptions, refinement of Swift to Lean or verification of compiled machine code.
+the assumptions, refinement of Swift to Lean or verification of the complete binary.
+The separate `object_checks` entry for `CodecCore.frameCapacity` uses the
+[Darwin arm64 leaf check](Verification/Codecs/README.md#animation-capacity).
+A release record for `lean:codecs` requires the object match and Swift tests.
+
+For a libsignal bump, prepare the patched FFI and mock server, then run
+`sh Tools/check-libsignal-upgrade.sh` with Signal-Desktop at the commit in
+the vector file. [Libsignal contracts](.github/workflows/libsignal-contracts.yml)
+runs on relevant pushes to main or manual dispatch using the release runner
+labels. It needs the macOS SDK, Swift, Rust, Lean, Python and Node 22+.
+It checks identity, group, resend, send and crypto contracts and runs the
+Desktop comparisons in both directions. It does not update submodule pins or
+regenerate the committed expectations.
+
+After building the app, `Tools/check-sandbox-profile.sh --peers-only` checks
+the signed profiles, peer maps and local message parser handshake. The narrow
+run skips audio, camera and web services. Release QA uses the full sandbox step.
 
 The `models` step checks the assumption IDs, responsible components, statements,
 enforcement descriptions and Swift test references. Every model needs at least one entry.

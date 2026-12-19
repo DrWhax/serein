@@ -55,7 +55,15 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress
+#audit_closure step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending
+#check @time_advance
+#check @time_no_revival
+#check @reboot_expired
+#check @notice_authority
+#check @stale_notice
+#check @drained_all
+#check @stalled_blocks
+#check @cleanup_pending
 
 #check @step_safe
 #check @reachable_safe
@@ -86,4 +94,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress
+#audit_axioms step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending

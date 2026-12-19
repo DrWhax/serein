@@ -76,6 +76,17 @@ public struct DecodeLimits: Sendable, Equatable {
     public init() {}
     public static let `default` = DecodeLimits()
 
+    /// One still poster may be returned under the pixel limit even when
+    /// animation is disabled. Scratch buffers fall outside this budget.
+    public func animationBudget(width: Int, height: Int) -> (canvasBytes: Int, frames: Int)? {
+        guard width > 0, height > 0, width <= maxDimension, height <= maxDimension else { return nil }
+        let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
+        guard !overflow, pixels <= maxPixels, pixels <= Int.max / 4 else { return nil }
+        let bytes = pixels * 4
+        let frames = frameCapacity(UInt(max(0, maxFrames)), UInt(max(0, maxAnimationBytes)), UInt(bytes))
+        return (bytes, Int(frames))
+    }
+
     public func checkDimensions(width: Int, height: Int, at offset: Int, rule: String) throws(ParseFailure) {
         guard width > 0, height > 0 else {
             throw ParseFailure(offset: offset, rule: rule, reason: .invalid("zero dimension \(width)x\(height)"))

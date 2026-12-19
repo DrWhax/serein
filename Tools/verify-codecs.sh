@@ -61,6 +61,11 @@ fi
 echo "$(grep -c ' OK$' explore-expected.txt) hold, $(grep -c ' FAIL$' explore-expected.txt) falsified"
 
 if [ "${SKIP_SWIFT:-}" = 1 ]; then echo "== 5. Swift: skipped"; exit 0; fi
+if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then
+  python3 "$root/Tools/check-frame-capacity.py"
+else
+  echo "frameCapacity object comparison requires Darwin arm64"
+fi
 oracle="$dir/.lake/build/bin/oracle"
 cd "$root/Packages/SignalCodecs"
 
@@ -70,3 +75,4 @@ SEREIN_CODECS_ORACLE="$oracle" SEREIN_CODECS_CASES="${SEREIN_CODECS_CASES:-5000}
   swift test --filter 'CodecConformanceTests' > "$tmp/swift" 2>&1 || status=$?
 grep -E 'Test run|passed after|failed after|disagree|model ' "$tmp/swift" | tail -40
 [ "$status" -eq 0 ] || exit "$status"
+grep -Fq 'animationCapacity() passed' "$tmp/swift" || { echo "animation capacity test missing" >&2; exit 1; }

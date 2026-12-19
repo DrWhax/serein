@@ -301,11 +301,11 @@ public enum WebPDecoder {
 
     public static func composite(_ file: WebPFile, limits: DecodeLimits = .default) throws(ParseFailure) -> AnimatedImage {
         let W = file.canvasWidth, H = file.canvasHeight
-        let canvasBytes = W * H * 4
-        guard canvasBytes.multipliedReportingOverflow(by: file.frames.count).overflow == false,
-              canvasBytes * file.frames.count <= limits.maxAnimationBytes else {
+        guard let budget = limits.animationBudget(width: W, height: H),
+              file.frames.count <= budget.frames else {
             throw ParseFailure(offset: 0, rule: "webp", reason: .limitExceeded("animation memory"))
         }
+        let canvasBytes = budget.canvasBytes
         var disposed = [UInt8](repeating: 0, count: canvasBytes)  // prev_frame_disposed
         var frames: [AnimationFrame] = []
         var prev: WebPFrameInfo?

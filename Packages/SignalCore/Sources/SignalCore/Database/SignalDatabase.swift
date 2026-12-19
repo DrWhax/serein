@@ -6,6 +6,7 @@ import GRDB
 
 public final class SignalDatabase: Sendable {
     public let pool: DatabasePool
+    let mediaClock = MediaClock()
 
     /// Opens (creating if needed) the database at `url`, keyed with a raw 256-bit key.
     public init(url: URL, key: Data) throws {

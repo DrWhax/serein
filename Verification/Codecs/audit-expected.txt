@@ -322,7 +322,18 @@ def Codecs.TIFF.pixels : List Nat → TIFF.Layout → List Nat :=
 fun bs L => List.foldr (fun s acc => TIFF.stripPixels bs L (s.snd / L.bpp) s.fst ++ acc) [] L.strips
 def Codecs.TIFF.FieldsWithin : Nat → TIFF.Fields → Prop :=
 fun len fs => ∀ (t : TIFF.Tag) (f : TIFF.Field), fs t = some f → f.lo + f.count * f.width ≤ len
-195 definitions
+207 definitions
+Codecs.Arm64.execute 2476842611 3903999916
+Codecs.Arm64.execute._unary 3778036064 1179423829
+Codecs.Arm64.execute._unary._proof_1 2759516059 -
+Codecs.Arm64.execute._unary._proof_2 3826908491 -
+Codecs.Arm64.execute._unary._proof_3 2491720654 -
+Codecs.Arm64.execute._unary._proof_4 3042058298 -
+Codecs.Arm64.execute._unary._proof_5 554324156 -
+Codecs.Arm64.execute._unary._proof_6 158948285 -
+Codecs.Arm64.execute.match_1 1487875151 3761739819
+Codecs.Arm64.execute.match_3 171869156 3809820392
+Codecs.Arm64.words 403126073 1538845595
 Codecs.Bits 3931117990 8647086980491635263
 Codecs.Bits.exhausted 3340513931 1368928702
 Codecs.Bits.mk 3322682463 -
@@ -489,6 +500,7 @@ Codecs.boxes.match_3 4197212665 521748614
 Codecs.budget 1196002713 2040504306
 Codecs.budget._f 2045224827 1932474264
 Codecs.byteAt 2605746365 562824001
+Codecs.capacity 3512939730 2019507152
 Codecs.children 3287924561 3390071095
 Codecs.complete 1515685719 3764845179
 Codecs.fixedRead 1939968545 697719967
@@ -518,6 +530,13 @@ Codecs.toEndLoop 2608057128 297282329
 Codecs.toEndLoop._f 3477909661 2509471551
 Codecs.toEndLoop.match_1 517524257 3155155647
 Codecs.uuid 421340980 492480757
+capacity_budget : ∀ (frames bytes canvas : Nat),
+  capacity frames bytes canvas ≤ frames ∧ capacity frames bytes canvas * canvas ≤ bytes
+capacity_exact : ∀ (frames bytes canvas n : Nat),
+  0 < canvas → (n ≤ capacity frames bytes canvas ↔ n ≤ frames ∧ n * canvas ≤ bytes)
+Arm64.leaf_correct : ∀ (frames bytes canvas : BitVec 64) (temporary : Nat) (lo : Bool),
+  Arm64.execute frames.toNat bytes.toNat canvas.toNat temporary lo Arm64.words =
+    some (capacity frames.toNat bytes.toNat canvas.toNat)
 @need_spec : ∀ {c : Cursor} {n : Int}, Good c → need c n = true → 0 ≤ n ∧ c.pos + n.toNat ≤ c.stop
 @prim_within : ∀ {bs : List Nat} {c : Cursor} {p : Prim} {v : Val} {c' : Cursor},
   Good c →
@@ -569,3 +588,6 @@ Codecs.TIFF.tiff_dims depends on axioms: [Classical.choice, Quot.sound, propext]
 Codecs.TIFF.tiff_strips_within depends on axioms: [Quot.sound, propext]
 Codecs.TIFF.tiff_pixels_exact depends on axioms: [Classical.choice, Quot.sound, propext]
 Codecs.TIFF.tiff_budget depends on axioms: [Classical.choice, Quot.sound, propext]
+Codecs.capacity_budget depends on axioms: [propext]
+Codecs.capacity_exact depends on axioms: [Classical.choice, Quot.sound, propext]
+Codecs.Arm64.leaf_correct depends on axioms: [Quot.sound, propext]

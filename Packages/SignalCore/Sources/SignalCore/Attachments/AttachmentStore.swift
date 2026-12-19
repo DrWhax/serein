@@ -88,11 +88,17 @@ public struct AttachmentStore: Sendable {
     /// files went.
     @discardableResult
     public func deletePendingFiles(_ db: Database) throws -> Int {
+        try deletePendingFiles(db, remove: delete)
+    }
+
+    func deletePendingFiles(_ db: Database, remove: (String) throws -> Void) throws -> Int {
         var removed = 0
         for path in try String.fetchAll(db, sql: "SELECT path FROM serein_pendingFileDeletes") {
             if try !Self.isReferenced(db, path) {
-                if (try? url(path)).map({ FileManager.default.fileExists(atPath: $0.path) }) == true { removed += 1 }
-                try? delete(path)       // a path not of our shape names no file of ours
+                if let file = try? url(path), FileManager.default.fileExists(atPath: file.path) {
+                    do { try remove(path); removed += 1 }
+                    catch { continue } // Keep the durable entry for the next sweep.
+                }
             }
             try db.execute(sql: "DELETE FROM serein_pendingFileDeletes WHERE path = ?", arguments: [path])
         }
