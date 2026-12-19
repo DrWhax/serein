@@ -174,6 +174,69 @@ definitions used by the theorem statements. Compare changes with each affected m
 own audit before refreshing the baseline.
 
 The Swift test calls the host store through the libsignal interface. It does not establish
-which callbacks the compiled library invokes. The proofs exclude account changes, malformed
+which callbacks the compiled library invokes. Section 8 excludes account changes, malformed
 store rows, self sends, group updates, multi-recipient sender-key sends, network delivery,
 and the Swift and libsignal machine code.
+
+## 9. Group fan-out and rotation
+
+[Fanout.lean](Send/Fanout.lean) connects the [Group state machine](../Group/README.md) to
+the final Send decision. The model distinguishes three points in time.
+
+1. **Planning.** `Group.planOf` partitions the requested accounts against local membership.
+   The caller excludes self and filters blocked contacts from both lists. Only a group
+   update can have an outside audience. Those recipients receive individual sends.
+2. **Distribution and encryption.** Planning reserves devices before delivery. A key
+   distribution is an individual send with a captured peer identity and no source message
+   IDs. At encryption the sender-key generation must still be current, free of a reset
+   request, and reserved only for current members.
+3. **Submission.** The multi-recipient check repeats the sender-key check, verifies every
+   addressed account's membership, and checks the group's block and source messages.
+   This applies even to an update. A pure retraction can name a removed source.
+
+### Proofs
+
+| Theorem | Guarantee |
+|---|---|
+| `plan_inside`, `plan_outside`, `outside_update_only` | Planning filters contacts on both routes. A non-member can receive only an individually encrypted update. |
+| `multi_iff`, `individual_iff`, `source_iff` | The decisions allow exactly the requests satisfying their respective conditions, including valid sends. |
+| `individual_agrees` | On a consistent membership snapshot, individual delivery other than an update agrees with the single-peer model in section 8. |
+| `holders_current`, `submission_authorized` | For every reachable Group state, all holders of the generation used for an allowed send are members, including holders outside this request's address list. |
+| `rotation_retires`, `stale_refused`, `rotating_plan_refuses_old` | A pending reset prevents submission. A plan that rotates invalidates every earlier generation. |
+| `submission_output`, `emitted_authorized` | A ready member-only job emits exactly its addressed batch if authorized and nothing otherwise. Every recipient and the key's holders satisfy the membership rule, and content names only live sources. |
+| `distribution_authorized`, `distribute_reachable`, `submit_reachable` | A key goes only to a member with the matching trusted identity in an unblocked group. Both gated transitions preserve Group reachability. |
+
+[FanoutCases.lean](Send/FanoutCases.lean) checks a concrete sequence in the kernel.
+An overlapping plan reserves a device for a third account, then that account leaves.
+The original two-member send is refused. Replanning rotates the key. After fresh
+distributions the two remaining members receive the content in the model.
+
+### Swift comparison
+
+`FanoutConformanceTests.groupFanout` runs through `Tools/verify-send.sh`. It compares
+3,456 cases using the real database, generation IDs, reservation and delivery methods,
+and held authorization closures.
+
+- Six histories cover a stable key, an additional reservation, confirmed delivery,
+  a requested reset, a retired generation and a fresh send after rotation.
+- The test varies three payload kinds, eight membership subsets, contact and group
+  blocks independently, three source states, and matching or different peer keys.
+- Observations include generation equality, authorization at encryption and submission,
+  the two individual decisions, both planned audiences and reserved and delivered devices.
+
+The oracle takes `history kind membershipMask contactBlocked groupBlocked source keyMatches`.
+Run these examples from `Verification/Send` after building.
+
+```sh
+printf 'steady message 7 0 0 live 1\nreserved update 3 0 0 live 1\nfresh retract 6 0 0 gone 1\n' | .lake/build/bin/oracle fanout
+```
+
+### Scope
+
+The plan and final decision are separate observations. For example, a contact block
+introduced after planning does not itself revoke an already prepared group batch.
+The model assumes a consistent database read, correct payload classification, and a
+generation token bound to the encryption operation. It uses local membership and the
+Group model's device and holder abstractions. The caller chooses the route and binds
+the packet to its job. Endorsements, network delivery, scheduling and retries after a
+refusal are outside this comparison. The tests exercise Swift decisions locally.

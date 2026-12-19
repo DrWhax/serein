@@ -9,7 +9,7 @@ proved, what is only tested, and what is assumed.
 |---|---|---|
 | [CallCapture](CallCapture/README.md) | Call and capture lifecycle: call events, camera, screen sharing, under any main-actor schedule | `Tools/verify-calls.sh` |
 | [Identity](Identity/README.md) | Identity-key approval, verification and syncs, including [reviews held across account changes](Identity/README.md#7-retained-safety-number-reviews) | `Tools/verify-identity.sh` |
-| [Send](Send/README.md) | Send authorization, including [held encrypted sends and retries](Send/README.md#8-held-encrypted-sends-and-retries) across identity, membership, block, message and log changes | `Tools/verify-send.sh` |
+| [Send](Send/README.md) | [Held sends and retries](Send/README.md#8-held-encrypted-sends-and-retries), [group fan-out and rotation](Send/README.md#9-group-fan-out-and-rotation), and authorization at the final transport read | `Tools/verify-send.sh` |
 | [Media](Media/README.md) | Media revocation: message–attachment authorization, viewers closing, re-checks after decoding and the save panel | `Tools/verify-media.sh` |
 | [Queue](Queue/README.md) | Worker ownership, shutdown, [unlink and relink](Queue/README.md#6-account-lifecycle), and where jobs in the next session came from | `Tools/verify-queue.sh` |
 | [Group](Group/README.md) | Group authorization and sender-key rotation: when a membership change takes effect, who gets content and our key, rotation after removals | `Tools/verify-group.sh` |
@@ -35,8 +35,8 @@ the verification command. Oracle exit status is checked before output is filtere
 
 ## Verification roadmap
 
-Receive and Modifiers both allow permissions to change between steps. Send now composes
-the authorization checks for one encrypted peer with Identity, Group and Resend. The
+Receive and Modifiers both allow permissions to change between steps. Send combines
+individual and group authorization with the Identity, Group and Resend models. The
 [outgoing identity-store contract](Send/Send/LibsignalContract.lean) is the first
 interface checked here on a libsignal upgrade. Queue, Identity and Attachments cover
 successful unlink and relink for persisted jobs, retained safety-number reviews and leased
@@ -44,11 +44,9 @@ downloads. The vendor binary is outside these proofs.
 
 Next steps, in suggested order:
 
-1. Connect group fan-out and key rotation to the combined submission check. Keep group
-   updates separate from ordinary content, since their permitted audiences differ.
-2. Relate receive decisions to their observable effects in the database, notifications
+1. Relate receive decisions to their observable effects in the database, notifications
    and media work. Specify which bookkeeping may remain after a refusal.
-3. Prove that changing private message text leaves a hidden-preview notification unchanged.
+2. Prove that changing private message text leaves a hidden-preview notification unchanged.
    Exercise the same policy with the app's notification-content tests.
 
 ## Missing and stale models

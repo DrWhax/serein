@@ -92,6 +92,9 @@ that the strengthened property must reject.
 
 ## 5. Assumptions and limitations
 
+- The [Send fan-out proofs](../Send/README.md#9-group-fan-out-and-rotation) import this
+  model and its holder invariant. Run `Tools/verify-send.sh` as well after changing
+  the plan, reservations, rotation or submission checks.
 - The send pipeline (plan, distribute, submit) is modelled from `GroupSender`; it is not run against
   production, which needs a server and group send endorsements. The rig compares the decisions it
   is made of.

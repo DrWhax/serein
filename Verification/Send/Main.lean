@@ -2,6 +2,7 @@ import Send.Model
 import Send.Props
 import Send.Trace
 import Send.SubmissionCases
+import Send.FanoutCases
 
 /-!
 # The oracle executable
@@ -12,6 +13,7 @@ import Send.SubmissionCases
 * `oracle explore <seed> <traces> <length>`: random pipeline traces, every property after every step.
 * `oracle check`: which properties each pipeline trace on stdin falsifies.
 * `oracle submission`: final authorization of a held single-peer send or retry.
+* `oracle fanout`: group routing, reservation and submission decisions.
 -/
 
 open Send
@@ -102,6 +104,11 @@ def forLines (f : String → IO Bool) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["fanout"] =>
+    forLines fun line => do
+      match Fanout.scenario (line.splitOn " ") with
+      | none => IO.eprintln s!"bad group submission: {line}"; return false
+      | some state => IO.println state; return true
   | ["submission"] =>
     forLines fun line => do
       match Submission.decisions (line.splitOn " ") with
@@ -125,4 +132,4 @@ def main (args : List String) : IO UInt32 := do
         IO.println s!"fails=[{", ".intercalate fails}] {traceCode es}"
         return true
   | ["explore", seed, count, len] => explore seed.toNat! count.toNat! len.toNat!; return 0
-  | _ => IO.eprintln "usage: oracle decide | submission | check | explore <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle decide | submission | fanout | check | explore <seed> <traces> <length>"; return 2

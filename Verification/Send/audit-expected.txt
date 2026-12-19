@@ -200,8 +200,99 @@ fun s peer key =>
   match s.rows peer with
   | none => true
   | some r => r.key == key && !r.needsReview
-389 definitions
+def Send.Fanout.Kind.content : Fanout.Kind → Content :=
+fun x =>
+  match x with
+  | Fanout.Kind.message => Content.data { retract := false, extra := true }
+  | Fanout.Kind.retract => Content.data { retract := true, extra := false }
+  | Fanout.Kind.update => Content.data { retract := false, extra := false }
+  | Fanout.Kind.distribution => Content.other
+def Send.Fanout.plan : S → Group.S → Fanout.Kind → List Nat → List Nat × List Nat :=
+fun s g kind requested =>
+  match Group.planOf g.members requested (kind == Fanout.Kind.update) with
+  | (inside, outside) => (List.filter (fun x => !s.blocked x) inside, List.filter (fun x => !s.blocked x) outside)
+def Send.Fanout.sourceOK : S → Fanout.Packet → Bool :=
+fun s p => authorized s (Target.group p.group) p.kind.content p.ids
+def Send.Fanout.keyOK : Group.S → Nat → Bool :=
+fun g gen => gen == g.epoch && !g.stale && g.distributed.all fun d => g.members.contains d.fst
+def Send.Fanout.multi : S → Group.S → Fanout.Packet → Nat → List Nat → Bool :=
+fun s g p gen targets => Fanout.sourceOK s p && targets.all g.members.contains && Fanout.keyOK g gen
+def Send.Fanout.individual : S → Group.S → Identity.S → Fanout.Packet → Nat → Nat → Bool :=
+fun s g i p peer key =>
+  have body := { group := some p.group, content := p.kind.content, ids := p.ids };
+  Fanout.sourceOK s p && (p.kind == Fanout.Kind.update || g.members.contains peer) &&
+    Submission.sameIdentity i { peer := peer, key := key, source := Submission.Source.fresh body }
+def Send.Fanout.Eligible : S → Group.S → Fanout.Packet → Nat → List Nat → Prop :=
+fun s g p gen targets =>
+  ¬p.group ∈ s.blockedGroups ∧
+    (p.kind = Fanout.Kind.retract ∨ ∀ (id : Nat), id ∈ p.ids → s.msgs id = Msg.live) ∧
+      (∀ (a : Nat), a ∈ targets → a ∈ g.members) ∧
+        gen = g.epoch ∧ g.stale = false ∧ ∀ (d : Nat × Nat), d ∈ g.distributed → d.fst ∈ g.members
+def Send.Fanout.submit : S → Group.S → Fanout.Packet → Nat → Group.S :=
+fun s g p k =>
+  if (p.kind != Fanout.Kind.distribution && Fanout.sourceOK s p) = true then Group.step g (Group.Ev.submit k) else g
+def Send.Fanout.distribute : S → Group.S → Identity.S → Nat → Nat → Nat → Group.S :=
+fun s g i group k key =>
+  match g.jobs[k]? with
+  | some j =>
+    match j.plan with
+    | some (fst, fst_1, peer :: tail) =>
+      if Fanout.individual s g i { group := group, kind := Fanout.Kind.distribution, ids := [] } peer key = true then
+        Group.step g (Group.Ev.distribute k)
+      else g
+    | x => g
+  | none => g
+469 definitions
+Group.Ev 3931117990 844139235152468257
+Group.Ev.add 460475880 -
+Group.Ev.casesOn 785189226 816537730
+Group.Ev.distribute 460475880 -
+Group.Ev.expire 1663730491 -
+Group.Ev.plan 460475880 -
+Group.Ev.queue 2835318509 -
+Group.Ev.rec 1776890089 -
+Group.Ev.refresh 1804345864 -
+Group.Ev.remove 460475880 -
+Group.Ev.submit 460475880 -
+Group.Job 3931117990 4179980298607144458
+Group.Job.generation 1990188175 656176895
+Group.Job.mk 122028251 -
+Group.Job.plan 3493026982 3867223183
+Group.Job.reserved 323338223 3511842991
+Group.Job.rs 2668804159 401532733
+Group.Job.update 1392328620 1188173353
+Group.Reach 2603139977 15226952216223515187
+Group.Reach.init 156198555 -
+Group.Reach.step 71352117 -
+Group.S 3931117990 7079118015451450744
+Group.S.delivered 4173324055 1647473753
+Group.S.devices 1121386547 3411565701
+Group.S.distributed 4173324055 2072036876
+Group.S.epoch 1950203064 1492206129
+Group.S.holders 4251560441 1771454133
+Group.S.init 2281356153 2889963361
+Group.S.jobs 500176806 2078513438
+Group.S.members 1858434322 2463856320
+Group.S.mk 2591670506 -
+Group.S.out 2358257986 3350884061
+Group.S.stale 133286921 3612818067
+Group.devs 1691275543 2427396653
+Group.instReprEv.repr.match_1 1570418659 1282501035
+Group.newOut 11294047 2915772522
+Group.planJob 938694924 758321879
 Group.planOf 1760101 188772927
+Group.rotation 1771310957 2543435270
+Group.setIn 2200842715 1144738469
+Group.step 3190537929 1140194874
+Group.stepCore 3190537929 4148091835
+Group.stepCore._sparseCasesOn_3 2334663261 1385501301
+Group.stepCore._sparseCasesOn_4 232071730 1208867370
+Group.stepCore._sparseCasesOn_7 2511927106 3287480023
+Group.stepCore.match_1 2414480119 828572588
+Group.stepCore.match_3 1322782609 1352551930
+Group.stepCore.match_7 2109019058 1093214057
+Group.unplan 938694924 3299446575
+Group.upd 1185834565 2932600256
 Identity.Ev 3931117990 9115643371063718813
 Identity.Ev.account 2410260345 -
 Identity.Ev.casesOn 2669765295 1474514647
@@ -416,6 +507,37 @@ Send.Ev.rec 1436170286 -
 Send.Ev.remove 54955712 -
 Send.Ev.start 54955712 -
 Send.Ev.submit 54955712 -
+Send.Fanout.Eligible 1680134359 4238813593
+Send.Fanout.Kind 3931117990 10894050405224351117
+Send.Fanout.Kind.casesOn 3911338419 1280314061
+Send.Fanout.Kind.content 2103089373 298936515
+Send.Fanout.Kind.ctorIdx 4019892731 74582711
+Send.Fanout.Kind.distribution 163154359 -
+Send.Fanout.Kind.message 163154359 -
+Send.Fanout.Kind.rec 1088457040 -
+Send.Fanout.Kind.retract 163154359 -
+Send.Fanout.Kind.update 163154359 -
+Send.Fanout.Packet 3931117990 9219035400187532742
+Send.Fanout.Packet.group 2084783875 1687795340
+Send.Fanout.Packet.ids 3256394059 2340980851
+Send.Fanout.Packet.kind 644044468 4065478205
+Send.Fanout.Packet.mk 163636821 -
+Send.Fanout.distribute 49788678 141353130
+Send.Fanout.distribute._sparseCasesOn_1 2334663261 1385501301
+Send.Fanout.distribute._sparseCasesOn_2 232071730 1208867370
+Send.Fanout.distribute.match_1 1322782609 3311824908
+Send.Fanout.distribute.match_5 2414480119 828572588
+Send.Fanout.individual 940595032 1115689210
+Send.Fanout.instDecidableEqKind 3988438527 579468709
+Send.Fanout.instDecidableEqKind._proof_1 929474091 -
+Send.Fanout.instDecidableEqKind._proof_2 1961426822 -
+Send.Fanout.instReprKind.repr.match_1 1512660494 3225007420
+Send.Fanout.keyOK 4244150407 1141146719
+Send.Fanout.multi 332221054 890221388
+Send.Fanout.plan 3687962289 2075271073
+Send.Fanout.plan.match_1 926072531 2802805592
+Send.Fanout.sourceOK 4207738177 1075866761
+Send.Fanout.submit 311312919 3147261922
 Send.Job 3931117990 17303375788723941124
 Send.Job.casesOn 1168078080 3262861206
 Send.Job.content 1147348678 24643487
@@ -670,6 +792,90 @@ Submission.submission_preserves_key : ∀ (c : Submission.Context) (before : Ide
     Submission.permits c v h = true →
       Submission.storedKey v.identity h.peer = Submission.storedKey before h.peer ∧
         Submission.trustedForSending v.identity h.peer h.key = true
+Fanout.plan_inside : ∀ (s : S) (g : Group.S) (kind : Fanout.Kind) (rs : List Nat) (a : Nat),
+  a ∈ (Fanout.plan s g kind rs).fst ↔ a ∈ rs ∧ a ∈ g.members ∧ s.blocked a = false
+Fanout.plan_outside : ∀ (s : S) (g : Group.S) (kind : Fanout.Kind) (rs : List Nat) (a : Nat),
+  a ∈ (Fanout.plan s g kind rs).snd ↔ kind = Fanout.Kind.update ∧ a ∈ rs ∧ ¬a ∈ g.members ∧ s.blocked a = false
+Fanout.source_iff : ∀ (s : S) (p : Fanout.Packet),
+  Fanout.sourceOK s p = true ↔
+    ¬p.group ∈ s.blockedGroups ∧ (p.kind = Fanout.Kind.retract ∨ ∀ (id : Nat), id ∈ p.ids → s.msgs id = Msg.live)
+Fanout.multi_iff : ∀ (s : S) (g : Group.S) (p : Fanout.Packet) (gen : Nat) (targets : List Nat),
+  Fanout.multi s g p gen targets = true ↔ Fanout.Eligible s g p gen targets
+Fanout.individual_iff : ∀ (s : S) (g : Group.S) (i : Identity.S) (p : Fanout.Packet) (peer key : Nat),
+  Fanout.individual s g i p peer key = true ↔
+    ¬p.group ∈ s.blockedGroups ∧
+      (p.kind = Fanout.Kind.retract ∨ ∀ (id : Nat), id ∈ p.ids → s.msgs id = Msg.live) ∧
+        (p.kind = Fanout.Kind.update ∨ peer ∈ g.members) ∧
+          ∃ r, i.rows peer = some r ∧ r.key = key ∧ r.verified ≠ Identity.VS.unverified ∧ r.needsApproval = false
+Fanout.individual_agrees : ∀ (c : Submission.Context) (v : Submission.View) (g : Group.S) (p : Fanout.Packet)
+  (peer key : Nat),
+  p.kind ≠ Fanout.Kind.update →
+    v.send.members p.group = g.members →
+      (Fanout.individual v.send g v.identity p peer key = true ↔
+        Submission.permits c v
+            { peer := peer, key := key,
+              source := Submission.Source.fresh { group := some p.group, content := p.kind.content, ids := p.ids } } =
+          true)
+Fanout.holders_current : ∀ (g : Group.S),
+  Group.Reach g →
+    ∀ (gen : Nat),
+      Fanout.keyOK g gen = true → ∀ (h : Nat × Nat × Nat), h ∈ g.holders → h.snd.snd = gen → h.fst ∈ g.members
+Fanout.submission_authorized : ∀ (s : S) (g : Group.S),
+  Group.Reach g →
+    ∀ (p : Fanout.Packet) (gen : Nat) (targets : List Nat),
+      Fanout.multi s g p gen targets = true →
+        Fanout.Eligible s g p gen targets ∧
+          (∀ (h : Nat × Nat × Nat), h ∈ g.holders → h.snd.snd = gen → h.fst ∈ g.members) ∧
+            (p.kind.content.carries = true → ∀ (id : Nat), id ∈ p.ids → s.msgs id = Msg.live)
+Fanout.rotation_retires : ∀ (s : S) (g : Group.S) (p : Fanout.Packet) (gen : Nat) (targets : List Nat),
+  gen ≠ g.epoch → Fanout.multi s g p gen targets = false
+Fanout.stale_refused : ∀ (s : S) (g : Group.S) (p : Fanout.Packet) (gen : Nat) (targets : List Nat),
+  g.stale = true → Fanout.multi s g p gen targets = false
+Fanout.rotating_plan_refuses_old : ∀ (s : S) (g : Group.S) (p : Fanout.Packet) (gen k : Nat),
+  gen ≤ g.epoch →
+    ∀ (j : Group.Job),
+      g.jobs[k]? = some j →
+        ∀ (before : List Nat),
+          (have targets := List.filter (fun a => !(g.devices a).isEmpty) (Group.planOf g.members j.rs j.update).fst;
+            ((Group.rotation g.distributed (Group.devs g targets) targets).fst || g.stale) = true) →
+            Fanout.multi s (Group.step g (Group.Ev.plan k)) p gen before = false
+Fanout.outside_update_only : ∀ (s : S) (g : Group.S) (i : Identity.S) (p : Fanout.Packet) (peer key gen : Nat)
+  (targets : List Nat),
+  ¬peer ∈ g.members →
+    Fanout.individual s g i p peer key = true →
+      peer ∈ targets → p.kind = Fanout.Kind.update ∧ Fanout.multi s g p gen targets = false
+Fanout.submission_output : ∀ (s : S) (g : Group.S) (p : Fanout.Packet) (k : Nat) (j : Group.Job) (targets : List Nat),
+  g.jobs[k]? = some j →
+    j.plan = some (targets, [], []) →
+      j.update = (p.kind == Fanout.Kind.update) →
+        Group.newOut g (Fanout.submit s g p k) =
+          if (p.kind != Fanout.Kind.distribution && Fanout.multi s g p j.generation targets) = true then
+            List.map (fun x => (x, if (p.kind == Fanout.Kind.update) = true then "update" else "content")) targets
+          else []
+Fanout.emitted_authorized : ∀ (s : S) (g : Group.S),
+  Group.Reach g →
+    ∀ (p : Fanout.Packet) (k : Nat) (j : Group.Job) (targets : List Nat),
+      g.jobs[k]? = some j →
+        j.plan = some (targets, [], []) →
+          j.update = (p.kind == Fanout.Kind.update) →
+            ∀ (a : Nat) (label : String),
+              (a, label) ∈ Group.newOut g (Fanout.submit s g p k) →
+                a ∈ targets ∧
+                  a ∈ g.members ∧
+                    ¬p.group ∈ s.blockedGroups ∧
+                      j.generation = g.epoch ∧
+                        g.stale = false ∧
+                          (∀ (h : Nat × Nat × Nat), h ∈ g.holders → h.snd.snd = j.generation → h.fst ∈ g.members) ∧
+                            (p.kind.content.carries = true → ∀ (id : Nat), id ∈ p.ids → s.msgs id = Msg.live)
+Fanout.submit_reachable : ∀ (s : S) (g : Group.S),
+  Group.Reach g → ∀ (p : Fanout.Packet) (k : Nat), Group.Reach (Fanout.submit s g p k)
+Fanout.distribute_reachable : ∀ (s : S) (g : Group.S),
+  Group.Reach g → ∀ (i : Identity.S) (group k key : Nat), Group.Reach (Fanout.distribute s g i group k key)
+Fanout.distribution_authorized : ∀ (s : S) (g : Group.S) (i : Identity.S) (group k key a : Nat),
+  (a, "key") ∈ Group.newOut g (Fanout.distribute s g i group k key) →
+    ¬group ∈ s.blockedGroups ∧
+      a ∈ g.members ∧
+        ∃ r, i.rows a = some r ∧ r.key = key ∧ r.verified ≠ Identity.VS.unverified ∧ r.needsApproval = false
 Send.onlyRetracts_carries depends on axioms: [propext]
 Send.onlyRetracts_extra depends on axioms: [propext]
 Send.group_ignores_contacts depends on axioms: [propext]
@@ -684,6 +890,7 @@ Send.submitAuthorized_holds depends on axioms: [Classical.choice, Quot.sound, pr
 Send.contentNeedsSource_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Send.retractionGoes_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Send.groupRecipients_holds depends on axioms: [propext]
+Send.Fanout.individual_agrees depends on axioms: [Quot.sound, propext]
 Send.Submission.identity_iff depends on axioms: [Quot.sound, propext]
 Send.Submission.member_iff depends on axioms: [Quot.sound, propext]
 Send.Submission.permits_iff depends on axioms: [Quot.sound, propext]
@@ -694,3 +901,19 @@ Send.Submission.retry_provenance depends on axioms: [Classical.choice, Quot.soun
 Send.Submission.first_contact depends on axioms: [Classical.choice, Quot.sound, propext]
 Send.Submission.persisted_and_trusted depends on axioms: [Classical.choice, Quot.sound, propext]
 Send.Submission.submission_preserves_key depends on axioms: [Classical.choice, Quot.sound, propext]
+Send.Fanout.plan_inside depends on axioms: [Quot.sound, propext]
+Send.Fanout.plan_outside depends on axioms: [Quot.sound, propext]
+Send.Fanout.source_iff depends on axioms: [Quot.sound, propext]
+Send.Fanout.multi_iff depends on axioms: [Quot.sound, propext]
+Send.Fanout.individual_iff depends on axioms: [Quot.sound, propext]
+Send.Fanout.holders_current depends on axioms: [Quot.sound, propext]
+Send.Fanout.submission_authorized depends on axioms: [Quot.sound, propext]
+Send.Fanout.rotation_retires depends on axioms: [Classical.choice, Quot.sound, propext]
+Send.Fanout.stale_refused depends on axioms: [Quot.sound, propext]
+Send.Fanout.rotating_plan_refuses_old depends on axioms: [Classical.choice, Quot.sound, propext]
+Send.Fanout.outside_update_only depends on axioms: [Quot.sound, propext]
+Send.Fanout.submission_output depends on axioms: [Quot.sound, propext]
+Send.Fanout.emitted_authorized depends on axioms: [Quot.sound, propext]
+Send.Fanout.submit_reachable depends on axioms: [propext]
+Send.Fanout.distribute_reachable depends on axioms: [propext]
+Send.Fanout.distribution_authorized depends on axioms: [Quot.sound, propext]

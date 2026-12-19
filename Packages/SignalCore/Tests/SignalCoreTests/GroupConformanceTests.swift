@@ -177,15 +177,15 @@ struct GroupConformanceTests {
 /// Exercises the database operations used around network awaits, rather than just the union helper.
 @Suite(.serialized)
 struct GroupReservationTests {
-    private struct Rig {
+    struct Rig {
         let db: SignalDatabase
         let group: GroupSender
         let keys: GroupKeys
         let conversation: String
         let members: [String]
 
-        init() async throws {
-            let (db, _) = try LinkedClient.temporaryDatabase()
+        init(database: SignalDatabase? = nil) async throws {
+            let db = try database ?? LinkedClient.temporaryDatabase().0
             let ours = UUID().uuidString.lowercased()
             let members = (0..<3).map { _ in UUID().uuidString.lowercased() }
             let account = Account(aci: ours, pni: nil, number: "+14155550100", deviceId: 2, password: "pw", deviceName: "rig",
