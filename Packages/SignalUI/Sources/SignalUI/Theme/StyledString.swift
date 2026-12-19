@@ -69,6 +69,36 @@ struct StyledString {
         update(range) { $0[key] = value }
     }
 
+    /// Sets `key` on many ranges (ascending, not overlapping) in one pass. One `set` each walks and
+    /// splits the segments every time: quadratic in text someone else wrote.
+    mutating func set(_ key: NSAttributedString.Key, _ changes: [(range: Range<Int>, value: Any?)]) {
+        guard !changes.isEmpty else { return }
+        var out: [Segment] = []
+        out.reserveCapacity(segments.count + 2 * changes.count)
+        var next = 0, at = 0
+        for s in segments {
+            var start = at
+            let end = at + s.length
+            while next < changes.count {
+                let (range, value) = changes[next]
+                let lo = max(range.lowerBound, start), hi = min(range.upperBound, end)
+                if range.lowerBound >= end { break }
+                if lo < hi {
+                    if start < lo { out.append(Segment(length: lo - start, attributes: s.attributes)) }
+                    var changed = s.attributes
+                    changed[key] = value
+                    out.append(Segment(length: hi - lo, attributes: changed))
+                    start = hi
+                }
+                if range.upperBound > end { break }
+                next += 1
+            }
+            if start < end { out.append(Segment(length: end - start, attributes: s.attributes)) }
+            at = end
+        }
+        segments = out
+    }
+
     func attributes(at offset: Int) -> Attributes {
         var at = 0
         for s in segments {

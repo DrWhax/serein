@@ -187,7 +187,14 @@ public final class Typesetter {
         // Per scalar: span index, script, level.
         var spanOf = Array(repeating: -1, count: scalars.count)
         for (si, span) in spans.enumerated() {
-            for k in scalars.indices where span.range.contains(offsets[k]) { spanOf[k] = si }
+            // The first scalar at or after the span's start, by bisection: a scan of the whole text
+            // for every span is quadratic (a paragraph of emoji has a span for each).
+            var k = 0, end = offsets.count
+            while k < end {
+                let middle = (k + end) / 2
+                if offsets[middle] < span.range.lowerBound { k = middle + 1 } else { end = middle }
+            }
+            while k < offsets.count, offsets[k] < span.range.upperBound { spanOf[k] = si; k += 1 }
         }
         var scriptOf = Array(repeating: Script.zyyy, count: scalars.count)
         for run in ScriptItemizer.runs(codes) { for k in run.range { scriptOf[k] = run.script } }

@@ -275,11 +275,13 @@ struct CSSTextLayout {
         var out = StyledString(text, attributes: attributes)
         guard text.unicodeScalars.contains(where: { $0.value > 0x7F }) else { return out }
         var location = 0
+        var emoji: [(range: Range<Int>, value: Any?)] = []
         for ch in text {
             let n = ch.utf16.count
-            if isEmoji(ch) { out.set(PlainEmoji.key, PlainEmoji(text: String(ch)), location..<(location + n)) }
+            if isEmoji(ch) { emoji.append((location..<(location + n), PlainEmoji(text: String(ch)))) }
             location += n
         }
+        out.set(PlainEmoji.key, emoji)
         return out
     }
 
@@ -418,13 +420,15 @@ struct CSSTextLayout {
                 // Mongolian), neutral characters in them included.
                 let mask = piece.length == run.text.utf16.count ? Array(cursive[at..<(at + piece.length)]) : cursiveScriptMask(piece.string)
                 var i = 0
+                var untracked: [(range: Range<Int>, value: Any?)] = []
                 while i < mask.count {
                     guard mask[i] else { i += 1; continue }
                     var j = i
                     while j < mask.count, mask[j] { j += 1 }
-                    piece.set(NSAttributedString.Key(kCTTrackingAttributeName as String), nil, i..<j)
+                    untracked.append((i..<j, nil))
                     i = j
                 }
+                piece.set(NSAttributedString.Key(kCTTrackingAttributeName as String), untracked)
             }
             at += run.text.utf16.count
             if let box = run.inlineBlock, piece.length > 1 {
@@ -460,6 +464,8 @@ struct CSSTextLayout {
         // The CSS stack after the font, with coverage: built once, on the first uncovered cluster.
         var fallbacks: [(font: CTFont, covered: CharacterSet)]?
         var location = 0
+        var replaced: [(range: Range<Int>, value: Any?)] = []
+        defer { piece.set(NSAttributedString.Key(kCTFontAttributeName as String), replaced) }
         for ch in string {
             let n = ch.utf16.count
             defer { location += n }
@@ -468,7 +474,7 @@ struct CSSTextLayout {
             let stack = fallbacks ?? fallbackFonts(for: font).map { ($0, characterSet($0)) }
             fallbacks = stack
             guard let replacement = stack.first(where: { f in ch.unicodeScalars.allSatisfy { f.covered.contains($0) } })?.font else { continue }
-            piece.set(NSAttributedString.Key(kCTFontAttributeName as String), replacement, location..<(location + n))
+            replaced.append((location..<(location + n), replacement))
         }
     }
 
