@@ -149,7 +149,7 @@ public struct GroupChangeResult: Sendable {
 public enum GroupChangeApply {
     /// `applyGroupChange`
     public static func apply(_ d: DecryptedGroupActions, to old: GroupV2State, ourAci: String,
-                             hasProfileKey: (String) -> Bool = { _ in false }) -> GroupChangeResult {
+                             deleteData: GroupDeleteData? = nil, hasProfileKey: (String) -> Bool = { _ in false }) -> GroupChangeResult {
         var s = old
         var keys: [String: Data] = [:]
         var promoted: [String: String] = [:]
@@ -176,7 +176,11 @@ public enum GroupChangeApply {
             approvals[add.aci] = nil
             if let k = add.profileKey, canAcceptProfileKey(add.aci) { keys[add.aci] = k }
         }
-        for aci in d.deleteMembers { members[aci] = nil }
+        // Someone was added again after the group's data was deleted here.
+        if !d.addMembers.isEmpty { s.deleteData = false }
+        for aci in d.deleteMembers {
+            if members.removeValue(forKey: aci) != nil, aci == ourAci, deleteData?.memberAcis.contains(ourAci) == true { s.deleteData = true }
+        }
         for (aci, role) in d.modifyMemberRoles where members[aci] != nil { members[aci]!.role = role }
         for (aci, emoji, label) in d.modifyMemberLabels where members[aci] != nil {
             members[aci]!.labelEmoji = emoji
@@ -220,7 +224,10 @@ public enum GroupChangeApply {
         if let pw = d.modifyInviteLinkPassword { s.groupInviteLinkPassword = pw }
         if let text = d.modifyDescription { s.description = text?.trimmingCharacters(in: .whitespacesAndNewlines) }
         if let a = d.modifyAnnouncementsOnly { s.announcementsOnly = a }
-        if d.terminate { s.terminated = true }
+        if d.terminate {
+            s.terminated = true
+            if deleteData?.terminate == true { s.deleteData = true }
+        }
         for b in d.addMembersBanned where banned[b.serviceId] == nil {
             banned[b.serviceId] = b
             bannedOrder.append(b.serviceId)
@@ -248,6 +255,8 @@ public struct GroupChangeDetail: Codable, Equatable, Sendable {
     public var count: Int?
     public var description: String?
     public var announcementsOnly: Bool?
+    /// member-remove, terminated: the group's data was deleted from the devices of whom it concerns.
+    public var deleteData: Bool?
 
     public init(_ type: String) { self.type = type }
 }
@@ -271,7 +280,8 @@ public enum GroupDiff {
 
     /// `extractDiffs`. `old` is nil for the first update of a group we did not have.
     public static func extract(old: GroupV2State?, current: GroupV2State, ourAci: String, ourPni: String?, source: String?,
-                               promotedAciToPni: [String: String] = [:], dropInitialJoinMessage: Bool = false) -> [GroupChangeMessage] {
+                               promotedAciToPni: [String: String] = [:], deleteData: GroupDeleteData? = nil,
+                               dropInitialJoinMessage: Bool = false) -> [GroupChangeMessage] {
         var details: [GroupChangeDetail] = []
         let o = old ?? GroupV2State()
         func isUs(_ id: String) -> Bool { id == ourAci || (ourPni != nil && id == ourPni) }
@@ -345,7 +355,9 @@ public enum GroupDiff {
             oldMembers[m.aci] = nil
         }
         for aci in o.membersV2.map(\.aci) where oldMembers[aci] != nil {
-            var d = GroupChangeDetail("member-remove"); d.aci = aci; details.append(d)
+            var d = GroupChangeDetail("member-remove"); d.aci = aci
+            if deleteData?.memberAcis.contains(aci) == true { d.deleteData = true }
+            details.append(d)
         }
         var lastPending: String? = nil, pendingCount = 0
         for p in current.pendingMembersV2 {
@@ -387,7 +399,11 @@ public enum GroupDiff {
         if o.announcementsOnly != current.announcementsOnly {
             var d = GroupChangeDetail("announcements-only"); d.announcementsOnly = current.announcementsOnly; details.append(d)
         }
-        if !o.terminated && current.terminated { details.append(GroupChangeDetail("terminated")) }
+        if !o.terminated && current.terminated {
+            var d = GroupChangeDetail("terminated")
+            if current.deleteData { d.deleteData = true }
+            details.append(d)
+        }
 
         let firstUpdate = old == nil
         let isFromUs = source == ourAci

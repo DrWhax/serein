@@ -228,6 +228,7 @@ struct FrameBuilder {
                 snap.title = title
                 snap.version = UInt32((j["revision"] as? NSNumber)?.intValue ?? 0)
                 g.snapshot = snap
+                g.deletedTombstone = j["deleteData"] as? Bool ?? false
                 let frame5 = Self.frame { f in
                     var r = BackupProto_Recipient()
                     r.id = rid

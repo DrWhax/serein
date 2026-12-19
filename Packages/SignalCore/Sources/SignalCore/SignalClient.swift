@@ -236,7 +236,9 @@ public actor SignalClient {
         await jobs.start()
         await stickerJobs.start()
         let receiver = MessageReceiver(account: account, database: database, trustRoots: trustRoots, parser: parser, jobs: jobs,
-                                       groupRefresher: { await groups.refreshForMessage(masterKey: $0, revision: $1, groupChange: $2, timestamp: $3) })
+                                       groupRefresher: {
+                                           await groups.refreshForMessage(masterKey: $0, revision: $1, groupChange: $2, timestamp: $3, deleteData: $4)
+                                       })
         let params = config.serverPublicParams
         await groups.configure(credentials: { aci in try await profiles.expiringCredential(aci, serverPublicParams: params) },
                                sender: messenger.groupSender)
@@ -421,8 +423,8 @@ public actor SignalClient {
         Task {
             for await e in session.receiver.events {
                 if case .message = e { await session.downloads.tick() }
-                if case .groupContext(let masterKey, let revision, let change, _, let timestamp) = e, let keys = try? GroupKeys(masterKey: masterKey) {
-                    _ = try? await session.groups.update(keys, newRevision: revision, groupChange: change, timestamp: timestamp)
+                if case .groupContext(let masterKey, let revision, let change, let deleteData, _, let timestamp) = e, let keys = try? GroupKeys(masterKey: masterKey) {
+                    _ = try? await session.groups.update(keys, newRevision: revision, groupChange: change, timestamp: timestamp, deleteData: deleteData)
                 }
                 sink.yield(e)
             }

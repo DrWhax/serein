@@ -1021,6 +1021,10 @@ public nonisolated struct Signalservice_GroupChange: Sendable {
       // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
       // methods supported on all messages.
 
+      /// request-only. Removes all members, pending members, and requesting
+      /// members. Always cleared from the signed change.
+      public var clearMembership_p: Bool = false
+
       public var unknownFields = SwiftProtobuf.UnknownStorage()
 
       public init() {}
@@ -2928,18 +2932,29 @@ nonisolated extension Signalservice_GroupChange.Actions.ModifyAnnouncementsOnlyA
 
 nonisolated extension Signalservice_GroupChange.Actions.TerminateGroupAction: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = Signalservice_GroupChange.Actions.protoMessageName + ".TerminateGroupAction"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}clearMembership\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.clearMembership_p) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.clearMembership_p != false {
+      try visitor.visitSingularBoolField(value: self.clearMembership_p, fieldNumber: 1)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Signalservice_GroupChange.Actions.TerminateGroupAction, rhs: Signalservice_GroupChange.Actions.TerminateGroupAction) -> Bool {
+    if lhs.clearMembership_p != rhs.clearMembership_p {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

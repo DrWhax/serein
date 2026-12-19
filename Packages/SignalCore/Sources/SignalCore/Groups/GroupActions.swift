@@ -325,8 +325,13 @@ public struct GroupActionBuilder: Sendable {
     }
 
     /// `buildTerminateChange`
-    public func terminate() -> GroupActions {
-        actions { a in a.terminateGroup = GroupActions.TerminateGroupAction() }
+    /// `buildTerminateChange`: with `clearMembership` the server also forgets who was in it.
+    public func terminate(clearMembership: Bool = false) -> GroupActions {
+        actions { a in
+            var t = GroupActions.TerminateGroupAction()
+            t.clearMembership_p = clearMembership
+            a.terminateGroup = t
+        }
     }
 
     /// `buildGroupProto` for `createGroupV2`: revision 0, us as the administrator.

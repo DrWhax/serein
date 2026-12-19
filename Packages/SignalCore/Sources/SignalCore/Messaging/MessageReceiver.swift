@@ -197,7 +197,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         guard let groupRefresher else { return }
         groupPause.withLock { $0 = true }
         Task {
-            let outcome = await groupRefresher(needed.masterKey, needed.revision, needed.groupChange, needed.timestamp)
+            let outcome = await groupRefresher(needed.masterKey, needed.revision, needed.groupChange, needed.timestamp, needed.deleteData)
             self.queue.async {
                 if outcome == .retry {
                     try? self.database.pool.write { db in
@@ -590,10 +590,8 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             guard let g = try groupDestination(db, m.groupV2, sender: d.sender, timestamp: m.timestamp, groupRefreshed: groupRefreshed) else { return [] }
             conversation = g.conversationId
             groupId = g.groupId
-            events.append(.groupContext(masterKey: m.groupV2.masterKey, revision: Int(m.groupV2.revision),
-                                        groupChange: m.groupV2.hasGroupChange ? m.groupV2.groupChange : nil, sender: d.sender, timestamp: m.timestamp))
-            // A group update (a change and nothing else) is not a chat message (`isGroupUpdate`).
-            if m.groupV2.hasGroupChange && m.body.isEmpty && m.attachments.isEmpty && !m.hasQuote && !m.hasSticker && m.contact.isEmpty {
+            events.append(Self.groupContext(m, sender: d.sender, timestamp: m.timestamp))
+            if Self.isGroupUpdateOnly(m) {
                 if m.hasProfileKey { try MessageStore.setProfileKey(db, serviceId: d.sender, m.profileKey) }
                 return events
             }
@@ -838,6 +836,10 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                 throw ReceiveError.invalidEnvelope("sent transcript without destination")
             }
             if try MessageStore.find(db, author: account.aci, sentAt: sent.timestamp) != nil { return [] }
+            // Our other device changed the group: no message of ours either.
+            if Self.isGroupUpdateOnly(m) {
+                return [Self.groupContext(m, sender: account.aci, timestamp: sent.timestamp), .sync(kind: "sentGroupUpdate", senderDevice: d.senderDevice)]
+            }
             // Our other device joined a group call: no message, and never a new call.
             if m.hasGroupCallUpdate {
                 return try handleGroupCallUpdate(m, sender: account.aci, conversationId: conversation, isIncoming: false, db)
@@ -900,6 +902,17 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
 }
 
 extension MessageReceiver {
+    /// A group update (a change and nothing else) is not a chat message (`isGroupUpdate`).
+    static func isGroupUpdateOnly(_ m: Signalservice_DataMessage) -> Bool {
+        m.hasGroupV2 && m.groupV2.hasMasterKey && m.groupV2.hasGroupChange && m.body.isEmpty && m.attachments.isEmpty && !m.hasQuote && !m.hasSticker
+            && m.contact.isEmpty
+    }
+
+    static func groupContext(_ m: Signalservice_DataMessage, sender: String, timestamp: UInt64) -> ReceiveEvent {
+        .groupContext(masterKey: m.groupV2.masterKey, revision: Int(m.groupV2.revision), groupChange: m.groupV2.hasGroupChange ? m.groupV2.groupChange : nil,
+                      deleteData: GroupDeleteData(m.groupV2, sender: sender), sender: sender, timestamp: timestamp)
+    }
+
     /// `processBodyRange`: mentions (by ACI) and styles, as upstream keeps them.
     /// `MAX_PER_TYPE` (ts/util/BodyRange.node.ts): mentions, and ranges of each style, past
     /// these are dropped.

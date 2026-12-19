@@ -4624,13 +4624,48 @@ public nonisolated struct Signalservice_GroupContextV2: Sendable {
   /// Clears the value of `groupChange`. Subsequent reads from it will return its default value.
   public mutating func clearGroupChange() {self._groupChange = nil}
 
+  public var deleteData: Signalservice_GroupContextV2.DeleteData {
+    get {_deleteData ?? Signalservice_GroupContextV2.DeleteData()}
+    set {_deleteData = newValue}
+  }
+  /// Returns true if `deleteData` has been explicitly set.
+  public var hasDeleteData: Bool {self._deleteData != nil}
+  /// Clears the value of `deleteData`. Subsequent reads from it will return its default value.
+  public mutating func clearDeleteData() {self._deleteData = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated struct DeleteData: Sendable {
+    // SwiftProtobuf.Message conformance is added in an extension below. See the
+    // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+    // methods supported on all messages.
+
+    /// ACIs that are removed via groupChange and should delete data
+    public var memberAcis: [Data] = []
+
+    /// If change includes a terminate action, should delete data
+    public var terminate: Bool {
+      get {_terminate ?? false}
+      set {_terminate = newValue}
+    }
+    /// Returns true if `terminate` has been explicitly set.
+    public var hasTerminate: Bool {self._terminate != nil}
+    /// Clears the value of `terminate`. Subsequent reads from it will return its default value.
+    public mutating func clearTerminate() {self._terminate = nil}
+
+    public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+    public init() {}
+
+    fileprivate var _terminate: Bool? = nil
+  }
 
   public init() {}
 
   fileprivate var _masterKey: Data? = nil
   fileprivate var _revision: UInt32? = nil
   fileprivate var _groupChange: Data? = nil
+  fileprivate var _deleteData: Signalservice_GroupContextV2.DeleteData? = nil
 }
 
 public nonisolated struct Signalservice_ContactDetails: Sendable {
@@ -10223,7 +10258,7 @@ nonisolated extension Signalservice_AttachmentPointer.Flags: SwiftProtobuf._Prot
 
 nonisolated extension Signalservice_GroupContextV2: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GroupContextV2"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}masterKey\0\u{1}revision\0\u{1}groupChange\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}masterKey\0\u{1}revision\0\u{1}groupChange\0\u{1}deleteData\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -10234,6 +10269,7 @@ nonisolated extension Signalservice_GroupContextV2: SwiftProtobuf.Message, Swift
       case 1: try { try decoder.decodeSingularBytesField(value: &self._masterKey) }()
       case 2: try { try decoder.decodeSingularUInt32Field(value: &self._revision) }()
       case 3: try { try decoder.decodeSingularBytesField(value: &self._groupChange) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._deleteData) }()
       default: break
       }
     }
@@ -10253,6 +10289,9 @@ nonisolated extension Signalservice_GroupContextV2: SwiftProtobuf.Message, Swift
     try { if let v = self._groupChange {
       try visitor.visitSingularBytesField(value: v, fieldNumber: 3)
     } }()
+    try { if let v = self._deleteData {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -10260,6 +10299,46 @@ nonisolated extension Signalservice_GroupContextV2: SwiftProtobuf.Message, Swift
     if lhs._masterKey != rhs._masterKey {return false}
     if lhs._revision != rhs._revision {return false}
     if lhs._groupChange != rhs._groupChange {return false}
+    if lhs._deleteData != rhs._deleteData {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Signalservice_GroupContextV2.DeleteData: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = Signalservice_GroupContextV2.protoMessageName + ".DeleteData"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}memberAcis\0\u{1}terminate\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedBytesField(value: &self.memberAcis) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self._terminate) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.memberAcis.isEmpty {
+      try visitor.visitRepeatedBytesField(value: self.memberAcis, fieldNumber: 1)
+    }
+    try { if let v = self._terminate {
+      try visitor.visitSingularBoolField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Signalservice_GroupContextV2.DeleteData, rhs: Signalservice_GroupContextV2.DeleteData) -> Bool {
+    if lhs.memberAcis != rhs.memberAcis {return false}
+    if lhs._terminate != rhs._terminate {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

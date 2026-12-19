@@ -434,6 +434,7 @@ struct BackupImporter {
         }
         if !s.inviteLinkPassword.isEmpty { attrs["groupInviteLinkPassword"] = s.inviteLinkPassword.base64EncodedString() }
         if s.terminated { attrs["terminated"] = true }
+        if g.deletedTombstone { attrs["deleteData"] = true }
         if g.blocked { try BlockedList.groups.set(db, groupId, blocked: true, at: Self.ms(g.blockedAtTimestamp)) }
         return (id, attrs)
     }
@@ -965,7 +966,10 @@ struct BackupImporter {
             case .groupMemberRemovedUpdate(let x):
                 by(x.removerAci)
                 guard let a = Self.aci(x.removedAci) else { throw Failure(description: "member removed without aci") }
-                details.append(["type": "member-remove", "aci": a])
+                details.append(["type": "member-remove", "aci": a].merging(x.deleteData ? ["deleteData": true] : [:]) { a, _ in a })
+            case .groupTerminateChangeUpdate(let x):
+                by(x.updaterAci)
+                details.append(["type": "terminated"].merging(x.deleteData ? ["deleteData": true] : [:]) { a, _ in a })
             case .groupMemberJoinedUpdate(let x):
                 guard let a = Self.aci(x.newMemberAci) else { throw Failure(description: "member joined without aci") }
                 from = a

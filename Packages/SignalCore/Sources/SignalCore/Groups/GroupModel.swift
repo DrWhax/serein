@@ -119,12 +119,14 @@ public struct GroupV2State: Codable, Equatable, Sendable {
     public var groupInviteLinkPassword: String?
     public var announcementsOnly = false
     public var terminated = false
+    /// An admin removed us, or ended the group, and had its data deleted from our device.
+    public var deleteData = false
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case revision, name, description, avatarUrl, expireTimer, accessControl, membersV2, pendingMembersV2, pendingAdminApprovalV2,
-             bannedMembersV2, groupInviteLinkPassword, announcementsOnly, terminated
+             bannedMembersV2, groupInviteLinkPassword, announcementsOnly, terminated, deleteData
     }
 
     /// Missing keys take their defaults (upstream leaves unset attributes out).
@@ -143,6 +145,7 @@ public struct GroupV2State: Codable, Equatable, Sendable {
         groupInviteLinkPassword = try c.decodeIfPresent(String.self, forKey: .groupInviteLinkPassword)
         announcementsOnly = try c.decodeIfPresent(Bool.self, forKey: .announcementsOnly) ?? false
         terminated = try c.decodeIfPresent(Bool.self, forKey: .terminated) ?? false
+        deleteData = try c.decodeIfPresent(Bool.self, forKey: .deleteData) ?? false
     }
 
     public func member(_ aci: String) -> GroupMember? { membersV2.first { $0.aci == aci } }

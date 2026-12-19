@@ -298,9 +298,9 @@ import Testing
             // A genuine change from the mock group server, as alice forwards it in her message.
             _ = try await c.server.json("modifyGroupTimer", ["groupId": groupId, "seconds": 3600, "timestamp": TestClock.next()])
             let event = try await c.log.waitFor("signed change") {
-                if case .groupContext(_, let revision, let change, _, _) = $0 { return revision == before.revision + 1 && change != nil } else { return false }
+                if case .groupContext(_, let revision, let change, _, _, _) = $0 { return revision == before.revision + 1 && change != nil } else { return false }
             }
-            guard case .groupContext(_, _, let signed?, _, _) = event else { throw HarnessError(description: "no group change") }
+            guard case .groupContext(_, _, let signed?, _, _, _) = event else { throw HarnessError(description: "no group change") }
             #expect(try GroupsService.verifiedActions(signed, groupId: keys.groupId, serverParams: serverParams) != nil)
 
             // The same change, altered or misattributed: none of these counts.

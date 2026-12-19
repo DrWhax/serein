@@ -133,14 +133,16 @@ struct LinkedClient: Sendable {
         await jobs.start()
 
         let receiver = MessageReceiver(account: account, database: database, trustRoots: server.ready.trustRoots, parser: parser, jobs: jobs,
-                                       groupRefresher: { await groups.refreshForMessage(masterKey: $0, revision: $1, groupChange: $2, timestamp: $3) })
+                                       groupRefresher: {
+                                           await groups.refreshForMessage(masterKey: $0, revision: $1, groupChange: $2, timestamp: $3, deleteData: $4)
+                                       })
         let log = EventLog()
         Task {
             for await e in receiver.events {
                 await log.append(e)
                 if case .message = e { await downloads.tick() }
-                if case .groupContext(let masterKey, let revision, let change, _, let timestamp) = e, let keys = try? GroupKeys(masterKey: masterKey) {
-                    do { try await groups.update(keys, newRevision: revision, groupChange: change, timestamp: timestamp) } catch {
+                if case .groupContext(let masterKey, let revision, let change, let deleteData, _, let timestamp) = e, let keys = try? GroupKeys(masterKey: masterKey) {
+                    do { try await groups.update(keys, newRevision: revision, groupChange: change, timestamp: timestamp, deleteData: deleteData) } catch {
                         trace("group update failed: \(error)")
                     }
                     await log.append(.other(kind: "groupUpdated", sender: keys.groupIdBase64))

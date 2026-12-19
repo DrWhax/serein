@@ -825,9 +825,15 @@ public nonisolated struct Signalservice_AccountRecord: @unchecked Sendable {
     set {_uniqueStorage()._familyName = newValue}
   }
 
+  /// Deprecated: will eventually be fully replaced by avatarUrl
   public var avatarURLPath: String {
     get {_storage._avatarURLPath}
     set {_uniqueStorage()._avatarURLPath = newValue}
+  }
+
+  public var avatarURL: String {
+    get {_storage._avatarURL}
+    set {_uniqueStorage()._avatarURL = newValue}
   }
 
   public var noteToSelfArchived: Bool {
@@ -2812,13 +2818,14 @@ nonisolated extension Signalservice_Payments: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Signalservice_AccountRecord: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AccountRecord"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}profileKey\0\u{1}givenName\0\u{1}familyName\0\u{1}avatarUrlPath\0\u{1}noteToSelfArchived\0\u{1}readReceipts\0\u{1}sealedSenderIndicators\0\u{1}typingIndicators\0\u{2}\u{2}noteToSelfMarkedUnread\0\u{1}linkPreviews\0\u{1}phoneNumberSharingMode\0\u{1}unlistedPhoneNumber\0\u{1}pinnedConversations\0\u{1}preferContactAvatars\0\u{1}payments\0\u{1}universalExpireTimer\0\u{2}\u{3}preferredReactionEmoji\0\u{1}donorSubscriberId\0\u{1}donorSubscriberCurrencyCode\0\u{1}displayBadgesOnProfile\0\u{1}donorSubscriptionManuallyCancelled\0\u{1}keepMutedChatsArchived\0\u{1}hasSetMyStoriesPrivacy\0\u{1}hasViewedOnboardingStory\0\u{2}\u{2}storiesDisabled\0\u{1}storyViewReceiptsEnabled\0\u{2}\u{2}hasSeenGroupStoryEducationSheet\0\u{1}username\0\u{1}hasCompletedUsernameOnboarding\0\u{1}usernameLink\0\u{2}\u{5}backupTier\0\u{1}backupSubscriberData\0\u{1}avatarColor\0\u{2}\u{2}notificationProfileManualOverride\0\u{1}notificationProfileSyncDisabled\0\u{1}automaticKeyVerificationDisabled\0\u{1}hasSeenAdminDeleteEducationDialog\0\u{1}releaseNotesChatArchived\0\u{1}releaseNotesChatMutedUntilTimestamp\0\u{1}releaseNotesChatBlocked\0\u{1}releaseNotesChatMarkedUnread\0\u{1}releaseNotesChatBlockedAt\0\u{1}unreadBadgeType\0\u{1}includeMutedChatsInBadge\0\u{1}reactionNotifications\0\u{1}notifyForCallsIfMuted\0\u{1}notifyForMentionsIfMuted\0\u{1}notifyForRepliesIfMuted\0\u{1}showUnreadReminders\0\u{1}notifyWhenContactJoins\0\u{c}\u{9}\u{1}\u{c}\u{12}\u{1}\u{c}\u{13}\u{1}\u{c}\u{1c}\u{1}\u{c}\u{1f}\u{1}\u{c}$\u{1}\u{c}%\u{1}\u{c}&\u{1}\u{c}'\u{1}\u{c}+\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}profileKey\0\u{1}givenName\0\u{1}familyName\0\u{1}avatarUrlPath\0\u{1}noteToSelfArchived\0\u{1}readReceipts\0\u{1}sealedSenderIndicators\0\u{1}typingIndicators\0\u{2}\u{2}noteToSelfMarkedUnread\0\u{1}linkPreviews\0\u{1}phoneNumberSharingMode\0\u{1}unlistedPhoneNumber\0\u{1}pinnedConversations\0\u{1}preferContactAvatars\0\u{1}payments\0\u{1}universalExpireTimer\0\u{2}\u{3}preferredReactionEmoji\0\u{1}donorSubscriberId\0\u{1}donorSubscriberCurrencyCode\0\u{1}displayBadgesOnProfile\0\u{1}donorSubscriptionManuallyCancelled\0\u{1}keepMutedChatsArchived\0\u{1}hasSetMyStoriesPrivacy\0\u{1}hasViewedOnboardingStory\0\u{2}\u{2}storiesDisabled\0\u{1}storyViewReceiptsEnabled\0\u{2}\u{2}hasSeenGroupStoryEducationSheet\0\u{1}username\0\u{1}hasCompletedUsernameOnboarding\0\u{1}usernameLink\0\u{2}\u{5}backupTier\0\u{1}backupSubscriberData\0\u{1}avatarColor\0\u{2}\u{2}notificationProfileManualOverride\0\u{1}notificationProfileSyncDisabled\0\u{1}automaticKeyVerificationDisabled\0\u{1}hasSeenAdminDeleteEducationDialog\0\u{1}releaseNotesChatArchived\0\u{1}releaseNotesChatMutedUntilTimestamp\0\u{1}releaseNotesChatBlocked\0\u{1}releaseNotesChatMarkedUnread\0\u{1}releaseNotesChatBlockedAt\0\u{1}unreadBadgeType\0\u{1}includeMutedChatsInBadge\0\u{1}reactionNotifications\0\u{1}notifyForCallsIfMuted\0\u{1}notifyForMentionsIfMuted\0\u{1}notifyForRepliesIfMuted\0\u{1}showUnreadReminders\0\u{1}notifyWhenContactJoins\0\u{1}avatarUrl\0\u{c}\u{9}\u{1}\u{c}\u{12}\u{1}\u{c}\u{13}\u{1}\u{c}\u{1c}\u{1}\u{c}\u{1f}\u{1}\u{c}$\u{1}\u{c}%\u{1}\u{c}&\u{1}\u{c}'\u{1}\u{c}+\u{1}")
 
   fileprivate class _StorageClass {
     var _profileKey: Data = Data()
     var _givenName: String = String()
     var _familyName: String = String()
     var _avatarURLPath: String = String()
+    var _avatarURL: String = String()
     var _noteToSelfArchived: Bool = false
     var _readReceipts: Bool = false
     var _sealedSenderIndicators: Bool = false
@@ -2879,6 +2886,7 @@ nonisolated extension Signalservice_AccountRecord: SwiftProtobuf.Message, SwiftP
       _givenName = source._givenName
       _familyName = source._familyName
       _avatarURLPath = source._avatarURLPath
+      _avatarURL = source._avatarURL
       _noteToSelfArchived = source._noteToSelfArchived
       _readReceipts = source._readReceipts
       _sealedSenderIndicators = source._sealedSenderIndicators
@@ -2993,6 +3001,7 @@ nonisolated extension Signalservice_AccountRecord: SwiftProtobuf.Message, SwiftP
         case 58: try { try decoder.decodeSingularEnumField(value: &_storage._notifyForRepliesIfMuted) }()
         case 59: try { try decoder.decodeSingularEnumField(value: &_storage._showUnreadReminders) }()
         case 60: try { try decoder.decodeSingularEnumField(value: &_storage._notifyWhenContactJoins) }()
+        case 61: try { try decoder.decodeSingularStringField(value: &_storage._avatarURL) }()
         default: break
         }
       }
@@ -3155,6 +3164,9 @@ nonisolated extension Signalservice_AccountRecord: SwiftProtobuf.Message, SwiftP
       if _storage._notifyWhenContactJoins != .unset {
         try visitor.visitSingularEnumField(value: _storage._notifyWhenContactJoins, fieldNumber: 60)
       }
+      if !_storage._avatarURL.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._avatarURL, fieldNumber: 61)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -3168,6 +3180,7 @@ nonisolated extension Signalservice_AccountRecord: SwiftProtobuf.Message, SwiftP
         if _storage._givenName != rhs_storage._givenName {return false}
         if _storage._familyName != rhs_storage._familyName {return false}
         if _storage._avatarURLPath != rhs_storage._avatarURLPath {return false}
+        if _storage._avatarURL != rhs_storage._avatarURL {return false}
         if _storage._noteToSelfArchived != rhs_storage._noteToSelfArchived {return false}
         if _storage._readReceipts != rhs_storage._readReceipts {return false}
         if _storage._sealedSenderIndicators != rhs_storage._sealedSenderIndicators {return false}

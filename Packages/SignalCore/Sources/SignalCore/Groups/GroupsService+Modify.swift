@@ -31,13 +31,16 @@ extension GroupsService {
     /// `modifyGroupV2`
     @discardableResult
     public func modify(_ keys: GroupKeys, inviteLinkPassword: Data? = nil, knownState: GroupV2State? = nil, syncOnly: Bool = false,
+                       deleteData: GroupDeleteData? = nil,
                        build: @escaping @Sendable (GroupActionBuilder) async throws -> GroupActions?) async throws -> [String] {
         try await serialized(keys.groupIdBase64) {
-            try await self.modifyNow(keys, inviteLinkPassword: inviteLinkPassword, knownState: knownState, syncOnly: syncOnly, build: build)
+            try await self.modifyNow(keys, inviteLinkPassword: inviteLinkPassword, knownState: knownState, syncOnly: syncOnly, deleteData: deleteData,
+                                     build: build)
         }
     }
 
     func modifyNow(_ keys: GroupKeys, inviteLinkPassword: Data?, knownState: GroupV2State?, syncOnly: Bool = false,
+                   deleteData: GroupDeleteData? = nil,
                    build: @escaping @Sendable (GroupActionBuilder) async throws -> GroupActions?) async throws -> [String] {
         for attempt in 0..<Self.maxModifyAttempts {
             if knownState == nil || attempt > 0 { _ = try? await updateNow(keys, newRevision: nil, groupChange: nil, timestamp: nil) }
@@ -52,14 +55,14 @@ extension GroupsService {
             } catch HTTPError.status(409, _) where attempt + 1 < Self.maxModifyAttempts {
                 continue
             }
-            return try await applyOwnChange(response, keys: keys, before: state, stored: stored, syncOnly: syncOnly)
+            return try await applyOwnChange(response, keys: keys, before: state, stored: stored, syncOnly: syncOnly, deleteData: deleteData)
         }
         throw GroupsServiceError.badChange("conflict")
     }
 
     /// Applies the signed change from our own PATCH, then announces it.
     func applyOwnChange(_ response: Signalservice_GroupChangeResponse, keys: GroupKeys, before: GroupV2State, stored: GroupStore.Stored,
-                        syncOnly: Bool = false) async throws -> [String] {
+                        syncOnly: Bool = false, deleteData: GroupDeleteData? = nil) async throws -> [String] {
         let signed = response.groupChange
         let actions = try GroupCipher(keys).decryptActions(try GroupActions(serializedBytes: signed.actions))
         let timestamp = UInt64(MessageStore.now())
@@ -67,17 +70,18 @@ extension GroupsService {
         withSource.sourceServiceId = withSource.sourceServiceId ?? ourAci
         let ids = try await integrate([(withSource, nil)], stored: GroupStore.Stored(conversationId: stored.conversationId, keys: keys, state: before,
                                                                                     left: stored.left),
-                                      timestamp: timestamp, endorsements: response.groupSendEndorsementsResponse.isEmpty ? nil : response.groupSendEndorsementsResponse)
+                                      timestamp: timestamp, endorsements: response.groupSendEndorsementsResponse.isEmpty ? nil : response.groupSendEndorsementsResponse,
+                                      deleteData: deleteData)
         let after = try await database.pool.read { try GroupStore.load($0, conversationId: stored.conversationId)?.state } ?? before
         try await sendUpdate(keys, revision: after.revision, groupChange: try signed.serializedData(), before: before, after: after, timestamp: timestamp,
-                             syncOnly: syncOnly)
+                             syncOnly: syncOnly, deleteData: deleteData)
         return ids
     }
 
     /// The group update DataMessage (`sendGroupUpdate`): to members before and after, invited
     /// ACIs and requesters affected, and a transcript to our devices (`syncOnly`: only that).
     func sendUpdate(_ keys: GroupKeys, revision: Int, groupChange: Data?, before: GroupV2State?, after: GroupV2State, timestamp: UInt64,
-                    syncOnly: Bool = false) async throws {
+                    syncOnly: Bool = false, deleteData: GroupDeleteData? = nil) async throws {
         guard let groupSender else { return }
         var context = Signalservice_GroupContextV2()
         context.masterKey = keys.masterKey
@@ -85,6 +89,7 @@ extension GroupsService {
         // MAX_EMBEDDED_GROUP_CHANGE_BYTES: a larger change is not embedded; members fetch it
         // from the group server.
         if let groupChange, groupChange.count <= Self.maxEmbeddedGroupChangeBytes { context.groupChange = groupChange }
+        if let deleteData { context.deleteData = deleteData.proto }
         var data = Signalservice_DataMessage()
         data.groupV2 = context
         data.timestamp = timestamp
@@ -193,7 +198,10 @@ extension GroupsService {
         try await modify(keys) { b in try b.addMembers(list, now: MessageStore.now()) }
     }
 
-    public func removeMember(_ keys: GroupKeys, _ aci: String) async throws { try await modify(keys) { try $0.deleteMember(aci) } }
+    /// `removeFromGroupV2`; with `deleteData` the member's devices delete the group's messages.
+    public func removeMember(_ keys: GroupKeys, _ aci: String, deleteData: Bool = false) async throws {
+        try await modify(keys, deleteData: deleteData ? GroupDeleteData(sender: ourAci, memberAcis: [aci]) : nil) { try $0.deleteMember(aci) }
+    }
 
     /// Leaving: as an admin with other members, upstream requires promoting someone first.
     public func leave(_ keys: GroupKeys) async throws {
@@ -244,7 +252,11 @@ extension GroupsService {
     public func revokeInvites(_ keys: GroupKeys, _ serviceIds: [String]) async throws { try await modify(keys) { try $0.deletePending(serviceIds) } }
     public func ban(_ keys: GroupKeys, _ serviceId: String) async throws { try await modify(keys) { try $0.ban(serviceId) } }
     public func unban(_ keys: GroupKeys, _ serviceId: String) async throws { try await modify(keys) { try $0.unban(serviceId) } }
-    public func terminate(_ keys: GroupKeys) async throws { try await modify(keys) { $0.terminate() } }
+    /// `terminateGroup`; with `deleteData` every member's devices delete the group's messages, ours
+    /// too, and the server forgets who was in it.
+    public func terminate(_ keys: GroupKeys, deleteData: Bool = false) async throws {
+        try await modify(keys, deleteData: deleteData ? GroupDeleteData(sender: ourAci, terminate: true) : nil) { $0.terminate(clearMembership: deleteData) }
+    }
 
     /// Turns the link on (ANY, or ADMINISTRATOR when joins need approval), keeping its password.
     public func setInviteLink(_ keys: GroupKeys, access: Int) async throws {

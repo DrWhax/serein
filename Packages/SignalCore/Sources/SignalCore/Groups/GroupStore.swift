@@ -15,7 +15,7 @@ public enum GroupStore {
     }
 
     static let stateKeys = ["revision", "name", "description", "expireTimer", "accessControl", "membersV2", "pendingMembersV2",
-                            "pendingAdminApprovalV2", "bannedMembersV2", "groupInviteLinkPassword", "announcementsOnly", "terminated"]
+                            "pendingAdminApprovalV2", "bannedMembersV2", "groupInviteLinkPassword", "announcementsOnly", "terminated", "deleteData"]
 
     /// The group conversation for a master key (created if new).
     public static func conversation(_ db: Database, keys: GroupKeys) throws -> Stored {

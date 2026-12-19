@@ -347,9 +347,15 @@ public nonisolated struct BackupProto_AccountData: @unchecked Sendable {
     set {_uniqueStorage()._familyName = newValue}
   }
 
+  /// Deprecated: will eventually be fully replaced by avatarUrl
   public var avatarURLPath: String {
     get {_storage._avatarURLPath}
     set {_uniqueStorage()._avatarURLPath = newValue}
+  }
+
+  public var avatarURL: String {
+    get {_storage._avatarURL}
+    set {_uniqueStorage()._avatarURL = newValue}
   }
 
   public var donationSubscriberData: BackupProto_AccountData.SubscriberData {
@@ -1594,6 +1600,11 @@ public nonisolated struct BackupProto_Group: @unchecked Sendable {
   public var blockedAtTimestamp: UInt64 {
     get {_storage._blockedAtTimestamp}
     set {_uniqueStorage()._blockedAtTimestamp = newValue}
+  }
+
+  public var deletedTombstone: Bool {
+    get {_storage._deletedTombstone}
+    set {_uniqueStorage()._deletedTombstone = newValue}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -5684,6 +5695,8 @@ public nonisolated struct BackupProto_GroupMemberRemovedUpdate: Sendable {
 
   public var removedAci: Data = Data()
 
+  public var deleteData: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -6207,6 +6220,8 @@ public nonisolated struct BackupProto_GroupTerminateChangeUpdate: Sendable {
   public var hasUpdaterAci: Bool {self._updaterAci != nil}
   /// Clears the value of `updaterAci`. Subsequent reads from it will return its default value.
   public mutating func clearUpdaterAci() {self._updaterAci = nil}
+
+  public var deleteData: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -7137,7 +7152,7 @@ nonisolated extension BackupProto_Frame: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension BackupProto_AccountData: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AccountData"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}profileKey\0\u{1}username\0\u{1}usernameLink\0\u{1}givenName\0\u{1}familyName\0\u{1}avatarUrlPath\0\u{1}donationSubscriberData\0\u{2}\u{2}accountSettings\0\u{1}backupsSubscriberData\0\u{1}svrPin\0\u{1}androidSpecificSettings\0\u{1}bioText\0\u{1}bioEmoji\0\u{c}\u{8}\u{1}\u{c}\u{f}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}profileKey\0\u{1}username\0\u{1}usernameLink\0\u{1}givenName\0\u{1}familyName\0\u{1}avatarUrlPath\0\u{1}donationSubscriberData\0\u{2}\u{2}accountSettings\0\u{1}backupsSubscriberData\0\u{1}svrPin\0\u{1}androidSpecificSettings\0\u{1}bioText\0\u{1}bioEmoji\0\u{2}\u{3}avatarUrl\0\u{c}\u{8}\u{1}\u{c}\u{f}\u{1}")
 
   fileprivate class _StorageClass {
     var _profileKey: Data = Data()
@@ -7146,6 +7161,7 @@ nonisolated extension BackupProto_AccountData: SwiftProtobuf.Message, SwiftProto
     var _givenName: String = String()
     var _familyName: String = String()
     var _avatarURLPath: String = String()
+    var _avatarURL: String = String()
     var _donationSubscriberData: BackupProto_AccountData.SubscriberData? = nil
     var _accountSettings: BackupProto_AccountData.AccountSettings? = nil
     var _backupsSubscriberData: BackupProto_AccountData.IAPSubscriberData? = nil
@@ -7169,6 +7185,7 @@ nonisolated extension BackupProto_AccountData: SwiftProtobuf.Message, SwiftProto
       _givenName = source._givenName
       _familyName = source._familyName
       _avatarURLPath = source._avatarURLPath
+      _avatarURL = source._avatarURL
       _donationSubscriberData = source._donationSubscriberData
       _accountSettings = source._accountSettings
       _backupsSubscriberData = source._backupsSubscriberData
@@ -7207,6 +7224,7 @@ nonisolated extension BackupProto_AccountData: SwiftProtobuf.Message, SwiftProto
         case 12: try { try decoder.decodeSingularMessageField(value: &_storage._androidSpecificSettings) }()
         case 13: try { try decoder.decodeSingularStringField(value: &_storage._bioText) }()
         case 14: try { try decoder.decodeSingularStringField(value: &_storage._bioEmoji) }()
+        case 17: try { try decoder.decodeSingularStringField(value: &_storage._avatarURL) }()
         default: break
         }
       }
@@ -7258,6 +7276,9 @@ nonisolated extension BackupProto_AccountData: SwiftProtobuf.Message, SwiftProto
       if !_storage._bioEmoji.isEmpty {
         try visitor.visitSingularStringField(value: _storage._bioEmoji, fieldNumber: 14)
       }
+      if !_storage._avatarURL.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._avatarURL, fieldNumber: 17)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -7273,6 +7294,7 @@ nonisolated extension BackupProto_AccountData: SwiftProtobuf.Message, SwiftProto
         if _storage._givenName != rhs_storage._givenName {return false}
         if _storage._familyName != rhs_storage._familyName {return false}
         if _storage._avatarURLPath != rhs_storage._avatarURLPath {return false}
+        if _storage._avatarURL != rhs_storage._avatarURL {return false}
         if _storage._donationSubscriberData != rhs_storage._donationSubscriberData {return false}
         if _storage._accountSettings != rhs_storage._accountSettings {return false}
         if _storage._backupsSubscriberData != rhs_storage._backupsSubscriberData {return false}
@@ -8368,7 +8390,7 @@ nonisolated extension BackupProto_Contact.Name: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension BackupProto_Group: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Group"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}masterKey\0\u{1}whitelisted\0\u{1}hideStory\0\u{1}storySendMode\0\u{1}snapshot\0\u{1}blocked\0\u{1}avatarColor\0\u{1}blockedAtTimestamp\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}masterKey\0\u{1}whitelisted\0\u{1}hideStory\0\u{1}storySendMode\0\u{1}snapshot\0\u{1}blocked\0\u{1}avatarColor\0\u{1}blockedAtTimestamp\0\u{1}deletedTombstone\0")
 
   fileprivate class _StorageClass {
     var _masterKey: Data = Data()
@@ -8379,6 +8401,7 @@ nonisolated extension BackupProto_Group: SwiftProtobuf.Message, SwiftProtobuf._M
     var _blocked: Bool = false
     var _avatarColor: BackupProto_AvatarColor? = nil
     var _blockedAtTimestamp: UInt64 = 0
+    var _deletedTombstone: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -8397,6 +8420,7 @@ nonisolated extension BackupProto_Group: SwiftProtobuf.Message, SwiftProtobuf._M
       _blocked = source._blocked
       _avatarColor = source._avatarColor
       _blockedAtTimestamp = source._blockedAtTimestamp
+      _deletedTombstone = source._deletedTombstone
     }
   }
 
@@ -8423,6 +8447,7 @@ nonisolated extension BackupProto_Group: SwiftProtobuf.Message, SwiftProtobuf._M
         case 6: try { try decoder.decodeSingularBoolField(value: &_storage._blocked) }()
         case 7: try { try decoder.decodeSingularEnumField(value: &_storage._avatarColor) }()
         case 8: try { try decoder.decodeSingularUInt64Field(value: &_storage._blockedAtTimestamp) }()
+        case 9: try { try decoder.decodeSingularBoolField(value: &_storage._deletedTombstone) }()
         default: break
         }
       }
@@ -8459,6 +8484,9 @@ nonisolated extension BackupProto_Group: SwiftProtobuf.Message, SwiftProtobuf._M
       if _storage._blockedAtTimestamp != 0 {
         try visitor.visitSingularUInt64Field(value: _storage._blockedAtTimestamp, fieldNumber: 8)
       }
+      if _storage._deletedTombstone != false {
+        try visitor.visitSingularBoolField(value: _storage._deletedTombstone, fieldNumber: 9)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -8476,6 +8504,7 @@ nonisolated extension BackupProto_Group: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._blocked != rhs_storage._blocked {return false}
         if _storage._avatarColor != rhs_storage._avatarColor {return false}
         if _storage._blockedAtTimestamp != rhs_storage._blockedAtTimestamp {return false}
+        if _storage._deletedTombstone != rhs_storage._deletedTombstone {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -13565,7 +13594,7 @@ nonisolated extension BackupProto_GroupMemberLeftUpdate: SwiftProtobuf.Message, 
 
 nonisolated extension BackupProto_GroupMemberRemovedUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GroupMemberRemovedUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}removerAci\0\u{1}removedAci\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}removerAci\0\u{1}removedAci\0\u{1}deleteData\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -13575,6 +13604,7 @@ nonisolated extension BackupProto_GroupMemberRemovedUpdate: SwiftProtobuf.Messag
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBytesField(value: &self._removerAci) }()
       case 2: try { try decoder.decodeSingularBytesField(value: &self.removedAci) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.deleteData) }()
       default: break
       }
     }
@@ -13591,12 +13621,16 @@ nonisolated extension BackupProto_GroupMemberRemovedUpdate: SwiftProtobuf.Messag
     if !self.removedAci.isEmpty {
       try visitor.visitSingularBytesField(value: self.removedAci, fieldNumber: 2)
     }
+    if self.deleteData != false {
+      try visitor.visitSingularBoolField(value: self.deleteData, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: BackupProto_GroupMemberRemovedUpdate, rhs: BackupProto_GroupMemberRemovedUpdate) -> Bool {
     if lhs._removerAci != rhs._removerAci {return false}
     if lhs.removedAci != rhs.removedAci {return false}
+    if lhs.deleteData != rhs.deleteData {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -14433,7 +14467,7 @@ nonisolated extension BackupProto_GroupExpirationTimerUpdate: SwiftProtobuf.Mess
 
 nonisolated extension BackupProto_GroupTerminateChangeUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GroupTerminateChangeUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}updaterAci\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}updaterAci\0\u{1}deleteData\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -14442,6 +14476,7 @@ nonisolated extension BackupProto_GroupTerminateChangeUpdate: SwiftProtobuf.Mess
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBytesField(value: &self._updaterAci) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.deleteData) }()
       default: break
       }
     }
@@ -14455,11 +14490,15 @@ nonisolated extension BackupProto_GroupTerminateChangeUpdate: SwiftProtobuf.Mess
     try { if let v = self._updaterAci {
       try visitor.visitSingularBytesField(value: v, fieldNumber: 1)
     } }()
+    if self.deleteData != false {
+      try visitor.visitSingularBoolField(value: self.deleteData, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: BackupProto_GroupTerminateChangeUpdate, rhs: BackupProto_GroupTerminateChangeUpdate) -> Bool {
     if lhs._updaterAci != rhs._updaterAci {return false}
+    if lhs.deleteData != rhs.deleteData {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

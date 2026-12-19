@@ -49,17 +49,21 @@ public actor GroupsService {
     /// `maybeUpdateGroup`: called with the groupV2 context of an incoming message (revision and
     /// optional signed change), or with neither to refresh.
     @discardableResult
-    public func update(_ keys: GroupKeys, newRevision: Int? = nil, groupChange: Data? = nil, timestamp: UInt64? = nil) async throws -> [String] {
-        try await serialized(keys.groupIdBase64) { try await self.updateNow(keys, newRevision: newRevision, groupChange: groupChange, timestamp: timestamp) }
+    public func update(_ keys: GroupKeys, newRevision: Int? = nil, groupChange: Data? = nil, timestamp: UInt64? = nil,
+                       deleteData: GroupDeleteData? = nil) async throws -> [String] {
+        try await serialized(keys.groupIdBase64) {
+            try await self.updateNow(keys, newRevision: newRevision, groupChange: groupChange, timestamp: timestamp, deleteData: deleteData)
+        }
     }
 
     /// The receive path's refresh before it judges a group message or story (MessageReceiver's
     /// GroupRefresher): `.done` once the group server has answered, also with "not a member" or
     /// "no such group"; `.retry` when it could not be asked.
-    public func refreshForMessage(masterKey: Data, revision: Int, groupChange: Data?, timestamp: UInt64) async -> GroupRefreshOutcome {
+    public func refreshForMessage(masterKey: Data, revision: Int, groupChange: Data?, timestamp: UInt64,
+                                  deleteData: GroupDeleteData? = nil) async -> GroupRefreshOutcome {
         guard let keys = try? GroupKeys(masterKey: masterKey) else { return .done }
         do {
-            _ = try await update(keys, newRevision: revision, groupChange: groupChange, timestamp: timestamp)
+            _ = try await update(keys, newRevision: revision, groupChange: groupChange, timestamp: timestamp, deleteData: deleteData)
             return .done
         } catch GroupsServiceError.notAMember, GroupsServiceError.notFound {
             return .done
@@ -70,7 +74,7 @@ public actor GroupsService {
         }
     }
 
-    func updateNow(_ keys: GroupKeys, newRevision: Int?, groupChange: Data?, timestamp: UInt64?) async throws -> [String] {
+    func updateNow(_ keys: GroupKeys, newRevision: Int?, groupChange: Data?, timestamp: UInt64?, deleteData: GroupDeleteData? = nil) async throws -> [String] {
         let stored = try await database.pool.write { try GroupStore.conversation($0, keys: keys) }
         let ts = timestamp ?? UInt64(MessageStore.now())
         if let current = stored.state, let newRevision, newRevision <= current.revision { return [] }
@@ -82,7 +86,7 @@ public actor GroupsService {
            let actions = try Self.verifiedActions(groupChange, groupId: keys.groupId, serverParams: try api.credentials.serverParams()) {
             let decrypted = try GroupCipher(keys).decryptActions(actions)
             if decrypted.version == newRevision {
-                return try await integrate([(decrypted, nil)], stored: stored, timestamp: ts)
+                return try await integrate([(decrypted, nil)], stored: stored, timestamp: ts, deleteData: deleteData?.accepted(for: decrypted))
             }
         }
         do {
@@ -181,7 +185,7 @@ public actor GroupsService {
     }
 
     func integrate(_ steps: [(DecryptedGroupActions?, Signalservice_Group?)], stored: GroupStore.Stored, timestamp: UInt64,
-                   endorsements: Data? = nil, silent: Bool = false) async throws -> [String] {
+                   endorsements: Data? = nil, deleteData: GroupDeleteData? = nil, silent: Bool = false) async throws -> [String] {
         let cipher = try GroupCipher(stored.keys)
         var state = stored.state
         var allKeys: [String: Data] = [:]
@@ -200,7 +204,7 @@ public actor GroupsService {
                 var withFlags = decrypted
                 // Keep how members joined, for the diff of this step.
                 if let actions, let o = old {
-                    let applied = GroupChangeApply.apply(actions, to: o, ourAci: ourAci, hasProfileKey: { known.contains($0) })
+                    let applied = GroupChangeApply.apply(actions, to: o, ourAci: ourAci, deleteData: deleteData, hasProfileKey: { known.contains($0) })
                     promoted = applied.promotedAciToPni
                     withFlags.membersV2 = decrypted.membersV2.map { m in
                         var m = m
@@ -210,10 +214,12 @@ public actor GroupsService {
                     allKeys.merge(applied.profileKeys) { a, _ in a }
                 }
                 allKeys.merge(keys) { _, b in b }
+                // Stays until we are a member again.
+                withFlags.deleteData = old?.deleteData == true && !withFlags.isMember(ourAci)
                 next = withFlags
             } else if let actions, let o = old {
                 guard actions.version > o.revision else { continue }
-                let applied = GroupChangeApply.apply(actions, to: o, ourAci: ourAci, hasProfileKey: { known.contains($0) })
+                let applied = GroupChangeApply.apply(actions, to: o, ourAci: ourAci, deleteData: deleteData, hasProfileKey: { known.contains($0) })
                 promoted = applied.promotedAciToPni
                 allKeys.merge(applied.profileKeys) { _, b in b }
                 next = applied.state
@@ -221,7 +227,7 @@ public actor GroupsService {
                 continue
             }
             messages += GroupDiff.extract(old: old, current: next, ourAci: ourAci, ourPni: ourPni, source: actions?.sourceServiceId,
-                                          promotedAciToPni: promoted)
+                                          promotedAciToPni: promoted, deleteData: deleteData)
             // Who added (or invited) us, for message requests (`addedBy`).
             let wasIn = old.map { $0.isMember(ourAci) || $0.isPending(ourAci) } ?? false
             if !wasIn {
@@ -232,6 +238,10 @@ public actor GroupsService {
         }
         guard let final = state else { return [] }
         let previousAvatar = stored.state?.avatarUrl
+        // Just removed, or the group just ended, with its data to be deleted.
+        let wasMember = stored.state?.isMember(ourAci) == true
+        let justLeft = wasMember && !final.isMember(ourAci), justTerminated = stored.state?.terminated != true && final.terminated
+        let deleting = final.deleteData && (justLeft || justTerminated)
         let learnt = allKeys, changeMessages = silent ? [] : messages, inviter = addedBy
         let ids = try await database.pool.write { db -> [String] in
             try GroupStore.save(db, conversationId: stored.conversationId, state: final, ourAci: ourAci)
@@ -240,8 +250,15 @@ public actor GroupsService {
                 try MessageStore.updateConversationJSON(db, conversationId: stored.conversationId) { $0["addedBy"] = by }
             }
             try GroupStore.saveProfileKeys(db, learnt, ourAci: ourAci)
-            return try GroupStore.appendChangeMessages(db, conversationId: stored.conversationId, changeMessages, timestamp: timestamp)
+            let ids = try GroupStore.appendChangeMessages(db, conversationId: stored.conversationId, changeMessages, timestamp: timestamp)
+            if deleting, let last = ids.last {
+                SignalClient.diagnose("deleting a group's data, as the admin who changed it asked")
+                try GroupStore.deleteGroupData(db, conversationId: stored.conversationId, keeping: last)
+                return [last]
+            }
+            return ids
         }
+        if deleting { return ids }
         if final.avatarUrl != previousAvatar { try? await refreshAvatar(stored.keys, conversationId: stored.conversationId, url: final.avatarUrl) }
         // Endorsements decode only against the exact member list they were issued for; a
         // partial local state (right after a join) keeps the old ones until the next fetch.

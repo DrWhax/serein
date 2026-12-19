@@ -18,8 +18,9 @@ public enum GroupRefreshOutcome: Sendable, Equatable {
 }
 
 /// Brings the group of `masterKey` up to `revision` (with the message's signed change, when it
-/// carries one), as `GroupsService.update` does.
-public typealias GroupRefresher = @Sendable (_ masterKey: Data, _ revision: Int, _ groupChange: Data?, _ timestamp: UInt64) async -> GroupRefreshOutcome
+/// carries one, and the deletion it asks for), as `GroupsService.update` does.
+public typealias GroupRefresher = @Sendable (_ masterKey: Data, _ revision: Int, _ groupChange: Data?, _ timestamp: UInt64,
+                                             _ deleteData: GroupDeleteData?) async -> GroupRefreshOutcome
 
 /// Thrown out of the receive transaction (which rolls back) for a message whose group has to
 /// be refreshed first.
@@ -28,6 +29,7 @@ struct GroupRefreshNeeded: Error {
     var revision: Int
     var groupChange: Data?
     var timestamp: UInt64
+    var deleteData: GroupDeleteData?
 }
 
 extension MessageReceiver {
@@ -45,7 +47,7 @@ extension MessageReceiver {
         let behind = stored?.state.map { Int(g.revision) > $0.revision } ?? true
         if behind, !groupRefreshed, groupRefresher != nil {
             throw GroupRefreshNeeded(masterKey: g.masterKey, revision: Int(g.revision), groupChange: g.hasGroupChange ? g.groupChange : nil,
-                                     timestamp: timestamp)
+                                     timestamp: timestamp, deleteData: GroupDeleteData(g, sender: sender))
         }
         guard let stored, let state = stored.state, Self.mayPost(sender, in: state, ourAci: account.aci) else { return nil }
         return (stored.conversationId, keys.groupId)
