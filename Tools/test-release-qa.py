@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The release gate's failure paths, on a small repository with one slice: what must be refused is."""
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -8,6 +9,9 @@ import tempfile
 import unittest
 
 TOOLS = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("release_qa", TOOLS / "release-qa.py")
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
 FILES = {
     "QA.md": "`lean:foo`\n",
     "App/SignalSafe/VERSION": "1.0\n",
@@ -126,6 +130,30 @@ class ReleaseQATests(unittest.TestCase):
         self.commit()
         self.refused("3 of 3", "stale since the last QA: Foo (Gate.swift)")
 
+    def test_documentation_and_comments_keep_the_records(self):
+        self.record_all()
+        self.write("QA.md", "`lean:foo` is a step\n")
+        self.write("Packages/Core/Sources/Gate.swift", "// Who may post.\nfunc mayPost() {}\n")
+        self.commit()
+        self.refused("1 of 3 QA steps have not passed on this commit: models\n")   # reads both; a second
+        self.record("models")
+        self.assertEqual(self.tool("gate")[0], 0, self.tool("gate")[1])
+
+    def test_only_comments_are_not_code(self):
+        q = '"' * 3
+        same = [("let a = 1\n// old\nlet b = 2", "let a = 1\n    /// new\n// more\nlet b = 2"),
+                (f"let s = {q}\n  x\n  {q}\n// old", f"let s = {q}\n  x\n  {q}\n// new"),
+                (f"f({q}\n  x\n  {q}, {q}\n  y\n  {q})\n// old", f"f({q}\n  x\n  {q}, {q}\n  y\n  {q})")]
+        differ = [("let a = 1 // old", "let a = 2 // old"),
+                  (f"let s = {q}\n  // old\n  {q}", f"let s = {q}\n  // new\n  {q}"),          # a string's content
+                  (f"f({q}\n  x\n  {q}, {q}\n  // old\n  {q})", f"f({q}\n  x\n  {q}, {q}\n  // new\n  {q})"),
+                  ("/*\n// */ let a = 1 /*\n*/", "/*\n*/"),                                     # it ends a comment
+                  ("// swift-tools-version:6.2", "// swift-tools-version:6.3")]
+        for a, b in same:
+            self.assertEqual(gate.uncommented(a), gate.uncommented(b))
+        for a, b in differ:
+            self.assertNotEqual(gate.uncommented(a), gate.uncommented(b))
+
     def test_a_changed_model_is_stale(self):
         self.record_all()
         self.write("Verification/Foo/Foo/Model.lean", "def x := 2\n")
@@ -163,14 +191,14 @@ class ReleaseQATests(unittest.TestCase):
 
     def test_a_record_for_another_tree_or_step_is_not_taken(self):
         self.record_all()
-        records = self.root / ".build/qa/records" / self.git("rev-parse", "HEAD^{tree}")
-        shutil.copy(records / "models.json", records / "lean:foo.json")
+        records = next((self.root / ".build/qa/records").glob("code-*"))
+        shutil.copy(records / "test:core.json", records / "lean:foo.json")
         self.refused("lean:foo")
         (records / "test:core.json").write_text("broken")
         self.refused("2 of 3")
 
     def test_a_submodule_at_another_commit_is_refused(self):
-        vendor = self.root / "vendor/libsignal"
+        vendor = self.root / "vendor/GRDB.swift"
         vendor.mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(vendor)], check=True)
         for name in ["a", "b"]:
@@ -181,7 +209,7 @@ class ReleaseQATests(unittest.TestCase):
         self.record_all()
         self.assertEqual(self.tool("gate")[0], 0, self.tool("gate")[1])
         subprocess.run(["git", "-C", str(vendor), "checkout", "-q", "HEAD~1"], check=True)
-        self.refused("vendor/libsignal is at")
+        self.refused("vendor/GRDB.swift is at")
 
     # The models.
 

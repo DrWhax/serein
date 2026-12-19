@@ -92,8 +92,8 @@ let package = Package(
                 .product(name: "SignalText", package: "SignalText"),
                 // The media service's interface only: decoders never link into SignalCore.
                 .product(name: "MediaXPCInterface", package: "SignalMediaService"),
-                // Calling: RingRTC's Swift layer only. ringrtc itself runs in SignalCalling.xpc
-                // (the app hands CallingService that endpoint; tests one in this process).
+                // Calling: the calls' Swift API only. The Swift engine runs in SignalCalling.xpc;
+                // Signal's own RingRTC is only the tests' other phone (RingRTCNative).
                 .product(name: "SignalRingRTC", package: "SignalRingRTC"),
             ],
             swiftSettings: strict + testPeer,

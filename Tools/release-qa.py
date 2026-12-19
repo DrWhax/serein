@@ -13,9 +13,10 @@ mutants), when a Lean file is not part of what is built, when a mutant no longer
 it was written for, when a listed production file is gone, or when a security-relevant source file is in neither a model nor the
 list of those without one (Verification/coverage.txt).
 
-A record is for one git tree: the commit's content, with the pinned submodules checked out and
-nothing uncommitted. Any change to the sources, the models or the scripts makes it stale, and
-`gate` says which models that concerns. The records are local files that Tools/qa.sh writes;
+A record is for the code of one commit, with the pinned submodules checked out and nothing
+uncommitted. Any change to the sources, the models or the scripts makes it stale, and `gate` says
+which models that concerns. Documentation, and whole-line // comments in Swift, are not code: a change
+to those alone keeps the records (except the lints', which read comments). The records are local files that Tools/qa.sh writes;
 they guard against forgetting, not against someone who forges them.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -290,6 +291,50 @@ def state():
     return git("rev-parse", "HEAD^{tree}").strip(), dirt
 
 
+def uncommented(text):
+    """Swift without its whole-line // comments, or as it is where that is not certain: a line like
+    that inside a multi-line string is content, and may end a /* comment."""
+    if "/*" in text or "#/" in text:
+        return text
+    out, inside = [], False
+    for line in text.split("\n"):
+        bare = line.strip()
+        if not inside and bare.startswith("//") and "swift-tools-version" not in bare:
+            continue
+        out.append(line)
+        # A multi-line string opens at the end of a line and closes at the start of one.
+        rest = bare
+        if inside and re.match(r'"""', rest):
+            inside, rest = False, rest[3:].lstrip("#")
+        if '"""' in rest:
+            if inside or rest.count('"""') != 1 or not rest.endswith('"""') or "//" in rest:
+                return text
+            inside = True
+    return text if inside else "\n".join(out)
+
+
+def key(step):
+    """What a record of this step is for, given a clean checkout."""
+    if step == "models" or step.startswith("lint:"):
+        return git("rev-parse", "HEAD^{tree}").strip()
+    if not CODE:
+        h = hashlib.sha256()
+        for line in git("ls-tree", "-r", "-z", "HEAD").split("\0"):
+            if not line:
+                continue
+            meta, path = line.split("\t", 1)
+            if path.endswith(".md") or path.startswith((".github/", "macports/")):
+                continue
+            if path.endswith(".swift") and meta.startswith("100"):   # a file: vendor/GRDB.swift is a submodule
+                meta = meta.split()[0] + " " + hashlib.sha256(uncommented((ROOT / path).read_text()).encode()).hexdigest()
+            h.update(f"{meta}\t{path}\0".encode())
+        CODE.append("code-" + h.hexdigest()[:40])
+    return CODE[0]
+
+
+CODE = []
+
+
 def weakened():
     return sorted(k for k, v in os.environ.items() if v and WEAKENING.match(k))
 
@@ -325,32 +370,31 @@ def record(step, log, before):
         why = now
     else:
         why = evidence(step, log)
-    path = RECORDS / tree / f"{step}.json"
     if why:
         print(f"not counted for a release ({why})")
         return
+    path = RECORDS / key(step) / f"{step}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"step": step, "tree": tree, "commit": git("rev-parse", "HEAD").strip(), "at": int(time.time()),
+    path.write_text(json.dumps({"step": step, "key": key(step), "tree": tree, "commit": git("rev-parse", "HEAD").strip(), "at": int(time.time()),
                                 "log": hashlib.sha256(Path(log).read_bytes()).hexdigest()}, indent=1) + "\n")
 
 
 def forget(step):
     """A step that failed no longer counts as passed."""
-    tree, dirt = state()
-    if not dirt:
-        (RECORDS / tree / f"{step}.json").unlink(missing_ok=True)
+    if not state()[1]:
+        (RECORDS / key(step) / f"{step}.json").unlink(missing_ok=True)
 
 
-def passed(tree):
-    out = {}
-    for p in (RECORDS / tree).glob("*.json"):
-        try:
-            r = json.loads(p.read_text())
-        except ValueError:
-            continue
-        if isinstance(r, dict) and r.get("tree") == tree and r.get("step") == p.stem:
-            out[p.stem] = r
-    return out
+def read_record(path):
+    try:
+        r = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return r if isinstance(r, dict) and r.get("key") == path.parent.name and r.get("step") == path.stem else None
+
+
+def passed(step):
+    return read_record(RECORDS / key(step) / f"{step}.json") is not None
 
 
 def gate():
@@ -360,8 +404,7 @@ def gate():
     steps = qa_steps("--release")
     if not steps:
         problems.append("Tools/qa.sh lists no release steps")
-    done = passed(tree)
-    missing = [s for s in steps if s not in done]
+    missing = [] if dirt else [s for s in steps if not passed(s)]
     if missing:
         problems.append(f"{len(missing)} of {len(steps)} QA steps have not passed on this commit: {' '.join(missing)}")
         problems += stale(tree)
@@ -377,11 +420,7 @@ def gate():
 
 def stale(tree):
     """What changed since the last tree with a passing record, by model."""
-    last = None
-    for d in RECORDS.glob("*") if RECORDS.is_dir() else []:
-        if d.name != tree:
-            for r in passed(d.name).values():
-                last = max(last or (0, ""), (r.get("at", 0), d.name))
+    last = max(((r.get("at", 0), r.get("tree", "")) for r in map(read_record, RECORDS.glob("*/*.json")) if r and r.get("tree") != tree), default=None)
     if not last or subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", last[1]], capture_output=True).returncode:
         return []
     rows = coverage()[2]
@@ -415,7 +454,7 @@ def main(args):
         forget(args[1])
         return 0
     if len(args) == 2 and args[0] == "passed":
-        return 0 if not state()[1] and args[1] in passed(state()[0]) else 1
+        return 0 if not state()[1] and passed(args[1]) else 1
     if args == ["gate"]:
         return gate()
     print(__doc__, file=sys.stderr)

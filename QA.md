@@ -239,8 +239,8 @@ with its mutants, the runners, every package's tests, the lints, the built app's
 checks, and the crypto vectors. The `calling:` interop steps are not among them, because they need
 a TURN server and an SFU installed or built by hand. Run those for a change to calling.
 
-**What counts.** `Tools/qa.sh` records each step that passes in `.build/qa/records/`, under the git
-tree of the commit. It doesn't count a step when:
+**What counts.** `Tools/qa.sh` records each step that passes in `.build/qa/records/`, for the
+code of the commit. It doesn't count a step when:
 - something was uncommitted before or after it, an untracked source file included, or libsignal or
   GRDB is not at its pinned commit;
 - it did less than it should: `QUICK`, `SKIP_…`, `UPDATE_EXPECTED`, `DRY_RUN`, `ONLY`, a
@@ -248,8 +248,13 @@ tree of the commit. It doesn't count a step when:
   killed, or no test ran.
 
 A failure takes an earlier pass back. A step that has passed on the commit is not run again, so after
-a failure only what is left runs. Any change to the sources, the models or the scripts is another
-tree, and everything runs again; the gate then names the models that are stale.
+a failure only what is left runs. After any change to the sources, the models or the scripts
+everything runs again; the gate then names the models that are stale.
+
+**What doesn't count as a change.** Documentation (`.md`, `.github/`, `macports/`) and whole-line `//`
+comments in Swift. Only `models` and the lints, which read them, run again: about three minutes. A
+comment after code on the same line counts as code, and so does every comment in a file where a
+`//` line could be something else (one with `/*` in it, for example).
 
 The records are on the machine that ran the QA. They guard against forgetting, not against someone
 who writes them by hand. `.github/workflows/release-binary.yml` runs the QA before it builds. It has
