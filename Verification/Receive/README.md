@@ -98,7 +98,8 @@ Blocked sync), the group contexts without a key, and the quotes.
 - Permissions are changed between events. That a change cannot fall inside a decision rests on the
   database: the decision and what it stores are one write transaction. This is not modelled.
 - Envelopes that do not decrypt, the retry requests sent for them, and what happens when the parser
-  is unavailable are not modelled. Neither is the content of a message.
+  is unavailable or does not finish in time (the envelope is kept and tried again: `ParserTimeoutTests`,
+  `ParserOutageTests`) are not modelled. Neither is the content of a message.
 - What a kind does once it is let in is another slice's (Modifiers, Media, Attachments,
   CallBoundary) or only tested.
 - Whether a chat is accepted is modelled for a chat that has messages and none of ours. The other

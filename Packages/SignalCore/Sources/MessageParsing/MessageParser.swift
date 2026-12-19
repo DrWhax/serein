@@ -75,11 +75,15 @@ public enum MessageParserError: Error, Equatable, CustomStringConvertible {
     /// The service could not be reached or did not answer: nothing is known about the message,
     /// which should be kept and parsed again later.
     case unavailable(String)
+    /// No answer by the deadline: bytes that make the parser hang, or a Mac too busy to parse. Which
+    /// of the two cannot be told, so whoever asked decides whether to ask again later.
+    case timedOut
 
     public var description: String {
         switch self {
         case .malformed(let why): "malformed: \(why)"
         case .unavailable(let why): "message parser unavailable: \(why)"
+        case .timedOut: "message parser timed out"
         }
     }
 }
@@ -325,16 +329,19 @@ public final class XPCMessageParser: StructuredMessageParser {
                     do { return try Wire.decode(MessageParseReply.self, reply, maxBytes: MessageParserLimits.maxReplyBytes).trees } catch {
                         throw MessageParserError.malformed("reply: \(error)")
                     }
+                } catch let e as MediaProcessingError where e == ParserChildSession.expired {
+                    // The child ended itself at the deadline, just before ours.
+                    throw MessageParserError.timedOut
                 } catch let e as MediaProcessingError {
                     // The service's own answer: the bytes are not a message of this kind.
                     throw MessageParserError.malformed(String(describing: e))
                 } catch let e as MessageParserError {
                     throw e
                 } catch XPCServiceError.timedOut {
-                    // Still parsing past its budget: these bytes made it hang. Not again.
+                    // Still parsing past its budget. Not again now: the caller may, later.
                     channel.reset()
                     self.source.withLock { $0 = nil }
-                    throw MessageParserError.malformed("the parser timed out")
+                    throw MessageParserError.timedOut
                 } catch {
                     lastError = String(describing: error)
                     channel.reset()

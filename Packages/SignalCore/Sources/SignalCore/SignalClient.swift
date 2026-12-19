@@ -352,6 +352,8 @@ public actor SignalClient {
                           keyTransparency: keyTransparency)
         // Files nothing refers to any more, while nothing is writing new ones yet.
         if let removed = try? await maintenance.cleanOrphans(), removed > 0 { Self.diagnose("orphaned attachment files removed: \(removed)") }
+        // What an earlier run was still holding comes before what the server has now.
+        receiver.processCached()
         do {
             try await socket.connect(listener: receiver)
         } catch {

@@ -51,6 +51,9 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     let parser: any StructuredMessageParser
     /// The wait before cached envelopes are tried again after the parser was unavailable.
     let parserRetry = Mutex<Double>(0)
+    /// The wait before the next envelope the parser timed out on is tried again, and whether that
+    /// try is due already.
+    let timeoutRetry = Mutex<(wait: Double, scheduled: Bool)>((0, false))
     /// Brings a group up to date before one of its messages is judged (upstream
     /// `maybeUpdateGroup`); without one, group messages are judged on the stored state alone.
     let groupRefresher: GroupRefresher?
@@ -105,7 +108,8 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         queue.async { try? self.database.pool.write { try ServerAlerts.received($0, parsed, now: MessageStore.now()) } }
     }
 
-    /// Processes envelopes cached by a previous run (crash between ack and commit).
+    /// Processes envelopes cached by a previous run: one that ended between ack and commit, or while
+    /// they waited for the parser or their group. The server does not send them again.
     public func processCached() {
         queue.async { self.processCachedNow() }
     }
@@ -118,11 +122,63 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         let rows = (try? database.pool.read { db in
             try Row.fetchAll(db, sql: "SELECT * FROM unprocessed ORDER BY receivedAtCounter")
         }) ?? []
+        if rows.contains(where: Self.timedOut) { retryTimedOutLater() }
         for row in rows {
             let id: String = row["id"]
-            if waiting.contains(id) { continue }
-            if process(id: id, envelope: Self.envelope(from: row), groupRefreshed: id == refreshed) { return }
+            if waiting.contains(id) || Self.timedOut(row) && id != refreshed { continue }
+            if processAgain(row, groupRefreshed: id == refreshed) { return }
         }
+    }
+
+    /// How often in a row the app may end while it processes an envelope before that envelope is set
+    /// aside: one that crashes the app must not do so at every start.
+    static let unfinishedLimit = 3
+
+    /// `process` for a cached envelope, counted as unfinished until it returns.
+    func processAgain(_ row: Row, groupRefreshed: Bool = false) -> Bool {
+        let id: String = row["id"]
+        guard (row["unfinished"] as Int) < Self.unfinishedLimit else { return false }
+        func mark(_ change: String) {
+            try? database.pool.write { try $0.execute(sql: "UPDATE unprocessed SET unfinished = \(change) WHERE id = ?", arguments: [id]) }
+        }
+        mark("unfinished + 1")
+        defer { mark("0") }
+        return process(id: id, envelope: Self.envelope(from: row), groupRefreshed: groupRefreshed)
+    }
+
+    static func timedOut(_ row: Row) -> Bool { (row["parserTimeouts"] as Int) > 0 }
+
+    /// The parser did not finish an envelope in time. It stays cached and is tried again, without
+    /// end, as its sender's message may be a good one that met a busy Mac. Bytes made to hang the
+    /// parser hold up `queue` for a whole deadline each time, so however many such envelopes there
+    /// are, they share one try per wait, which doubles (1 s up to ten minutes) until one gets
+    /// through. Everything else goes on meanwhile.
+    func retryTimedOutLater() {
+        let wait = timeoutRetry.withLock { r -> Double? in
+            guard !r.scheduled else { return nil }
+            r = (min(600, max(1, r.wait * 2)), true)
+            return r.wait
+        }
+        guard let wait else { return }
+        let again: @Sendable () -> Void = { [weak self] in self?.retryTimedOut() }
+        if let afterWait { afterWait("parser", wait, again) } else { queue.asyncAfter(deadline: .now() + wait, execute: again) }
+    }
+
+    /// On `queue`: one more try, for the envelope with the fewest so far (the oldest of those).
+    func retryTimedOut() {
+        timeoutRetry.withLock { $0.scheduled = false }
+        let next = "SELECT * FROM unprocessed WHERE parserTimeouts > 0 AND unfinished < \(Self.unfinishedLimit) ORDER BY parserTimeouts, receivedAtCounter LIMIT 1"
+        func fetch(_ sql: String, _ arguments: StatementArguments = []) -> Row? {
+            (try? database.pool.read { try Row.fetchOne($0, sql: sql, arguments: arguments) }) ?? nil
+        }
+        // Not during a group's refresh: what is cached is processed after it.
+        if !groupPause.withLock({ $0 }) {
+            guard let row = fetch(next) else { return }
+            _ = processAgain(row)
+            let after = fetch("SELECT * FROM unprocessed WHERE id = ?", [row["id"] as String])
+            if !(after.map(Self.timedOut) ?? false) { timeoutRetry.withLock { $0.wait = 0 } }
+        }
+        if fetch(next) != nil { retryTimedOutLater() }
     }
 
     // MARK: pipeline
@@ -170,6 +226,8 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         } catch let needed as GroupRefreshNeeded {
             // Decrypted, but its group is unknown or behind the message: the transaction rolled
             // back, the group is refreshed, and the envelope is processed again after that.
+            // (The parser did finish it.)
+            try? database.pool.write { try $0.execute(sql: "UPDATE unprocessed SET parserTimeouts = 0 WHERE id = ?", arguments: [id]) }
             refreshGroup(needed, heldId: id)
             return true
         } catch MessageParserError.unavailable(let why) {
@@ -177,12 +235,18 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             // envelope stays cached as it came and is decrypted and parsed again shortly.
             emit(.failed(serverGuid: envelope.serverGuid, reason: "kept for later: message parser unavailable: \(why)"))
             retryCachedLater()
+        } catch MessageParserError.timedOut {
+            // Likewise, but at the back of the queue (retryTimedOutLater).
+            try? database.pool.write { try $0.execute(sql: "UPDATE unprocessed SET parserTimeouts = parserTimeouts + 1 WHERE id = ?", arguments: [id]) }
+            emit(.failed(serverGuid: envelope.serverGuid, reason: "kept for later: message parser timed out"))
+            retryTimedOutLater()
         } catch {
             // The transaction rolled back: no session, pre-key or identity change of a failed
             // decryption is kept. What follows is upstream's DecryptionErrorEvent handling.
             try? database.pool.write { db in
                 try db.execute(sql: "DELETE FROM unprocessed WHERE id = ?", arguments: [id])
-                if let failure = error as? DecryptionFailure { try self.requestResend(db, failure, envelope: envelope) }
+                // Bytes that are no message at all cannot even be asked for again; they still go.
+                if let failure = error as? DecryptionFailure { try? self.requestResend(db, failure, envelope: envelope) }
             }
             jobs?.poke()
             emit(.failed(serverGuid: envelope.serverGuid, reason: "\((error as? DecryptionFailure)?.underlying ?? error)"))

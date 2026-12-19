@@ -200,14 +200,14 @@ import XPC
         }
     }
 
-    /// Past the deadline the bytes are refused, and not sent again.
-    @Test func aHungParseIsRefusedAtTheDeadline() async throws {
+    /// Past the deadline the parse is given up, and the bytes are not sent again at once.
+    @Test func aHungParseIsGivenUpAtTheDeadline() async throws {
         let handler = Stuck()
         let listener = XPCServer.anonymous(requirement: nil, handler)
         defer { listener.cancel() }
         let parser = XPCMessageParser(channel: XPCChannel(.endpoint(listener.endpoint), peer: nil, timeout: Self.patience), deadline: { _ in .seconds(1) })
         let t0 = ContinuousClock.now
-        await #expect(throws: MessageParserError.malformed("the parser timed out")) {
+        await #expect(throws: MessageParserError.timedOut) {
             try await Self.blocking { try parser.content(Data([1]), source: "content:alice.1") }
         }
         #expect(ContinuousClock.now - t0 >= .seconds(1))
@@ -383,8 +383,27 @@ import XPC
         await #expect(throws: MediaProcessingError.undecodable("the parser ended")) {
             try await session.reply(to: Self.request(.content, try Self.richContent().serializedData()))
         }
-        #expect(ContinuousClock.now - t0 < .seconds(5))
+        // Its own limit, not the 25 seconds of a session made without one (a busy machine adds to it).
+        #expect(ContinuousClock.now - t0 < .seconds(20))
         _ = toChild
+    }
+
+    /// A child that ends itself at the deadline says the same as the app's own: not that the bytes
+    /// are bad. One that crashed does.
+    @Test func aChildPastItsDeadlineTimedOut() async throws {
+        for (end, timedOut) in [("exit 70", true), ("signal 5", false)] {
+            let listener = XPCServer.anonymous(requirement: nil) { () throws -> ParserChildSession in
+                let toChild = Pipe(), fromChild = Pipe()
+                try fromChild.fileHandleForWriting.close()
+                let dead = ParserChildProcess(requests: toChild.fileHandleForWriting, replies: fromChild.fileHandleForReading, isRunning: { _ = toChild; return true },
+                                              stop: {}, outcome: { end })
+                return ParserChildSession(child: dead, start: { Self.inProcessChild() })
+            }
+            defer { listener.cancel() }
+            let parser = Self.parser(listener)
+            let error = await #expect(throws: MessageParserError.self) { try await Self.blocking { try parser.content(Data([1]), source: "content:alice.1") } }
+            #expect((error == .timedOut) == timedOut, "\(end): \(String(describing: error))")
+        }
     }
 
     @Test func thePoolHandsOutChildrenThatHaveParsedNothing() async throws {
@@ -436,19 +455,20 @@ import XPC
 /// (nor answered with a retry request), it stays cached as it came and is delivered once the
 /// parser answers again.
 @Suite struct ParserOutageTests {
-    /// Unavailable for its first `failures` requests, then the in-process parse.
+    /// Fails its first `failures` requests with `error`, then the in-process parse.
     final class Flaky: StructuredMessageParser {
-        let failures: Int
+        let failures: Int, error: MessageParserError
         let calls = Atomic<Int>(0)
-        init(failures: Int) { self.failures = failures }
+        init(failures: Int, _ error: MessageParserError) { (self.failures, self.error) = (failures, error) }
         func trees(_ kind: MessageParseKind, _ bytes: Data, source: String) throws -> [ProtoTree] {
-            if calls.add(1, ordering: .relaxed).oldValue < failures { throw MessageParserError.unavailable("down") }
+            if calls.add(1, ordering: .relaxed).oldValue < failures { throw error }
             return try InProcessMessageParser().trees(kind, bytes, source: source)
         }
     }
 
-    @Test func messagesWaitForTheParser() async throws {
-        let parser = Flaky(failures: 2)
+    @Test(arguments: [MessageParserError.unavailable("down"), .timedOut])
+    func messagesWaitForTheParser(_ error: MessageParserError) async throws {
+        let parser = Flaky(failures: 2, error)
         try await LinkedClient.with(parser: parser) { c in
             try await c.acceptAlice()
             let t = TestClock.next()

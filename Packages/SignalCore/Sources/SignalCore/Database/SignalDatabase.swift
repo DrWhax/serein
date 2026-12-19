@@ -89,6 +89,12 @@ public final class SignalDatabase: Sendable {
                 ) STRICT
                 """)
         }
+        // Envelopes the parser did not finish in time, and those the app did not survive
+        // (MessageReceiver).
+        m.registerMigration("serein-unprocessed-retries") { db in
+            try db.execute(sql: "ALTER TABLE unprocessed ADD COLUMN parserTimeouts INTEGER NOT NULL DEFAULT 0")
+            try db.execute(sql: "ALTER TABLE unprocessed ADD COLUMN unfinished INTEGER NOT NULL DEFAULT 0")
+        }
         return m
     }
 

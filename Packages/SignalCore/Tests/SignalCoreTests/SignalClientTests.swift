@@ -6,6 +6,7 @@ import MessageParsing
 import GRDB
 import LibSignalClient
 import SignalMediaDecoder
+import SignalProtos
 import Testing
 @testable import SignalCore
 
@@ -42,6 +43,14 @@ struct FixedKeyStore: DatabaseKeyStore {
         SignalClient.diagnostics.withLock { $0 = { lineSink.yield($0) } }
         defer { SignalClient.diagnostics.withLock { $0 = nil } }
         let second = try SignalClient(config: config(), directory: dir, keyStore: keys, media: MediaDecoder(), parser: InProcessMessageParser())
+        // An envelope the first run stored and did not get to (not a good one: it is dropped).
+        try await second.database.pool.write { db in
+            try db.execute(sql: """
+                INSERT INTO unprocessed (id, type, timestamp, attempts, receivedAtCounter, urgent, story, serverGuid, serverTimestamp,
+                    isEncrypted, content, messageAgeSec, destinationServiceId, sourceServiceId, sourceDevice)
+                VALUES ('left', ?, 1, 1, 1, 1, 0, 'left', 1, 1, x'00', 0, ?, ?, 1)
+                """, arguments: [Signalservice_Envelope.TypeEnum.plaintextContent.rawValue, account.aci, UUID().uuidString.lowercased()])
+        }
         let session = try #require(try await second.resume())
         #expect(session.account.aci == account.aci)
         // Each start declares the device's capabilities again (afterEveryLinkedStartup).
@@ -59,6 +68,8 @@ struct FixedKeyStore: DatabaseKeyStore {
         for await e in events {
             if case .message(_, _, _, _, t, let body, _, _) = e { #expect(body == "after restart"); break }
         }
+        let left = try await second.database.pool.read { try String.fetchAll($0, sql: "SELECT id FROM unprocessed") }
+        #expect(left == [], "what the first run left was gone through")
         // What the app shows: the inbox row with its preview, then the reply in the timeline.
         var inbox = second.database.inboxUpdates().makeAsyncIterator()
         let rows = try #require(try await inbox.next())

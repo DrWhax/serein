@@ -258,6 +258,10 @@ public final class ParserChildSession: XPCMessageHandler {
 
     public var maxRequestBytes: Int { MessageParserLimits.maxRequestBytes }
 
+    /// What a child that ended itself at the deadline (ServiceWatchdog's exit) fails its request
+    /// with, as the app reads it: the service's error comes as its description.
+    static let expired = MediaProcessingError.undecodable(String(describing: MediaProcessingError.undecodable("the parser ended (exit 70)")))
+
     public func reply(to request: XPCMessage) async throws -> XPCMessage {
         let payload = try request.requirePayload()
         return try await withCheckedThrowingContinuation { k in
@@ -290,8 +294,11 @@ public final class ParserChildSession: XPCMessageHandler {
             return tag == 0 ? XPCMessage(payload: body) : XPCMessage(error: String(decoding: body, as: UTF8.self))
         } catch {
             // Give a child that died a moment to be reaped, so its end can be named.
-            if !c.isRunning() { Thread.sleep(forTimeInterval: 0.05) }
-            let how = c.outcome()
+            var how = c.outcome()
+            for _ in 0..<50 where how == nil {
+                Thread.sleep(forTimeInterval: 0.01)
+                how = c.outcome()
+            }
             c.end()
             throw MediaProcessingError.undecodable("the parser ended" + (how.map { " (\($0))" } ?? ""))
         }
