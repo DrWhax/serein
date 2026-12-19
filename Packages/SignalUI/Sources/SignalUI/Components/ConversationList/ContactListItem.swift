@@ -15,11 +15,14 @@ public struct ContactListItemData {
     /// `isInSystemContacts`: a direct contact with a system name.
     public var isInSystemContacts: Bool
     public var avatar: ConversationAvatarData
+    /// `titleShortNoDefault` (a selected contact's pill).
+    public var titleShort: String?
 
-    public init(id: String, title: String, type: AvatarConversationType = .direct, isMe: Bool = false, isSignalConversation: Bool = false,
+    public init(id: String, title: String, titleShort: String? = nil, type: AvatarConversationType = .direct, isMe: Bool = false, isSignalConversation: Bool = false,
                 about: String? = nil, isInSystemContacts: Bool = false, avatar: ConversationAvatarData? = nil) {
         self.id = id
         self.title = title
+        self.titleShort = titleShort
         self.type = type
         self.isMe = isMe
         self.isSignalConversation = isSignalConversation

@@ -388,6 +388,8 @@ public struct ContactInfo: Sendable, Equatable {
     public var supportsPrivateReplies: Bool
     /// Their apps delete a group's messages when an admin asks (`capabilities.adminRemoveAndDelete`).
     public var canDeleteGroupData = false
+    /// `titleShortNoDefault`: their given name, where the chat shows a short one.
+    public var titleShort: String?
 }
 
 public enum ConversationQueries {
@@ -542,7 +544,8 @@ public enum ConversationQueries {
                                          conversationId: row["id"],
                                          isUnregistered: SharedContacts.isUnregistered(serviceId: serviceId, json, now: MessageStore.now()),
                                          supportsPrivateReplies: (json["capabilities"] as? [String: Any])?["replyPrivately"] as? Bool == true,
-                                         canDeleteGroupData: (json["capabilities"] as? [String: Any])?["adminRemoveAndDelete"] as? Bool == true)
+                                         canDeleteGroupData: (json["capabilities"] as? [String: Any])?["adminRemoveAndDelete"] as? Bool == true,
+                                         titleShort: titleNoDefault(row, json: json, kind: .private, isShort: true))
         }
         return out
     }
@@ -640,7 +643,8 @@ public enum ConversationQueries {
 
     /// getTitleNoDefault: groups their name; direct chats the nickname, the system contact
     /// name, the profile name, the number, the username, then a shared contact's name.
-    static func titleNoDefault(_ row: Row, json: [String: Any], kind: ConversationSummary.Kind) -> String? {
+    /// `isShort`: the given name alone (`titleShortNoDefault`).
+    static func titleNoDefault(_ row: Row, json: [String: Any], kind: ConversationSummary.Kind, isShort: Bool = false) -> String? {
         func text(_ key: String) -> String? {
             let v = (json[key] as? String) ?? (row.hasColumn(key) ? row[key] as String? : nil)
             return v.flatMap { $0.isEmpty ? nil : $0 }
@@ -650,12 +654,12 @@ public enum ConversationQueries {
             return parts.isEmpty ? nil : parts.joined(separator: " ")
         }
         if kind == .group { return text("name") }
-        return combine(text("nicknameGivenName"), text("nicknameFamilyName"))
-            ?? text("systemNickname") ?? combine(text("systemGivenName"), text("systemFamilyName"))
-            ?? combine(text("profileName"), text("profileFamilyName"))
-            ?? text("e164")
-            ?? text("username")
-            ?? combine(text("sharedGivenName"), text("sharedFamilyName"))
+        func short(_ key: String) -> String? { isShort ? text(key) : nil }
+        if let nickname = short("nicknameGivenName") ?? combine(text("nicknameGivenName"), text("nicknameFamilyName")) { return nickname }
+        if let system = text("systemNickname") ?? short("systemGivenName") ?? combine(text("systemGivenName"), text("systemFamilyName")) { return system }
+        if let profile = short("profileName") ?? combine(text("profileName"), text("profileFamilyName")) { return profile }
+        if let other = text("e164") ?? text("username") { return other }
+        return short("sharedGivenName") ?? combine(text("sharedGivenName"), text("sharedFamilyName"))
             ?? text("name")    // contact-sync name, before the storage service has the system name
     }
 

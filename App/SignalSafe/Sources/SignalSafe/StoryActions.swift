@@ -27,7 +27,7 @@ extension SignalSession {
             try MediaAvailability.exportStory(media, storyId: id, to: url, database: db, store: store)
             toast = .fileSaved(fullPath: url.path, countOfFiles: 1)
         } catch {
-            Self.trace("story save failed: \(error)")
+            Self.trace("story save failed: \(Self.withoutPath(error))")
             toast = .error
         }
     }

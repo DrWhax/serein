@@ -163,4 +163,70 @@ import Testing
             }
         }
     }
+
+    /// The waiting votes and end of a poll count in the order they came, whatever their timestamps.
+    @Test func waitingPollVotesKeepTheOrderTheyCame() throws {
+        let (db, _) = try LinkedClient.temporaryDatabase()
+        let us = "11111111-2222-4111-8111-111111111111", alice = "22222222-2222-4222-8222-222222222222"
+        try db.pool.write { db in
+            let chat = try MessageStore.privateConversation(db, serviceId: alice)
+            func modifier(_ kind: PendingModifier.Kind, at timestamp: UInt64, _ payload: Data = Data()) -> PendingModifier {
+                PendingModifier(kind: kind, targetAuthor: alice, targetSentAt: 1000,
+                                context: ModifierContext(sender: alice, timestamp: timestamp, serverTimestamp: timestamp, conversationId: chat, source: .someoneElse),
+                                payload: payload, storedAt: MessageStore.now())
+            }
+            func vote(_ count: UInt32) throws -> Data {
+                var v = Signalservice_DataMessage.PollVote()
+                v.targetSentTimestamp = 1000
+                v.optionIndexes = [0]
+                v.voteCount = count
+                return try v.serializedData()
+            }
+            try MessageModifiers.keep(db, modifier(.pollTerminate, at: 3000))
+            try MessageModifiers.keep(db, modifier(.pollVote, at: 2000, try vote(1)))      // came after the end, dated before it
+            let id = try MessageStore.insert(db, .init(conversationId: chat, type: "incoming", body: "", sentAt: 1000, source: alice, sourceDevice: 1,
+                                                       serverGuid: nil, serverTimestamp: nil, unidentified: false, extra: ["poll": ["question": "?", "options": ["a", "b"], "votes": []]]))
+            try MessageModifiers.applyPending(db, author: alice, sentAt: 1000, ourAci: us)
+            let poll = try MessageStore.jsonObject(String.fetchOne(db, sql: "SELECT json FROM messages WHERE id = ?", arguments: [id]) ?? "{}")["poll"] as? [String: Any]
+            #expect(poll?["terminatedAt"] != nil && (poll?["votes"] as? [Any])?.isEmpty != false)
+        }
+    }
+
+    @Test func profileAvatarAddress() {
+        let url = "https://cdn3.signal.org/profiles/abc"
+        #expect(ProfileAvatarURL.stored(url: url, path: "profiles/abc") == url)
+        #expect(ProfileAvatarURL.stored(url: url, path: "profiles/new") == "profiles/new")      // an older client changed the path
+        #expect(ProfileAvatarURL.stored(url: url, path: "") == nil)
+        #expect(ProfileAvatarURL.record(url) == (url, "profiles/abc"))
+        #expect(ProfileAvatarURL.record("profiles/abc") == (nil, "profiles/abc") && ProfileAvatarURL.record(nil) == (nil, ""))
+    }
+
+    /// `DELETED_ACI` is nobody: not sent to, not blocked.
+    @Test func reservedServiceIds() throws {
+        let (db, _) = try LinkedClient.temporaryDatabase()
+        let deleted = StorageLocal.deletedAci, bob = "33333333-3333-4333-8333-333333333333"
+        try db.pool.write { db in
+            #expect(try GroupSender.sendableRecipients(db, [deleted, StorageLocal.signalAci, bob]) == [bob])
+            let blocked = try BlockedList.serviceIds.set(db, deleted, blocked: true)
+            #expect(!blocked)
+            try BlockedList.serviceIds.replaceAll(db, [deleted, bob])
+            #expect(try BlockedList.serviceIds.entries(db).map(\.id) == [bob])
+        }
+    }
+
+    @Test func shortTitles() throws {
+        let (db, _) = try LinkedClient.temporaryDatabase()
+        try db.pool.write { db in
+            func short(_ json: [String: Any]) throws -> String? {
+                let row = try #require(try Row.fetchOne(db, sql: "SELECT 1 AS one"))
+                return ConversationQueries.titleNoDefault(row, json: json, kind: .private, isShort: true)
+            }
+            let profile = try short(["profileName": "Ada", "profileFamilyName": "Byron"])
+            let system = try short(["systemGivenName": "Augusta", "profileName": "Ada"])
+            let nickname = try short(["nicknameFamilyName": "Lovelace", "profileName": "Ada"])
+            let number = try short(["e164": "+15550100"]), none = try short([:])
+            #expect(profile == "Ada" && system == "Augusta" && nickname == "Lovelace")
+            #expect(number == "+15550100" && none == nil)
+        }
+    }
 }

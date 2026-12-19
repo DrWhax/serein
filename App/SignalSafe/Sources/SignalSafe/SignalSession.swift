@@ -376,7 +376,8 @@ import SignalUI
     var conversationColorTask: Task<Void, Never>?
     var customColorEditor: CustomColorEditing?
     /// ForwardMessagesModal: the messages being forwarded.
-    var forwardMessageIds: [String]?
+    /// The messages being forwarded, as they were when the dialog opened.
+    var forwardSources: [TimelineMessage]?
     /// Compose's sub-screens (new group, find by username / phone number) and their state.
     var composeMode = ComposeMode.compose
     /// The new group's chosen members and its one-time size dialogs (`toggleConversationInChooseMembers`).
@@ -1154,6 +1155,9 @@ import SignalUI
 
     /// A group member's or contact's title for message authors.
     func contactTitle(_ serviceId: String?) -> String { serviceId.flatMap { contacts[$0]?.title } ?? "Unknown contact" }
+
+    /// `titleShortNoDefault`
+    func contactShortTitle(_ serviceId: String?) -> String? { serviceId.flatMap { contacts[$0]?.titleShort } }
 
     func contactColor(_ serviceId: String?) -> String {
         serviceId.flatMap { contacts[$0]?.color } ?? ConversationQueries.avatarColor(serviceId: serviceId, e164: nil, groupId: nil)

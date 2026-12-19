@@ -104,14 +104,14 @@ struct SettingsTab: View {
     /// The chats a profile can let through (conversation ids), for the chooser.
     var profileChats: [SearchableConversation] {
         session.conversations.map { c in
-            SearchableConversation(listItem: ContactListItemData(id: c.id, title: c.title, type: c.kind == .group ? .group : .direct,
+            SearchableConversation(listItem: ContactListItemData(id: c.id, title: c.title, titleShort: session.contactShortTitle(c.serviceId), type: c.kind == .group ? .group : .direct,
                                                                  avatar: ConversationAvatarData(title: c.title, conversationType: c.kind == .group ? .group : .direct,
                                                                                                 color: c.color, image: session.avatarImage(c.avatar))))
         }
     }
 
     func profileChatPill(_ chats: [SearchableConversation]) -> (String) -> SelectedChatPill {
-        { id in SelectedChatPill(data: chats.first { $0.id == id }?.listItem ?? ContactListItemData(id: id, title: i18n("icu:unknownContact"))) }
+        { id in { item in SelectedChatPill(data: item, firstName: item.titleShort) }(chats.first { $0.id == id }?.listItem ?? ContactListItemData(id: id, title: i18n("icu:unknownContact"))) }
     }
 
     var profileActions: NotificationProfilesActions {
@@ -426,7 +426,7 @@ struct SettingsTab: View {
         // From a chat's context menu: the new folder starts with that chat.
         if existing == nil, let id = model.newChatFolderWith { params.preset.includedConversationIds = [id] }
         let chats = session.conversations.map { c in
-            SearchableConversation(listItem: ContactListItemData(id: c.id, title: c.title, type: c.kind == .group ? .group : .direct,
+            SearchableConversation(listItem: ContactListItemData(id: c.id, title: c.title, titleShort: session.contactShortTitle(c.serviceId), type: c.kind == .group ? .group : .direct,
                                                                  avatar: ConversationAvatarData(title: c.title, conversationType: c.kind == .group ? .group : .direct,
                                                                                                 color: c.color, image: session.avatarImage(c.avatar))))
         }
@@ -434,7 +434,7 @@ struct SettingsTab: View {
             existingChatFolderId: editingId, initChatFolderParams: params, conversations: chats,
             conversationSelector: { id in
                 let c = chats.first { $0.id == id }
-                return SelectedChatPill(data: c?.listItem ?? ContactListItemData(id: id, title: i18n("icu:unknownContact")))
+                return SelectedChatPill(data: c?.listItem ?? ContactListItemData(id: id, title: i18n("icu:unknownContact")), firstName: c?.listItem.titleShort)
             },
             onBack: { model.newChatFolderWith = nil; page = .chatFolders },
             onCreateChatFolder: { p in

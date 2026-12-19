@@ -163,7 +163,7 @@ struct BackupImporter {
         me["profileFamilyName"] = a.familyName
         if !a.bioText.isEmpty { me["about"] = a.bioText }
         if !a.bioEmoji.isEmpty { me["aboutEmoji"] = a.bioEmoji }
-        if !a.avatarURLPath.isEmpty { try Items.set(db, "avatarUrl", a.avatarURLPath) }
+        if let avatar = ProfileAvatarURL.stored(url: a.avatarURL, path: a.avatarURLPath) { try Items.set(db, "avatarUrl", avatar) }
         let s = a.accountSettings
         try Items.set(db, "read-receipt-setting", s.readReceipts)
         try Items.set(db, "sealedSenderIndicators", s.sealedSenderIndicators)
@@ -383,7 +383,8 @@ struct BackupImporter {
         }
         if c.blocked {
             let at = Self.ms(c.blockedAtTimestamp)
-            if let serviceId { try BlockedList.serviceIds.set(db, serviceId, blocked: true, at: at) }
+            // Only ACIs are blocked by service id; someone known by a PNI is, by their number.
+            if let aci { try BlockedList.serviceIds.set(db, aci, blocked: true, at: at) }
             if let e164 { try BlockedList.numbers.set(db, e164, blocked: true, at: at) }
         }
         return (id, attrs)

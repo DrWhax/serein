@@ -196,7 +196,7 @@ public struct AudioListItem: View {
     public var body: some View {
         let parts = [formatFileSize(attachment.size),
                      i18n(isVoiceMessage ? "icu:AudioListItem__subtitle--voice-message" : "icu:AudioListItem__subtitle--audio"),
-                     durationToPlaybackText(duration)]
+                     isValidDuration(duration) ? durationToPlaybackText(duration) : nil].compactMap { $0 }
         let title = attachment.fileName.map { "\($0) · \(authorTitle)" } ?? authorTitle
         MediaGalleryListItem(attachment: attachment, message: message, title: title, readyLabel: i18n("icu:startDownload"),
                              onClick: onClick, showMessage: showMessage) {

@@ -120,7 +120,7 @@ struct StoriesScreen: View {
         }
         let c = session.contacts[serviceId]
         let title = c?.title ?? i18n("icu:unknownContact")
-        return StoryConversation(id: serviceId, title: title, firstName: title.split(separator: " ").first.map(String.init),
+        return StoryConversation(id: serviceId, title: title, firstName: c?.titleShort,
                                  color: c?.color ?? "A200", avatar: session.avatarImage(c?.avatar))
     }
 
@@ -352,6 +352,14 @@ struct StoriesScreen: View {
                 a.retrySend = { session.retryStory(current.id) }
                 return a
             }())
+            // Also with the focus still in a chat's composer, as when opened from a conversation;
+            // the viewer's own dialogs take Escape first.
+            .windowKeys { key in
+                guard key == .escape, viewsNReplies == nil, detailsStoryId == nil, confirmDeleteStoryId == nil, confirmHide == nil,
+                      forwardStoryId == nil, !showingSettings, !creatingText, draft == nil else { return false }
+                close()
+                return true
+            }
             .overlay { storyModals(current) }
             .task(id: "\(current.id)-\(current.media?.isDownloaded ?? false)") { await loadStoryVideo(current) }
             .onChange(of: paused) { _, now in

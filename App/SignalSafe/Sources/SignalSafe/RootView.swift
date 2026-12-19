@@ -478,7 +478,7 @@ struct RootView: View {
             term.isEmpty || title(c).lowercased().contains(term) || (c.e164 ?? "").contains(term)
         }
         let contacts = matches.filter { $0.kind == .private }.map { c in
-            ContactListItemData(id: c.id, title: title(c), isMe: isMe(c), avatar: avatar(c))
+            ContactListItemData(id: c.id, title: title(c), titleShort: session.contactShortTitle(c.serviceId), isMe: isMe(c), avatar: avatar(c))
         }
         let groups = matches.filter { $0.kind == .group }.map { c in
             GroupListItemData(id: c.id, title: c.title, membersCount: c.membersCount, avatar: avatar(c))

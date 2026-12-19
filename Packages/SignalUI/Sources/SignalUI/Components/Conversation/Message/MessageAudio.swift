@@ -6,8 +6,12 @@
 import SignalI18n
 import SwiftUI
 
-/// `durationToPlaybackText`: m:ss, or h:mm:ss from an hour.
+/// `isValidDuration`; bounded as well, so it always converts to an Int.
+func isValidDuration(_ seconds: Double) -> Bool { seconds.isFinite && seconds >= 0 && seconds < 1e12 }
+
+/// `durationToPlaybackText`: m:ss, or h:mm:ss from an hour; nothing for an invalid duration.
 func durationToPlaybackText(_ seconds: Double) -> String {
+    guard isValidDuration(seconds) else { return "" }
     let total = Int(seconds.rounded(.down))
     let h = total / 3600, m = (total % 3600) / 60, s = total % 60
     func two(_ v: Int) -> String { v < 10 ? "0\(v)" : "\(v)" }
@@ -175,7 +179,7 @@ struct MessageAudio: View {
         case .normal: (mod, label) = isPlaying ? (.pause, i18n("icu:MessageAudio--pause")) : (.play, i18n("icu:MessageAudio--play"))
         }
         let countDown = max(0, duration - currentTime)
-        let countdown = state == .notDownloaded || state == .pending || duration < 1 ? formatFileSize(attachment.size) : durationToPlaybackText(countDown)
+        let countdown = state == .notDownloaded || state == .pending || duration < 1 || !isValidDuration(duration) ? formatFileSize(attachment.size) : durationToPlaybackText(countDown)
         let separator = incoming ? AxoColor(light: LegacyColor.blackAlpha20, dark: LegacyColor.whiteAlpha20) : AxoColor(LegacyColor.whiteAlpha20)
         return VStack(alignment: .leading, spacing: 0) {
             // __button-and-waveform: row, centred, 5px below

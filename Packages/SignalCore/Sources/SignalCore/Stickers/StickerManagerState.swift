@@ -40,6 +40,8 @@ public struct StickerManagerState: Sendable, Equatable {
     public var favorites: [StickerSummary]
     /// `hiddenPackIds`: packs hidden from `received` (8.37).
     public var hiddenPackIds: Set<String> = []
+    /// `getHiddenStickerPacks`: those we have, the newest first.
+    public var hidden: [StickerPackSummary] = []
 }
 
 extension Stickers {
@@ -74,6 +76,7 @@ extension Stickers {
             blessed: packs.filter(\.isBlessed).sorted(by: newestFirst),
             known: packs.filter { !$0.isBlessed && $0.status == .known }.sorted(by: newestFirst),
             packsById: Dictionary(uniqueKeysWithValues: packs.map { ($0.id, $0) }),
-            recents: recents, favorites: favorites, hiddenPackIds: hidden)
+            recents: recents, favorites: favorites, hiddenPackIds: hidden,
+            hidden: packs.filter { !$0.isBlessed && hidden.contains($0.id) }.sorted(by: newestFirst))
     }
 }

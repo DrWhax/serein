@@ -253,7 +253,7 @@ fields:
   Inv.inv : α → α
 constructor:
   Inv.mk.{u} {α : Type u} (inv : α → α) : _root_.Inv α
-159 definitions
+160 definitions
 Modifiers.Entry 3931117990 17121671976879251605
 Modifiers.Entry.casesOn 3739658232 4070743739
 Modifiers.Entry.mk 3432202711 -
@@ -398,6 +398,7 @@ Modifiers.instDecidableEqSrc._proof_2 1006830586 -
 Modifiers.instReprEv.repr.match_1 1358442860 3649853476
 Modifiers.instReprKind.repr.match_1 3872016836 650288242
 Modifiers.isAdmin 158955988 3447790815
+Modifiers.isPoll 1150187919 611523156
 Modifiers.kept 521546906 1313298310
 Modifiers.lookup 2307109172 3988804784
 Modifiers.pendingLimit 421340980 2402371325
@@ -405,7 +406,7 @@ Modifiers.pendingMaxAge 421340980 1058794658
 Modifiers.pinnable 2405000370 769122714
 Modifiers.resolves 631704959 705449367
 Modifiers.sentToSender 631704959 3158365618
-Modifiers.sortTs 420759948 3552614661
+Modifiers.sortTs 420759948 1807723227
 Modifiers.step 3338424333 2125387016
 Modifiers.targets 3497661845 1906243739
 Modifiers.trim 4164220125 1256357081

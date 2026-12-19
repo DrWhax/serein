@@ -1,8 +1,8 @@
 // Hidden sticker packs (upstream 8.37, migration 1890-hidden-sticker-packs; ts/sql/server/stickers.std.ts,
 // markStickerPackAsHidden in ts/state/ducks/stickers.preload.ts, maybeUnhideStickerPack in
 // ts/types/Stickers.preload.ts): a received pack can be hidden from the Sticker manager's
-// "Stickers you received". A hidden pack is uninstalled first. Installing a pack, or deleting it
-// once nothing refers to it, unhides it again. Unhiding leaves a tombstone
+// "Stickers you received", and shown again from its list of hidden packs. A hidden pack is
+// uninstalled, and kept while it is hidden; installing a pack unhides it. Unhiding leaves a tombstone
 // (`unhiddenAtTimestampMs`) for the storage service, which syncs HiddenStickerPackRecord.
 
 import Foundation
@@ -14,7 +14,7 @@ extension Stickers {
         Set(try String.fetchAll(db, sql: "SELECT packId FROM hidden_sticker_packs WHERE unhiddenAtTimestampMs IS NULL OR unhiddenAtTimestampMs = 0"))
     }
 
-    /// `markStickerPackAsHidden(packId, true)` after the uninstall: a new hidden pack, or a
+    /// `markStickerPackAsHidden(packId, true)`: a new hidden pack, or a
     /// tombstone made live again. Returns false when it was hidden already or its key is unknown.
     @discardableResult
     static func hideSQL(_ db: Database, packId: String, packKey: String?) throws -> Bool {
@@ -42,34 +42,36 @@ extension Stickers {
 }
 
 extension StickerService {
-    /// `markStickerPackAsHidden(packId, true)`: uninstalls the pack if installed (with the sync
-    /// message to our other devices), hides it and uploads to the storage service. Returns
-    /// whether it was hidden now.
+    /// `markStickerPackAsHidden(packId, true)`: hides the pack, uninstalls it if installed (with
+    /// the sync message to our other devices) and uploads to the storage service. Hidden first:
+    /// uninstalled first, a pack nothing refers to would be deleted. Returns whether it was
+    /// hidden now.
     @discardableResult
     public func hide(packId: String) async throws -> Bool {
-        let (hidden, paths) = try await database.pool.write { db -> (Bool, [String]) in
+        let hidden = try await database.pool.write { db -> Bool in
             let key = try String.fetchOne(db, sql: "SELECT key FROM sticker_packs WHERE id = ?", arguments: [packId])
-            var paths: [String] = []
+            let hidden = try Stickers.hideSQL(db, packId: packId, packKey: key)
             if try Stickers.status(db, packId) == .installed, let key {
                 if try Stickers.uninstallSQL(db, packId: packId, timestamp: MessageStore.now()) {
                     try Self.queueOperationSync(db, packId: packId, packKey: key, install: false)
                 }
-                paths = try Stickers.deleteReference(db, messageId: "NOT-USED", packId: packId)
             }
-            let hidden = try Stickers.hideSQL(db, packId: packId, packKey: key)
             try StorageService.scheduleUpload(db)
-            return (hidden, paths)
+            return hidden
         }
-        for p in paths { try? store.delete(p) }
         jobs?.poke()
         return hidden
     }
 
-    /// `markStickerPackAsHidden(packId, false)` ("Undo").
+    /// `markStickerPackAsHidden(packId, false)` ("Unhide", "Undo"); then the pack is deleted if
+    /// nothing refers to it any more (`maybeDeletePack`).
     public func unhide(packId: String) async throws {
-        try await database.pool.write { db in
-            if try Stickers.unhideSQL(db, packId: packId) { try StorageService.scheduleUpload(db) }
+        let paths = try await database.pool.write { db -> [String] in
+            guard try Stickers.unhideSQL(db, packId: packId) else { return [] }
+            try StorageService.scheduleUpload(db)
+            return try Stickers.deleteReference(db, messageId: "NOT-USED", packId: packId)
         }
+        for p in paths { try? store.delete(p) }
         jobs?.poke()
     }
 }

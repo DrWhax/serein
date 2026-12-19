@@ -186,7 +186,7 @@ extension SignalSession {
             try MediaAvailability.export(a, of: l.messageId, to: url, database: db, store: session.attachmentStore)
             toast = .fileSaved(fullPath: url.path, countOfFiles: 1)
         } catch {
-            Self.trace("save failed: \(error)")
+            Self.trace("save failed: \(Self.withoutPath(error))")
             toast = .error
         }
     }

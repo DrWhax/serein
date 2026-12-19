@@ -366,14 +366,11 @@ struct PinMessageRequest {
         }
     }
 
-    /// `markStickerPackAsHidden(packId, false)` (the toast's Undo).
+    /// `markStickerPackAsHidden(packId, false)` (the toast's Undo, the hidden packs' Unhide).
     func unhideStickerPack(_ packId: String) {
         guard let session = signalSession else { return }
         Task {
-            do {
-                try await session.stickers.unhide(packId: packId)
-                toast = .stickerPackUnhidden
-            } catch { Self.trace("sticker pack unhide failed: \(error)") }
+            do { try await session.stickers.unhide(packId: packId) } catch { Self.trace("sticker pack unhide failed: \(error)") }
         }
     }
 

@@ -10,7 +10,7 @@ reaction, a poll vote or termination, a pin or unpin (`MessageModifiers`):
   `applyPollVote`, `applyPollTerminate`, `applyPin`, `applyUnpin`;
 * a modifier whose target is not there is kept (`keep`, at most `pendingLimit`, the sender with
   the most waiting losing its oldest first) and applied when the target arrives (`applyPending`),
-  in timestamp order; an applied edit applies those that named its revision;
+  in timestamp order, poll votes and ends last and in the order they came; an applied edit applies those that named its revision;
 * a message arriving with the author and timestamp of one already stored is a duplicate and
   dropped (`MessageStore.find`), whatever happened to the stored one;
 * a message can be removed here (delete for me, expiry).
@@ -225,7 +225,10 @@ def targets (k : Nat × Nat) (e : Entry) : Bool := e.mod.author == k.1 && e.mod.
 
 /-- Applies the entries waiting for `k` (author, timestamp), taken off the list first, in
 timestamp order (`applyPending`). -/
-def sortTs (l : List Entry) : List Entry := l.mergeSort fun a b => a.mod.ts ≤ b.mod.ts
+def isPoll (e : Entry) : Bool := e.mod.kind == .vote || e.mod.kind == .terminate
+
+def sortTs (l : List Entry) : List Entry :=
+  ((l.filter (!isPoll ·)).mergeSort fun a b => a.mod.ts ≤ b.mod.ts) ++ l.filter isPoll
 
 def update (rows : List Row) (g : Nat) (f : Row → Row) : List Row := rows.map fun x => if x.gen == g then f x else x
 

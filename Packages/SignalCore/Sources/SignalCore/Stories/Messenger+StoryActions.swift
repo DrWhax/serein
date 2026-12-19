@@ -218,7 +218,8 @@ extension Messenger {
     }
 
     /// Settings → Stories: view receipts (AccountRecord storyViewReceiptsEnabled) and turning
-    /// stories off (hasStoriesDisabled); both synced.
+    /// stories off (hasStoriesDisabled); both synced. Turning them off deletes our stories for
+    /// everyone (`deleteAllMyStories`).
     public func setStorySettings(viewReceipts: Bool? = nil, storiesDisabled: Bool? = nil) async throws {
         let account = self.account
         try await database.pool.write { db in
@@ -227,6 +228,24 @@ extension Messenger {
             try StorageWriteBack.accountChanged(db, account: account)
         }
         jobs.poke()
+        if storiesDisabled == true { try await deleteAllMyStories() }
+    }
+
+    /// `deleteAllMyStories`: every one of ours still showing; one that fails does not keep the
+    /// others, and the first error is thrown at the end.
+    func deleteAllMyStories() async throws {
+        let ourAci = account.aci
+        let ids = try await database.pool.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT id FROM messages WHERE type = 'story' AND sourceServiceId = ? AND sent_at > ?
+                  AND json_extract(json, '$.sendStateByConversationId') IS NOT NULL
+                """, arguments: [ourAci, MessageStore.now() - StoryStore.day])
+        }
+        var failure: (any Error)?
+        for id in ids {
+            do { try await deleteStoryForEveryone(storyId: id) } catch StoryActionError.notFound { continue } catch { failure = failure ?? error }
+        }
+        if let failure { throw failure }
     }
 }
 

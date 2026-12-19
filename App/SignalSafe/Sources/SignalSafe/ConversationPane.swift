@@ -42,7 +42,7 @@ struct ConversationPane: View {
         let sets = Dictionary(mapped.sets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         return VStack(spacing: 0) {
             ConversationHeader(conversation: header, hasStories: session.storyRing(conversation), isSelectMode: session.selectedMessageIds != nil,
-                               isSignalConversation: isSignalChat,
+                               isSignalConversation: isSignalChat, isSmsOnlyOrUnregistered: isReservedChat,
                                outgoingCallButtonStyle: callButtonStyle,
                                contactSpoofingWarning: spoofingWarning, collidingAvatars: collidingAvatars, actions: headerActions) { EmptyView() }
             if session.activeAudioMessageId != nil {
@@ -116,7 +116,7 @@ struct ConversationPane: View {
         a.openConversationDetails = { session.pushPanel("ConversationDetails") }
         a.viewUserStories = { [session, conversation] in session.viewUserStories(conversation) }
         // The members line (`getGroupMemberships`), by their titles.
-        let members = (group?.membersV2 ?? []).map { m in HeroMember(isMe: m.aci == me, titleShort: m.aci == me ? nil : session.contactTitle(m.aci)) }
+        let members = (group?.membersV2 ?? []).map { m in HeroMember(isMe: m.aci == me, titleShort: m.aci == me ? nil : session.contactShortTitle(m.aci)) }
         return ConversationHero(conversationType: conversation.kind == .group ? .group : .direct, title: title(conversation),
                                 avatar: avatar(conversation), hasStories: session.storyRing(conversation), isMe: isNoteToSelf, isSignalConversation: isSignalChat,
                                 acceptedMessageRequest: conversation.isAccepted,
@@ -405,6 +405,8 @@ struct ConversationPane: View {
 
     /// Signal's release-notes chat: read-only, "official chat" (upstream `isSignalConversation`).
     var isSignalChat: Bool { conversation.kind == .private && ReleaseNotesChat.isSignalChat(serviceId: conversation.serviceId) }
+    /// Nobody to write to or call: Signal's chat, or the one that stands for deleted accounts.
+    var isReservedChat: Bool { conversation.kind == .private && ReleaseNotesChat.isReserved(serviceId: conversation.serviceId) }
 
     /// The message request actions (the request bar's, and a request-response notice's "Block or
     /// report" confirmation).
@@ -441,7 +443,7 @@ struct ConversationPane: View {
         let d = session.details?.conversationId == conversation.id ? session.details : nil
         let group = d?.group, me = session.ourAci ?? ""
         var m = CompositionAreaModel(conversationId: conversation.id, messageRequest: request)
-        m.isSignalConversation = isSignalChat
+        m.isSignalConversation = isReservedChat
         m.acceptedMessageRequest = conversation.isAccepted
         // The branch upstream picks from the conversation: blocked (unblock), invited, ended, left,
         // a join request waiting for an admin (cancel it), announcements only (admins may send).

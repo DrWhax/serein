@@ -97,13 +97,14 @@ struct ConversationPanelView: View {
         let s = session.stickerState
         let packs = ((s?.installed ?? []) + (s?.received ?? []) + (s?.blessed ?? []))
         return StickerManager(blessedPacks: (s?.blessed ?? []).map(session.uiStickerPack), receivedPacks: (s?.received ?? []).map(session.uiStickerPack),
-                              installedPacks: (s?.installed ?? []).map(session.uiStickerPack),
+                              installedPacks: (s?.installed ?? []).map(session.uiStickerPack), hiddenPacks: (s?.hidden ?? []).map(session.uiStickerPack),
                               onClickPreview: { id in
                                   if let p = packs.first(where: { $0.id == id }) { session.showStickerPackPreview(packId: p.id, packKey: p.key) }
                               },
                               install: { session.installStickerPack($0.id, key: $0.key) },
                               uninstall: { session.uninstallStickerPack($0.id) },
-                              hide: session.hidingStickerPacksEnabled ? { session.hideStickerPack($0.id) } : nil)
+                              hide: session.hidingStickerPacksEnabled ? { session.hideStickerPack($0.id) } : nil,
+                              unhide: { session.unhideStickerPack($0.id) })
     }
 
     // MARK: details
@@ -157,12 +158,14 @@ struct ConversationPanelView: View {
         m.invitesCount = (group?.pendingMembersV2.count ?? 0) + (group?.pendingAdminApprovalV2.count ?? 0)
         // canHaveNicknameAndNote: a 1:1 chat with someone else.
         m.canHaveNicknameAndNote = conversation.kind == .private && !m.isMe && conversation.serviceId != nil
+            && !ReleaseNotesChat.isReserved(serviceId: conversation.serviceId)
         // Ending a group follows upstream's version-gated remote config (`desktop.groupTerminate.send`,
         // against the Desktop version Serein tracks).
         m.isTerminateGroupEnabled = session.terminateGroupEnabled
         m.isGroupSuperRemoveEnabled = session.groupSuperRemoveEnabled
         m.deleteData = group?.deleteData ?? false
         m.isSignalConversation = conversation.kind == .private && ReleaseNotesChat.isSignalChat(serviceId: conversation.serviceId)
+        m.isReservedConversation = conversation.kind == .private && ReleaseNotesChat.isReserved(serviceId: conversation.serviceId)
         m.hasActiveCall = session.activeCall != nil && session.activeCall?.conversationId != conversation.id
         m.groupsInCommon = (d?.groupsInCommon ?? []).compactMap { id in session.conversation(id).map { avatar($0) } }
         m.bubbleColor = session.bubbleColor(session.conversationColor)

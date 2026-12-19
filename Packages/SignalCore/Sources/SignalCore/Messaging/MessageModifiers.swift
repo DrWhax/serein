@@ -102,9 +102,13 @@ enum MessageModifiers {
         guard !matching.isEmpty else { return }
         list.removeAll { $0.targetAuthor == author && $0.targetSentAt == sentAt }
         try Items.set(db, pendingKey, list)
-        // In their timestamps' order; equal ones in the order they came (a stable sort).
-        let ordered = matching.enumerated().sorted { ($0.element.context.timestamp, $0.offset) < ($1.element.context.timestamp, $1.offset) }
-        for p in ordered.map(\.element) {
+        // In their timestamps' order; equal ones in the order they came (a stable sort). Poll
+        // votes and ends come after, in the order they were received: a vote that arrived after
+        // the poll's end does not count, whatever its timestamp says.
+        let isPoll = { (p: PendingModifier) in p.kind == .pollVote || p.kind == .pollTerminate }
+        let ordered = matching.filter { !isPoll($0) }.enumerated()
+            .sorted { ($0.element.context.timestamp, $0.offset) < ($1.element.context.timestamp, $1.offset) }.map(\.element) + matching.filter(isPoll)
+        for p in ordered {
             _ = try apply(db, p, ourAci: ourAci, keepIfMissing: false)
         }
     }

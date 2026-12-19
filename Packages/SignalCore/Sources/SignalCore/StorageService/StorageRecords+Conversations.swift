@@ -119,7 +119,7 @@ enum StorageRecords {
         let e164 = c.e164.isEmpty ? nil : c.e164
         guard let serviceId = aci ?? pni else { return .drop("no uuid") }
         if serviceId == ctx.account.aci || serviceId == ctx.account.pniServiceId { return .drop("our own uuid") }
-        if serviceId == StorageLocal.signalAci { return .drop("signal release notes aci") }
+        if StorageLocal.isReserved(serviceId) { return .drop("reserved aci") }
 
         let id = try StorageLocal.contactConversation(db, aci: aci, pni: pni, e164: e164)
         guard let local = try StorageLocal.conversation(db, id: id), local.serviceId == serviceId else {
@@ -340,7 +340,9 @@ enum StorageRecords {
         r.profileKey = (try Items.get(db, "profileKey", as: String.self)).flatMap { Data(base64Encoded: $0) } ?? Data()
         r.givenName = string(j, "profileName")
         r.familyName = string(j, "profileFamilyName")
-        r.avatarURLPath = try Items.get(db, "avatarUrl", as: String.self) ?? ""
+        let avatar = ProfileAvatarURL.record(try Items.get(db, "avatarUrl", as: String.self))
+        r.avatarURLPath = avatar.path
+        if let url = avatar.url { r.avatarURL = url }
         r.username = string(j, "username")
         r.noteToSelfArchived = bool(j, "isArchived")
         r.noteToSelfMarkedUnread = bool(j, "markedUnread")
@@ -569,7 +571,7 @@ enum StorageRecords {
         try db.execute(sql: "UPDATE conversations SET profileName = ?, profileFamilyName = ?, profileFullName = ? WHERE id = ?",
                        arguments: [given, family, given.map { [$0, family].compactMap { $0 }.joined(separator: " ") }, ourId])
         if a.username.isEmpty { try Items.remove(db, "username") } else { try Items.set(db, "username", a.username) }
-        try put(db, "avatarUrl", a.avatarURLPath.isEmpty ? nil : a.avatarURLPath)
+        try put(db, "avatarUrl", ProfileAvatarURL.stored(url: a.avatarURL, path: a.avatarURLPath))
 
         var notes = try Items.get(db, "releaseNotesChat", as: [String: Int64].self) ?? [:]
         if a.hasReleaseNotesChatArchived { notes["isArchived"] = a.releaseNotesChatArchived ? 1 : 0 }

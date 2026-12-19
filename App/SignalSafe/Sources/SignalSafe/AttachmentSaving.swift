@@ -9,6 +9,12 @@ import SignalCore
 import SignalUI
 
 @MainActor extension SignalSession {
+    /// An error for the log: a Cocoa file error's text has the whole path, its domain and code do not.
+    nonisolated static func withoutPath(_ error: any Error) -> String {
+        let e = error as NSError
+        return "\(e.domain) \(e.code)"
+    }
+
     /// `kickOffAttachmentDownload`: queues the message's attachments that are not here yet.
     func downloadAttachments(_ m: TimelineMessage) {
         guard let session = signalSession else { return }
@@ -96,7 +102,7 @@ import SignalUI
                 try MediaAvailability.export(a, of: m.id, to: url, database: db, store: store)
                 saved += 1
             } catch {
-                Self.trace("save failed: \(error)")
+                Self.trace("save failed: \(Self.withoutPath(error))")
             }
         }
         if saved > 0, let first = targets.first {

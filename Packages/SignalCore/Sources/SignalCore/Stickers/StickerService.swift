@@ -197,17 +197,16 @@ public enum Stickers {
     }
 
     /// `deleteStickerPackReference` + `maybeDeletePack`: a pack nothing refers to (no message,
-    /// not installed, no favourite, not blessed) is deleted; returns the sticker files to remove.
+    /// not installed, not hidden, no favourite, not blessed) is deleted; returns the sticker files to remove.
     static func deleteReference(_ db: Database, messageId: String, packId: String) throws -> [String] {
         guard !isBlessed(packId) else { return [] }
         try db.execute(sql: "DELETE FROM sticker_references WHERE messageId = ? AND packId = ?", arguments: [messageId, packId])
         guard try Int.fetchOne(db, sql: "SELECT count(1) FROM sticker_references WHERE packId = ?", arguments: [packId]) == 0,
-              let s = try status(db, packId), s != .installed,
-              try Int.fetchOne(db, sql: "SELECT count(1) FROM favorite_stickers WHERE packId = ? AND deletedAtTimestampMs IS NULL", arguments: [packId]) == 0
+              let s = try status(db, packId), s != .installed, try !hiddenPackIds(db).contains(packId),
+              try Int.fetchOne(db, sql: "SELECT count(1) FROM favorite_stickers WHERE packId = ? AND ifnull(deletedAtTimestampMs, 0) = 0", arguments: [packId]) == 0
         else { return [] }
         let paths = try String.fetchAll(db, sql: "SELECT path FROM stickers WHERE packId = ? AND path IS NOT NULL", arguments: [packId])
         try db.execute(sql: "DELETE FROM sticker_packs WHERE id = ?", arguments: [packId])
-        try unhideSQL(db, packId: packId)   // deletePackReference → maybeUnhideStickerPack
         return paths
     }
 

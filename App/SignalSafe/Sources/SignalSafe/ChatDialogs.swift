@@ -88,7 +88,7 @@ struct ChatDialogs: View {
                                         onSave: { session.saveCustomColor($0, editing: editing) })
             }
         }
-        if let ids = session.forwardMessageIds { forward(ids) }
+        if let messages = session.forwardSources { forward(messages) }
         if let text = session.shareText {
             ForwardMessagesModal(drafts: [MessageForwardDraft(messageBody: text, isSticker: false, hasVoiceMessage: false, attachmentCount: 0,
                                                               attachmentsDownloaded: true)],
@@ -186,14 +186,14 @@ struct ChatDialogs: View {
         }
     }
 
-    func forward(_ ids: [String]) -> some View {
-        let drafts = ids.compactMap { id in session.messages.first { $0.id == id } }.map { m in
+    func forward(_ messages: [TimelineMessage]) -> some View {
+        let drafts = messages.map { m in
             MessageForwardDraft(messageBody: m.body, isSticker: m.sticker != nil, hasVoiceMessage: m.content == .voiceMessage,
                                 attachmentCount: m.attachments.count, attachmentsDownloaded: m.attachments.allSatisfy(\.attachment.isDownloaded))
         }
         return ForwardMessagesModal(drafts: drafts, candidateConversations: Self.forwardCandidates(session, i18n),
                                     doForwardMessages: { targets, edited in session.doForward(to: targets, drafts: edited) },
-                                    onClose: { session.forwardMessageIds = nil }, showCannotForwardEmptyToast: { session.toast = .cannotForwardEmptyMessage })
+                                    onClose: { session.forwardSources = nil }, showCannotForwardEmptyToast: { session.toast = .cannotForwardEmptyMessage })
     }
 }
 
@@ -210,7 +210,7 @@ struct AddMembersDialog: View {
         let inGroup = Set(candidates.filter { $0.serviceId.map(members.contains) ?? false }.map(\.id))
             .union(members.subtracting(candidateIds).map { "member:\($0)" })
         let contacts = candidates.map { c in
-            ContactListItemData(id: c.id, title: c.title, avatar: ConversationAvatarData(title: c.title, conversationType: .direct, color: c.color,
+            ContactListItemData(id: c.id, title: c.title, titleShort: session.contactShortTitle(c.serviceId), avatar: ConversationAvatarData(title: c.title, conversationType: .direct, color: c.color,
                                                                                          image: session.avatarImage(c.avatar)))
         }
         AddGroupMembersModal(candidateContacts: contacts, conversationIdsAlreadyInGroup: inGroup,

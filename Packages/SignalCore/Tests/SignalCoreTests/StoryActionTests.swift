@@ -73,6 +73,27 @@ import Testing
         }
     }
 
+    /// Turning stories off deletes ours for everyone, and no one else's.
+    @Test func turningStoriesOffDeletesOurs() async throws {
+        try await LinkedClient.with { c in
+            try await c.receiveFromAlice("hi", withProfileKey: true)
+            try await c.acceptAlice()
+            let (theirs, _) = try await c.receiveStory(text: "from Alice")
+            let aci = c.aliceAci
+            let listId = try await c.database.pool.write { db in try StoryDistributionLists.create(db, name: "Close friends", members: [aci]) }
+            let ids = try await c.messenger.sendStory(.text(LinkedClient.text("mine")), listIds: [listId])
+            _ = try await c.waitForStory()
+            let sentAt = try #require(try await c.storyRow(ids[0])).sentAt
+            try await c.messenger.setStorySettings(viewReceipts: true)
+            #expect(try await c.storyRow(ids[0]) != nil)
+            try await c.messenger.setStorySettings(storiesDisabled: true)
+            #expect(try await c.storyRow(ids[0]) == nil)
+            #expect(try await c.storyRow(theirs) != nil)
+            let deleted = try await c.server.decode(DeleteMessage.self, "waitForMessage", ["account": "alice"])
+            #expect(deleted.delete?.targetSentTimestamp == UInt64(sentAt))
+        }
+    }
+
     @Test func storySettings() async throws {
         try await LinkedClient.with { c in
             try await c.messenger.setStorySettings(viewReceipts: true, storiesDisabled: true)

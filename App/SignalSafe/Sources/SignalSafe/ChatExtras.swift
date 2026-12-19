@@ -306,7 +306,7 @@ struct CustomColorEditing {
     /// `toggleForwardMessagesModal`
     func forward(_ messageIds: [String]) {
         selectedMessageIds = nil
-        forwardMessageIds = messageIds
+        forwardSources = messageIds.compactMap { id in messages.first { $0.id == id } }
     }
 
     /// `doForwardMessages`: each message (its text, as edited, and its attachments, or its
@@ -331,17 +331,23 @@ struct CustomColorEditing {
     }
 
     func doForward(to conversationIds: [String], drafts: [MessageForwardDraft]) {
-        guard let session = signalSession, let ids = forwardMessageIds else { return }
-        forwardMessageIds = nil
-        let sources = ids.compactMap { id in messages.first { $0.id == id } }
+        guard let session = signalSession, let shown = forwardSources else { return }
+        forwardSources = nil
+        // One that has gone since the dialog opened (disappeared, deleted for everyone) is left
+        // out; the others keep their own text.
+        let sources = zip(shown, drafts).filter { m, _ in messages.contains { $0.id == m.id && !$0.isDeleted } }.map { ($0, $1.messageBody) }
         let targets = conversationIds.compactMap { id in conversation(id) ?? composable.first { $0.id == id } }
         let store = session.attachmentStore
         Task {
-            for (i, m) in sources.enumerated() {
-                let body = i < drafts.count ? drafts[i].messageBody : m.body
+            messages: for (m, body) in sources {
                 var attachments: [OutgoingAttachment] = []
                 for a in m.attachments.map(\.attachment) {
-                    guard let data = (try? store.plaintext(of: a)) ?? nil else { continue }
+                    // Not sent without an attachment it was shown with.
+                    guard let data = (try? store.plaintext(of: a)) ?? nil else {
+                        Self.trace("forward: an attachment is gone")
+                        toast = .error
+                        continue messages
+                    }
                     attachments.append(OutgoingAttachment(data: data, contentType: a.contentType, fileName: a.fileName, caption: a.caption, flags: a.flags))
                 }
                 for t in targets {

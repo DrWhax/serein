@@ -20,6 +20,10 @@ struct StorageIDRecord: Codable, Equatable, Sendable {
 enum StorageLocal {
     /// `SIGNAL_ACI` (release notes).
     static let signalAci = "11111111-1111-4111-8111-111111111111"
+    /// `DELETED_ACI`: stands for deleted accounts; nobody's.
+    static let deletedAci = "de1e7ed0-0000-4000-8000-000000000000"
+    /// `isReservedServiceId`: never sent to, blocked as a person, or kept in storage.
+    static func isReserved(_ serviceId: String) -> Bool { serviceId == signalAci || serviceId == deletedAci }
     /// `MY_STORY_ID`
     static let myStoryId = "00000000-0000-0000-0000-000000000000"
     /// `CHAT_FOLDER_DELETED_POSITION`
@@ -328,6 +332,7 @@ enum BlockedList: String {
     /// Adds (with its time) or removes `id`; returns whether anything changed.
     @discardableResult
     func set(_ db: Database, _ id: String, blocked: Bool, at: Int64? = nil) throws -> Bool {
+        if blocked, self == .serviceIds, id == StorageLocal.deletedAci { return false }
         var list = try entries(db)
         let had = list.contains { $0.id == id }
         if blocked && !had { list.append((id, at)) } else if !blocked && had { list.removeAll { $0.id == id } } else { return false }
@@ -337,6 +342,7 @@ enum BlockedList: String {
 
     func replaceAll(_ db: Database, _ ids: [String]) throws {
         let old = Dictionary(try entries(db).map { ($0.id, $0.blockedAt) }, uniquingKeysWith: { a, _ in a })
+        let ids = self == .serviceIds ? ids.filter { $0 != StorageLocal.deletedAci } : ids
         try save(db, ids.map { ($0, old[$0] ?? nil) })
     }
 }

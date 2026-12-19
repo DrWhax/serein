@@ -1,5 +1,5 @@
 // Hidden sticker packs (8.37): hiding removes a received pack from the Sticker manager (and
-// uninstalls it first), installing it again or deleting it unhides it, and the storage service
+// uninstalls it), installing it again unhides it, and the storage service
 // syncs HiddenStickerPackRecord both ways with tombstones.
 
 import Foundation
@@ -50,15 +50,33 @@ import Testing
         }
     }
 
-    @Test func deletingThePackUnhidesIt() throws {
-        let (db, _) = try LinkedClient.temporaryDatabase()
-        try db.pool.write { db in
-            try Self.receivedPack(db)
-            try Stickers.hideSQL(db, packId: Self.packId, packKey: Self.packKey)
-            _ = try Stickers.deleteReference(db, messageId: "m1", packId: Self.packId)
-            #expect(try Stickers.status(db, Self.packId) == nil)
-            #expect(try Self.hiddenRow(db)?.unhiddenAt != nil)
-            #expect(try Stickers.hiddenPackIds(db).isEmpty)
+    /// Nothing refers to it any more: kept while it is hidden, gone once it is shown again.
+    @Test func aHiddenPackIsKeptUntilUnhidden() async throws {
+        try await LinkedClient.with { c in
+            try await c.database.pool.write { db in
+                try Self.receivedPack(db)
+                try Stickers.hideSQL(db, packId: Self.packId, packKey: Self.packKey)
+                #expect(try Stickers.deleteReference(db, messageId: "m1", packId: Self.packId).isEmpty)
+                #expect(try Stickers.status(db, Self.packId) == .downloaded)
+                #expect(try Stickers.managerState(db).hidden.map(\.id) == [Self.packId])
+            }
+            try await c.stickers.unhide(packId: Self.packId)
+            let (status, row, hidden) = try await c.database.pool.read { db in
+                (try Stickers.status(db, Self.packId), try Self.hiddenRow(db), try Stickers.managerState(db).hidden)
+            }
+            #expect(status == nil && row?.unhiddenAt != nil && hidden.isEmpty)
+        }
+    }
+
+    /// An installed pack no message refers to: hiding must not delete it (493a02541).
+    @Test func hidingAnInstalledPackWithoutMessagesKeepsIt() async throws {
+        try await LinkedClient.with { c in
+            try await c.database.pool.write { db in
+                try Self.receivedPack(db, status: "installed")
+                try db.execute(sql: "DELETE FROM sticker_references")
+            }
+            #expect(try await c.stickers.hide(packId: Self.packId))
+            #expect(try await c.database.pool.read { try Stickers.managerState($0).hidden.map(\.id) } == [Self.packId])
         }
     }
 

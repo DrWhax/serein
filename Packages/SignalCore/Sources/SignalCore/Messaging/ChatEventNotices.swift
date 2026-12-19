@@ -126,7 +126,7 @@ enum ChatEventNotices {
     /// chats"; once something has been said, the notice goes.
     static func universalTimerOnOpen(_ db: Database, conversationId: String) throws {
         guard let row = try Row.fetchOne(db, sql: "SELECT type, serviceId, json FROM conversations WHERE id = ?", arguments: [conversationId]),
-              (row["type"] as String?) == "private", (row["serviceId"] as String?) != StorageLocal.signalAci else { return }
+              (row["type"] as String?) == "private", (row["serviceId"] as String?).map(StorageLocal.isReserved) != true else { return }
         let json = try MessageStore.jsonObject(row["json"] ?? "{}")
         let said = try Int.fetchOne(db, sql: "SELECT count(*) FROM messages WHERE conversationId = ? AND type IN ('incoming', 'outgoing')",
                                     arguments: [conversationId]) ?? 0

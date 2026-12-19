@@ -515,6 +515,8 @@ public enum ReleaseNotesChat {
     }
 
     public static func isSignalChat(serviceId: String?) -> Bool { serviceId == StorageLocal.signalAci }
+    /// `isReservedConversation`: Signal's chat, or the one that stands for deleted accounts; no composer, no calls.
+    public static func isReserved(serviceId: String?) -> Bool { serviceId.map(StorageLocal.isReserved) ?? false }
 }
 
 /// A JSON value kept as it came (a CTA's data).

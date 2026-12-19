@@ -21,6 +21,8 @@ public struct ConversationDetailsModel {
     public var isMe = false
     public var isGroup: Bool
     public var isSignalConversation = false
+    /// Signal's chat, or the one that stands for deleted accounts: no calls, no actions.
+    public var isReservedConversation = false
     public var isInSystemContacts = false
     public var terminated = false
     public var isArchived = false
@@ -112,7 +114,7 @@ public struct ConversationDetails: View {
             if m.selectedNavTab == .calls {
                 AxoStackedButton.Root(symbol: "message", label: i18n("icu:ConversationDetails__HeaderButton--Message")) { callbacks.showConversation(m.conversationId) }
             }
-            if !m.isMe && !m.isSignalConversation && !m.deleteData {
+            if !m.isMe && !m.isSignalConversation && !m.isReservedConversation && !m.deleteData {
                 if !m.terminated {
                     AxoStackedButton.Root(symbol: "videocamera", label: i18n("icu:video"), discouraged: m.hasActiveCall, onClick: callbacks.onOutgoingVideoCall)
                 }
@@ -275,14 +277,14 @@ public struct ConversationDetails: View {
                                                       startAddingNewMembers: callbacks.addMembers)
                 }
                 if m.isGroup && !m.terminated && !m.deleteData { groupList }
-                if !m.isGroup && !m.isMe && !m.isSignalConversation { groupsInCommon }
+                if !m.isGroup && !m.isMe && !m.isSignalConversation && !m.isReservedConversation { groupsInCommon }
                 if !m.isMe {
                     ConversationDetailsActions(conversationId: m.conversationId, conversationTitle: m.title,
                                                cannotLeaveBecauseYouAreLastAdmin: m.cannotLeaveBecauseYouAreLastAdmin,
                                                canTerminateGroup: m.isTerminateGroupEnabled && !m.terminated && m.isAdmin,
                                                canSuperRemoveGroup: m.isGroupSuperRemoveEnabled && !m.terminated && m.isAdmin, isArchived: m.isArchived,
                                                isBlocked: m.isBlocked, isGroup: m.isGroup, isGroupTerminated: m.terminated, isGroupDataDeleted: m.deleteData,
-                                               isSignalConversation: m.isSignalConversation, left: m.left, memberships: m.memberships, callbacks: callbacks.actions)
+                                               isSignalConversation: m.isSignalConversation || m.isReservedConversation, left: m.left, memberships: m.memberships, callbacks: callbacks.actions)
                 }
             }
         }

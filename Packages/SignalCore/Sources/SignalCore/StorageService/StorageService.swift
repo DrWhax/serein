@@ -296,7 +296,7 @@ public final class StorageService: Sendable {
         for c in try StorageLocal.conversations(db, where: "id != ?", arguments: [ourId]) {
             var r = Signalservice_StorageRecord()
             if c.type == "private" {
-                guard let serviceId = c.serviceId, serviceId != StorageLocal.signalAci else { continue }
+                guard let serviceId = c.serviceId, !StorageLocal.isReserved(serviceId) else { continue }
                 // isConversationUnregisteredAndStale
                 if let first = StorageRecords.int64(c.json, "firstUnregisteredAt"), StorageLocal.isOlderThan(first, ctx.messageQueueTime, now: ctx.now) {
                     if c.storageID != nil {

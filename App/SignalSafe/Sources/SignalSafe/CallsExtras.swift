@@ -71,6 +71,8 @@ import SignalUI
         ringingGroupCall = nil
         stopRingtone()
         guard activeCall == nil else { return }
+        // The recording stays in the open chat, not the call's.
+        saveDraftRecordingIfNeeded()
         openCallLobby(r.conversationId, video: video)
         activeCall?.outgoingRing = false
         startCallFromLobby()
