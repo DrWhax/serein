@@ -236,8 +236,9 @@ Tools/release-qa.py gate      # what release-binary.sh asks
 
 A release needs every step that `Tools/qa.sh --release` lists: the models check, every Lean slice
 with its mutants, the runners, every package's tests, the lints, the built app's sandbox and calling
-checks, and the crypto vectors. The `calling:` interop steps are not among them, because they need
-a TURN server and an SFU installed or built by hand. Run those for a change to calling.
+checks, and the crypto vectors. `calling:staged` makes a call through the built app's service and needs
+coturn (`brew install coturn`, or `SEREIN_TURNSERVER`). The other `calling:` steps are not among them:
+they need an SFU built by hand, or take long. Run those for a change to calling.
 
 **What counts.** `Tools/qa.sh` records each step that passes in `.build/qa/records/`, for the
 code of the commit. It doesn't count a step when:

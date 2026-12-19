@@ -12,7 +12,7 @@
 #
 # A step that passes, whole, on a clean checkout is recorded for that commit's tree.
 # Tools/release-binary.sh refuses a commit without all of the release steps (Tools/release-qa.py).
-# Not among them: the calling: interop steps, which need programs built or installed by hand.
+# Of the calling: steps only calling:staged is among them; it needs coturn's turnserver.
 #
 # Lean runs first: the package tests' conformance suites run only when their slice's oracle is
 # built, and a test step fails if any of them was skipped for that reason. Logs: .build/qa/.
