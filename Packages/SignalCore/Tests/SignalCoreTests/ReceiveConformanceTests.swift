@@ -237,6 +237,11 @@ private final class World {
             state.membersV2 = st.members.map { GroupMember(aci: acis[$0], role: st.admins.contains($0) ? 2 : 1, joinedAtVersion: 0) }
             state.announcementsOnly = st.announce
             state.terminated = st.terminated
+            // The receive oracle replaces the entire simulated permission snapshot.
+            // Its next world can be older than the last, unlike a production refresh.
+            if let previous = try GroupStore.load(db, conversationId: id)?.state, previous.revision > state.revision {
+                try MessageStore.updateConversationJSON(db, conversationId: id) { $0["revision"] = nil }
+            }
             try GroupStore.save(db, conversationId: id, state: state, ourAci: account.aci)
             try MessageStore.updateConversationJSON(db, conversationId: id) { json in
                 json["messageRequestResponseType"] = p.accepted.contains(g) ? MessageRequestResponse.accept.rawValue : nil

@@ -1,5 +1,37 @@
 # System verification
 
+## Recovery, authority and cumulative limits
+
+Run `Tools/verify-system.sh` from the repository root. The `continuity`
+oracle reads one scenario per line. Swift supplies the input and observes
+production decisions. Lean computes the expected result. The existing random
+viewer explorer has a separate event alphabet.
+
+| Area | Property and Swift check |
+| --- | --- |
+| Backup | [Recovery](System/Recovery.lean) proves an atomic change from staged frames to history. A failed MAC, absent account, rollback or observed cancellation retains the checkpoint. The SQLCipher fixture cancels at final progress and reopens the database. Individual malformed non-account frames can still be skipped under the importer policy. |
+| Link and sync | The model binds a transfer to one owner and checkpoint, appends accepted history once and orders subsequent durable deliveries after it. Swift varies the device, ephemeral key and archive location, then retries and replays. The tests count acknowledgments from HoldingListener and check message order after session startup with a mock primary. Server redelivery and durable receiver enqueue are assumptions. |
+| Storage service | Completions compare the linked device, storage key and manifest base. The contact model projects explicit sharing, block and verification values. Swift tests pending versus clean merges and edits during upload. A pending trust decision survives until the corresponding contact bytes have been uploaded. See [Identity](../Identity/README.md) for key changes. |
+| Group transitions | [Disclosure](System/Disclosure.lean) projects one ACI across an invitation, acceptance, promotion, demotion and removal. Swift applies consecutive authenticated deltas and checks the saved state again before writing. A full authenticated snapshot can skip revisions. The service supplies authorization for issuing actions. |
+| Endorsements | The model requires the sent audience to match the sealed audience and be a nonempty roster subset. The cache holds the local group revision. Old entries without a revision fall back to normal sends until refreshed. Swift checks a real libsignal token against recipient sets and enforces the open interval from two hours to two days. The revision is a local condition on using the token. |
+| Profile | The profile key unlocks encrypted metadata and avatars. Standalone direct key updates require a current device and key, explicit sharing, visibility and no block. The existing call-link witness remains necessary. Incoming profile and avatar results independently check current storage before applying. Regular messages carrying a profile key have separate send rules. |
+| Story distribution | The planned list must still authorize the recipient at submission. My Story exclusions use current Signal connections. A reply grant requires a surviving list that permits replies. Story deletion and the exact 24-hour boundary revoke access. Existing group story and retry rules have separate checks. |
+| Plaintext export | Publication compares eligible frames and media again under the database writer. A private staging directory moves to an unused sibling destination. Tests change the account, erase data, cancel from media progress and collide with an existing export. Snapshot comparison costs a second build. An unrelated change to exported data can require a retry. |
+| Resource limits | [Continuity](System/Continuity.lean) proves preservation for arbitrary sequences starting within bounds. New automatic incoming attachments, stickers and previews count all outstanding jobs, including active jobs. Admission stops at 4,096 jobs or 2 GiB of estimated ciphertext. The pointer stays available for manual download. The importer counts the header and every frame against the parser's existing 2²⁶-record limit. |
+
+The limits bound automatic backlog and work per import. Manually requested
+downloads, already stored media, other queues and total lifetime traffic are
+outside those bounds. Completion assumes the correct job cost is released.
+The Swift tests check persisted occupancy after reopening the database.
+
+The proofs concern model transitions. They rely on database transaction
+semantics, authenticated protocol inputs, libsignal and the final transport
+authorization callback. Cancellation is observed at explicit checkpoints.
+Revocation cannot recall data already sent or exported. Export assumes a
+trusted target directory and same-volume rename. The staging files are
+plaintext and a process crash can leave the private directory behind.
+The tests exercise ordinary error cleanup and cancellation.
+
 ## Receive through deletion
 
 [Lifecycle.lean](System/Lifecycle.lean) starts at the receive verdict for one

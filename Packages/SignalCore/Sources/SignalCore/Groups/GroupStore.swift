@@ -50,6 +50,14 @@ public enum GroupStore {
     /// Writes the state (transient member flags dropped) and `left`; avatar path/hash stay
     /// unless the URL changed.
     public static func save(_ db: Database, conversationId: String, state: GroupV2State, ourAci: String) throws {
+        if let stored = try load(db, conversationId: conversationId) {
+            if let old = stored.state, old.revision > state.revision {
+                throw GroupsServiceError.badChange("group revision regression")
+            }
+            if stored.state?.revision != state.revision || stored.state?.membersV2 != state.membersV2 {
+                try GroupSendEndorsements.clear(db, groupId: stored.keys.groupIdBase64)
+            }
+        }
         var clean = state
         clean.membersV2 = clean.membersV2.map { var m = $0; m.joinedFromLink = nil; m.approvedByAdmin = nil; return m }
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(clean)) as? [String: Any] ?? [:]

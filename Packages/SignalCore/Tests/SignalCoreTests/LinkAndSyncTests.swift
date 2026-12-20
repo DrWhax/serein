@@ -171,13 +171,13 @@ struct BackupFixture {
 
     /// BackupInfo, then the frames, delimited and gzipped, zero-padded as primaries pad it
     /// (upstream encoding.node.ts), then encrypted for `ephemeralKey`.
-    func archive(ephemeralKey: Data) throws -> Data {
+    func archive(ephemeralKey: Data, omitAccount: Bool = false) throws -> Data {
         var info = BackupProto_BackupInfo()
         info.version = 1
         info.backupTimeMs = base + 10_000
         info.mediaRootBackupKey = mediaRootBackupKey
         var plain = Data()
-        for record in [try info.serializedBytes() as Data] + (try frames().map { try $0.serializedBytes() as Data }) {
+        for record in [try info.serializedBytes() as Data] + (try frames().dropFirst(omitAccount ? 1 : 0).map { try $0.serializedBytes() as Data }) {
             plain += PlaintextExport.varint(UInt64(record.count)) + record
         }
         let keys = try LinkAndSync.keys(ephemeralKey: ephemeralKey, aci: ourAci)
@@ -560,6 +560,13 @@ struct BackupFixture {
         for await e in events {
             if case .message(_, _, _, _, t, let b, _, _) = e { #expect(b == "after the sync"); break }
         }
+        let ordered = try await client.database.pool.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT body FROM messages WHERE body IN ('hello from history', 'after the sync')
+                ORDER BY received_at
+                """)
+        }
+        #expect(ordered == ["hello from history", "after the sync"])
         await client.shutdown()
         await server.stop()
     }

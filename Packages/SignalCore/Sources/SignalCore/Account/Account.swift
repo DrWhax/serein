@@ -26,6 +26,14 @@ public struct Account: Sendable {
     public var pniServiceId: String? { pni.map { "PNI:\($0)" } }
     public var credentials: ChatCredentials { ChatCredentials(username: "\(aci).\(deviceId)", password: password) }
 
+    /// Check the linked device inside the same database access as the effect.
+    func ownsCurrentLink(_ db: Database) throws -> Bool {
+        guard let live = try Account.load(db) else { return false }
+        return aci == live.aci && deviceId == live.deviceId && password == live.password
+            && aciRegistrationId == live.aciRegistrationId
+            && aciIdentity.identityKey.serialize() == live.aciIdentity.identityKey.serialize()
+    }
+
     /// Our identity key per service id of ours (ACI, PNI): a protocol store never accepts
     /// another key for these.
     var ownIdentities: [String: IdentityKey] {

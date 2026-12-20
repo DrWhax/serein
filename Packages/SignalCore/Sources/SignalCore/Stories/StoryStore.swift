@@ -181,6 +181,27 @@ public enum StoryStore {
 
 /// Story distribution lists (`StoryDistributionWithMembersType`).
 public enum StoryDistributionLists {
+    /// Re-evaluate only the lists in the original plan for this recipient. An
+    /// overlapping list can still authorize delivery, including the reply flag.
+    static func authorizeStory(_ db: Database, account: Account, recipient: String, plans: [(id: String, list: String)],
+                               replies: Bool, now: Int64 = MessageStore.now()) throws {
+        guard try account.ownsCurrentLink(db), try Account.load(db)?.profileKey == account.profileKey,
+              try !MessageSender.isBlocked(db, serviceId: recipient), try !everUnregistered(db, serviceId: recipient)
+        else { throw JobError.permanent("story recipient unavailable") }
+        for plan in plans {
+            guard let current = try list(db, id: plan.list), current.deletedAt == nil,
+                  !replies || current.allowsReplies else { continue }
+            let connections = current.isBlockList ? try signalConnections(db) : []
+            guard recipients(db, list: current, signalConnections: connections).contains(recipient) else { continue }
+            if try Int.fetchOne(db, sql: """
+                SELECT 1 FROM messages WHERE id = ? AND type = 'story' AND sourceServiceId = ?
+                  AND storyDistributionListId = ? AND isErased IS NOT 1 AND json_extract(json, '$.isErased') IS NOT 1
+                  AND expirationStartTimestamp + 86400000 > ?
+                """, arguments: [plan.id, account.aci, plan.list, now]) != nil { return }
+        }
+        throw JobError.permanent("story no longer shared")
+    }
+
     public struct List: Sendable, Hashable, Identifiable {
         public var id: String
         public var name: String

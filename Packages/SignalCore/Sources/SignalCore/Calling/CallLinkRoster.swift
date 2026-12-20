@@ -37,11 +37,7 @@ import Synchronization
     }
 
     nonisolated static func checkProfilePermission(_ db: Database, peer: String) throws {
-        guard try !MessageSender.isBlocked(db, serviceId: peer),
-              let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE type = 'private' AND serviceId = ?",
-                                             arguments: [peer]),
-              try MessageStore.jsonObject(json)["profileSharing"] as? Bool == true
-        else { throw CallingError.noRecipient }
+        guard try MessageSender.mayShareProfile(db, peer: peer) else { throw CallingError.noRecipient }
     }
     struct Claim: Equatable, Sendable {
         let version: UUID

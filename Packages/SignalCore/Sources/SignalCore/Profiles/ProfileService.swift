@@ -159,7 +159,10 @@ public final class ProfileService: Sendable {
         }
 
         let result = profile
-        try await database.pool.write { db in try self.store(db, result) }
+        try await database.pool.write { db in
+            try self.checkProfileResult(db, serviceId: serviceId, key: profileKey)
+            try self.store(db, result)
+        }
         if let url = result.avatarPath, let profileKey { try? await fetchAvatar(serviceId: serviceId, url: url, profileKey: profileKey) }
         return result
     }
@@ -220,6 +223,13 @@ public final class ProfileService: Sendable {
         try await fetchAvatar(serviceId: serviceId, url: found.url, profileKey: found.key, force: true)
     }
 
+    func checkProfileResult(_ db: Database, serviceId: String, key: Data?) throws {
+        guard try account.ownsCurrentLink(db),
+              try serviceId == account.aci || !MessageSender.isBlocked(db, serviceId: serviceId),
+              try key == nil || storedProfileKey(db, serviceId: serviceId) == key
+        else { throw ProfileError.invalidResponse("profile authorization changed") }
+    }
+
     func fetchAvatar(serviceId: String, url: String, profileKey: Data, force: Bool = false) async throws {
         guard let avatars else { return }
         let ourAci = account.aci
@@ -248,17 +258,21 @@ public final class ProfileService: Sendable {
         let (_, blob) = try await avatars.http.send("GET", source)
         guard blob.count <= Self.maxAvatarBytes else { throw ProfileError.invalidResponse("avatar too large") }
         let image = try SignalCrypto.aes256GCMDecrypt(key: profileKey, blob)
-        let saved = try avatars.store.storeLocally(image)
-        let old = try await database.pool.write { db -> String? in
+        let (old, path) = try await database.pool.write { db -> (String?, String) in
+            try self.checkProfileResult(db, serviceId: serviceId, key: profileKey)
+            guard try String.fetchOne(db, sql: "SELECT json_extract(json, '$.remoteAvatarUrl') FROM conversations WHERE id = ? AND serviceId = ?",
+                                      arguments: [decision.conversationId, serviceId]) == url
+            else { throw ProfileError.invalidResponse("avatar changed") }
+            let saved = try avatars.store.storeLocally(image)
             var previous: String?
             try MessageStore.updateConversationJSON(db, conversationId: decision.conversationId) { json in
                 previous = (json["profileAvatar"] as? [String: Any])?["path"] as? String
                 json["profileAvatar"] = ["url": url, "path": saved.path, "localKey": saved.localKey.base64EncodedString(), "hash": saved.plaintextHash,
                                          "size": image.count]
             }
-            return previous
+            return (previous, saved.path)
         }
-        if let old, old != saved.path { try? avatars.store.delete(old) }
+        if let old, old != path { try? avatars.store.delete(old) }
     }
 
     /// `getAvatar`: a path is on CDN0; a whole URL is only followed to one of Signal's CDNs.

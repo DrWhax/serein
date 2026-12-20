@@ -159,6 +159,13 @@ public final class StorageService: Sendable {
 
     // MARK: keys
 
+    func checkManifestBase(_ db: Database, key: Data, version: UInt64?) throws {
+        guard try account.ownsCurrentLink(db),
+              try Items.get(db, "manifestVersion", as: UInt64.self) == version,
+              try SignalCrypto.constantTimeEqual(Self.storageKey(db), key)
+        else { throw StorageServiceError.conflict }
+    }
+
     static func storageKey(_ db: Database) throws -> Data {
         if let aep: String = try Items.get(db, "accountEntropyPool"), AccountEntropyPool.isValid(aep) {
             return deriveStorageKey(masterKey: try AccountEntropyPool.deriveSvrKey(aep))
@@ -353,7 +360,10 @@ public final class StorageService: Sendable {
         case .same:
             return SyncOutcome(result: nil, manifest: nil, same: true)
         case .none:
-            try await database.pool.write { try Items.set($0, "storageFetchComplete", true) }
+            try await database.pool.write { db in
+                try self.checkManifestBase(db, key: storageKey, version: localVersion)
+                try Items.set(db, "storageFetchComplete", true)
+            }
             return SyncOutcome(result: nil, manifest: nil, same: false)
         case .manifest(let m):
             manifest = try Self.verifyManifest(m, storageKey: storageKey, current: localVersion)
@@ -387,6 +397,7 @@ public final class StorageService: Sendable {
         let account = self.account
         let toMerge = decrypted
         let (result, followUp) = try await database.pool.write { db in
+            try self.checkManifestBase(db, key: storageKey, version: localVersion)
             let ctx = try self.context(db, version: version)
             let processed = try Self.processRemoteRecords(db, toMerge, keysWithoutRecords: missingIDs, ctx: ctx)
             try Self.forgetMissing(db, remoteKeys: Set(remoteTypes.keys), ctx: ctx)
@@ -639,14 +650,20 @@ public final class StorageService: Sendable {
     }
 
     func write(previous: Signalservice_ManifestRecord?) async throws -> StorageUploadResult? {
-        let storageKey = try await database.pool.read { try Self.storageKey($0) }
-        let local = try await database.pool.read { try Items.get($0, "manifestVersion", as: UInt64.self) } ?? 0
-        let version = local + 1
+        let (storageKey, base) = try await database.pool.read { db in
+            (try Self.storageKey(db), try Items.get(db, "manifestVersion", as: UInt64.self))
+        }
+        guard base != UInt64.max else { throw StorageServiceError.conflict }
+        let version = (base ?? 0) + 1
         let generated = try await database.pool.write { db in
-            try Self.generateManifest(db, ctx: try self.context(db, version: version), previous: previous)
+            try self.checkManifestBase(db, key: storageKey, version: base)
+            let result = try Self.generateManifest(db, ctx: try self.context(db, version: version), previous: previous)
+            if result.inserts.isEmpty && result.deleteKeys.isEmpty {
+                try Items.set(db, "storage-service-pending-deletes", [StorageIDRecord]())
+            }
+            return result
         }
         guard !generated.inserts.isEmpty || !generated.deleteKeys.isEmpty else {
-            try await database.pool.write { try Items.set($0, "storage-service-pending-deletes", [StorageIDRecord]()) }
             return nil
         }
         var manifest = Signalservice_ManifestRecord()
@@ -672,6 +689,7 @@ public final class StorageService: Sendable {
         // What went up, per storage id: a record that has changed since is not done.
         let sent = Dictionary(try generated.inserts.map { ($0.raw.base64EncodedString(), try $0.record.serializedData()) }, uniquingKeysWith: { a, _ in a })
         try await database.pool.write { db in
+            try self.checkManifestBase(db, key: storageKey, version: base)
             for (owner, id) in uploaded { try owner.setUploaded(db, storageID: id, version: version) }
             // The write took a round trip. A record changed in the meantime was marked as
             // needing sync, and `setUploaded` has just cleared that mark: the server has the
@@ -680,7 +698,13 @@ public final class StorageService: Sendable {
             let current = try Self.localEntries(db, ctx: try self.context(db, version: version))
             var changedDuringWrite = false
             for entry in current {
-                guard let id = entry.storageID, let bytes = sent[id], try entry.record.serializedData() != bytes else { continue }
+                guard let id = entry.storageID, let bytes = sent[id] else { continue }
+                if try entry.record.serializedData() == bytes {
+                    if case .conversation(let conversationId) = entry.owner {
+                        try MessageStore.updateConversationJSON(db, conversationId: conversationId) { $0["pendingStorageTrust"] = nil }
+                    }
+                    continue
+                }
                 try entry.owner.markNeedsSync(db)
                 changedDuringWrite = true
             }

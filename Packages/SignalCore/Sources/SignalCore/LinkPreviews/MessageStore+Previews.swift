@@ -56,7 +56,8 @@ extension MessageStore {
         let accepted = try isAcceptedForDownloads(db, conversationId: conversationId)
         for (i, p) in valid.enumerated() where p.hasImage {
             var a = MessageAttachment(pointer: p.image)
-            let queue = accepted && AttachmentPolicy.shouldAutoDownload(a, type: .preview, settings: settings, maxAutoDownload: maxAuto)
+            let queue = try accepted && AttachmentPolicy.shouldAutoDownload(a, type: .preview, settings: settings, maxAutoDownload: maxAuto)
+                && AttachmentDownloads.hasAutomaticCapacity(db, for: a)
             a.pending = queue
             let loc = MessageAttachments.Location(messageId: messageId, type: .preview, order: i)
             try MessageAttachments.upsert(db, loc, conversationId: conversationId, sentAt: sentAt, receivedAt: receivedAt, messageType: messageType, a)

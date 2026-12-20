@@ -48,13 +48,19 @@ public enum PlaintextExport {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HH-mm-ss"
-        let dir = target.appendingPathComponent("signal-export-\(formatter.string(from: now))")
+        let destination = target.appendingPathComponent("signal-export-\(formatter.string(from: now))")
+        let dir = target.appendingPathComponent(".serein-export-\(UUID())")
+        var staged = false
         do {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Task.checkCancellation()
             let built = try await database.pool.write { db in      // ourConversation may create our row
-                var builder = FrameBuilder(db: db, account: account, now: now)
+                guard try account.ownsCurrentLink(db), let live = try Account.load(db)
+                else { throw PlaintextExportError.general("Account changed") }
+                var builder = FrameBuilder(db: db, account: live, now: now)
                 return try builder.build()
             }
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            staged = true
             var info = BackupProto_BackupInfo()
             info.version = 1
             info.backupTimeMs = UInt64(now.timeIntervalSince1970 * 1000)
@@ -64,6 +70,7 @@ public enum PlaintextExport {
             let exporter = try BackupJsonExporter(backupInfo: try info.serializedBytes() as Data, validate: false)
             var out = Data((exporter.initialChunk + "\n").utf8)
             for frame in built.frames {
+                try Task.checkCancellation()
                 let bytes: Data = try frame.serializedBytes()
                 for result in try exporter.exportFrames(varint(UInt64(bytes.count)) + bytes) {
                     if let line = result.line { out.append(Data((line + "\n").utf8)) }
@@ -77,7 +84,9 @@ public enum PlaintextExport {
                 let total = built.media.reduce(Int64(0)) { $0 + Int64($1.size) }
                 var done: Int64 = 0
                 for a in built.media {
-                    guard let hash = a.plaintextHash, hash.count >= 2, let data = try attachments.plaintext(of: a) else { continue }
+                    try Task.checkCancellation()
+                    guard let hash = a.plaintextHash, hash.utf8.count == 64, hash.allSatisfy(\.isHexDigit),
+                          let data = try attachments.plaintext(of: a) else { continue }
                     let folder = dir.appendingPathComponent("files").appendingPathComponent(String(hash.prefix(2)))
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     try data.write(to: folder.appendingPathComponent(hash))
@@ -86,9 +95,21 @@ public enum PlaintextExport {
                     onProgress(done, total)
                 }
             }
-            return PlaintextExportResult(exportDirectory: dir, frameCount: built.frames.count, mediaFiles: written)
+            // Serialize the last eligibility check and publication with local writers.
+            try await database.pool.write { db in
+                guard try account.ownsCurrentLink(db), let live = try Account.load(db)
+                else { throw PlaintextExportError.general("Account changed") }
+                var builder = FrameBuilder(db: db, account: live, now: now)
+                let current = try builder.build()
+                guard built.frames == current.frames, !includeMedia || built.media == current.media
+                else { throw PlaintextExportError.general("Export data changed. Please retry.") }
+                try Task.checkCancellation()
+                try FileManager.default.moveItem(at: dir, to: destination)
+            }
+            return PlaintextExportResult(exportDirectory: destination, frameCount: built.frames.count, mediaFiles: written)
         } catch {
-            try? FileManager.default.removeItem(at: dir)
+            if staged { try? FileManager.default.removeItem(at: dir) }
+            if error is CancellationError { throw error }
             let ns = error as NSError
             if ns.domain == NSCocoaErrorDomain, [NSFileWriteNoPermissionError, NSFileReadNoPermissionError].contains(ns.code) {
                 throw PlaintextExportError.storagePermissions
@@ -348,7 +369,9 @@ struct FrameBuilder {
         let rows = try Row.fetchAll(db, sql: """
             SELECT id, type, sent_at, received_at, sourceServiceId, readStatus, expireTimer, json FROM messages
             WHERE conversationId = ? AND type IN ('incoming', 'outgoing') AND IFNULL(expireTimer, 0) = 0 AND storyId IS NULL
-            ORDER BY received_at
+              AND isViewOnce IS NOT 1 AND isErased IS NOT 1
+              AND json_extract(json, '$.isViewOnce') IS NOT 1 AND json_extract(json, '$.isErased') IS NOT 1
+            ORDER BY received_at, id
             """, arguments: [conversationId])
         for row in rows {
             let messageId: String = row["id"]

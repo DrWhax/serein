@@ -158,6 +158,9 @@ def setVer (x : Snap) (b : Bool) (s : S) : S :=
 service with key `k` and state `v`. It takes the key only on the first sync, when we have none,
 or when it is the key we have; it then needs no approval (it comes from our own devices). -/
 def storage (p k : Nat) (v : VS) (first : Bool) (s : S) : S :=
+  -- This alphabet has no storage upload completion. Each local trust notice
+  -- therefore witnesses a decision still pending reconciliation.
+  if s.localNotices p > 0 then s else
   let lo := s.rows p
   let keysMatch := match lo with | some r => r.key == k | none => false
   if first || lo.isNone || keysMatch then

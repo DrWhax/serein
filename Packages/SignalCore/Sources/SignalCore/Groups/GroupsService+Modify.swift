@@ -68,10 +68,9 @@ extension GroupsService {
         let timestamp = UInt64(MessageStore.now())
         var withSource = actions
         withSource.sourceServiceId = withSource.sourceServiceId ?? ourAci
-        let ids = try await integrate([(withSource, nil)], stored: GroupStore.Stored(conversationId: stored.conversationId, keys: keys, state: before,
-                                                                                    left: stored.left),
+        let ids = try await integrate([(withSource, nil)], stored: stored,
                                       timestamp: timestamp, endorsements: response.groupSendEndorsementsResponse.isEmpty ? nil : response.groupSendEndorsementsResponse,
-                                      deleteData: deleteData)
+                                      deleteData: deleteData, preview: before)
         let after = try await database.pool.read { try GroupStore.load($0, conversationId: stored.conversationId)?.state } ?? before
         try await sendUpdate(keys, revision: after.revision, groupChange: try signed.serializedData(), before: before, after: after, timestamp: timestamp,
                              syncOnly: syncOnly, deleteData: deleteData)
@@ -162,7 +161,7 @@ extension GroupsService {
             return stored.conversationId
         }
         if !response.groupSendEndorsementsResponse.isEmpty {
-            try await saveEndorsements(response.groupSendEndorsementsResponse, keys: keys, members: state.membersV2.map(\.aci))
+            try await saveEndorsements(response.groupSendEndorsementsResponse, keys: keys, state: state)
         }
         if let avatar, let store {
             let saved = try store.storeLocally(avatar)

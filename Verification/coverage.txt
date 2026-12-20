@@ -44,14 +44,14 @@ Packages/SignalCore/Sources/MessageParsing/ProtoTree.swift  - MessageParserTests
 Packages/SignalCore/Sources/MessageParsing/TreeDecoder.swift  ! reads the parser's checked reply back; every parser test goes through it
 Packages/SignalCore/Sources/MessageParsing/TreeVisitor.swift  ! serialises what SwiftProtobuf parsed, inside the parser child; every parser test goes through it
 
-Packages/SignalCore/Sources/SignalCore/Account/Account.swift  - DatabaseTests GroupConformanceTests
+Packages/SignalCore/Sources/SignalCore/Account/Account.swift  System
 Packages/SignalCore/Sources/SignalCore/Account/AccountSettings.swift  - DataUsageSettingsTests IdentityTests
 Packages/SignalCore/Sources/SignalCore/Account/PasswordRotation.swift  - PasswordRotationTests LinkAndSealedSenderRuleTests
 Packages/SignalCore/Sources/SignalCore/Account/ServerAlerts.swift  - AnnouncementTests SocketRecoveryTests
 Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue Identity Attachments System
 
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentCipher.swift  Attachments Crypto
-Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift  Attachments
+Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift  Attachments System
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentServices.swift  - VideoAttachmentTests CrossSliceSendTests
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentStore.swift  Attachments System
 Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentUploader.swift  - CrossSliceSendTests VideoAttachmentTests
@@ -59,22 +59,22 @@ Packages/SignalCore/Sources/SignalCore/Attachments/BackupMediaTier.swift  - Link
 Packages/SignalCore/Sources/SignalCore/Attachments/MediaAvailability.swift  Media Attachments System
 Packages/SignalCore/Sources/SignalCore/Attachments/MediaQuality.swift  - AttachmentTests
 Packages/SignalCore/Sources/SignalCore/Attachments/MessageAttachment.swift  - AttachmentTests UpstreamLimitsTests
-Packages/SignalCore/Sources/SignalCore/Attachments/MessageStore+Attachments.swift  Receive
+Packages/SignalCore/Sources/SignalCore/Attachments/MessageStore+Attachments.swift  Receive System
 Packages/SignalCore/Sources/SignalCore/Attachments/PendingFileDeleter.swift  - DisappearingMessageDeletionTests
 Packages/SignalCore/Sources/SignalCore/Attachments/VideoAttachments.swift  - VideoAttachmentTests
 
-Packages/SignalCore/Sources/SignalCore/Backups/BackupImport.swift  - LinkAndSyncTests
-Packages/SignalCore/Sources/SignalCore/Backups/LinkAndSync+Client.swift  - LinkAndSyncTests ParserSecurityTests
+Packages/SignalCore/Sources/SignalCore/Backups/BackupImport.swift  System
+Packages/SignalCore/Sources/SignalCore/Backups/LinkAndSync+Client.swift  System
 Packages/SignalCore/Sources/SignalCore/Backups/LinkAndSync.swift  - LinkAndSyncTests UnlinkTests
 
 Packages/SignalCore/Sources/SignalCore/Calling/CallHistory.swift  - CallingTests TimelineNoticeTests
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinkEndorsements.swift  CallBoundary
-Packages/SignalCore/Sources/SignalCore/Calling/CallLinkRoster.swift  CallBoundary
+Packages/SignalCore/Sources/SignalCore/Calling/CallLinkRoster.swift  CallBoundary System
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinkTitles.swift  - CallLinkTitleTests
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinkURLs.swift  - CallLinkURLTests
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinks.swift  - CallingTests
 Packages/SignalCore/Sources/SignalCore/Calling/CallingService+Group.swift  CallBoundary
-Packages/SignalCore/Sources/SignalCore/Calling/CallingService.swift  CallBoundary
+Packages/SignalCore/Sources/SignalCore/Calling/CallingService.swift  CallBoundary System
 Packages/SignalCore/Sources/SignalCore/Calling/LocalCallLinkTestPeer.swift  - CallingTests
 Packages/SignalCore/Sources/SignalCore/Calling/OptionalResources.swift  - CallingTests AttachmentTests
 
@@ -89,19 +89,19 @@ Packages/SignalCore/Sources/SignalCore/Database/SecretServiceKeyStore.swift  - C
 Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift  System
 Packages/SignalCore/Sources/SignalCore/Database/UpstreamSchema.generated.swift  ! generated from upstream (Tools/gen-db-schema.py)
 
-Packages/SignalCore/Sources/SignalCore/Export/PlaintextExport.swift  - LinkAndSyncTests PlaintextExportTests
+Packages/SignalCore/Sources/SignalCore/Export/PlaintextExport.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Groups/GroupActions.swift  - GroupTests
-Packages/SignalCore/Sources/SignalCore/Groups/GroupChange.swift  - GroupTests GroupDeleteDataTests
+Packages/SignalCore/Sources/SignalCore/Groups/GroupChange.swift  System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupCredentials.swift  - GroupTests
 Packages/SignalCore/Sources/SignalCore/Groups/GroupDeleteData.swift  - GroupDeleteDataTests
 Packages/SignalCore/Sources/SignalCore/Groups/GroupLinks.swift  - GroupTests LinkPreviewTests
 Packages/SignalCore/Sources/SignalCore/Groups/GroupModel.swift  Group Receive
-Packages/SignalCore/Sources/SignalCore/Groups/GroupSendEndorsements.swift  - GroupSendTokenTests
-Packages/SignalCore/Sources/SignalCore/Groups/GroupStore.swift  Group Receive
+Packages/SignalCore/Sources/SignalCore/Groups/GroupSendEndorsements.swift  System
+Packages/SignalCore/Sources/SignalCore/Groups/GroupStore.swift  Group Receive System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupsAPI.swift  - GroupTests CallingTests
 Packages/SignalCore/Sources/SignalCore/Groups/GroupsService+Modify.swift  - ConnectedSurfacesTests GroupTests
-Packages/SignalCore/Sources/SignalCore/Groups/GroupsService.swift  - GroupTests CallingTests
+Packages/SignalCore/Sources/SignalCore/Groups/GroupsService.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Identity/Identity.swift  Identity
 
@@ -110,7 +110,7 @@ Packages/SignalCore/Sources/SignalCore/Jobs/Maintenance.swift  - DisappearingMes
 
 Packages/SignalCore/Sources/SignalCore/LinkPreviews/LinkPreviewFetch.swift  - LinkPreviewTests
 Packages/SignalCore/Sources/SignalCore/LinkPreviews/LinkPreviewService.swift  - LinkPreviewTests
-Packages/SignalCore/Sources/SignalCore/LinkPreviews/MessageStore+Previews.swift  - Upstream839RuleTests
+Packages/SignalCore/Sources/SignalCore/LinkPreviews/MessageStore+Previews.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Messaging/BodyRanges.swift  - AnnouncementTests DraftAndUnseenTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ChatColors.swift  - MessageActionsTests
@@ -124,13 +124,13 @@ Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift  Receiv
 Packages/SignalCore/Sources/SignalCore/Messaging/DeleteForMe.swift  Modifiers Media
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupMessageGate.swift  Receive
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender+CallLinks.swift  - CallLinkEndorsementTests
-Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift  Group Send Resend
+Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift  Group Send Resend System
 Packages/SignalCore/Sources/SignalCore/Messaging/InboundTimestamps.swift  - ParserSemanticSecurityTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift  Modifiers Media System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver+GroupCallUpdate.swift  - CallingTests GroupCallUpdateTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity CallBoundary
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSearch.swift  - MessageActionsTests
-Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift  Group Send Crypto Resend
+Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift  Group Send Crypto Resend System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  Send Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift  Modifiers
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift  Identity
@@ -156,9 +156,9 @@ Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfiles.swift 
 Packages/SignalCore/Sources/SignalCore/Notifications/ReleaseNotes.swift  - AnnouncementTests IdentityTrustTests
 
 Packages/SignalCore/Sources/SignalCore/Profiles/ProfileAvatarURL.swift  - Upstream839RuleTests
-Packages/SignalCore/Sources/SignalCore/Profiles/ProfileService.swift  Crypto
+Packages/SignalCore/Sources/SignalCore/Profiles/ProfileService.swift  Crypto System
 Packages/SignalCore/Sources/SignalCore/Profiles/ProfileWriter.swift  - ProfileWriterTests ProfilesV2Tests
-Packages/SignalCore/Sources/SignalCore/Profiles/ProfilesV2.swift  - ProfilesV2Tests
+Packages/SignalCore/Sources/SignalCore/Profiles/ProfilesV2.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Protocol/PreKeyMaintenance.swift  - PreKeyMaintenanceTests DatabaseTests
 Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift  Identity Send
@@ -171,23 +171,23 @@ Packages/SignalCore/Sources/SignalCore/RemoteConfig/RemoteConfig.swift  - Passwo
 Packages/SignalCore/Sources/SignalCore/SignalClient.swift  Queue System
 
 Packages/SignalCore/Sources/SignalCore/Stickers/HiddenStickerPacks.swift  - HiddenStickerPackTests
-Packages/SignalCore/Sources/SignalCore/Stickers/MessageStore+Stickers.swift  ! stores a sticker the Receive decision let in
+Packages/SignalCore/Sources/SignalCore/Stickers/MessageStore+Stickers.swift  System
 Packages/SignalCore/Sources/SignalCore/Stickers/RecentGifs.swift  - ReadingAndPickerTests
 Packages/SignalCore/Sources/SignalCore/Stickers/StickerManagerState.swift  - StickerTests HiddenStickerPackTests
 Packages/SignalCore/Sources/SignalCore/Stickers/StickerPackUpload.swift  - StickerTests UpstreamVectorTests
 Packages/SignalCore/Sources/SignalCore/Stickers/StickerService.swift  Crypto
 
 Packages/SignalCore/Sources/SignalCore/StorageService/StorageLocal.swift  Receive Send
-Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Conversations.swift  Identity
+Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Conversations.swift  Identity System
 Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Tables.swift  Crypto
-Packages/SignalCore/Sources/SignalCore/StorageService/StorageService.swift  Crypto
+Packages/SignalCore/Sources/SignalCore/StorageService/StorageService.swift  Crypto System
 Packages/SignalCore/Sources/SignalCore/StorageService/StorageWriteBack.swift  - StorageWriteTests
 
-Packages/SignalCore/Sources/SignalCore/Stories/Messenger+Stories.swift  - StoryTests ModifierTests
+Packages/SignalCore/Sources/SignalCore/Stories/Messenger+Stories.swift  System
 Packages/SignalCore/Sources/SignalCore/Stories/Messenger+StoryActions.swift  - StoryActionTests
 Packages/SignalCore/Sources/SignalCore/Stories/StoryFeed.swift  - StoryTests StoryActionTests
 Packages/SignalCore/Sources/SignalCore/Stories/StoryReceiver.swift  Receive
-Packages/SignalCore/Sources/SignalCore/Stories/StoryStore.swift  - StoryTests StoryActionTests
+Packages/SignalCore/Sources/SignalCore/Stories/StoryStore.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Support/Crypto.swift  - UpstreamVectorTests WycheproofTests
 

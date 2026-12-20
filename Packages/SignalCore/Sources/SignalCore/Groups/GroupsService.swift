@@ -86,7 +86,7 @@ public actor GroupsService {
         // it reached us inside a member's message: only the server's signature over its actions
         // says the group service accepted it. Without that, any member could rewrite our view
         // of the group. A change that does not verify is ignored and the logs are fetched.
-        if let current = stored.state, current.isMember(ourAci), let newRevision, newRevision == current.revision + 1, let groupChange,
+        if let current = stored.state, current.isMember(ourAci), let newRevision, GroupChangeApply.follows(current.revision, newRevision), let groupChange,
            let actions = try Self.verifiedActions(groupChange, groupId: keys.groupId, serverParams: try api.credentials.serverParams()) {
             let decrypted = try GroupCipher(keys).decryptActions(actions)
             if decrypted.version == newRevision {
@@ -156,7 +156,8 @@ public actor GroupsService {
                 }
                 steps.append((actions, entry.hasGroupState ? entry.groupState : nil))
             }
-            if !page.changes.groupSendEndorsementsResponse.isEmpty { endorsements = page.changes.groupSendEndorsementsResponse }
+            // A response from a previous page belongs to that earlier revision.
+            endorsements = page.changes.groupSendEndorsementsResponse.isEmpty ? nil : page.changes.groupSendEndorsementsResponse
             guard let range = page.range, range.end < range.current else { break }
             start = range.end + 1
             includeFirstState = false
@@ -183,17 +184,20 @@ public actor GroupsService {
                 }
                 guard let range = page.range, range.end < range.current else { break }
                 page = try await self.api.logs(keys, from: range.end + 1, includeFirstState: false, includeLastState: true)
-                if !page.changes.groupSendEndorsementsResponse.isEmpty { endorsements = page.changes.groupSendEndorsementsResponse }
+                endorsements = page.changes.groupSendEndorsementsResponse
             }
-            _ = try await self.integrate(steps, stored: GroupStore.Stored(conversationId: stored.conversationId, keys: keys, state: nil, left: stored.left),
+            _ = try await self.integrate(steps, stored: stored,
                                          timestamp: UInt64(MessageStore.now()), endorsements: endorsements.isEmpty ? nil : endorsements, silent: true)
         }
     }
 
     func integrate(_ steps: [(DecryptedGroupActions?, Signalservice_Group?)], stored: GroupStore.Stored, timestamp: UInt64,
-                   endorsements: Data? = nil, deleteData: GroupDeleteData? = nil, silent: Bool = false) async throws -> [String] {
+                   endorsements: Data? = nil, deleteData: GroupDeleteData? = nil, silent: Bool = false,
+                   preview: GroupV2State? = nil) async throws -> [String] {
         let cipher = try GroupCipher(stored.keys)
-        var state = stored.state
+        // Rebuild from the log for a resync, or apply a join to the preview.
+        // Keep the original database snapshot for the final comparison.
+        var state = silent ? nil : (preview ?? stored.state)
         var allKeys: [String: Data] = [:]
         var messages: [GroupChangeMessage] = []
         var addedBy: String? = nil
@@ -207,9 +211,11 @@ public actor GroupsService {
             var promoted: [String: String] = [:]
             if let snapshot {
                 let (decrypted, keys) = try cipher.decryptState(snapshot)
+                if let old, decrypted.revision < old.revision { continue }
                 var withFlags = decrypted
                 // Keep how members joined, for the diff of this step.
-                if let actions, let o = old {
+                if let actions, let o = old, actions.version == decrypted.revision,
+                   GroupChangeApply.follows(o.revision, actions.version) {
                     let applied = GroupChangeApply.apply(actions, to: o, ourAci: ourAci, deleteData: deleteData, hasProfileKey: { known.contains($0) })
                     promoted = applied.promotedAciToPni
                     withFlags.membersV2 = decrypted.membersV2.map { m in
@@ -225,6 +231,9 @@ public actor GroupsService {
                 next = withFlags
             } else if let actions, let o = old {
                 guard actions.version > o.revision else { continue }
+                guard GroupChangeApply.follows(o.revision, actions.version) else {
+                    throw GroupsServiceError.badChange("missing group revision")
+                }
                 let applied = GroupChangeApply.apply(actions, to: o, ourAci: ourAci, deleteData: deleteData, hasProfileKey: { known.contains($0) })
                 promoted = applied.promotedAciToPni
                 allKeys.merge(applied.profileKeys) { _, b in b }
@@ -249,7 +258,20 @@ public actor GroupsService {
         let deleting = final.deleteData && (justLeft || justTerminated)
         let learnt = allKeys, changeMessages = silent ? [] : messages, inviter = addedBy
         let ids = try await database.pool.write { db -> [String] in
-            try GroupStore.save(db, conversationId: stored.conversationId, state: final, ourAci: ourAci)
+            guard let live = try GroupStore.load(db, conversationId: stored.conversationId),
+                  live.keys == stored.keys else { throw GroupsServiceError.badChange("group replaced during refresh") }
+            var expected = stored.state
+            var merged = final
+            // A local description edit is independent of a membership delta.
+            // Keep the edit unless the accepted update changed that field.
+            if final.description == stored.state?.description {
+                expected?.description = live.state?.description
+                merged.description = live.state?.description
+            }
+            guard live.state == expected else {
+                throw GroupsServiceError.badChange("group changed during refresh")
+            }
+            try GroupStore.save(db, conversationId: stored.conversationId, state: merged, ourAci: ourAci)
             if let inviter {
                 let by = try MessageStore.privateConversation(db, serviceId: inviter)
                 try MessageStore.updateConversationJSON(db, conversationId: stored.conversationId) { $0["addedBy"] = by }
@@ -268,7 +290,7 @@ public actor GroupsService {
         if final.avatarUrl != nil { try? await refreshAvatar(stored.keys, conversationId: stored.conversationId) }
         // Endorsements decode only against the exact member list they were issued for; a
         // partial local state (right after a join) keeps the old ones until the next fetch.
-        if let endorsements, final.isMember(ourAci) { try? await saveEndorsements(endorsements, keys: stored.keys, members: final.membersV2.map(\.aci)) }
+        if let endorsements, final.isMember(ourAci) { try? await saveEndorsements(endorsements, keys: stored.keys, state: final) }
         if !final.isMember(ourAci) { try await database.pool.write { try GroupSendEndorsements.clear($0, groupId: stored.keys.groupIdBase64) } }
         return ids
     }
@@ -332,8 +354,8 @@ public actor GroupsService {
 
     // MARK: endorsements (filled in with the sender-key send path)
 
-    func saveEndorsements(_ response: Data, keys: GroupKeys, members: [String]) async throws {
-        try await GroupSendEndorsements.save(response, keys: keys, members: members, account: account, database: database,
-                                             serverPublicParams: api.credentials.serverParamsData)
+    func saveEndorsements(_ response: Data, keys: GroupKeys, state: GroupV2State) async throws {
+        try await GroupSendEndorsements.save(response, keys: keys, members: state.membersV2.map(\.aci), account: account, database: database,
+                                             serverPublicParams: api.credentials.serverParamsData, revision: state.revision)
     }
 }

@@ -159,6 +159,10 @@ import Testing
             #expect(state.name == "Mock club" && state.membersV2.count == 2 && state.isMember(c.phoneAci) && state.isMember(c.aliceAci))
             let groupMessage = try await c.messageJSON(sentAt: ts)
             #expect(groupMessage["body"] as? String == "hi group")
+            let initial = try await c.database.pool.read { db in
+                try GroupSendEndorsements.State.load(db, groupId: GroupKeys(masterKey: masterKey).groupIdBase64)
+            }
+            #expect(initial?.members.count == 2 && initial?.revision == state.revision)
             // alice turns on disappearing messages: a signed single change for the next revision.
             let ts2 = TestClock.next()
             let modified = try await c.server.json("modifyGroupTimer", ["groupId": groupId, "seconds": 3600, "timestamp": ts2])
@@ -171,11 +175,11 @@ import Testing
                 try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM messages WHERE type = 'timer-notification'") ?? 0
             }
             #expect(timerNotes == 1)
-            // Endorsements came with the logs.
+            // A timer-only delta advances the revision without issuing new tokens.
             let endorsements = try await c.database.pool.read { db in
                 try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM groupSendMemberEndorsement") ?? 0
             }
-            #expect(endorsements == 2)
+            #expect(endorsements == 0)
         }
     }
 

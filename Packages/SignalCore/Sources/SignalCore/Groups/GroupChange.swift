@@ -147,6 +147,10 @@ public struct GroupChangeResult: Sendable {
 }
 
 public enum GroupChangeApply {
+    static func follows(_ revision: Int, _ version: Int) -> Bool {
+        revision >= 0 && revision < Int.max && version == revision + 1
+    }
+
     /// `applyGroupChange`
     public static func apply(_ d: DecryptedGroupActions, to old: GroupV2State, ourAci: String,
                              deleteData: GroupDeleteData? = nil, hasProfileKey: (String) -> Bool = { _ in false }) -> GroupChangeResult {

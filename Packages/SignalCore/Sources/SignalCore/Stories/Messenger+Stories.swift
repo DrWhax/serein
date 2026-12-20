@@ -163,8 +163,14 @@ extension Messenger {
                 var c = Signalservice_Content()
                 c.storyMessage = s
                 do {
+                    let grants = plan.listStories.filter { $0.recipients.contains(r) }.map { (id: $0.id, list: $0.list.id) }
+                    let replies = s.allowsReplies
                     _ = try await sender.send(OutgoingPayload(content: c, timestamp: sentAt, contentHint: .implicit, urgent: false, story: true), to: r,
-                                              messageIds: plan.listStories.map(\.id))
+                                              messageIds: grants.map(\.id), scope: { [account, database] in
+                        try database.pool.read { db in
+                            try StoryDistributionLists.authorizeStory(db, account: account, recipient: r, plans: grants, replies: replies)
+                        }
+                    })
                     delivered.insert(r)
                 } catch SendError.unregistered {
                     unregistered.insert(r)
@@ -177,7 +183,7 @@ extension Messenger {
             sent.timestamp = sentAt
             story.allowsReplies = plan.listStories.contains { $0.list.allowsReplies }
             sent.storyMessage = story
-            sent.storyMessageRecipients = try lists.keys.sorted().map { r in
+            sent.storyMessageRecipients = try delivered.sorted().map { r in
                 var rec = Signalservice_SyncMessage.Sent.StoryMessageRecipient()
                 rec.destinationServiceIDBinary = try ServiceId.parseFrom(serviceIdString: r).serviceIdBinary
                 rec.distributionListIds = lists[r] ?? []

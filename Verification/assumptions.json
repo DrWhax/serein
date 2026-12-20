@@ -176,6 +176,78 @@
     "test": "FanoutConformanceTests"
   },
   {
+    "id": "System.restore",
+    "model": "System",
+    "owner": "LinkAndSync",
+    "claim": "A fatal import or cancellation observed before commit preserves the database and checkpoint. Individual skippable frames follow backup policy.",
+    "enforcement": "Reopen the encrypted database after tampering, absent account data, final progress cancellation, success and replay.",
+    "test": "ContinuityConformanceTests"
+  },
+  {
+    "id": "System.resume",
+    "model": "System",
+    "owner": "SignalClient",
+    "claim": "Only the same linked device, key and archive can consume the checkpoint. Held deliveries stay unacknowledged until the normal receiver starts.",
+    "enforcement": "Change device, key and location independently. Invoke the holding listener with an acknowledgment counter and check durable message order with the mock primary and receiver. Server redelivery is assumed.",
+    "test": "ContinuityConformanceTests"
+  },
+  {
+    "id": "System.reconciliation",
+    "model": "System",
+    "owner": "StorageService",
+    "claim": "A delayed response must still own the manifest base. Pending contact blocks, explicit sharing revocations and local trust decisions take priority over conflicting grants.",
+    "enforcement": "Compare contact merges, manifest checks and upload races. The Identity rig models decisions before the matching upload completes.",
+    "test": "ContinuityConformanceTests"
+  },
+  {
+    "id": "System.membership",
+    "model": "System",
+    "owner": "GroupChangeApply",
+    "claim": "Deltas apply consecutively. Pending ACI invitations grant no administrator authority. The service authenticates snapshots and actions.",
+    "enforcement": "Exercise invite, accept, promote, demote and remove for each starting role across stale, consecutive and skipped revisions.",
+    "test": "ContinuityConformanceTests"
+  },
+  {
+    "id": "System.endorsements",
+    "model": "System",
+    "owner": "GroupSendEndorsements",
+    "claim": "Submission requires a live cached revision, audience and strict expiration window. Token issuance and verification use libsignal.",
+    "enforcement": "Check time boundaries, wrong recipients and a delayed response after a revision change using real locally issued tokens.",
+    "test": "GroupSendTokenTests"
+  },
+  {
+    "id": "System.profile",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "Direct profile-key updates require the live link, current profile key, local sharing and an unblocked, visible peer. Call links also require the existing roster witness.",
+    "enforcement": "Compare all permission combinations against the database gate and test incoming profile results across rotation and block. The call suite checks the roster and identity witness.",
+    "test": "ContinuityConformanceTests"
+  },
+  {
+    "id": "System.distribution",
+    "model": "System",
+    "owner": "StoryDistributionLists",
+    "claim": "A list story needs current audience permission at submission. Replies require a current list that grants them.",
+    "enforcement": "Exercise inclusion lists, My Story exclusions, connection changes, blocking, tombstones, message removal and the exact expiration instant.",
+    "test": "ContinuityConformanceTests"
+  },
+  {
+    "id": "System.export",
+    "model": "System",
+    "owner": "PlaintextExport",
+    "claim": "Publication requires the original device and an unchanged eligible snapshot with an unused destination.",
+    "enforcement": "Change state from real media progress, cancel, collide and inspect the published JSON and cleanup. Filesystem isolation and same-volume rename are assumed.",
+    "test": "ContinuityConformanceTests"
+  },
+  {
+    "id": "System.backlog",
+    "model": "System",
+    "owner": "AttachmentDownloads",
+    "claim": "Automatic incoming downloads are bounded by outstanding jobs and estimated ciphertext bytes. Import processing has a cumulative record ceiling.",
+    "enforcement": "Compare limit edges, extreme costs and a persisted active reservation across reopen. Manual requests remain available.",
+    "test": "ContinuityConformanceTests"
+  },
+  {
     "id": "System.lifecycle",
     "model": "System",
     "owner": "MessageReceiver",

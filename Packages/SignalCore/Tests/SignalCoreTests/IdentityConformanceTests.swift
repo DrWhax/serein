@@ -127,6 +127,9 @@ final class IdentityRig: @unchecked Sendable {   // used by one serialized test 
         try db.pool.write { db in
             try account(0, 0).save(db)
             try db.execute(sql: "DELETE FROM identityKeys")
+            // The pending local trust decision lives with the conversation.
+            // It belongs to the preceding trace just like the identity row.
+            try db.execute(sql: "UPDATE conversations SET json = json_remove(json, '$.pendingStorageTrust')")
             try db.execute(sql: "DELETE FROM messages")
             try db.execute(sql: "DELETE FROM jobs")
         }

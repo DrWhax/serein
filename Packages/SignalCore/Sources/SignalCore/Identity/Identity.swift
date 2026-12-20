@@ -117,6 +117,8 @@ extension Messenger {
 
     /// The Verified sync for `identity`, as a job in the caller's transaction.
     static func queueVerifiedSync(_ db: Database, _ identity: ReviewedIdentity, verified: Bool) throws {
+        let id = try MessageStore.privateConversation(db, serviceId: identity.serviceId)
+        try MessageStore.updateConversationJSON(db, conversationId: id) { $0["pendingStorageTrust"] = true }
         try JobQueue.insert(db, queueType: ConversationJob.queueType,
                             payload: ConversationJob.verifiedSync(serviceId: identity.serviceId, key: identity.key, verified: verified))
     }

@@ -7,7 +7,7 @@ proved, what is only tested, and what is assumed.
 
 | Slice | What it covers | Run |
 |---|---|---|
-| [System](System/README.md) | View-once storage and viewer contract, expiry checkpoints, revocation, notification tokens, drain barriers and restart | `Tools/verify-system.sh` |
+| [System](System/README.md) | Restore and link recovery, storage conflicts, group and story audiences, profile sharing, export publication, persistent limits, view-once and viewer lifecycle | `Tools/verify-system.sh` |
 | [CallCapture](CallCapture/README.md) | Call and capture lifecycle: call events, camera, screen sharing, under any main-actor schedule | `Tools/verify-calls.sh` |
 | [Identity](Identity/README.md) | Identity-key approval, verification and syncs, including [reviews held across account changes](Identity/README.md#7-retained-safety-number-reviews) | `Tools/verify-identity.sh` |
 | [Send](Send/README.md) | [Held sends and retries](Send/README.md#8-held-encrypted-sends-and-retries), [group fan-out and rotation](Send/README.md#9-group-fan-out-and-rotation), and authorization at the final transport read | `Tools/verify-send.sh` |

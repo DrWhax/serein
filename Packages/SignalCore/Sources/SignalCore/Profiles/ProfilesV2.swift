@@ -61,7 +61,10 @@ extension ProfileService {
             guard var profile = before.profile else { throw ProfileError.invalidResponse("unchanged") }
             if let c = await capabilitiesV2(serviceId, sealedSender: profile.sealedSender, accessKey: accessKey) { profile.capabilities = c }
             let result = profile
-            try await database.pool.write { db in try Self.storeUnchanged(db, result) }
+            try await database.pool.write { db in
+                try self.checkProfileResult(db, serviceId: serviceId, key: profileKey)
+                try Self.storeUnchanged(db, result)
+            }
             // A download that failed or was put off.
             if let url = result.avatarPath { try? await fetchAvatar(serviceId: serviceId, url: url, profileKey: profileKey) }
             return .profile(result)
@@ -71,6 +74,7 @@ extension ProfileService {
         profile.capabilities = await capabilitiesV2(serviceId, sealedSender: profile.sealedSender, accessKey: accessKey) ?? before.capabilities
         let result = profile, etag = fetched.etag
         try await database.pool.write { db in
+            try self.checkProfileResult(db, serviceId: serviceId, key: profileKey)
             try self.store(db, result)
             try Self.storeEtag(db, serviceId: serviceId, etag: etag, keyVersion: keyVersion, avatarPrefixes: prefixes)
         }

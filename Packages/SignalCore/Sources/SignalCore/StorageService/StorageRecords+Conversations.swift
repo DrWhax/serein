@@ -128,6 +128,12 @@ enum StorageRecords {
         var result = StorageMergeResult()
         var needsSync = false
         let j = local.json
+        let dirty = j["needsStorageServiceSync"] as? Bool == true
+        let localBlock = try BlockedList.serviceIds.blockedAt(db, serviceId)
+        let blocked = c.blocked || (dirty && localBlock.blocked)
+        let revoked = dirty && j["profileSharing"] as? Bool == false
+        let sharing = !blocked && c.whitelisted && !revoked
+        if dirty && (blocked != c.blocked || sharing != c.whitelisted) { needsSync = true }
 
         // Profile key
         let localKey = j["profileKey"] as? String
@@ -155,7 +161,11 @@ enum StorageRecords {
         let localIdentity = (identityJSON?["publicKey"] as? String).flatMap { Data(base64Encoded: $0) }
         let haveRemoteKey = !c.identityKey.isEmpty
         let keysMatch = haveRemoteKey && localIdentity.map { SignalCrypto.constantTimeEqual($0, c.identityKey) } == true
-        if haveRemoteKey, ctx.isFirstSync || localIdentity == nil || keysMatch, let identity = try? IdentityKey(bytes: c.identityKey) {
+        if j["pendingStorageTrust"] as? Bool == true, localIdentity != nil {
+            // A still-pending local trust decision wins even for the same public key.
+            needsSync = true
+            if !keysMatch { result.needsProfileFetch = serviceId }
+        } else if haveRemoteKey, ctx.isFirstSync || localIdentity == nil || keysMatch, let identity = try? IdentityKey(bytes: c.identityKey) {
             let newVerified: VerifiedStatus = c.identityState == .verified ? .verified : c.identityState == .unverified ? .unverified : .default
             let oldVerified = VerifiedStatus(rawValue: identityJSON?["verified"] as? Int ?? 0) ?? .default
             if localIdentity != nil && !keysMatch {
@@ -204,7 +214,7 @@ enum StorageRecords {
             set(&json, "sharedFamilyName", c.hasSharedName ? c.sharedName.family : "")
             set(&json, "note", c.note)
             json["pniSignatureVerified"] = c.pniSignatureVerified ? true : nil
-            applyMessageRequestState(&json, blocked: c.blocked, whitelisted: c.whitelisted)
+            applyMessageRequestState(&json, blocked: blocked, whitelisted: sharing)
             StorageLocal.setUnknownFields(&json, StorageLocal.unknownFields(c))
             json["hideStory"] = c.hideStory
             json["isArchived"] = c.archived
@@ -235,7 +245,8 @@ enum StorageRecords {
         if setKey, c.profileKey.count == 32, try MessageStore.setProfileKey(db, serviceId: serviceId, c.profileKey) {
             result.needsProfileFetch = serviceId
         }
-        try ConversationState.setBlocked(db, serviceId: serviceId, groupId: nil, c.blocked, at: c.blockedAtTimestamp > 0 ? Int64(c.blockedAtTimestamp) : nil)
+        let blockedAt = c.blockedAtTimestamp > 0 ? Int64(clamping: c.blockedAtTimestamp) : nil
+        try ConversationState.setBlocked(db, serviceId: serviceId, groupId: nil, blocked, at: c.blocked ? blockedAt : localBlock.at)
         return result
     }
 

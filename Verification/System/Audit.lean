@@ -55,7 +55,25 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired
+#audit_closure step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.revocation Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation
+#check @Recovery.atomic
+#check @Recovery.rollback
+#check @Recovery.once
+#check @Recovery.held
+#check @Recovery.ordered
+#check @Recovery.stale
+#check @Recovery.revocation
+#check @Disclosure.consecutive
+#check @Disclosure.promotion
+#check @Disclosure.removed
+#check @Disclosure.audience
+#check @Disclosure.permission
+#check @Disclosure.live_grant
+#check @Disclosure.excluded
+#check @Disclosure.fresh_export
+#check @Continuity.preserved
+#check @Continuity.no_refund
+#check @Continuity.saturation
 #check @Lifecycle.rejected
 #check @Lifecycle.erased
 #check @Lifecycle.closed
@@ -100,4 +118,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired
+#audit_axioms step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.revocation Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation

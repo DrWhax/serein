@@ -27,6 +27,29 @@ public struct AttachmentDownloadJob: Sendable, Equatable {
 }
 
 public enum AttachmentDownloads {
+    /// Count every outstanding job, including manual and active ones, when
+    /// deciding whether another automatic download can be queued.
+    static let automaticJobs = 4096
+    static let automaticBytes = 2 * 1024 * 1024 * 1024
+
+    static func fitsAutomaticQueue(jobs: Int, bytes: Int, adding: Int) -> Bool {
+        jobs >= 0 && jobs < automaticJobs && bytes >= 0 && bytes <= automaticBytes
+            && adding >= 0 && adding <= automaticBytes - bytes
+    }
+
+    static func hasAutomaticCapacity(_ db: Database, for attachment: MessageAttachment) throws -> Bool {
+        // Limit the scan even if a pre-upgrade or manual queue is very large.
+        guard let totals = try Row.fetchOne(db, sql: """
+            SELECT COUNT(*) AS jobs, IFNULL(SUM(cost), 0) AS bytes FROM (
+                SELECT CASE WHEN ciphertextSize BETWEEN 1 AND ? THEN ciphertextSize ELSE ? END AS cost
+                FROM attachment_downloads LIMIT ?
+            )
+            """, arguments: [automaticBytes, automaticBytes, automaticJobs]) else { return false }
+        let adding = AttachmentCipher.ivLength + AttachmentCipher.aesCBCCiphertextSize(AttachmentCipher.logPadSize(attachment.size))
+            + AttachmentCipher.macLength
+        return fitsAutomaticQueue(jobs: totals["jobs"], bytes: totals["bytes"], adding: adding)
+    }
+
     /// `addJob` (insert or replace on the same message/type/signature).
     public static func add(_ db: Database, _ job: AttachmentDownloadJob) throws {
         try db.execute(sql: """
@@ -34,7 +57,8 @@ public enum AttachmentDownloads {
                 attachmentJson, active, attempts, retryAfter, lastAttemptTimestamp, source, ciphertextSize, originalSource, leaseId)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (messageId, attachmentType, attachmentSignature) DO UPDATE SET
-                attachmentJson = excluded.attachmentJson, leaseId = excluded.leaseId, active = 0, attempts = excluded.attempts, retryAfter = excluded.retryAfter
+                attachmentJson = excluded.attachmentJson, size = excluded.size, ciphertextSize = excluded.ciphertextSize,
+                leaseId = excluded.leaseId, active = 0, attempts = excluded.attempts, retryAfter = excluded.retryAfter
             """, arguments: [job.messageId, job.attachmentType.rawValue, job.signature, job.receivedAt, job.sentAt, job.attachment.contentType,
                              job.attachment.size, String(decoding: try JSONEncoder().encode(job.attachment), as: UTF8.self), job.attempts,
                              job.retryAfter, job.lastAttemptTimestamp, job.source, job.ciphertextSize, job.source, UUID().uuidString])

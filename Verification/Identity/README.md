@@ -39,7 +39,7 @@ verdicts; the Swift conformance tests.
 | `setVer` | `setVerified`: one write transaction; validated; the state, a notice, a queued Verified sync of the reviewed key |
 | `account a k` | another account of ours (re-link, re-registration): another `Messenger` over the same database |
 | `window p` | the approval window passing |
-| `storage p k v first` | a ContactRecord merge: it takes the record's key only on the first sync, when we have no key, or when it is our key |
+| `storage p k v first` | A pending local trust decision takes priority. Otherwise a contact record can supply the first key, replace it on first sync or update trust for the same key. |
 | `sync j` | the `j`-th queued VerifiedSync job runs (`Messenger.verifiedSyncMessage`, what the job sends) |
 
 Ghost state, never read by a transition: `shown` (every safety number shown) and `grant` (for
@@ -47,6 +47,12 @@ each peer, the key its current approval or verification was granted for, and whe
 user or by our own devices' storage record).
 
 ## 2. What is proved
+
+The Identity event alphabet stops before storage upload completion. In that
+interval a local verification notice witnesses a pending trust decision.
+The Swift marker persists until the current record matches its successful
+upload. A direct verified sync job completing does not clear that marker.
+The [System tests](../System/README.md) exercise contact reconciliation.
 
 Every property is a check on one step for a list of peers `ps`; each theorem proves it for every
 list (so for every peer). Statements are in `audit-expected.txt`.

@@ -143,9 +143,24 @@ public final class MessageSender: Sendable {
         return try BlockedList.contains(db, contact: serviceId)
     }
 
+    static func mayShareProfile(_ db: Database, peer: String) throws -> Bool {
+        guard try !isBlocked(db, serviceId: peer),
+              let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE type = 'private' AND serviceId = ?",
+                                             arguments: [peer]) else { return false }
+        let state = try MessageStore.jsonObject(json)
+        return state["profileSharing"] as? Bool == true && state["removalStage"] == nil
+    }
+
+    static func authorizeProfile(_ db: Database, peer: String, account: Account, key: Data) throws {
+        guard try mayShareProfile(db, peer: peer), try account.ownsCurrentLink(db),
+              let active = try Account.load(db)?.profileKey, SignalCrypto.constantTimeEqual(key, active)
+        else { throw JobError.permanent("profile permission changed") }
+    }
+
     struct SenderKeyAuthorization: Sendable {
         let conversationId: String
         let generation: String
+        var endorsements: GroupSendEndorsements.State? = nil
     }
 
     /// Re-evaluated after connection setup, immediately before transport submission.
@@ -155,7 +170,8 @@ public final class MessageSender: Sendable {
     /// multi-recipient send), unless it is a group update, which also reaches those it removes.
     func authorization(to serviceId: String?, groupId: Data, messageIds: [String], retracting: Bool = false, groupUpdate: Bool = false,
                        recipients: [String] = [], senderKey: SenderKeyAuthorization? = nil, encryptedIdentity: Data? = nil,
-                       resend: SendLog.Authorization? = nil, resendTargets: [UInt32]? = nil) -> @Sendable () throws -> Void {
+                       resend: SendLog.Authorization? = nil, resendTargets: [UInt32]? = nil,
+                       profileKey: Data? = nil) -> @Sendable () throws -> Void {
         { [database, account] in
             try database.pool.read { db in
                 if !groupId.isEmpty {
@@ -170,11 +186,26 @@ public final class MessageSender: Sendable {
                     }
                 } else if let serviceId, serviceId != account.aci {
                     if try Self.isBlocked(db, serviceId: serviceId) { throw JobError.permanent("recipient blocked") }
+                    if let profileKey { try Self.authorizeProfile(db, peer: serviceId, account: account, key: profileKey) }
                 }
                 if let resend {
                     guard serviceId == resend.requester, groupId == resend.payload.groupId,
                           messageIds == resend.payload.messageIds else { throw JobError.permanent("resend context changed") }
                     try SendLog.authorize(db, resend, ourAci: account.aci, targets: resendTargets)
+                    if resend.payload.story, groupId.isEmpty {
+                        let content = try Signalservice_Content(serializedBytes: resend.payload.proto)
+                        guard case .storyMessage(let story)? = content.content else { throw JobError.permanent("missing story") }
+                        guard (story.hasProfileKey ? story.profileKey : nil) == account.profileKey else {
+                            throw JobError.permanent("story profile changed")
+                        }
+                        let plans = try messageIds.compactMap { id -> (id: String, list: String)? in
+                            guard let list = try String.fetchOne(db, sql: "SELECT storyDistributionListId FROM messages WHERE id = ? AND sent_at = ?",
+                                                                 arguments: [id, resend.payload.timestamp]) else { return nil }
+                            return (id, list)
+                        }
+                        try StoryDistributionLists.authorizeStory(db, account: account, recipient: resend.requester, plans: plans,
+                                                                  replies: story.allowsReplies)
+                    }
                 }
                 if let encryptedIdentity, let serviceId, serviceId != account.aci {
                     guard let current = try ProtocolStore.identityRow(db, serviceId: serviceId)?.key,
@@ -184,6 +215,7 @@ public final class MessageSender: Sendable {
                     }
                 }
                 if let senderKey {
+                    try senderKey.endorsements?.authorize(db, for: Set(recipients), group: groupId, account: account)
                     try GroupSender.authorizeSenderKey(db, conversationId: senderKey.conversationId,
                                                        generation: senderKey.generation, groupId: groupId)
                 }
@@ -205,8 +237,12 @@ public final class MessageSender: Sendable {
     public func send(_ payload: OutgoingPayload, to serviceId: String, sealed allowSealed: Bool = true, messageIds: [String] = [],
                      logged: Bool = true, scope: (@Sendable () throws -> Void)? = nil) async throws -> SendResult {
         try scope?()
+        // Standalone key updates (accept, direct call, call link and resend)
+        // must pass the same grant at preparation and transport submission.
+        let data = payload.content.dataMessage
+        let keyUpdate = data.hasProfileKey && data.flags & ConversationState.profileKeyUpdateFlag != 0 ? data.profileKey : nil
         let authorize = authorization(to: serviceId, groupId: payload.groupId, messageIds: messageIds, retracting: payload.onlyRetracts,
-                                      groupUpdate: payload.isGroupUpdateOnly, resend: payload.resendAuthorization)
+                                      groupUpdate: payload.isGroupUpdateOnly, resend: payload.resendAuthorization, profileKey: keyUpdate)
         try authorize()
         try await PreKeyMaintenance(account: account, database: database, socket: socket).ensureKeysCurrent()
         let isSelf = serviceId == account.aci
@@ -251,7 +287,7 @@ public final class MessageSender: Sendable {
             let destinations = messages.map(\.destinationDeviceId)
             let authorizeRecipient = authorization(to: serviceId, groupId: payload.groupId, messageIds: messageIds, retracting: payload.onlyRetracts,
                                           groupUpdate: payload.isGroupUpdateOnly, encryptedIdentity: identity, resend: payload.resendAuthorization,
-                                          resendTargets: destinations)
+                                          resendTargets: destinations, profileKey: keyUpdate)
             let authorize: @Sendable () throws -> Void = { try authorizeRecipient(); try scope?() }
             await beforeSubmission?()
             let path = "/v1/messages/\(serviceId)" + (storySend ? "?story=true" : "")

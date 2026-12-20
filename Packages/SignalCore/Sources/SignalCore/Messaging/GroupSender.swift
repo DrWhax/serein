@@ -286,7 +286,7 @@ public struct GroupSender: Sendable {
         }
         let authorize = sender.authorization(to: nil, groupId: keys.groupId, messageIds: messageIds,
                                              retracting: payload.onlyRetracts, recipients: devices.map(\.0),
-                                             senderKey: .init(conversationId: conversationId, generation: generation))
+                                             senderKey: .init(conversationId: conversationId, generation: generation, endorsements: endorsements))
         let gone = try await socket.sendMultiRecipient(multi, timestamp: payload.timestamp, token: token, online: payload.online, urgent: payload.urgent,
                                                        authorize: authorize)
             .map { $0.serviceIdString.lowercased() }

@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-295 definitions
+357 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -336,6 +336,43 @@ Receive.instDecidableEqKind._proof_2 2323121215 -
 Receive.instReprConv.repr.match_1 2541743813 3263845096
 Receive.isAccepted 1519448141 869871453
 SereinSystem.Account 3931117990 3744442406
+SereinSystem.Continuity.Event 3931117990 1018375318093708444
+SereinSystem.Continuity.Event.batch 1026455451 -
+SereinSystem.Continuity.Event.casesOn 1821394894 1547765530
+SereinSystem.Continuity.Event.enqueue 1026455451 -
+SereinSystem.Continuity.Event.finish 1026455451 -
+SereinSystem.Continuity.Event.rec 3331367673 -
+SereinSystem.Continuity.Event.reopen 4038462734 -
+SereinSystem.Continuity.Usage 3931117990 1734058576530653578
+SereinSystem.Continuity.Usage.bytes 1400995512 2368052634
+SereinSystem.Continuity.Usage.frames 1400995512 93486477
+SereinSystem.Continuity.Usage.jobs 1400995512 1274709599
+SereinSystem.Continuity.Usage.mk 1764736044 -
+SereinSystem.Continuity.advance 2904882813 557945366
+SereinSystem.Continuity.advance.match_1 3186593210 3954705303
+SereinSystem.Continuity.bounded 2182278264 1700502408
+SereinSystem.Disclosure.ListGrant 3931117990 16468626003802955457
+SereinSystem.Disclosure.ListGrant.active 526767412 106118067
+SereinSystem.Disclosure.ListGrant.connected 526767412 1997743453
+SereinSystem.Disclosure.ListGrant.exclusions 526767412 430783161
+SereinSystem.Disclosure.ListGrant.listed 526767412 135841595
+SereinSystem.Disclosure.ListGrant.mk 332681762 -
+SereinSystem.Disclosure.ListGrant.replies 526767412 1425987101
+SereinSystem.Disclosure.Role 3931117990 11524382976591545074
+SereinSystem.Disclosure.Role.absent 857213831 -
+SereinSystem.Disclosure.Role.admin 857213831 -
+SereinSystem.Disclosure.Role.casesOn 3237768964 1997330040
+SereinSystem.Disclosure.Role.invited 857213831 -
+SereinSystem.Disclosure.Role.member 857213831 -
+SereinSystem.Disclosure.Role.rec 3825388380 -
+SereinSystem.Disclosure.applyDelta 1548315605 911126197
+SereinSystem.Disclosure.change 861160874 146384903
+SereinSystem.Disclosure.change.match_1 4117847320 4276758370
+SereinSystem.Disclosure.eligible 526767412 2793181764
+SereinSystem.Disclosure.profile 4235785499 969625647
+SereinSystem.Disclosure.publish 611177633 2754784930
+SereinSystem.Disclosure.story 891513084 1888776468
+SereinSystem.Disclosure.token 465874366 3432634076
 SereinSystem.Disk 3931117990 1902064297958014174
 SereinSystem.Disk.account 2708328892 3267632149
 SereinSystem.Disk.message 1157996425 3377187443
@@ -383,6 +420,31 @@ SereinSystem.Notice.serial 1971537214 1167088919
 SereinSystem.Reach 3237812542 12622948425403839289
 SereinSystem.Reach.init 190194139 -
 SereinSystem.Reach.next 2617255378 -
+SereinSystem.Recovery.Attempt 3931117990 17221193744953741781
+SereinSystem.Recovery.Attempt.authenticated 7157168 365116731
+SereinSystem.Recovery.Attempt.cancelled 7157168 762201478
+SereinSystem.Recovery.Attempt.committed 7157168 1394024691
+SereinSystem.Recovery.Attempt.frames 2657973902 1848703846
+SereinSystem.Recovery.Attempt.hasAccount 7157168 1469911007
+SereinSystem.Recovery.Attempt.mk 2256229898 -
+SereinSystem.Recovery.Attempt.owner 1824839552 1878642075
+SereinSystem.Recovery.Attempt.transfer 1824839552 3170599398
+SereinSystem.Recovery.Contact 3931117990 16240503656289627718
+SereinSystem.Recovery.Contact.blocked 2287779956 1042791484
+SereinSystem.Recovery.Contact.mk 3186681258 -
+SereinSystem.Recovery.Contact.sharing 2287779956 4157721012
+SereinSystem.Recovery.Contact.trusted 2287779956 3370055419
+SereinSystem.Recovery.Disk 3931117990 9481881622302422348
+SereinSystem.Recovery.Disk.acknowledged 1963669407 48188616
+SereinSystem.Recovery.Disk.history 1963669407 3486636271
+SereinSystem.Recovery.Disk.mk 1054903684 -
+SereinSystem.Recovery.Disk.owner 2221207778 311518205
+SereinSystem.Recovery.Disk.pending 106879297 3725652018
+SereinSystem.Recovery.canFinish 3683080475 1145211834
+SereinSystem.Recovery.current 4074742423 816043063
+SereinSystem.Recovery.deliver 2835564865 2680891961
+SereinSystem.Recovery.reconcile 1142016275 3384777999
+SereinSystem.Recovery.restore 3016869625 1435814394
 SereinSystem.Result 3931117990 1136877249748552851
 SereinSystem.Result.casesOn 660942383 3147007206
 SereinSystem.Result.committed 1119195736 -
@@ -427,6 +489,57 @@ SereinSystem.step 2433147528 1786881150
 SereinSystem.step.match_1 2784539099 2996407935
 SereinSystem.submitNotice 157666406 2858021598
 SereinSystem.write 2661974275 197755746
+Recovery.atomic : ∀ (d : Recovery.Disk) (a : Recovery.Attempt),
+  Recovery.restore d a = d ∨
+    (Recovery.restore d a).history = d.history ++ a.frames ∧
+      (Recovery.restore d a).pending = none ∧ (Recovery.restore d a).acknowledged = d.acknowledged
+Recovery.rollback : ∀ (d : Recovery.Disk) (a : Recovery.Attempt),
+  d.owner ≠ a.owner ∨
+      d.pending ≠ some a.transfer ∨
+        a.authenticated = false ∨ a.hasAccount = false ∨ a.cancelled = true ∨ a.committed = false →
+    Recovery.restore d a = d
+Recovery.once : ∀ (d : Recovery.Disk) (a : Recovery.Attempt),
+  Recovery.restore (Recovery.restore d a) a = Recovery.restore d a
+Recovery.held : ∀ (d : Recovery.Disk) (owner id t : Nat), d.pending = some t → Recovery.deliver d owner id = d
+Recovery.ordered : ∀ (d : Recovery.Disk) (a : Recovery.Attempt) (id : Nat),
+  Recovery.canFinish d a = true →
+    ¬id ∈ d.acknowledged →
+      have r := Recovery.deliver (Recovery.restore d a) d.owner id;
+      r.history = d.history ++ a.frames ++ [id] ∧
+        r.acknowledged = d.acknowledged ++ [id] ∧ Recovery.deliver r d.owner id = r
+Recovery.stale : ∀ (o k b o' k' v : Nat), o ≠ o' ∨ k ≠ k' ∨ b ≠ v → Recovery.current o k b o' k' v = false
+Recovery.revocation : ∀ (l r : Recovery.Contact),
+  ((Recovery.reconcile true l r).sharing = true →
+      l.sharing = true ∧ r.sharing = true ∧ l.blocked = false ∧ r.blocked = false) ∧
+    (Recovery.reconcile true l r).trusted = l.trusted
+Disclosure.consecutive : ∀ (r : Disclosure.Role) (v n op : Nat), n ≠ v + 1 → Disclosure.applyDelta r v n op = (r, v)
+Disclosure.promotion : ∀ (r : Disclosure.Role) (v n op : Nat),
+  r ≠ Disclosure.Role.admin →
+    (Disclosure.applyDelta r v n op).fst = Disclosure.Role.admin → n = v + 1 ∧ r = Disclosure.Role.member ∧ op = 2
+Disclosure.removed : ∀ (v : Nat),
+  Disclosure.applyDelta Disclosure.Role.admin v (v + 1) 4 = (Disclosure.Role.absent, v + 1) ∧
+    Disclosure.applyDelta Disclosure.Role.absent v (v + 1) 0 = (Disclosure.Role.invited, v + 1) ∧
+      Disclosure.applyDelta Disclosure.Role.invited v (v + 1) 2 = (Disclosure.Role.invited, v + 1)
+Disclosure.audience : ∀ (v l t e : Nat) (r a s : List Nat),
+  Disclosure.token v l t e r a s = true →
+    v = l ∧ t + 7200 < e ∧ e < t + 172800 ∧ a = s ∧ s ≠ [] ∧ ∀ (p : Nat), p ∈ s → p ∈ r
+Disclosure.permission : ∀ (o k a b h : Bool),
+  Disclosure.profile o k a b h = true → o = true ∧ k = true ∧ a = true ∧ b = false ∧ h = false
+Disclosure.live_grant : ∀ (b d reply : Bool) (s t : Nat) (xs : List Disclosure.ListGrant),
+  Disclosure.story b d reply s t xs = true →
+    b = false ∧
+      d = false ∧ t < s + 86400000 ∧ ∃ g, g ∈ xs ∧ Disclosure.eligible g = true ∧ (reply = true → g.replies = true)
+Disclosure.excluded : ∀ (a c r : Bool),
+  Disclosure.eligible { active := a, exclusions := true, listed := true, connected := c, replies := r } = false
+Disclosure.fresh_export : ∀ (old : Option Nat) (o c : Bool) (b v : Nat),
+  Disclosure.publish old o c b v ≠ old →
+    old = none ∧ o = true ∧ c = false ∧ b = v ∧ Disclosure.publish old o c b v = some v
+Continuity.preserved : ∀ (u : Continuity.Usage) (es : List Continuity.Event),
+  Continuity.bounded u = true → Continuity.bounded (List.foldl Continuity.advance u es) = true
+Continuity.no_refund : ∀ (u : Continuity.Usage) (es : List Continuity.Event),
+  u.frames ≤ (List.foldl Continuity.advance u es).frames
+Continuity.saturation : ∀ (u : Continuity.Usage) (n : Nat),
+  u.jobs ≥ 4096 ∨ u.bytes + n > 2147483648 → Continuity.advance u (Continuity.Event.enqueue n) = u
 Lifecycle.rejected : ∀ (i : Receive.Effects.Input) (d : Receive.Done),
   d.verdict.accepted = false → Lifecycle.revoked (Lifecycle.start i d)
 Lifecycle.erased : ∀ (s : Lifecycle.State), Lifecycle.revoked (Lifecycle.erase s)
@@ -550,3 +663,21 @@ SereinSystem.Lifecycle.closed depends on axioms: [Quot.sound, propext]
 SereinSystem.Lifecycle.withdrawn depends on axioms: [Quot.sound, propext]
 SereinSystem.Lifecycle.no_late_effects depends on axioms: [Quot.sound, propext]
 SereinSystem.Lifecycle.expired depends on axioms: [Quot.sound, propext]
+SereinSystem.Recovery.atomic depends on axioms: [propext]
+SereinSystem.Recovery.rollback depends on axioms: [Quot.sound, propext]
+SereinSystem.Recovery.once depends on axioms: [propext]
+SereinSystem.Recovery.held depends on axioms: [Quot.sound, propext]
+SereinSystem.Recovery.ordered depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recovery.stale depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recovery.revocation depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Disclosure.consecutive depends on axioms: [propext]
+SereinSystem.Disclosure.promotion depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Disclosure.removed depends on axioms: [propext]
+SereinSystem.Disclosure.audience depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Disclosure.permission depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Disclosure.live_grant depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Disclosure.excluded depends on axioms: [propext]
+SereinSystem.Disclosure.fresh_export depends on axioms: [Quot.sound, propext]
+SereinSystem.Continuity.preserved depends on axioms: []
+SereinSystem.Continuity.no_refund depends on axioms: [Quot.sound, propext]
+SereinSystem.Continuity.saturation depends on axioms: [Classical.choice, Quot.sound, propext]
