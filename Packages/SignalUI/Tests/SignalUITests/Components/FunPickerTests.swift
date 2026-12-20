@@ -149,10 +149,12 @@ import Testing
         // The grid's (the sub-nav's scrolls sideways), once its content is laid out.
         func grid() -> NSScrollView? { scrollViews(host).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) } }
         for _ in 0..<200 where (grid()?.documentView?.frame.height ?? 0) <= 1000 { try await Task.sleep(for: .milliseconds(50)) }
-        let grid = try #require(grid())
-        #expect(grid.documentView!.frame.height > 1000, "\(scrollViews(host).map { $0.documentView?.frame ?? .zero })")
-        // To the end, again as rows realised there replace the lazy stack's estimate.
+        #expect((grid()?.documentView?.frame.height ?? 0) > 1000, "\(scrollViews(host).map { $0.documentView?.frame ?? .zero })")
+        // To the end, again as rows realised there replace the lazy stack's estimate. The grid is
+        // looked up each time: the panel makes its scroll view again when the system's scroller
+        // style changes, as it can just after launch with a mouse connected.
         for _ in 0..<200 where !loads.keys.contains("p19/99") {
+            let grid = try #require(grid())
             grid.contentView.scroll(to: NSPoint(x: 0, y: grid.documentView!.frame.height - grid.contentView.bounds.height))
             grid.reflectScrolledClipView(grid.contentView)
             try await Task.sleep(for: .milliseconds(50))
