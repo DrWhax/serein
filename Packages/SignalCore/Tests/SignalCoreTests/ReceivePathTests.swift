@@ -30,14 +30,22 @@ import Testing
     }
 
     /// Runs one envelope through the receiver and returns why it failed, if it did.
-    private func deliver(_ c: LinkedClient, _ e: Signalservice_Envelope) async throws -> String? {
+    /// Hands `e` to the receiver. Expecting a failure, waits for it (an event, not a fixed time:
+    /// under the full QA run a short wait overran) and returns its reason; otherwise returns nil
+    /// at once, and the test checks `failures(c, e)` after the event it expects.
+    private func deliver(_ c: LinkedClient, _ e: Signalservice_Envelope, failing: Bool = true) async throws -> String? {
         let bytes = try e.serializedData()
         c.receiver.queue.sync { c.receiver.handleIncoming(bytes, serverDeliveryTimestamp: e.serverTimestamp, sendAck: {}) }
-        let failed = try? await c.log.waitFor(timeout: .milliseconds(300), "failure") {
+        guard failing else { return nil }
+        let failed = try? await c.log.waitFor("failure") {
             if case .failed(let guid, _) = $0 { guid == e.serverGuid } else { false }
         }
         if case .failed(_, let reason)? = failed { return reason }
         return nil
+    }
+
+    private func failures(_ c: LinkedClient, _ e: Signalservice_Envelope) async -> Int {
+        await c.log.events.filter { if case .failed(let guid, _) = $0 { guid == e.serverGuid } else { false } }.count
     }
 
     /// PlaintextContent's wire form: 0xC0, the Content, the 0x80 padding boundary.
@@ -93,8 +101,9 @@ import Testing
             try await c.jobs.waitUntilIdle()
             let request = try DecryptionErrorMessage(originalMessageBytes: Data([0]), type: .senderKey, timestamp: t, originalSenderDeviceId: c.account.deviceId)
             let e = envelope(c, type: .plaintextContent, content: PlaintextContent(request).serialize())
-            #expect(try await deliver(c, e) == nil)
+            _ = try await deliver(c, e, failing: false)
             _ = try await c.log.waitFor("retry request") { if case .decryptionErrorReported(_, _, t, _) = $0 { true } else { false } }
+            #expect(await failures(c, e) == 0)
             let again = try await c.waitForMessage(to: "alice")
             #expect(again.body == "resend me" && again.timestamp == t)
         }
