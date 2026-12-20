@@ -206,8 +206,8 @@ the room's own secret parameters. It ignores pending users as authority.
 
 The local account must occupy its claimed demux ID. The conference ID must
 match the reported era and the first confirmed era for this observer. Each
-requested account must have a reported device. Every reported device for
-that account must match the SFU's joined map. A different demux ID, a stale
+requested account must have a reported device. Both sides must report the
+same set of demux IDs for each target. A different demux ID, a stale
 response after a roster change or a failed read blocks submission.
 
 Identical requests within two seconds reuse one read. A new read retires
@@ -218,7 +218,8 @@ Returning to pending, changing devices or leaving revokes the affected
 membership. Failure can delay signaling until another attempt.
 
 **Profile keys.** Existing explicit profile sharing in the local direct
-conversation and an unblocked recipient are additional requirements.
+conversation, an unblocked recipient and the independent Signal evidence
+in §8 are additional requirements.
 The app rechecks both after the roster read and at submission. A scoped
 profile-key send stays out of the resend log. This is intentionally stricter
 than [Signal Desktop 8.39.1's one-time call share](https://github.com/signalapp/Signal-Desktop/blob/6f9c4d712cef2cce9058d0427c1cf782a5e2953e/ts/services/calling.preload.ts#L1999-L2053)
@@ -236,3 +237,55 @@ the app's SFU read. Both views still depend on the same SFU. A dishonest
 server, a stale server response, or a departure unseen during the grant's
 lifetime is outside this guarantee. The participant UI is a reported view.
 The check applies to outgoing signaling and profile disclosure.
+
+## 8. Peer corroboration, media keys and consent
+
+[Session.lean](CallBoundary/Session.lean) connects the roster to the
+incoming Signal sender. SignalCore accepts an opaque media-key message as
+corroboration only from the encrypted receive path. It captures the peer's
+local identity record in the writer, checks the destination, room, sender
+ACI and demux ID, and retains the original membership check. The message's
+server timestamp must be at most 120 seconds old at capture and cannot be
+in the future. Identity changes, pending approval, loss of membership,
+withdrawn sharing permission and blocking all prevent profile disclosure.
+An early message arriving before membership is visible cannot authorize
+sharing. A later eligible message can. The server timestamp assumes a
+reasonably synchronized local clock.
+
+This uses [the existing RingRTC media-key message](https://github.com/signalapp/ringrtc/blob/d58429cacea3707714a996cb540d783a2ffa8bd3/src/rust/src/core/group_call.rs#L3783-L3808).
+Initial media-key delivery still uses the two roster views. Waiting for an
+incoming media key before sending the first one would stall two new peers.
+The witness adds evidence for profile disclosure, not proof of the complete
+roster or of the peer's intent. The sandbox's outgoing room-bound request
+can carry only one complete media key for the current room and local demux
+ID. The parser rejects duplicates and unrelated fields. It checks metadata
+and shape and cannot establish how the service chose the key bytes.
+
+`Roster.exact_device_sets` requires agreement in both directions. The read
+model ignores arbitrarily many completions from a retired generation.
+Swift tests force a conflicting response to overtake an earlier read and
+exercise the two-second coalescing interval and the 15-second deadline.
+
+**Media lifetime.** The Swift engine reconciles receiver ownership and
+sender transitions under one lock. Adding any device advances the sender
+once per roster change. Losing or replacing a device immediately drops its
+receiver state, including when another device for that account remains.
+An announced sender key becomes active on a tick at or after five seconds.
+A departure while a rotation is pending schedules a second rotation five
+seconds after the first activation. This window allows distribution and does
+not imply immediate sender-key secrecy on departure. A new room session
+gets a fresh instance. A transport reconnect within the same session keeps
+its keys. The tests compare key changes without logging key material.
+
+**Local privacy.** The app's [capture model](../CallCapture/README.md)
+governs camera and screen acquisition. The additional group-media gate
+controls transmission using admission, remote presence, connection, lifetime,
+mute and presentation settings. Leaving revokes capture and clears local
+requests. Reconnecting cannot grant a previously absent permission.
+These are software authorization properties. OS device access, key generation,
+server honesty and delivery timing remain assumptions.
+
+The `controls`, `evidence` and `keys` oracle modes exercise 256 control masks,
+256 Signal and sandbox decisions, and 64 sequences of 32 rotation transitions.
+Run `Tools/verify-callboundary.sh` for Lean and Swift and
+`sh Tools/check-sfu-admission.sh` for the upstream loopback session.

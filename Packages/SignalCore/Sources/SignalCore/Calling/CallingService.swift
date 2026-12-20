@@ -294,6 +294,8 @@ public final class CallingService {
     /// `handleCallingMessage`: a CallMessage from the receive pipeline.
     public func handleCallingMessage(_ e: CallMessageEnvelope) async {
         let m = e.message
+        // Capture the room and membership before the first suspension.
+        let corroboration = m.hasOpaque ? profileCorroboration(e) : nil
         let converted = Self.callingMessage(m)
         let kind = Self.signalingKind(converted)
         if m.hasOffer, !config.incomingCallNotification {
@@ -332,6 +334,7 @@ public final class CallingService {
             remoteUserId: e.sender, remoteUuid: Self.uuidBytes(e.sender), remoteDeviceId: e.senderDevice, localDeviceId: localDeviceId,
             ageSec: Int(ageSec), receivedAtCounter: 0, receivedAtDate: e.receivedAt,
             senderIdentityKey: senderKey.dropFirst(), receiverIdentityKey: account.aciIdentity.publicKey.serialize().dropFirst()))
+        if let corroboration { Task { @MainActor in await corroboration() } }
     }
 
     /// `#handleIncomingCall`: blocked → ignore; muted (without notify-for-calls) or a peer

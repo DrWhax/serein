@@ -15,6 +15,18 @@ package protocol GroupMediaProtection: Sendable {
 /// One negotiated ICE/SRTP association to Signal's SFU. Participant media and
 /// broadcasts have independent, end-to-end frame protection inside that association.
 package actor GroupMediaSession {
+    /// Local requests are necessary even after admission. The app separately
+    /// owns camera and screen capture. This controls media transmission.
+    package struct Permission: Sendable {
+        package let audio, camera, screen: Bool
+        package init(admitted: Bool, peers: Bool, connected: Bool, ended: Bool, live: Bool,
+                     audio: Bool, video: Bool, presenting: Bool) {
+            let active = admitted && peers && connected && !ended && live
+            self.audio = active && audio
+            self.camera = active && video && !presenting
+            self.screen = active && video && presenting
+        }
+    }
     package enum Event: Sendable {
         case connected, sfu(Data,UInt32), device(UInt32,Data,UInt32), audioLevels(UInt16,[UInt32:UInt16]), failed(String)
         case reconnecting, route(Int), speech(Int), bandwidth(recovered: Bool), rtcStats(String)
@@ -130,6 +142,7 @@ package actor GroupMediaSession {
     private var ids: Set<UInt32> = []
     private var peers: [UInt32:Participant] = [:]
     private var admitted = false, audioEnabled = false, videoEnabled = false, ended = false
+    private var screenRequested = false
     private var videoRevision: UInt64 = 0, microphoneRevision: UInt64 = 0
     private var speakerStarted = false
     private var capturedPeak: UInt16 = 0, speechPeak: UInt16 = 0
@@ -315,7 +328,10 @@ package actor GroupMediaSession {
         applyBudget(wire?.sendRate.estimate ?? bitrateLimit)
     }
 
-    package nonisolated func setScreenSharing(_ enabled: Bool) { video.local.setScreenSharing(enabled) }
+    package func setScreenSharing(_ enabled: Bool) {
+        screenRequested = enabled
+        updateMedia()
+    }
 
     package func setMaxSendHeight(_ height: UInt32) { video.local.setMaxHeight(height) }
 
@@ -335,11 +351,17 @@ package actor GroupMediaSession {
         nextStats = .now
     }
 
+    private var permission: Permission {
+        Permission(admitted: admitted, peers: !ids.isEmpty, connected: connection != nil, ended: ended,
+                   live: lifetime.withLock { $0 }, audio: audioEnabled, video: videoEnabled, presenting: screenRequested)
+    }
+
     private func updateMedia() {
-        let active = admitted && !ids.isEmpty && connection != nil && !ended && lifetime.withLock { $0 }
-        video.local.setSending(active && videoEnabled, revision: videoRevision)
-        if active && audioEnabled && capture == nil { startCapture() }
-        else if !(active && audioEnabled), capture != nil { stopCapture() }
+        let grant = permission
+        video.local.setScreenSharing(grant.screen)
+        video.local.setSending(grant.camera || grant.screen, revision: videoRevision)
+        if grant.audio && capture == nil { startCapture() }
+        else if !grant.audio, capture != nil { stopCapture() }
     }
 
     package func sendToSFU(_ data: Data) throws {
@@ -484,7 +506,7 @@ package actor GroupMediaSession {
     }
 
     private func sendAudio(_ samples: [Int16], clock: UInt32, first: Bool, revision: UInt64) throws {
-        guard !ended, admitted, audioEnabled, revision == microphoneRevision, let wire, let connection else { return }
+        guard permission.audio, revision == microphoneRevision, let wire, let connection else { return }
         // The SSRC survives microphone starts, mute, and ICE migration. A new
         // random RTP timestamp would look like stale speech to the remote jitter buffer.
         let next = nextAudioTimestamp ?? clock

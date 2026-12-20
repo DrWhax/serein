@@ -272,6 +272,38 @@
     "test": "SFUAdmissionConformanceTests"
   },
   {
+    "id": "CallBoundary.peer-signal",
+    "model": "CallBoundary",
+    "owner": "CallingService",
+    "claim": "Call-link profile sharing requires a recent authenticated participant message for this room and device, with the original identity still trusted.",
+    "enforcement": "The receive writer captures the identity. Swift compares message shapes and stale scopes against Lean, rejects plaintext and rechecks the identity after a roster delay.",
+    "test": "SFUAdmissionConformanceTests"
+  },
+  {
+    "id": "CallBoundary.media-lifetime",
+    "model": "CallBoundary",
+    "owner": "GroupFrameCrypto",
+    "claim": "Losing a device retires its receiver and schedules a rotation. A second departure during distribution requires another rotation.",
+    "enforcement": "Replay generated membership and timer schedules with the production media engine. Keys are opaque and timer progress assumes subsequent ticks.",
+    "test": "CallSessionConformanceTests"
+  },
+  {
+    "id": "CallBoundary.media-consent",
+    "model": "CallBoundary",
+    "owner": "GroupMediaSession",
+    "claim": "Transmission requires admission, a remote peer, live transport and local consent for that media source.",
+    "enforcement": "All 256 modeled control combinations are compared with the Swift permission gate. Physical device behavior is outside the proof.",
+    "test": "CallSessionConformanceTests"
+  },
+  {
+    "id": "CallBoundary.fixture",
+    "model": "CallBoundary",
+    "owner": "Signal Calling Service fixture",
+    "claim": "The pinned development SFU issues endorsements usable for the admitted guest audience.",
+    "enforcement": "Tools/check-sfu-admission.sh exercises the upstream admission sequence and verifies its emitted endorsements with SignalCore. It fails on missing or skipped tests.",
+    "test": "CallLinkEndorsementTests"
+  },
+  {
     "id": "CallBoundary.sfu-confirmation",
     "model": "CallBoundary",
     "owner": "Signal Calling Service",

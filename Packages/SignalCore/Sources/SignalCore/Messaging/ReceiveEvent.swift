@@ -45,6 +45,8 @@ public enum ReceiveEvent: Sendable, Equatable {
 
 /// A received CallMessage with what `RingRTC.handleCallingMessage` needs.
 public struct CallMessageEnvelope: Sendable, Equatable {
+    /// Local identity record captured by the authenticated receive writer.
+    let receivedIdentity: Data?
     public var sender: String
     public var senderDevice: UInt32
     public var destinationIsPni: Bool

@@ -445,7 +445,7 @@ constructor:
     (groupGen : ∀ (g : GroupR), g ∈ s.groups → g.gen ≤ s.gen ∧ s.reported ≤ g.gen) : Gens s
 def CallBoundary.Configured : St → Prop :=
 fun s => s.config = true → ∀ (e : Nat), s.ep = some e → e ∈ s.configOn
-197 definitions
+239 definitions
 CallBoundary.Admission.Audience 3931117990 403126073
 CallBoundary.Admission.Cache 3931117990 9643970929687001212
 CallBoundary.Admission.Cache.epoch 3947153296 514611988
@@ -593,11 +593,53 @@ CallBoundary.Roster.Snapshot 3931117990 4227471478306565133
 CallBoundary.Roster.Snapshot.era 2584076943 190121863
 CallBoundary.Roster.Snapshot.joined 1821796451 2317884757
 CallBoundary.Roster.Snapshot.mk 983330627 -
-CallBoundary.Roster.confirms 1854928800 1443372646
+CallBoundary.Roster.confirms 1854928800 4024788876
 CallBoundary.Roster.live 16128038 600295717
 CallBoundary.Roster.permit 1744798390 2472152601
 CallBoundary.Roster.profile 1389787548 3996164912
 CallBoundary.Roster.submit 3072102990 1317518985
+CallBoundary.Session.Controls 3931117990 2518638548574237357
+CallBoundary.Session.Controls.admitted 1654498315 4267299859
+CallBoundary.Session.Controls.connected 1654498315 2270348673
+CallBoundary.Session.Controls.ended 1654498315 745404298
+CallBoundary.Session.Controls.live 1654498315 2477991573
+CallBoundary.Session.Controls.microphone 1654498315 979440159
+CallBoundary.Session.Controls.mk 210465542 -
+CallBoundary.Session.Controls.peers 1654498315 4035828126
+CallBoundary.Session.Controls.presenting 1654498315 3605654957
+CallBoundary.Session.Controls.video 1654498315 1595804921
+CallBoundary.Session.Evidence 3931117990 12696736943342105392
+CallBoundary.Session.Evidence.addressed 1508401382 3243839810
+CallBoundary.Session.Evidence.complete 1508401382 2346649608
+CallBoundary.Session.Evidence.encryptedIdentity 1508401382 3811648002
+CallBoundary.Session.Evidence.fresh 1508401382 2175170548
+CallBoundary.Session.Evidence.identityCurrent 1508401382 312263317
+CallBoundary.Session.Evidence.membershipCurrent 1508401382 846572081
+CallBoundary.Session.Evidence.mk 3478151491 -
+CallBoundary.Session.Evidence.sameDevice 1508401382 230369179
+CallBoundary.Session.Evidence.sameRoom 1508401382 3878187527
+CallBoundary.Session.Keys 3931117990 5238514354608455298
+CallBoundary.Session.Keys.again 1977137995 2426746179
+CallBoundary.Session.Keys.due 2889364075 2472713574
+CallBoundary.Session.Keys.generation 114399651 2766480463
+CallBoundary.Session.Keys.mk 1458884655 -
+CallBoundary.Session.Keys.ratchet 114399651 3847952884
+CallBoundary.Session.Read 3931117990 8080004261355824531
+CallBoundary.Session.Read.mk 1197234711 -
+CallBoundary.Session.Read.ready 4057864329 1454879091
+CallBoundary.Session.Read.version 828598673 3953436155
+CallBoundary.Session.active 1654498315 3418656510
+CallBoundary.Session.audio 1654498315 53476496
+CallBoundary.Session.beginRead 2430039149 2871679039
+CallBoundary.Session.camera 1654498315 2632524144
+CallBoundary.Session.change 379376740 655441302
+CallBoundary.Session.corroborated 1508401382 2095644052
+CallBoundary.Session.disclose 1930578794 2877780377
+CallBoundary.Session.finishRead 268269867 1662484315
+CallBoundary.Session.keyAllowed 514206943 578582043
+CallBoundary.Session.retain 3032991383 1207686671
+CallBoundary.Session.screen 1654498315 268220698
+CallBoundary.Session.tick 1864518999 3492992142
 CallBoundary.St 3931117990 12738912871559747666
 CallBoundary.St.call 2700112000 2944351892
 CallBoundary.St.cancelled 2406327723 4097708990
@@ -643,6 +685,58 @@ CallBoundary.step 1323141432 391480770
 CallBoundary.step.match_1 2925423331 3472226347
 CallBoundary.step.match_3 1989172578 3675625459
 CallBoundary.updGroup 900381087 4220625584
+Session.old_replies : ∀ (r : Session.Read) (replies : List (Nat × Bool)),
+  (∀ (p : Nat × Bool), p ∈ replies → p.fst < r.version) →
+    List.foldl (fun s p => Session.finishRead s p.fst p.snd) r replies = r
+Session.reconnect : ∀ (c : Session.Controls),
+  have restored :=
+    { admitted := c.admitted, peers := c.peers, connected := true, ended := c.ended, live := c.live,
+      microphone := c.microphone, video := c.video, presenting := c.presenting };
+  (Session.audio restored = true → c.microphone = true ∧ c.admitted = true ∧ c.live = true) ∧
+    (Session.screen restored = true → c.presenting = true ∧ c.video = true ∧ c.live = true)
+Session.receiver_revoked : ∀ (before after : Option Nat) (installed : Bool),
+  after = none ∨ before ≠ after → Session.retain before after installed = false
+Session.receiver_stays_revoked : ∀ (updates : List (Option Nat × Option Nat)),
+  List.foldl (fun live p => Session.retain p.fst p.snd live) false updates = false
+Roster.exact_device_sets : ∀ (r : Roster.Report) (s : Roster.Snapshot) (ids : Admission.Audience),
+  Roster.confirms r s ids = true → ∀ (d : Roster.Device), d.snd ∈ ids → (d ∈ r.devices ↔ d ∈ s.joined)
+Session.disclosure_requires_both : ∀ (w : Session.Evidence) (r : Roster.Report) (s : Roster.Snapshot) (t : Roster.Scope)
+  (a : Nat) (sharing blocked : Bool),
+  Session.disclose w r s t a sharing blocked = true →
+    Session.corroborated w = true ∧
+      Roster.confirms r s [a] = true ∧ Roster.live t = true ∧ sharing = true ∧ blocked = false
+Session.signal_required : ∀ (w : Session.Evidence) (r : Roster.Report) (s : Roster.Snapshot) (t : Roster.Scope)
+  (a : Nat) (sharing blocked : Bool),
+  w.encryptedIdentity = false ∨
+      w.sameRoom = false ∨ w.sameDevice = false ∨ w.identityCurrent = false ∨ w.membershipCurrent = false →
+    Session.disclose w r s t a sharing blocked = false
+Session.key_exact : ∀ (j c r : Bool) (l d : Nat),
+  Session.keyAllowed j c r l d = true ↔ j = true ∧ c = true ∧ r = true ∧ l ≠ 0 ∧ l % 16 = 0 ∧ d = l
+Session.superseded : ∀ (r : Session.Read) (ok : Bool),
+  Session.finishRead (Session.beginRead r) r.version ok = Session.beginRead r
+Session.conflict : ∀ (r : Session.Read), (Session.finishRead r r.version false).ready = false
+Session.silence : ∀ (c : Session.Controls),
+  c.admitted = false ∨ c.peers = false ∨ c.connected = false ∨ c.ended = true ∨ c.live = false →
+    Session.audio c = false ∧ Session.camera c = false ∧ Session.screen c = false
+Session.local_consent : ∀ (c : Session.Controls),
+  (Session.audio c = true → c.microphone = true) ∧
+    (Session.camera c = true → c.video = true ∧ c.presenting = false) ∧
+      (Session.screen c = true → c.video = true ∧ c.presenting = true) ∧
+        ¬(Session.camera c = true ∧ Session.screen c = true)
+Session.addition_advances : ∀ (k : Session.Keys) (now : Nat),
+  (Session.change k now true false).ratchet = (k.ratchet + 1) % 256
+Session.departure : ∀ (k : Session.Keys) (now : Nat),
+  k.due = none →
+    ∀ (added : Bool),
+      (Session.change k now added true).due = some (now + 5000) ∧
+        (Session.tick (Session.change k now added true) (now + 5000)).generation = k.generation + 1
+Session.before_due : ∀ (k : Session.Keys) (now d : Nat), k.due = some d → now < d → Session.tick k now = k
+Session.overlapping : ∀ (k : Session.Keys) (d left now : Nat),
+  k.due = some d →
+    d ≤ now →
+      ∀ (added : Bool),
+        have next := Session.tick (Session.change k left added true) now;
+        next.due = some (now + 5000) ∧ (Session.tick next (now + 5000)).generation = k.generation + 2
 Roster.confirmed_devices : ∀ (r : Roster.Report) (s : Roster.Snapshot) (ids : Admission.Audience),
   Roster.confirms r s ids = true →
     r.era = s.era ∧
@@ -794,3 +888,19 @@ CallBoundary.Roster.both_routes depends on axioms: [propext]
 CallBoundary.Roster.stale_denied depends on axioms: [Quot.sound, propext]
 CallBoundary.Roster.profile_iff depends on axioms: [propext]
 CallBoundary.Roster.server_cannot_grant_profile depends on axioms: [propext]
+CallBoundary.Roster.exact_device_sets depends on axioms: [Quot.sound, propext]
+CallBoundary.Session.disclosure_requires_both depends on axioms: [propext]
+CallBoundary.Session.signal_required depends on axioms: [propext]
+CallBoundary.Session.key_exact depends on axioms: [Quot.sound, propext]
+CallBoundary.Session.superseded depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Session.conflict depends on axioms: [propext]
+CallBoundary.Session.silence depends on axioms: [propext]
+CallBoundary.Session.local_consent depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Session.addition_advances depends on axioms: []
+CallBoundary.Session.departure depends on axioms: [Quot.sound, propext]
+CallBoundary.Session.before_due depends on axioms: [propext]
+CallBoundary.Session.overlapping depends on axioms: [Quot.sound, propext]
+CallBoundary.Session.old_replies depends on axioms: [propext]
+CallBoundary.Session.reconnect depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Session.receiver_revoked depends on axioms: [Quot.sound, propext]
+CallBoundary.Session.receiver_stays_revoked depends on axioms: []

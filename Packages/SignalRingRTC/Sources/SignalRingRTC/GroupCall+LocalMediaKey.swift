@@ -1,9 +1,8 @@
-// QA and debug builds only (Package.swift `testPeer`; SEREIN_QA_CALL_PEER=1 Tools/build-app.sh).
-#if SEREIN_CALL_TEST_PEER
 import CallingWire
 import Foundation
 
 extension GroupCall {
+    #if SEREIN_CALL_TEST_PEER
     /// The opposite endpoint is identified by its demux. Other devices previously
     /// verified for this account can remain in the room without receiving its key.
     public func hasLocalCallLinkPeer(_ peerID: UInt32, account: Data, existingDevices: Set<UInt32>) -> Bool {
@@ -14,23 +13,35 @@ extension GroupCall {
         return remoteIDs.count == states.count && remoteIDs.contains(peerID) && remoteIDs.subtracting(existingDevices) == [peerID]
     }
 
-    /// A paired local test endpoint may exchange exactly a sending key for this
-    /// client. Reject duplicate fields and every other signaling message type.
+    #endif
+
+    /// Only a complete sending key for the current client may travel on
+    /// the link signaling route. No additional fields or duplicate keys.
     public func isLocalCallLinkMediaKey(_ message: Data) -> Bool {
-        guard kind == .callLink, let linkRoomId, let demux = localDeviceState.demuxId, demux != 0 else { return false }
-        return (try? Self.isMediaKey(message, room: linkRoomId, demux: demux)) == true
+        guard kind == .callLink, localDeviceState.joinState == .joined,
+              let linkRoomId, let demux = localDeviceState.demuxId else { return false }
+        return (try? Self.mediaKeySender(message, room: linkRoomId)) == demux
     }
 
-    nonisolated static func isMediaKey(_ message: Data, room: Data, demux: UInt32) throws -> Bool {
+    /// The caller supplies the Signal-authenticated sender, never a value
+    /// from a calling service event. Return only a revocable membership check.
+    public func corroborateLinkMember(_ sender: Data, mediaKey: Data) -> (@Sendable () throws -> Void)? {
+        guard kind == .callLink, localDeviceState.joinState == .joined,
+              let linkRoomId, let demux = try? Self.mediaKeySender(mediaKey, room: linkRoomId),
+              demux != localDeviceState.demuxId, linkRoster[sender]?.contains(demux) == true else { return nil }
+        return callLinkAuthorization(for: [sender])
+    }
+
+    nonisolated static func mediaKeySender(_ message: Data, room: Data) throws -> UInt32 {
         var envelope = try CallingProtoReader(message, limit: 256)
-        guard let group = try envelope.next(), group.number == 1 else { return false }
+        guard let group = try envelope.next(), group.number == 1 else { throw CallingWireError.malformed }
         var groupRoom: Data?
-        var hasKey = false
+        var source: UInt32?
         try envelope.message(group) { field, reader in
             switch field.number {
             case 1 where groupRoom == nil:
                 groupRoom = Data(try reader.bytes(field))
-            case 2 where !hasKey:
+            case 2 where source == nil:
                 var ratchet: UInt8?, secretLength: Int?, sender: UInt32?
                 try reader.message(field) { field, key in
                     switch field.number {
@@ -42,15 +53,19 @@ extension GroupCall {
                     default: throw CallingWireError.malformed
                     }
                 }
-                guard ratchet != nil, secretLength == 32, sender == demux else { throw CallingWireError.malformed }
-                hasKey = true
+                guard ratchet != nil, secretLength == 32, let sender, sender != 0, sender & 15 == 0 else {
+                    throw CallingWireError.malformed
+                }
+                source = sender
             default: throw CallingWireError.malformed
             }
         }
-        return try envelope.next() == nil && groupRoom == room && hasKey
+        guard try envelope.next() == nil, groupRoom == room, let source else { throw CallingWireError.malformed }
+        return source
     }
 }
 
+#if SEREIN_CALL_TEST_PEER
 extension RingRTC {
     /// Feed only this pair's validated media key to the destination client.
     /// This in-memory delivery confers no incoming Signal message or ring authority.

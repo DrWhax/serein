@@ -188,7 +188,7 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 |---|---|---|---|
 | `lean:attachments` | 27 | 16 tests | |
 | `lean:broker` | 19 | 5 tests | |
-| `lean:callboundary` | 36 | 9 tests including 200 endpoint runs, 66 SFU admission schedules and 1,024 roster cases | |
+| `lean:callboundary` | 52 | 14 tests including 200 endpoint runs, 66 SFU admission schedules, 1,024 roster cases and 2,048 media transitions | |
 | `lean:calls` | 15 | rig: 16 tests | |
 | `lean:codecs` | 19 | 6 tests plus two Darwin arm64 object comparisons | |
 | `lean:crypto` | 32 | rig: 9 tests | |
@@ -202,11 +202,11 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:send` | 41 | 14 tests | |
 | `lean:system` | 33 | 15 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 532 tests including the optional SFU fixture | 1.6 min |
+| `test:core` | | 534 tests including the optional SFU fixture | 1.6 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
-| `test:ringrtc` | | 17 tests | 1.5 min |
-| `test:ui` | | 569 tests | 14 min |
+| `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
+| `test:ui` | | 630 tests | 7.5 min |
 | `test:app` | | 82 tests in 2 runs | 12 s |
 | `lint:codecs` | | ok | 3 s |
 | `app:sandbox` | | build, then `check-sandbox-profile: ok` | 2.5 min |
@@ -248,6 +248,23 @@ run skips audio, camera and web services. Release QA uses the full sandbox step.
 It needs the pinned dependencies and Lean. The local test issues real test
 endorsements with libsignal and runs without a calling backend. The optional
 `calling:sfu` run separately checks real upstream admission responses.
+
+To reproduce the upstream admission check alone, run the following from the
+repository root. The first run downloads the pinned source and Rust dependencies.
+It requires the project's normal Swift prerequisites, rustup and protoc.
+
+```sh
+sh Tools/check-sfu-admission.sh
+SEREIN_TEST_SFU_ENDORSEMENTS="$PWD/.build/qa/sfu-admission-verified.json" Tools/qa.sh test:core
+```
+
+By default the script builds Signal Calling Service at
+`8718215e64a7259e88d9731a24491664ed0e0532` under `.build/qa` after applying
+the fixture-only patch to match the conference era and allow endorsement
+delivery. To use an existing patched binary set `SEREIN_TEST_SFU_ENDORSEMENT_BINARY`.
+The backend runs on loopback. The fixture checks local admission and signed
+issuance using test credentials. Rerun it to replace expired responses.
+This additional integration check is separate from the 30 release steps.
 
 The `models` step checks the assumption IDs, responsible components, statements,
 enforcement descriptions and Swift test references. Every model needs at least one entry.

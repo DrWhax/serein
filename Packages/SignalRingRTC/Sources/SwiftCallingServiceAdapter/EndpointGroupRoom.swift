@@ -72,6 +72,7 @@ actor GroupRoom {
     var media: GroupMediaSession?
     var crypto: GroupFrameCrypto?
     var version = UUID()
+    var rosterVersion = UUID()
     var httpJoin: Task<Void, Never>?
     var poll: Task<Void, Never>?
     var tick: Task<Void, Never>?
@@ -302,10 +303,12 @@ actor GroupRoom {
 
     func enableMedia() async {
         guard joinedTransport, let media else { return }
+        let generation = version
         await media.setLowDataMode(localDataMode == .low)
-        media.setScreenSharing(heartbeat.sharingScreen == true)
+        await media.setScreenSharing(heartbeat.sharingScreen == true)
         await media.setStatsInterval(statsInterval)
         await media.setJoined(admitted)
+        guard !closed, generation == version, self.media === media else { return }
         let frames = admitted ? media.video : nil
         video.withLock { $0 = frames }
         await media.setAudioEnabled(admitted && heartbeat.audioMuted == false)
@@ -319,6 +322,11 @@ actor GroupRoom {
             sendRing(.cancelled, id: id)
         }
         version = UUID()
+        admitted = false
+        heartbeat.audioMuted = true
+        heartbeat.videoMuted = true
+        heartbeat.sharingScreen = false
+        heartbeat.presenting = false
         poll?.cancel()
         poll = nil
         httpJoin?.cancel()
@@ -334,7 +342,6 @@ actor GroupRoom {
         await old?.close()
         demux = nil
         sawLinkEndorsements = false
-        admitted = false
         joinedTransport = false
         remotes = [:]
         era = nil

@@ -4,6 +4,7 @@
 import Foundation
 import GRDB
 import LibSignalClient
+import SignalProtos
 import Synchronization
 import Testing
 @testable import SignalCore
@@ -64,6 +65,11 @@ struct SFUAdmissionConformanceTests {
     private enum Failure: Error { case unknownEvent }
     private static let probes = [[1,2], [1], [2], [3], [2,1], [1,1], [], [0], [1,2]]
 
+    private static func mediaKey(room: Data, demux: UInt8) -> Data {
+        // The ordinary RingRTC DeviceToDevice media-key wire shape.
+        Data([10, 74, 10, 32]) + room + Data([18, 38, 8, 0, 18, 32]) + Data(repeating: 71, count: 32) + Data([24, demux])
+    }
+
     private static func participant(_ index: Int, _ demux: Int) -> [String: Any] {
         let ciphertext = CallLinkEndorsementTests().ciphertexts[index]
         return ["demuxId": demux, "opaqueUserId": ciphertext.hexString]
@@ -74,7 +80,7 @@ struct SFUAdmissionConformanceTests {
         let guest = participant(mask & 8 == 0 ? 1 : 2, mask & 4 == 0 ? 32 : 48)
         let fields: [String: Any] = [
             "conferenceId": mask & 1 == 0 ? "current" : "other",
-            "participants": mask & 16 == 0 ? [local, guest] : [local],
+            "participants": mask & 32 != 0 ? [local, guest, participant(1, 64)] : (mask & 16 == 0 ? [local, guest] : [local]),
             "pendingClients": mask & 16 == 0 ? [] : [guest]
         ]
         let body = try JSONSerialization.data(withJSONObject: fields)
@@ -148,6 +154,85 @@ struct SFUAdmissionConformanceTests {
             try #require(actual == cases[i], "roster mask \(i): Swift \(actual), Lean \(cases[i])")
         }
         #expect(authorized == 4 && shared == 1)
+    }
+
+    @MainActor @Test func authenticatedParticipation() async throws {
+        let expected = try AdmissionOracle.schedules("evidence")
+        try #require(expected.count == 256)
+        let rtc = try RingRTC(endpoint: { _ in AdmissionEndpoint() })
+        let observer = AdmissionObserver()
+        let guest = Data(repeating: 2, count: 16)
+        let peer = try #require(CallingService.uuidString(guest))
+        let (database, url) = try LinkedClient.temporaryDatabase()
+        defer {
+            try? database.pool.close()
+            for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + suffix) }
+        }
+        let identity = IdentityKeyPair.generate().identityKey
+        let other = IdentityKeyPair.generate().identityKey
+        let address = try ProtocolAddress(name: peer, deviceId: 1)
+        let store = ProtocolStore(ourServiceId: UUID().uuidString.lowercased(), identity: .generate(), registrationId: 1)
+        try await database.pool.write { db in
+            let chat = try MessageStore.privateConversation(db, serviceId: peer)
+            try MessageStore.setProfileSharing(db, conversationId: chat)
+            _ = try store.saveIdentity(identity, for: address, context: DatabaseStoreContext(db))
+        }
+        for i in expected.indices {
+            let call = room(rtc, observer)
+            let roomID = Data(repeating: i & 8 == 0 ? 42 : 43, count: 32)
+            var message = Signalservice_CallMessage()
+            message.destinationDeviceID = i & 2 == 0 ? 2 : 3
+            message.opaque.data = Self.mediaKey(room: roomID, demux: i & 16 == 0 ? 32 : 48)
+            if i & 32 != 0 { message.opaque.data.append(0) }
+            let recorded = i & 64 == 0 ? identity : other
+            let envelope = CallMessageEnvelope(receivedIdentity: i & 1 == 0 ? recorded.serialize() : nil,
+                sender: peer, senderDevice: 1, destinationIsPni: false, timestamp: 1,
+                serverTimestamp: i & 4 == 0 ? 880_000 : 879_999, receivedAt: 1_000_000, serverGuid: "fixture", message: message)
+            let witness = CallLinkRoster.witness(envelope, call: call, localDevice: 2, database: database, now: 1_000_000)
+            if i & 128 != 0 {
+                call.handleRemoteDevicesChanged([])
+                call.handleRemoteDevicesChanged([device(32)])
+            }
+            let valid = witness.map { (try? $0()) != nil } ?? false
+            if i & 1 != 0 { call.handleJoinStateChanged(.pending, demuxId: nil) }
+            var outgoing = Self.mediaKey(room: roomID, demux: i & 16 == 0 ? 16 : 32)
+            if i & 32 != 0 { outgoing.append(0) }
+            let permitted = call.isLocalCallLinkMediaKey(outgoing)
+            try #require("\(valid) \(permitted)" == expected[i], "evidence mask \(i)")
+        }
+    }
+
+    @MainActor @Test func conflictingSnapshots() async throws {
+        let rtc = try RingRTC(endpoint: { _ in AdmissionEndpoint() })
+        let observer = AdmissionObserver()
+        let call = room(rtc, observer)
+        let local = Data(repeating: 1, count: 16), guest = Data(repeating: 2, count: 16)
+        let delayed = AsyncTestGate()
+        let good = try Self.response(0), conflict = try Self.response(32)
+        let counter = Mutex(0)
+        let verifier = CallLinkRoster(local: local) {
+            let n = counter.withLock { n in n += 1; return n }
+            if n == 1 { await delayed.hold() }
+            return n == 2 ? conflict : good
+        }
+        let base = ContinuousClock.now
+        let first = Task { await verifier.confirm(call, recipients: [guest], now: { base }) }
+        do { try await delayed.waitUntilEntered() }
+        catch { await delayed.release(); throw error }
+        let newer = await verifier.confirm(call, recipients: [guest], now: { base + .seconds(2) })
+        await delayed.release()
+        let late = await first.value
+        #expect(newer == nil && late == nil)
+        #expect(await verifier.confirm(call, recipients: [guest], now: { base + .seconds(3) }) == nil)
+        let recovered = await verifier.confirm(call, recipients: [guest], now: { base + .seconds(4) })
+        let scope = try #require(recovered)
+        try scope()
+        #expect(counter.withLock { $0 } == 3)
+        var peek = PeekInfo()
+        peek.eraId = "changed"
+        call.handlePeekChanged(peek)
+        #expect(await verifier.confirm(call, recipients: [guest]) == nil)
+        #expect(throws: CallingError.noRecipient) { try scope() }
     }
 
     @MainActor @Test func rosterRetirement() async throws {
@@ -234,7 +319,36 @@ struct SFUAdmissionConformanceTests {
         let id = Data(repeating: 2, count: 16)
         let peer = try #require(CallingService.uuidString(id))
         let membership = try #require(call.callLinkAuthorization(for: [id]))
-        let permission = CallLinkRoster.profileScope(database: client.database, peer: peer, membership: membership)
+        let identity = IdentityKeyPair.generate().identityKey
+        let address = try ProtocolAddress(name: peer, deviceId: 1)
+        let store = client.account.aciStore()
+        try await client.database.pool.write { db in
+            _ = try store.saveIdentity(identity, for: address, context: DatabaseStoreContext(db))
+        }
+        // Start at the same dispatch boundary as a successfully decrypted
+        // Signal message. Plaintext envelopes must never produce a witness.
+        let receiver = client.receiver, account = client.account
+        let incoming = try await client.database.pool.write { db -> CallMessageEnvelope in
+            var envelope = Signalservice_Envelope()
+            envelope.clientTimestamp = 950_000
+            envelope.serverTimestamp = 950_010
+            envelope.serverGuid = UUID().uuidString
+            envelope.destinationServiceID = account.aci
+            var body = Signalservice_Content()
+            body.callMessage.opaque.data = mediaKey(room: Data(repeating: 42, count: 32), demux: 32)
+            var decrypted = MessageReceiver.Decrypted(sender: peer, senderDevice: 1, content: body, sealed: true,
+                                                       groupId: nil, wasEncrypted: false)
+            do {
+                _ = try receiver.dispatch(decrypted, envelope: envelope, db)
+                Issue.record("plaintext call signal accepted")
+            } catch ReceiveError.invalidEnvelope {}
+            decrypted.wasEncrypted = true
+            let events = try receiver.dispatch(decrypted, envelope: envelope, db)
+            guard case .callMessage(let signal) = events.first else { throw Failure.unknownEvent }
+            return signal
+        }
+        let permission = try #require(CallLinkRoster.witness(incoming, call: call, localDevice: account.deviceId,
+                                                           database: client.database, now: 1_000_000))
         #expect(throws: CallingError.noRecipient) { try permission() }
         let chat = try await client.database.pool.write { db in
             let chat = try MessageStore.privateConversation(db, serviceId: peer)
@@ -263,6 +377,11 @@ struct SFUAdmissionConformanceTests {
         let signaling = await observer.confirm(call, recipients: [id], scope: membership)
         try #require(signaling != nil)
         try signaling?()
+        try await client.database.pool.write { db in
+            try MessageStore.setProfileSharing(db, conversationId: chat)
+            _ = try store.saveIdentity(IdentityKeyPair.generate().identityKey, for: address, context: DatabaseStoreContext(db))
+        }
+        #expect(throws: CallingError.noRecipient) { try permission() }
     }
 
     @Test func rosterInputValidation() throws {
@@ -366,7 +485,7 @@ struct SFUAdmissionConformanceTests {
                 for (probe, targets) in Self.probes.enumerated() {
                     let ids = targets.map { users[$0] }
                     // CallMessage.group_call_message.group_id. Last probe uses a different room.
-                    let message = Data([10, 34, 10, 32]) + (probe == Self.probes.count - 1 ? Data(repeating: 43, count: 32) : room)
+                    let message = Self.mediaKey(room: probe == Self.probes.count - 1 ? Data(repeating: 43, count: 32) : room, demux: 16)
                     output = nil
                     rtc.handle(.object(["type": .string("sendCallLinkMessage"), "clientId": .int(7),
                         "message": .bytes(message), "recipientIds": .array(ids.map { .bytes($0) })]))

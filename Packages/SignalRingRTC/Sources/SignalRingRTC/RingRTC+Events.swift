@@ -220,6 +220,7 @@ extension RingRTC {
     }
 
     private func deliverLinkMessage(_ g: GroupCall, message: Data, urgency: CallMessageUrgency, recipients: [Data], proofs: [Data], expiration: Date?) {
+        guard g.isLocalCallLinkMediaKey(message) else { return }
         let eligible = proofs.count == recipients.count && proofs.allSatisfy { !$0.isEmpty && $0.count <= 512 }
             && (expiration ?? .distantPast) > Date()
         if let send = g.sendLinkMessage {

@@ -23,7 +23,8 @@ def confirms (r : Report) (s : Snapshot) (ids : Audience) : Bool :=
   r.era == s.era && s.joined.contains (r.localDevice, selfId) &&
   distinct ids && !ids.contains selfId &&
   ids.all (fun a => r.devices.any (fun d => d.2 == a)) &&
-  r.devices.all (fun d => !ids.contains d.2 || s.joined.contains d)
+  r.devices.all (fun d => !ids.contains d.2 || s.joined.contains d) &&
+  s.joined.all (fun d => !ids.contains d.2 || r.devices.contains d)
 
 structure Scope where
   version : Nat
@@ -49,11 +50,18 @@ theorem confirmed_devices (r : Report) (s : Snapshot) (ids : Audience)
     ∀ a ∈ ids, ∃ d ∈ r.devices, d.2 = a ∧ d ∈ s.joined := by
   simp only [confirms, Bool.and_eq_true, beq_iff_eq, List.contains_iff_mem,
     List.any_eq_true, List.all_eq_true, Bool.or_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨era, localId⟩, _⟩, _⟩, reported⟩, checked⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨era, localId⟩, _⟩, _⟩, reported⟩, checked⟩, _⟩ := h
   refine ⟨era, localId, ?_⟩
   intro a ha
   obtain ⟨d,hd,eq⟩ := reported a ha
   exact ⟨d,hd,eq, (checked d hd).resolve_left (by simpa [eq] using ha)⟩
+
+theorem exact_device_sets (r : Report) (s : Snapshot) (ids : Audience)
+    (h : confirms r s ids = true) (d : Device) (who : d.2 ∈ ids) :
+    d ∈ r.devices ↔ d ∈ s.joined := by
+  simp only [confirms, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, List.contains_iff_mem] at h
+  exact ⟨fun hd => (h.1.2 d hd).resolve_left (by simpa using who),
+         fun hd => (h.2 d hd).resolve_left (by simpa using who)⟩
 
 theorem pending_irrelevant (r : Report) (s : Snapshot) (ids : Audience) (xs : List Device) :
     confirms r { s with pending := xs } ids = confirms r s ids := rfl

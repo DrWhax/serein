@@ -73,7 +73,23 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure send_cases send_none_cases stale_refused inv_init inv_step inv_reach gens_report step_out reported_only_refused Admission.exact_group Admission.fallback Admission.pending Admission.outside_roster Admission.older_ignored Admission.replacement Admission.failed_verification Admission.expiry Admission.removal Admission.no_revival Admission.leave_clears Admission.incremental Admission.update_origin Admission.step_origin Admission.history Admission.grouped_origin Admission.Lobby.request_alone Admission.Lobby.approval_required Admission.Lobby.issued_to_joined Admission.Lobby.withdrawal Admission.Lobby.blocked_stays_out Roster.confirmed_devices Roster.pending_irrelevant Roster.both_routes Roster.stale_denied Roster.profile_iff Roster.server_cannot_grant_profile
+#audit_closure send_cases send_none_cases stale_refused inv_init inv_step inv_reach gens_report step_out reported_only_refused Admission.exact_group Admission.fallback Admission.pending Admission.outside_roster Admission.older_ignored Admission.replacement Admission.failed_verification Admission.expiry Admission.removal Admission.no_revival Admission.leave_clears Admission.incremental Admission.update_origin Admission.step_origin Admission.history Admission.grouped_origin Admission.Lobby.request_alone Admission.Lobby.approval_required Admission.Lobby.issued_to_joined Admission.Lobby.withdrawal Admission.Lobby.blocked_stays_out Roster.confirmed_devices Roster.pending_irrelevant Roster.both_routes Roster.stale_denied Roster.profile_iff Roster.server_cannot_grant_profile Roster.exact_device_sets Session.disclosure_requires_both Session.signal_required Session.key_exact Session.superseded Session.conflict Session.silence Session.local_consent Session.addition_advances Session.departure Session.before_due Session.overlapping Session.old_replies Session.reconnect Session.receiver_revoked Session.receiver_stays_revoked
+#check @Session.old_replies
+#check @Session.reconnect
+#check @Session.receiver_revoked
+#check @Session.receiver_stays_revoked
+#check @Roster.exact_device_sets
+#check @Session.disclosure_requires_both
+#check @Session.signal_required
+#check @Session.key_exact
+#check @Session.superseded
+#check @Session.conflict
+#check @Session.silence
+#check @Session.local_consent
+#check @Session.addition_advances
+#check @Session.departure
+#check @Session.before_due
+#check @Session.overlapping
 #check @Roster.confirmed_devices
 #check @Roster.pending_irrelevant
 #check @Roster.both_routes
@@ -121,4 +137,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms send_cases send_none_cases stale_refused inv_init inv_step inv_reach gens_report step_out reported_only_refused Admission.exact_group Admission.fallback Admission.pending Admission.outside_roster Admission.older_ignored Admission.replacement Admission.failed_verification Admission.expiry Admission.removal Admission.no_revival Admission.leave_clears Admission.incremental Admission.update_origin Admission.step_origin Admission.history Admission.grouped_origin Admission.Lobby.request_alone Admission.Lobby.approval_required Admission.Lobby.issued_to_joined Admission.Lobby.withdrawal Admission.Lobby.blocked_stays_out Roster.confirmed_devices Roster.pending_irrelevant Roster.both_routes Roster.stale_denied Roster.profile_iff Roster.server_cannot_grant_profile
+#audit_axioms send_cases send_none_cases stale_refused inv_init inv_step inv_reach gens_report step_out reported_only_refused Admission.exact_group Admission.fallback Admission.pending Admission.outside_roster Admission.older_ignored Admission.replacement Admission.failed_verification Admission.expiry Admission.removal Admission.no_revival Admission.leave_clears Admission.incremental Admission.update_origin Admission.step_origin Admission.history Admission.grouped_origin Admission.Lobby.request_alone Admission.Lobby.approval_required Admission.Lobby.issued_to_joined Admission.Lobby.withdrawal Admission.Lobby.blocked_stays_out Roster.confirmed_devices Roster.pending_irrelevant Roster.both_routes Roster.stale_denied Roster.profile_iff Roster.server_cannot_grant_profile Roster.exact_device_sets Session.disclosure_requires_both Session.signal_required Session.key_exact Session.superseded Session.conflict Session.silence Session.local_consent Session.addition_advances Session.departure Session.before_due Session.overlapping Session.old_replies Session.reconnect Session.receiver_revoked Session.receiver_stays_revoked

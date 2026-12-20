@@ -70,10 +70,10 @@ cd "$root/Packages/SignalRingRTC"
 echo "== 5. Swift: runs against the oracle"
 status=0
 SEREIN_CALLBOUNDARY_ORACLE="$oracle" SEREIN_CALLBOUNDARY_CASES="${SEREIN_CALLBOUNDARY_CASES:-200}" \
-  swift test --filter 'CallBoundaryConformanceTests|CallLinkSignalingTests/roomAndCurrentAudienceBindGroupedMessagesAndFallback' > "$tmp/swift" 2>&1 || status=$?
+  swift test --filter 'CallBoundaryConformanceTests|CallSessionConformanceTests|CallLinkSignalingTests/roomAndCurrentAudienceBindGroupedMessagesAndFallback' > "$tmp/swift" 2>&1 || status=$?
 grep -E 'Test run|passed after|failed after|disagree|production |model |outputs seen' "$tmp/swift" | tail -40
 [ "$status" -eq 0 ] || exit "$status"
-for test in randomRuns roomAndCurrentAudienceBindGroupedMessagesAndFallback; do
+for test in randomRuns roomAndCurrentAudienceBindGroupedMessagesAndFallback captureConsent rotationSchedules replacementRevokesReceiver; do
   grep -Fq "$test() passed" "$tmp/swift" || { echo "missing boundary test: $test" >&2; exit 1; }
 done
 
@@ -81,7 +81,7 @@ echo "== 6. Swift: SFU admission, live roster and verified audiences"
 SEREIN_CALLBOUNDARY_ORACLE="$oracle" swift test --package-path "$root/Packages/SignalCore" \
   --filter 'SFUAdmissionConformanceTests|CallLinkEndorsementTests/serverVerifiesOnlyExactAudienceAcrossIncrementalIssuance' \
   > "$tmp/admission" 2>&1 || { tail -60 "$tmp/admission" >&2; exit 1; }
-for test in admissionSchedules serverVerifiesOnlyExactAudienceAcrossIncrementalIssuance rosterAgreement rosterRetirement rosterInputValidation profileWithdrawalWhileChecking independentRosterHTTPS; do
+for test in admissionSchedules serverVerifiesOnlyExactAudienceAcrossIncrementalIssuance rosterAgreement rosterRetirement rosterInputValidation profileWithdrawalWhileChecking independentRosterHTTPS conflictingSnapshots authenticatedParticipation; do
   grep -Fq "$test() passed" "$tmp/admission" || { echo "missing admission test: $test" >&2; exit 1; }
 done
 grep -E 'SFU admission:|Test run|passed after' "$tmp/admission"

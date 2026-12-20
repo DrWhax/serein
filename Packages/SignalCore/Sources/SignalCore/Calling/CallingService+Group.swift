@@ -330,6 +330,26 @@ extension CallingService {
         messenger.jobs.poke()
     }
 
+    /// A peer's authenticated Signal media key can corroborate an already
+    /// joined participant. Initial media delivery has no reciprocal wait.
+    func profileCorroboration(_ e: CallMessageEnvelope) -> (@MainActor () async -> Void)? {
+        let peer = e.sender
+        guard account.profileKey != nil, peer != account.aci, !adhocProfileKeysSent.contains(peer) else { return nil }
+        let id = Self.uuidBytes(peer)
+        for observer in observers.values where observer.mode == .adhoc {
+            guard let call = groupCall(for: observer.conversationId),
+                  let permission = CallLinkRoster.witness(e, call: call, localDevice: localDeviceId, database: database)
+            else { continue }
+            return { [weak self, weak observer, weak call] in
+                guard let self, let observer, let call, !self.adhocProfileKeysSent.contains(peer),
+                      let confirmed = await observer.confirm(call, recipients: [id], scope: permission),
+                      self.adhocProfileKeysSent.insert(peer).inserted else { return }
+                self.sendProfileKey(to: peer, scope: { try confirmed(); try permission() })
+            }
+        }
+        return nil
+    }
+
     // MARK: call links
 
     /// `createCallLink`: a new admin-approval link; saved, synced to our devices and uploaded
@@ -489,30 +509,6 @@ final class GroupObserver: GroupCallObserver {
         } catch { return nil }
     }
 
-    /// Call participation never creates local profile-sharing permission.
-    func sendProfileKeysForAdhoc(_ call: GroupCall) async {
-        guard mode == .adhoc, let service, service.account.profileKey != nil,
-              service.groupCall(for: conversationId) === call,
-              let claim = CallLinkRoster.Claim(call) else { return }
-        let database = service.database
-        let candidates = Set(claim.devices.values.compactMap(CallingService.uuidString))
-            .subtracting(service.adhocProfileKeysSent).subtracting([service.account.aci])
-        guard !candidates.isEmpty else { return }
-        let permitted = try? await database.pool.read { db in
-            candidates.filter { (try? CallLinkRoster.checkProfilePermission(db, peer: $0)) != nil }
-        }
-        guard let permitted, claim.version == call.linkRosterVersion else { return }
-        for aci in permitted {
-            let id = CallingService.uuidBytes(aci)
-            guard !service.adhocProfileKeysSent.contains(aci),
-                  let membership = call.callLinkAuthorization(for: [id]) else { continue }
-            let permission = CallLinkRoster.profileScope(database: database, peer: aci, membership: membership)
-            guard let verified = await confirm(call, recipients: [id], scope: permission),
-                  service.adhocProfileKeysSent.insert(aci).inserted else { continue }
-            service.sendProfileKey(to: aci, scope: { try verified(); try permission() })
-        }
-    }
-
     func sendCallLinkMessage(_ data: Data, urgency: CallMessageUrgency, recipients: [Data], proofs: [Data], expiration: Date?,
                              scope: @escaping @Sendable () throws -> Void, individualScopes: [(@Sendable () throws -> Void)?]) async {
         guard mode == .adhoc, let service else { return }
@@ -584,7 +580,6 @@ final class GroupObserver: GroupCallObserver {
                 await service.sendGroupCallUpdate(conversationId: id, eraId: eraId)
             } else {
                 service.emit(.joinedAdhocCall(roomId: id))
-                await self.sendProfileKeysForAdhoc(groupCall)
             }
             // Alone in the call: warm up the microphone (which records), but only if this is
             // still our call and we are still in it: the call may have ended while the update
@@ -626,9 +621,6 @@ final class GroupObserver: GroupCallObserver {
     func onRemoteDeviceStatesChanged(_ groupCall: GroupCall) {
         guard let service, service.groupCall(for: conversationId) === groupCall else { return }
         service.emit(.groupCallChanged(conversationId: conversationId, mode: mode))
-        if mode == .adhoc {
-            Task { @MainActor in await self.sendProfileKeysForAdhoc(groupCall) }
-        }
     }
 
     func onAudioLevels(_ groupCall: GroupCall) { service?.emit(.groupCallAudioLevels(conversationId: conversationId)) }

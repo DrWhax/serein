@@ -9,11 +9,31 @@ import Synchronization
 @MainActor final class CallLinkRoster {
     typealias Scope = @Sendable () throws -> Void
 
-    nonisolated static func profileScope(database: SignalDatabase, peer: String, membership: @escaping Scope) -> Scope {
+    nonisolated static func profileScope(database: SignalDatabase, peer: String, identity: Data,
+                                         membership: @escaping Scope) -> Scope {
         {
             try membership()
-            try database.pool.read { try checkProfilePermission($0, peer: peer) }
+            try database.pool.read { db in
+                try checkProfilePermission(db, peer: peer)
+                guard identity.count == 33, try ProtocolStore.identityKeyBytes(db, serviceId: peer) == identity,
+                      try !ProtocolStore.needsApproval(db, serviceId: peer) else { throw CallingError.noRecipient }
+            }
         }
+    }
+
+    /// Only the authenticated Signal receive path supplies these facts.
+    static func witness(_ envelope: CallMessageEnvelope, call: GroupCall, localDevice: UInt32,
+                        database: SignalDatabase, now: Int64 = MessageStore.now()) -> Scope? {
+        let m = envelope.message
+        guard !envelope.destinationIsPni, envelope.senderDevice > 0,
+              !m.hasDestinationDeviceID || m.destinationDeviceID == localDevice,
+              !m.hasOffer, !m.hasAnswer, !m.hasBusy, !m.hasHangup, m.iceUpdate.isEmpty,
+              m.hasOpaque, m.opaque.hasData, let identity = envelope.receivedIdentity,
+              let stamp = Int64(exactly: envelope.serverTimestamp), stamp > 0, now >= stamp,
+              now - stamp <= 120_000,
+              let membership = call.corroborateLinkMember(CallingService.uuidBytes(envelope.sender), mediaKey: m.opaque.data)
+        else { return nil }
+        return profileScope(database: database, peer: envelope.sender, identity: identity, membership: membership)
     }
 
     nonisolated static func checkProfilePermission(_ db: Database, peer: String) throws {
@@ -89,7 +109,10 @@ import Synchronization
                 guard devices[demux] == aci else { return false }
                 matched.insert(aci)
             }
-            return matched == targets
+            // A partial view of a target's devices cannot vouch for a
+            // changed audience. Unrelated accounts do not affect a send.
+            guard matched == targets else { return false }
+            return devices.allSatisfy { !targets.contains($0.value) || claim.devices[$0.key] == $0.value }
         }
     }
 
@@ -127,7 +150,10 @@ import Synchronization
     /// Coalesce simultaneous key and profile requests. A changed roster
     /// invalidates an outstanding read. A new read retires any older grant.
     func confirm(_ call: GroupCall, recipients: [Data], now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) async -> Scope? {
-        guard let claim = Claim(call), pinnedEra == nil || pinnedEra == claim.era else { return nil }
+        guard let claim = Claim(call), pinnedEra == nil || pinnedEra == claim.era else {
+            invalidate()
+            return nil
+        }
         let start = now()
         if flight?.claim != claim || flight.map({ start >= $0.started + .seconds(2) }) == true {
             invalidate()

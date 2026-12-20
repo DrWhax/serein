@@ -106,11 +106,13 @@ package final class GroupFrameCrypto: GroupMediaProtection {
     /// Announce a new chain before using it, as RingRTC does. Departures during the
     /// five-second delivery window require a further key unknown to the later leavers.
     package func scheduleRotation(at now: ContinuousClock.Instant = .now) {
-        state.withLock { s in
-            if s.pending == nil {
-                s.pending = (Keys(ratchet: 0, secret: SymmetricKey(size: .bits256)), now + .seconds(5), false)
-            } else { s.pending?.again = true }
-        }
+        state.withLock { Self.schedule(&$0, at: now) }
+    }
+
+    private static func schedule(_ s: inout State, at now: ContinuousClock.Instant) {
+        if s.pending == nil {
+            s.pending = (Keys(ratchet: 0, secret: SymmetricKey(size: .bits256)), now + .seconds(5), false)
+        } else { s.pending?.again = true }
     }
 
     /// Returns a fresh key requiring distribution if another rotation was queued.
@@ -126,12 +128,30 @@ package final class GroupFrameCrypto: GroupMediaProtection {
         }
     }
 
+    /// One transition per roster update. Replacing a device is a departure
+    /// even if the same ACI still has another device in the call.
+    @discardableResult
+    package func reconcileMembers(_ members: [UInt32: UUID], at now: ContinuousClock.Instant = .now) throws -> Bool {
+        guard members.count <= 1024, members[0] == nil else { throw Failure.unknownSender }
+        return state.withLock { s in
+            let added = members.contains { s.members[$0.key] != $0.value }
+            let removed = s.members.contains { members[$0.key] != $0.value }
+            Self.updateReceivers(&s, members)
+            if added { s.sender = s.sender.next() }
+            if removed { Self.schedule(&s, at: now) }
+            return added || removed
+        }
+    }
+
+    /// Receiver-only setup for interoperability fixtures.
     package func setMembers(_ members: [UInt32: UUID]) throws {
         guard members.count <= 1024, members[0] == nil else { throw Failure.unknownSender }
-        state.withLock { s in
-            s.receivers = s.receivers.filter { members[$0.key] == s.members[$0.key] && members[$0.key] != nil }
-            s.members = members
-        }
+        state.withLock { Self.updateReceivers(&$0, members) }
+    }
+
+    private static func updateReceivers(_ s: inout State, _ members: [UInt32: UUID]) {
+        s.receivers = s.receivers.filter { members[$0.key] == s.members[$0.key] && members[$0.key] != nil }
+        s.members = members
     }
 
     package func install(secret: Data, ratchet: UInt8, demuxID: UInt32, sender: UUID) throws {

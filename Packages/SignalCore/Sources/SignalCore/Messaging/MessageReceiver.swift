@@ -628,7 +628,8 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         case .callMessage(let call):
             // Signalling is handled by CallingService (handleCallingMessage); nothing is stored.
             let destination = Self.destination(e) ?? account.aci
-            events.append(.callMessage(CallMessageEnvelope(sender: d.sender, senderDevice: d.senderDevice,
+            let identity = try ProtocolStore.identityKeyBytes(db, serviceId: d.sender)
+            events.append(.callMessage(CallMessageEnvelope(receivedIdentity: identity, sender: d.sender, senderDevice: d.senderDevice,
                                                            destinationIsPni: pniStore.map { destination == $0.ourServiceId } ?? false,
                                                            timestamp: e.clientTimestamp, serverTimestamp: e.serverTimestamp, receivedAt: MessageStore.now(),
                                                            serverGuid: e.serverGuid, message: call)))

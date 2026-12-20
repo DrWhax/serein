@@ -27,7 +27,7 @@ extension GroupRoom {
             if name == "setPresenting" { heartbeat.presenting = fields["presenting"]?.bool }
             else {
                 heartbeat.sharingScreen = fields["isScreenshare"]?.bool
-                media?.setScreenSharing(heartbeat.sharingScreen == true)
+                await media?.setScreenSharing(heartbeat.sharingScreen == true)
             }
             await sendHeartbeat()
         case "groupReact", "sendRemoteMuteRequest":

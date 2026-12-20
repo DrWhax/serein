@@ -38,7 +38,7 @@ public final class GroupCall {
     public var linkEndorsements: ((_ recipients: [Data]) -> (Date, [Data])?)?
     public var sendLinkMessage: ((_ message: Data, _ urgency: CallMessageUrgency, _ recipients: [Data], _ endorsements: [Data], _ expiration: Date?) -> Void)?
     private var linkLeaving = false
-    private var linkRoster: [Data: Set<UInt32>] = [:]
+    private(set) var linkRoster: [Data: Set<UInt32>] = [:]
     /// Also changes across leave/rejoin with identical device IDs.
     public private(set) var linkRosterVersion = UUID()
     private let linkAudience = Mutex<[Data: UUID]>([:])

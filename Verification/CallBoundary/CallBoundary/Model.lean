@@ -11,8 +11,8 @@ model of the app's side of that boundary:
   endpoint gone moves the generation on (`lost`); the next wait reports the loss once.
 * `RingRTC` (`RingRTC.swift`, `RingRTC+Events.swift`): what the service's events may make the
   app do. 1:1 signalling only to the current call's peer or the sender of an offer the app
-  passed in; an incoming call only for such an offer; a call message only to ourselves, a member
-  (given by the app) of a Signal group call ringrtc runs. Room-bound call-link sends have a separate model;
+  passed in; an incoming call only for such an offer; an unscoped call message only to ourselves
+  or a member (given by the app) of a Signal group call ringrtc runs. Room-bound call-link sends have a separate model;
   a group message only to a Signal group with a call (or one whose ring was just cancelled), its
   recipients as call messages; a group ring only from someone whose call message the app passed
   in. A reported loss ends every call and group call made on the lost generations.

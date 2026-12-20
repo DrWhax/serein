@@ -74,8 +74,8 @@ extension GroupRoom {
             if id == demux { continue }
             if let user = aci(device) { now[id] = user }
         }
-        do { try crypto.setMembers(now.compactMapValues(GroupIdentity.uuid)) } catch { await end(.internalFailure); return }
-        let removed = !Set(before.values).isSubset(of: Set(now.values))
+        let changed: Bool
+        do { changed = try crypto.reconcileMembers(now.compactMapValues(GroupIdentity.uuid)) } catch { await end(.internalFailure); return }
         let added = now.filter { before[$0.key] != $0.value }
         for id in before.keys where before[id] != now[id] {
             remotes[id] = nil
@@ -87,8 +87,6 @@ extension GroupRoom {
             remotes[id] = ["demuxId": .int(Int64(id)), "userId": .bytes(user), "mediaKeysReceived": .bool(false),
                            "addedTime": .int(Int64(Date().timeIntervalSince1970 * 1000))]
         }
-        if !added.isEmpty { crypto.advance() }
-        if removed { crypto.scheduleRotation() }
         let pendingKeys = waitingKeys
         waitingKeys.removeAll()
         for (sender, key) in pendingKeys {
@@ -96,16 +94,27 @@ extension GroupRoom {
             else if now[key.demux] == nil && (link || members.contains(sender)) { waitingKeys.append((sender, key)) }
         }
         if before != now {
+            let revision = UUID()
+            rosterVersion = revision
             if !now.isEmpty { cancellableRingID = nil; timeline.hadParticipants = true }
             reportDevices()
+            let generation = version
             await media?.setRemoteDevices(Set(now.keys))
+            guard !closed, generation == version, rosterVersion == revision, self.crypto === crypto else { return }
+        }
+        guard lastPeek == info else {
+            // A newer report decided admission during the suspension. The
+            // same remote roster still needs its key if we are joined.
+            if changed && admitted { sendKeys() }
+            return
         }
         if !admitted && devices.contains(where: { $0["demuxId"].uint64 == UInt64(demux) }) {
             admitted = true
             setJoin(.joined)
             await enableMedia()
+            guard !closed, admitted, self.crypto === crypto else { return }
             sendKeys()
-        } else if removed || !added.isEmpty { sendKeys() }
+        } else if changed { sendKeys() }
         ringIfReady()
     }
 

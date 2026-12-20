@@ -128,7 +128,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift  Group Send R
 Packages/SignalCore/Sources/SignalCore/Messaging/InboundTimestamps.swift  - ParserSemanticSecurityTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift  Modifiers Media System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver+GroupCallUpdate.swift  - CallingTests GroupCallUpdateTests
-Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity
+Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity CallBoundary
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSearch.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift  Group Send Crypto Resend
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  Send Identity
@@ -139,7 +139,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift  Syst
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Quotes.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+RetryRequests.swift  Resend
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift  Media
-Packages/SignalCore/Sources/SignalCore/Messaging/ReceiveEvent.swift  - ReceiveConformanceTests ReceiveMessageTests
+Packages/SignalCore/Sources/SignalCore/Messaging/ReceiveEvent.swift  CallBoundary
 Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift  Resend Send
 Packages/SignalCore/Sources/SignalCore/Messaging/SenderCertificates.swift  - SendMessageTests
 Packages/SignalCore/Sources/SignalCore/Messaging/SharedContacts.swift  - ShareContactCandidatesTests SharedContactTests
@@ -272,7 +272,7 @@ Packages/SignalRingRTC/Sources/SignalCallingService/main.swift  ! service start 
 Packages/SignalRingRTC/Sources/SignalRingRTC/Call.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SignalRingRTC/CallLinkRootKey.swift  - CallLinkRootKeyTests CallSFURequestTests
 Packages/SignalRingRTC/Sources/SignalRingRTC/Endpoint.swift  - EndpointChecksTests SwiftVoiceEndpointTests
-Packages/SignalRingRTC/Sources/SignalRingRTC/GroupCall+LocalMediaKey.swift  - CallLinkSignalingTests
+Packages/SignalRingRTC/Sources/SignalRingRTC/GroupCall+LocalMediaKey.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SignalRingRTC/GroupCall.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SignalRingRTC/RingRTC+Events.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SignalRingRTC/RingRTC.swift  CallBoundary
@@ -282,11 +282,13 @@ Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/CallGroupRings.swift  
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/CallSFURequests.swift  - CallSFURequestTests
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/CallTimeline+Summary.swift  ! inside the calling service, behind CallBoundary; no test names it
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/EndpointAudio.swift  - LiveEndpointSpeechTests
-Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/EndpointGroupRoom.swift  - GroupMediaInteropTests GroupLobbyTests
+Packages/SignalRingRTC/Sources/SwiftCalling/GroupFrameCrypto.swift  CallBoundary
+Packages/SignalRingRTC/Sources/SwiftCalling/GroupMediaSession.swift  CallBoundary
+Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/EndpointGroupRoom.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/EndpointVoiceLeg.swift  - ChatFolderTests CryptoTests
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupHTTP.swift  ! inside the calling service, behind CallBoundary; no test names it
-Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupRoom+Control.swift  - CallLinkFrontendTests CallSFURequestTests
-Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupRoom+Participants.swift  ! inside the calling service, behind CallBoundary; no test names it
+Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupRoom+Control.swift  CallBoundary
+Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupRoom+Participants.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/SwiftVoiceEndpoint.swift  - LiveVoicePairTests EndpointChecksTests
 
 Packages/SignalUI/Sources/SignalUI/Calling/ScreenShare.swift  CallCapture
