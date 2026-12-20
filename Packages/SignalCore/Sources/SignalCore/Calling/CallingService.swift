@@ -516,7 +516,7 @@ public final class CallingService {
     }
 
     /// `ProfileKeyForCall`: a profile-key update DataMessage to one contact.
-    func sendProfileKey(to serviceId: String) {
+    func sendProfileKey(to serviceId: String, scope: CallLinkRoster.Scope? = nil) {
         guard let profileKey = account.profileKey else { return }
         var data = Signalservice_DataMessage()
         data.timestamp = UInt64(MessageStore.now())
@@ -526,7 +526,8 @@ public final class CallingService {
         content.dataMessage = data
         let payload = OutgoingPayload(content: content, timestamp: data.timestamp, contentHint: .resendable, urgent: false)
         let sender = messenger.sender
-        Task { _ = try? await sender.send(payload, to: serviceId) }
+        // A call-link-only grant cannot be reconstructed by a later retry job.
+        Task { _ = try? await sender.send(payload, to: serviceId, logged: scope == nil, scope: scope) }
     }
 
     /// With a `callId`, only that call: the one that rang, not a later one from the same contact.

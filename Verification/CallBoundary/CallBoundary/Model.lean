@@ -12,7 +12,7 @@ model of the app's side of that boundary:
 * `RingRTC` (`RingRTC.swift`, `RingRTC+Events.swift`): what the service's events may make the
   app do. 1:1 signalling only to the current call's peer or the sender of an offer the app
   passed in; an incoming call only for such an offer; a call message only to ourselves, a member
-  (given by the app) of a Signal group call ringrtc runs, or a participant of a call-link call;
+  (given by the app) of a Signal group call ringrtc runs. Room-bound call-link sends have a separate model;
   a group message only to a Signal group with a call (or one whose ring was just cancelled), its
   recipients as call messages; a group ring only from someone whose call message the app passed
   in. A reported loss ends every call and group call made on the lost generations.
@@ -202,7 +202,7 @@ def maySignal (s : St) (peer callId : Nat) : Bool :=
 /-- `mayMessage` -/
 def mayMessage (s : St) (to : Nat) : Bool :=
   (s.selfKnown && to == selfId) ||
-    s.groups.any fun g => (!g.link && g.members.contains to) || (g.link && g.participants.contains to)
+    s.groups.any fun g => !g.link && g.members.contains to
 
 /-- `mayMessageGroup`, and every recipient as a call message. -/
 def mayGroupMessage (s : St) (gid : Nat) (to : List Nat) : Bool :=

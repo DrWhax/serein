@@ -729,6 +729,32 @@ const commands = {
     const e = await withTimeout(account(name).waitForSyncMessage((entry) => !kind || summarizeSync(entry.syncMessage).kind === kind), timeout, `sync ${kind ?? ''}`);
     return { source: e.source?.aci ?? null, sourceDevice: e.source?.deviceId ?? null, ...summarizeSync(e.syncMessage) };
   },
+  // The upstream mock only serves group peeks. Keep call-link roster
+  // checks on loopback with the same test CA and no live credentials.
+  async callLinkRosterSite({ roomId, members }) {
+    const certs = join(import.meta.dirname, '.mock-server', 'certs');
+    const site = https.createServer({ key: readFileSync(join(certs, 'key.pem')), cert: readFileSync(join(certs, 'cert.pem')) }, (req, res) => {
+      if (req.method !== 'GET' || req.headers['x-room-id'] !== roomId ||
+          req.headers.authorization !== 'Bearer auth.AQID') {
+        res.writeHead(403).end();
+        return;
+      }
+      if (req.url === '/redirect/v2/conference/participants') {
+        res.writeHead(307, { location: '/roster/v2/conference/participants' }).end();
+        return;
+      }
+      if (req.url !== '/roster/v2/conference/participants') { res.writeHead(404).end(); return; }
+      const devices = members.map((opaqueUserId, i) => ({ demuxId: 16 * (i + 1), opaqueUserId }));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ conferenceId: 'current', participants: devices.slice(0, 2), pendingClients: devices.slice(2) }));
+    });
+    await new Promise((resolve, reject) => {
+      site.once('error', reject);
+      site.listen(0, '127.0.0.1', resolve);
+    });
+    site.unref();
+    return { port: site.address().port };
+  },
   async callLinkCiphertexts({ names }) {
     const link = CallLinkSecretParams.deriveFromRootKey(Buffer.alloc(16, 0x42));
     return names.map(name => b64(link.encryptUserId(libsignal.Aci.parseFromServiceIdString(account(name).device.aci)).serialize()));

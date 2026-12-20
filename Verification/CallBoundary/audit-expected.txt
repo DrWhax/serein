@@ -149,9 +149,7 @@ fun s peer callId =>
     | none => false) ||
     lookup s.offers callId == some peer
 def CallBoundary.mayMessage : St → Nat → Bool :=
-fun s to =>
-  s.selfKnown && to == selfId ||
-    s.groups.any fun g => !g.link && g.members.contains to || g.link && g.participants.contains to
+fun s to => s.selfKnown && to == selfId || s.groups.any fun g => !g.link && g.members.contains to
 def CallBoundary.mayGroupMessage : St → Nat → List Nat → Bool :=
 fun s gid to => ((s.groups.any fun g => !g.link && g.group == gid) || s.cancelled.contains gid) && to.all (mayMessage s)
 def CallBoundary.report : St → St :=
@@ -402,15 +400,10 @@ fun s x =>
   match x with
   | Out.signal p c => (∃ k, s.call = some k ∧ k.peer = p ∧ k.id = c) ∨ lookup s.offers c = some p
   | Out.incoming p c => lookup s.offers c = some p
-  | Out.message u =>
-    s.selfKnown = true ∧ u = selfId ∨
-      ∃ g, g ∈ s.groups ∧ (g.link = false ∧ u ∈ g.members ∨ g.link = true ∧ u ∈ g.participants)
+  | Out.message u => s.selfKnown = true ∧ u = selfId ∨ ∃ g, g ∈ s.groups ∧ g.link = false ∧ u ∈ g.members
   | Out.groupMessage gid us =>
     ((∃ g, g ∈ s.groups ∧ g.link = false ∧ g.group = gid) ∨ gid ∈ s.cancelled) ∧
-      ∀ (u : Nat),
-        u ∈ us →
-          s.selfKnown = true ∧ u = selfId ∨
-            ∃ g, g ∈ s.groups ∧ (g.link = false ∧ u ∈ g.members ∨ g.link = true ∧ u ∈ g.participants)
+      ∀ (u : Nat), u ∈ us → s.selfKnown = true ∧ u = selfId ∨ ∃ g, g ∈ s.groups ∧ g.link = false ∧ u ∈ g.members
   | Out.ring u group => u ∈ s.senders
   | Out.groupEnded c => ∃ g, g ∈ s.groups ∧ g.client = c
 structure CallBoundary.Inv (s : St) : Prop
@@ -452,8 +445,78 @@ constructor:
     (groupGen : ∀ (g : GroupR), g ∈ s.groups → g.gen ≤ s.gen ∧ s.reported ≤ g.gen) : Gens s
 def CallBoundary.Configured : St → Prop :=
 fun s => s.config = true → ∀ (e : Nat), s.ep = some e → e ∈ s.configOn
-106 definitions
-CallBoundary.Allowed 4189464499 95358166
+197 definitions
+CallBoundary.Admission.Audience 3931117990 403126073
+CallBoundary.Admission.Cache 3931117990 9643970929687001212
+CallBoundary.Admission.Cache.epoch 3947153296 514611988
+CallBoundary.Admission.Cache.members 3896857145 1506873846
+CallBoundary.Admission.Cache.mk 2610482647 -
+CallBoundary.Admission.Cache.valid 3837970113 1516711054
+CallBoundary.Admission.Decision 3931117990 16112836516214703658
+CallBoundary.Admission.Decision.approve 1828464994 -
+CallBoundary.Admission.Decision.block 1828464994 -
+CallBoundary.Admission.Decision.casesOn 601156273 2737941882
+CallBoundary.Admission.Decision.ctorIdx 524798391 3558181032
+CallBoundary.Admission.Decision.deny 1828464994 -
+CallBoundary.Admission.Decision.rec 4037099844 -
+CallBoundary.Admission.Decision.remove 1828464994 -
+CallBoundary.Admission.Event 3931117990 3428550095129721875
+CallBoundary.Admission.Event.advance 234001977 -
+CallBoundary.Admission.Event.casesOn 3729440589 413994875
+CallBoundary.Admission.Event.clear 2136464158 -
+CallBoundary.Admission.Event.ctorIdx 1042346114 3550047569
+CallBoundary.Admission.Event.hold 4178673680 -
+CallBoundary.Admission.Event.issue 2660613820 -
+CallBoundary.Admission.Event.joined 2136464158 -
+CallBoundary.Admission.Event.leave 2136464158 -
+CallBoundary.Admission.Event.malformed 2136464158 -
+CallBoundary.Admission.Event.rec 2705610356 -
+CallBoundary.Admission.Event.request 2114175423 -
+CallBoundary.Admission.Event.roster 4178673680 -
+CallBoundary.Admission.Lobby.Guests 3931117990 1031112006
+CallBoundary.Admission.Lobby.Status 3931117990 14253722801202313026
+CallBoundary.Admission.Lobby.Status.blocked 134400756 -
+CallBoundary.Admission.Lobby.Status.casesOn 1271479766 2152913613
+CallBoundary.Admission.Lobby.Status.ctorIdx 4162275452 3147873617
+CallBoundary.Admission.Lobby.Status.denied 134400756 -
+CallBoundary.Admission.Lobby.Status.joined 134400756 -
+CallBoundary.Admission.Lobby.Status.pending 134400756 -
+CallBoundary.Admission.Lobby.Status.rec 767063416 -
+CallBoundary.Admission.Lobby.Status.removed 134400756 -
+CallBoundary.Admission.Lobby.canIssue 3430726100 3853067823
+CallBoundary.Admission.Lobby.confirm 3858892822 3806108139
+CallBoundary.Admission.Lobby.confirm._sparseCasesOn_1 335110713 1317601657
+CallBoundary.Admission.Lobby.confirm._sparseCasesOn_2 87965816 308284969
+CallBoundary.Admission.Lobby.confirm._sparseCasesOn_3 4233830201 3179804903
+CallBoundary.Admission.Lobby.confirm.match_1 1592107999 1956087498
+CallBoundary.Admission.Lobby.instDecidableEqStatus 1564369864 2355789717
+CallBoundary.Admission.Lobby.instDecidableEqStatus._proof_1 1784976184 -
+CallBoundary.Admission.Lobby.instDecidableEqStatus._proof_2 524955673 -
+CallBoundary.Admission.Lobby.roster 3575295378 1858383327
+CallBoundary.Admission.Route 3931117990 8516074169724503433
+CallBoundary.Admission.Route.grouped 4054960873 -
+CallBoundary.Admission.Route.individual 4054960873 -
+CallBoundary.Admission.Route.refuse 4054960873 -
+CallBoundary.Admission.State 3931117990 5596219428481650497
+CallBoundary.Admission.State.cache 2005915636 2406801814
+CallBoundary.Admission.State.held 4256512376 577471370
+CallBoundary.Admission.State.joined 2415478064 830991403
+CallBoundary.Admission.State.mk 1776494737 -
+CallBoundary.Admission.State.now 481288448 1406689248
+CallBoundary.Admission.State.roster 2477207085 1490274852
+CallBoundary.Admission.covered 3868238642 3448494780
+CallBoundary.Admission.distinct 3726758558 1985549766
+CallBoundary.Admission.eligible 677238861 2489963717
+CallBoundary.Admission.instReprEvent.repr.match_1 1855699008 2043359099
+CallBoundary.Admission.noCapture 856170809 2933708551
+CallBoundary.Admission.noCapture._sparseCasesOn_1 3089723119 1151497109
+CallBoundary.Admission.noCapture.match_1 446549449 2191122150
+CallBoundary.Admission.route 2129623034 81898335
+CallBoundary.Admission.step 2624598697 1167740853
+CallBoundary.Admission.stored 3091710519 1420279017
+CallBoundary.Admission.supplied 2100379787 101707045
+CallBoundary.Admission.update 4021366151 3846355724
+CallBoundary.Allowed 4189464499 2901486744
 CallBoundary.Allowed.match_1 3193702256 1568298929
 CallBoundary.CallR 3931117990 8286702648441320596
 CallBoundary.CallR.ended 3776131171 454100132
@@ -514,6 +577,27 @@ CallBoundary.Out.message 284681180 -
 CallBoundary.Out.rec 433576605 -
 CallBoundary.Out.ring 2671288975 -
 CallBoundary.Out.signal 2671288975 -
+CallBoundary.Roster.Device 3931117990 2237280364
+CallBoundary.Roster.Report 3931117990 17062381149251139772
+CallBoundary.Roster.Report.devices 1697761813 1435062420
+CallBoundary.Roster.Report.era 1103257345 2149519138
+CallBoundary.Roster.Report.localDevice 1103257345 829062301
+CallBoundary.Roster.Report.mk 1046729305 -
+CallBoundary.Roster.Scope 3931117990 3340255606382109288
+CallBoundary.Roster.Scope.age 4222768360 2696921424
+CallBoundary.Roster.Scope.current 4222768360 3765330731
+CallBoundary.Roster.Scope.mk 2660126293 -
+CallBoundary.Roster.Scope.retained 16128038 2331135578
+CallBoundary.Roster.Scope.version 4222768360 493126594
+CallBoundary.Roster.Snapshot 3931117990 4227471478306565133
+CallBoundary.Roster.Snapshot.era 2584076943 190121863
+CallBoundary.Roster.Snapshot.joined 1821796451 2317884757
+CallBoundary.Roster.Snapshot.mk 983330627 -
+CallBoundary.Roster.confirms 1854928800 1443372646
+CallBoundary.Roster.live 16128038 600295717
+CallBoundary.Roster.permit 1744798390 2472152601
+CallBoundary.Roster.profile 1389787548 3996164912
+CallBoundary.Roster.submit 3072102990 1317518985
 CallBoundary.St 3931117990 12738912871559747666
 CallBoundary.St.call 2700112000 2944351892
 CallBoundary.St.cancelled 2406327723 4097708990
@@ -545,7 +629,7 @@ CallBoundary.instReprEv.repr.match_1 1338985402 3048889923
 CallBoundary.live 3416436338 2651223730
 CallBoundary.lookup 592199115 681498360
 CallBoundary.mayGroupMessage 3778740933 2390048232
-CallBoundary.mayMessage 4070478457 2626930280
+CallBoundary.mayMessage 4070478457 2504777755
 CallBoundary.maySignal 2784290251 2788532168
 CallBoundary.maySignal.match_1 2906218645 249058558
 CallBoundary.report 62522291 1383584964
@@ -559,6 +643,88 @@ CallBoundary.step 1323141432 391480770
 CallBoundary.step.match_1 2925423331 3472226347
 CallBoundary.step.match_3 1989172578 3675625459
 CallBoundary.updGroup 900381087 4220625584
+Roster.confirmed_devices : ∀ (r : Roster.Report) (s : Roster.Snapshot) (ids : Admission.Audience),
+  Roster.confirms r s ids = true →
+    r.era = s.era ∧
+      (r.localDevice, selfId) ∈ s.joined ∧ ∀ (a : Nat), a ∈ ids → ∃ d, d ∈ r.devices ∧ d.snd = a ∧ d ∈ s.joined
+Roster.pending_irrelevant : ∀ (r : Roster.Report) (s : Roster.Snapshot) (ids : Admission.Audience)
+  (xs : List Roster.Device),
+  Roster.confirms r { era := s.era, joined := s.joined, pending := xs } ids = Roster.confirms r s ids
+Roster.both_routes : ∀ (st : Admission.State) (r : Roster.Report) (s : Roster.Snapshot) (t : Roster.Scope) (room : Bool)
+  (ids : Admission.Audience),
+  Roster.submit st r s t room ids ≠ Admission.Route.refuse →
+    room = true ∧ Admission.eligible st ids = true ∧ Roster.confirms r s ids = true ∧ Roster.live t = true
+Roster.stale_denied : ∀ (r : Roster.Report) (s : Roster.Snapshot) (t : Roster.Scope) (ids : Admission.Audience),
+  t.version ≠ t.current ∨ 15 ≤ t.age ∨ t.retained = false → Roster.permit r s t ids = false
+Roster.profile_iff : ∀ (r : Roster.Report) (s : Roster.Snapshot) (t : Roster.Scope) (a : Nat) (sharing blocked : Bool),
+  Roster.profile r s t a sharing blocked = true ↔
+    Roster.confirms r s [a] = true ∧ Roster.live t = true ∧ sharing = true ∧ blocked = false
+Roster.server_cannot_grant_profile : ∀ (r : Roster.Report) (s : Roster.Snapshot) (t : Roster.Scope) (a : Nat)
+  (blocked : Bool), Roster.profile r s t a false blocked = false
+Admission.Lobby.request_alone : ∀ (s : Admission.State) (d : Admission.Decision) (a : Nat),
+  Admission.step s (Admission.Event.request d a) = s
+Admission.Lobby.approval_required : ∀ (prior : Admission.Lobby.Status) (d : Admission.Decision),
+  prior ≠ Admission.Lobby.Status.joined →
+    Admission.Lobby.confirm prior d = Admission.Lobby.Status.joined →
+      prior = Admission.Lobby.Status.pending ∧ d = Admission.Decision.approve
+Admission.Lobby.issued_to_joined : ∀ (g : Admission.Lobby.Guests) (ids : Admission.Audience),
+  Admission.Lobby.canIssue g ids = true → ∀ (a : Nat), a ∈ ids → g a = Admission.Lobby.Status.joined
+Admission.Lobby.withdrawal : ∀ (s : Admission.State) (g : Admission.Lobby.Guests) (clients ids : Admission.Audience)
+  (a : Nat),
+  a ∈ ids →
+    g a ≠ Admission.Lobby.Status.joined →
+      Admission.route (Admission.step s (Admission.Event.roster (Admission.Lobby.roster g clients))) true ids =
+        Admission.Route.refuse
+Admission.Lobby.blocked_stays_out : ∀ (later : List Admission.Decision),
+  List.foldl Admission.Lobby.confirm Admission.Lobby.Status.blocked later = Admission.Lobby.Status.blocked
+Admission.exact_group : ∀ (s : Admission.State) (room : Bool) (ids : Admission.Audience),
+  Admission.route s room ids = Admission.Route.grouped ↔
+    room = true ∧
+      s.joined = true ∧
+        Admission.distinct ids = true ∧
+          (∀ (a : Nat), a ∈ ids → a ≠ selfId ∧ a ∈ s.roster) ∧
+            s.cache.valid = true ∧ s.now < s.cache.epoch ∧ ∀ (a : Nat), a ∈ ids → a ∈ s.cache.members
+Admission.fallback : ∀ (s : Admission.State) (room : Bool) (ids : Admission.Audience),
+  Admission.route s room ids = Admission.Route.individual ↔
+    room = true ∧ Admission.eligible s ids = true ∧ Admission.covered s.cache s.now ids = false
+Admission.pending : ∀ (s : Admission.State),
+  s.joined = false → ∀ (ids : Admission.Audience), Admission.route s true ids = Admission.Route.refuse
+Admission.outside_roster : ∀ (s : Admission.State) (ids : Admission.Audience) (a : Nat),
+  a ∈ ids → ¬a ∈ s.roster → Admission.route s true ids = Admission.Route.refuse
+Admission.older_ignored : ∀ (c : Admission.Cache) (now date : Nat) (ids : Admission.Audience) (ok : Bool),
+  Admission.distinct ids = true → date < c.epoch → Admission.update c now date ids ok = c
+Admission.replacement : ∀ (c : Admission.Cache) (now date : Nat) (ids : Admission.Audience),
+  Admission.distinct ids = true →
+    c.epoch < date →
+      now < date → Admission.update c now date ids true = { epoch := date, members := ids, valid := true }
+Admission.failed_verification : ∀ (c : Admission.Cache) (now date : Nat) (ids audience : Admission.Audience),
+  c.epoch ≤ date → Admission.covered (Admission.update c now date ids false) now audience = false
+Admission.expiry : ∀ (s : Admission.State) (ids : Admission.Audience),
+  s.cache.epoch ≤ s.now → Admission.route s true ids ≠ Admission.Route.grouped
+Admission.removal : ∀ (s : Admission.State) (held new : Admission.Audience) (a : Nat),
+  s.held = some held → a ∈ held → ¬a ∈ new → (Admission.step s (Admission.Event.roster new)).held = none
+Admission.no_revival : ∀ (s : Admission.State) (es : List Admission.Event),
+  s.held = none → es.all Admission.noCapture = true → (List.foldl Admission.step s es).held = none
+Admission.leave_clears : ∀ (s : Admission.State),
+  (Admission.step s Admission.Event.leave).cache = { } ∧
+    (Admission.step s Admission.Event.leave).held = none ∧ (Admission.step s Admission.Event.leave).roster = []
+Admission.incremental : ∀ (c : Admission.Cache) (now : Nat) (ids : Admission.Audience),
+  Admission.distinct ids = true →
+    now < c.epoch →
+      (List.eraseDups (ids ++ c.members)).length ≤ 4096 →
+        ∀ (a : Nat), a ∈ (Admission.update c now c.epoch ids true).members ↔ a ∈ ids ∨ a ∈ c.members
+Admission.update_origin : ∀ (c : Admission.Cache) (now expiry : Nat) (ids : Admission.Audience) (ok : Bool)
+  (date a : Nat),
+  Admission.stored (Admission.update c now expiry ids ok) date a →
+    Admission.stored c date a ∨ ok = true ∧ expiry = date ∧ a ∈ ids ∧ now < expiry
+Admission.step_origin : ∀ (s : Admission.State) (e : Admission.Event) (date a : Nat),
+  Admission.stored (Admission.step s e).cache date a → Admission.stored s.cache date a ∨ Admission.supplied e date a
+Admission.history : ∀ (s : Admission.State) (es : List Admission.Event) (date a : Nat),
+  Admission.stored (List.foldl Admission.step s es).cache date a →
+    Admission.stored s.cache date a ∨ ∃ e, e ∈ es ∧ Admission.supplied e date a
+Admission.grouped_origin : ∀ (es : List Admission.Event) (ids : Admission.Audience),
+  Admission.route (List.foldl Admission.step { } es) true ids = Admission.Route.grouped →
+    ∀ (a : Nat), a ∈ ids → ∃ e, e ∈ es ∧ Admission.supplied e (List.foldl Admission.step { } es).cache.epoch a
 send_cases : ∀ (s : St) (o : Origin) (g : Option Nat),
   send s o g = (s, false) ∨
     (∃ e,
@@ -589,10 +755,9 @@ inv_init : CallBoundary.Inv St.init
 inv_reach : ∀ (es : List Ev), CallBoundary.Inv (run' St.init es)
 @gens_report : ∀ {s : St}, Gens s → Gens (report s)
 step_out : ∀ (s : St) (e : Ev), ∃ n, (step s e).out = s.out ++ n ∧ ∀ (o : Out), o ∈ n → Allowed s o
-message_from_service : have s := run' St.init [Ev.group 9 5 true, Ev.devices 5 [7]];
-Ev.message 7 ∈ [Ev.message 7] ∧
-  (step s (Ev.message 7)).out = s.out ++ [Out.message 7] ∧
-    s.selfKnown = false ∧ ∀ (g : GroupR), g ∈ s.groups → g.link = true
+reported_only_refused : ∀ (s : St) (u : Nat),
+  ¬(s.selfKnown = true ∧ u = selfId) →
+    (¬∃ g, g ∈ s.groups ∧ g.link = false ∧ u ∈ g.members) → (step s (Ev.message u)).out = s.out
 CallBoundary.send_cases depends on axioms: [Quot.sound, propext]
 CallBoundary.send_none_cases depends on axioms: [Quot.sound, propext]
 CallBoundary.stale_refused depends on axioms: [Quot.sound, propext]
@@ -601,4 +766,31 @@ CallBoundary.inv_step depends on axioms: [Quot.sound, propext]
 CallBoundary.inv_reach depends on axioms: [Quot.sound, propext]
 CallBoundary.gens_report depends on axioms: [Quot.sound, propext]
 CallBoundary.step_out depends on axioms: [Quot.sound, propext]
-CallBoundary.message_from_service depends on axioms: [Quot.sound, propext]
+CallBoundary.reported_only_refused depends on axioms: [Quot.sound, propext]
+CallBoundary.Admission.exact_group depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Admission.fallback depends on axioms: [propext]
+CallBoundary.Admission.pending depends on axioms: [Quot.sound, propext]
+CallBoundary.Admission.outside_roster depends on axioms: [Quot.sound, propext]
+CallBoundary.Admission.older_ignored depends on axioms: [propext]
+CallBoundary.Admission.replacement depends on axioms: [Quot.sound, propext]
+CallBoundary.Admission.failed_verification depends on axioms: [Quot.sound, propext]
+CallBoundary.Admission.expiry depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Admission.removal depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Admission.no_revival depends on axioms: [Quot.sound, propext]
+CallBoundary.Admission.leave_clears depends on axioms: [propext]
+CallBoundary.Admission.incremental depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Admission.update_origin depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Admission.step_origin depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Admission.history depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Admission.grouped_origin depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Admission.Lobby.request_alone depends on axioms: []
+CallBoundary.Admission.Lobby.approval_required depends on axioms: [propext]
+CallBoundary.Admission.Lobby.issued_to_joined depends on axioms: [Quot.sound, propext]
+CallBoundary.Admission.Lobby.withdrawal depends on axioms: [Quot.sound, propext]
+CallBoundary.Admission.Lobby.blocked_stays_out depends on axioms: [propext]
+CallBoundary.Roster.confirmed_devices depends on axioms: [Quot.sound, propext]
+CallBoundary.Roster.pending_irrelevant depends on axioms: []
+CallBoundary.Roster.both_routes depends on axioms: [propext]
+CallBoundary.Roster.stale_denied depends on axioms: [Quot.sound, propext]
+CallBoundary.Roster.profile_iff depends on axioms: [propext]
+CallBoundary.Roster.server_cannot_grant_profile depends on axioms: [propext]

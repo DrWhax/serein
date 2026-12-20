@@ -77,7 +77,10 @@ final class PinnedTrustDelegate: NSObject, URLSessionTaskDelegate, Sendable {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest) async -> URLRequest? {
-        request.url?.scheme?.lowercased() == "https" ? request : nil
+        // Call-link roster evidence must come from the configured SFU endpoint.
+        if let original = task.originalRequest, original.url?.path.hasSuffix("/v2/conference/participants") == true,
+           original.value(forHTTPHeaderField: "X-Room-Id") != nil { return nil }
+        return request.url?.scheme?.lowercased() == "https" ? request : nil
     }
 }
 

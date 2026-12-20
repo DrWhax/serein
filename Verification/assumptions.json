@@ -240,6 +240,46 @@
     "test": "BrokerConformanceTests"
   },
   {
+    "id": "CallBoundary.admission",
+    "model": "CallBoundary",
+    "owner": "GroupCall",
+    "claim": "Approval requests do not authorize a new target before a roster confirmation. Old membership scopes stay retired after removal.",
+    "enforcement": "Lean schedules drive real RingRTC state changes and retained closures, including removal and rejoin. The test supplies confirmed rosters.",
+    "test": "SFUAdmissionConformanceTests"
+  },
+  {
+    "id": "CallBoundary.endorsements",
+    "model": "CallBoundary",
+    "owner": "CallLinkEndorsements",
+    "claim": "A grouped route requires verified proofs for the full selected audience from a single unexpired epoch.",
+    "enforcement": "The driver uses libsignal to issue and verify locally signed tokens. Older responses, duplicate members, wrong signatures, expiry and incremental updates are exercised.",
+    "test": "SFUAdmissionConformanceTests"
+  },
+  {
+    "id": "CallBoundary.roster-agreement",
+    "model": "CallBoundary",
+    "owner": "CallLinkRoster",
+    "claim": "Both signaling routes require a live scope and agreement between the app's SFU read and the helper for each requested participant's device IDs.",
+    "enforcement": "The app derives the room and credentials locally, decrypts joined identities, checks the era, local device and remote pairs and bounds the grant lifetime. Tests exercise delayed reads, device changes, pending users and HTTPS redirects.",
+    "test": "SFUAdmissionConformanceTests"
+  },
+  {
+    "id": "CallBoundary.profile-consent",
+    "model": "CallBoundary",
+    "owner": "GroupObserver",
+    "claim": "A call-link roster cannot grant profile sharing. Local consent, a current membership grant and an unblocked recipient are required.",
+    "enforcement": "Check the direct conversation's profileSharing bit at capture and again before submission. A test withdraws permission while a roster request is held.",
+    "test": "SFUAdmissionConformanceTests"
+  },
+  {
+    "id": "CallBoundary.sfu-confirmation",
+    "model": "CallBoundary",
+    "owner": "Signal Calling Service",
+    "claim": "The configured SFU accurately reports live participation and departures for the current room.",
+    "enforcement": "The separate app HTTPS read corroborates the helper. Both can still reflect the same stale or dishonest SFU. The optional upstream fixture cannot guarantee a deployed server's behavior.",
+    "test": null
+  },
+  {
     "id": "CallBoundary.endpoint",
     "model": "CallBoundary",
     "owner": "SignalRingRTC",

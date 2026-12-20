@@ -68,11 +68,12 @@ Packages/SignalCore/Sources/SignalCore/Backups/LinkAndSync+Client.swift  - LinkA
 Packages/SignalCore/Sources/SignalCore/Backups/LinkAndSync.swift  - LinkAndSyncTests UnlinkTests
 
 Packages/SignalCore/Sources/SignalCore/Calling/CallHistory.swift  - CallingTests TimelineNoticeTests
-Packages/SignalCore/Sources/SignalCore/Calling/CallLinkEndorsements.swift  - CallLinkEndorsementTests GroupSendTokenTests
+Packages/SignalCore/Sources/SignalCore/Calling/CallLinkEndorsements.swift  CallBoundary
+Packages/SignalCore/Sources/SignalCore/Calling/CallLinkRoster.swift  CallBoundary
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinkTitles.swift  - CallLinkTitleTests
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinkURLs.swift  - CallLinkURLTests
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinks.swift  - CallingTests
-Packages/SignalCore/Sources/SignalCore/Calling/CallingService+Group.swift  - CallingTests
+Packages/SignalCore/Sources/SignalCore/Calling/CallingService+Group.swift  CallBoundary
 Packages/SignalCore/Sources/SignalCore/Calling/CallingService.swift  CallBoundary
 Packages/SignalCore/Sources/SignalCore/Calling/LocalCallLinkTestPeer.swift  - CallingTests
 Packages/SignalCore/Sources/SignalCore/Calling/OptionalResources.swift  - CallingTests AttachmentTests
@@ -122,7 +123,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/ConversationQueries.swift  - Me
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift  Receive Send Media
 Packages/SignalCore/Sources/SignalCore/Messaging/DeleteForMe.swift  Modifiers Media
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupMessageGate.swift  Receive
-Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender+CallLinks.swift  - CallLinkEndorsementTests MediaAvailabilityConformanceTests
+Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender+CallLinks.swift  - CallLinkEndorsementTests
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift  Group Send Resend
 Packages/SignalCore/Sources/SignalCore/Messaging/InboundTimestamps.swift  - ParserSemanticSecurityTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift  Modifiers Media System
@@ -278,7 +279,7 @@ Packages/SignalRingRTC/Sources/SignalRingRTC/RingRTC.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SignalRingRTC/Types.swift  - EndpointChecksTests GroupCallInteropTests
 
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/CallGroupRings.swift  - GroupRingTests
-Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/CallSFURequests.swift  - CallSFURequestTests GroupLobbyTests
+Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/CallSFURequests.swift  - CallSFURequestTests
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/CallTimeline+Summary.swift  ! inside the calling service, behind CallBoundary; no test names it
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/EndpointAudio.swift  - LiveEndpointSpeechTests
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/EndpointGroupRoom.swift  - GroupMediaInteropTests GroupLobbyTests

@@ -73,7 +73,34 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure send_cases send_none_cases stale_refused inv_init inv_step inv_reach gens_report step_out message_from_service
+#audit_closure send_cases send_none_cases stale_refused inv_init inv_step inv_reach gens_report step_out reported_only_refused Admission.exact_group Admission.fallback Admission.pending Admission.outside_roster Admission.older_ignored Admission.replacement Admission.failed_verification Admission.expiry Admission.removal Admission.no_revival Admission.leave_clears Admission.incremental Admission.update_origin Admission.step_origin Admission.history Admission.grouped_origin Admission.Lobby.request_alone Admission.Lobby.approval_required Admission.Lobby.issued_to_joined Admission.Lobby.withdrawal Admission.Lobby.blocked_stays_out Roster.confirmed_devices Roster.pending_irrelevant Roster.both_routes Roster.stale_denied Roster.profile_iff Roster.server_cannot_grant_profile
+#check @Roster.confirmed_devices
+#check @Roster.pending_irrelevant
+#check @Roster.both_routes
+#check @Roster.stale_denied
+#check @Roster.profile_iff
+#check @Roster.server_cannot_grant_profile
+#check @Admission.Lobby.request_alone
+#check @Admission.Lobby.approval_required
+#check @Admission.Lobby.issued_to_joined
+#check @Admission.Lobby.withdrawal
+#check @Admission.Lobby.blocked_stays_out
+#check @Admission.exact_group
+#check @Admission.fallback
+#check @Admission.pending
+#check @Admission.outside_roster
+#check @Admission.older_ignored
+#check @Admission.replacement
+#check @Admission.failed_verification
+#check @Admission.expiry
+#check @Admission.removal
+#check @Admission.no_revival
+#check @Admission.leave_clears
+#check @Admission.incremental
+#check @Admission.update_origin
+#check @Admission.step_origin
+#check @Admission.history
+#check @Admission.grouped_origin
 
 #check @send_cases
 #check @send_none_cases
@@ -83,7 +110,7 @@ elab "#audit_closure " roots:ident* : command => do
 #check @inv_reach
 #check @gens_report
 #check @step_out
-#check @message_from_service
+#check @reported_only_refused
 
 open Lean Elab Command in
 /-- `collectAxioms` for each theorem, on one line each. -/
@@ -94,4 +121,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms send_cases send_none_cases stale_refused inv_init inv_step inv_reach gens_report step_out message_from_service
+#audit_axioms send_cases send_none_cases stale_refused inv_init inv_step inv_reach gens_report step_out reported_only_refused Admission.exact_group Admission.fallback Admission.pending Admission.outside_roster Admission.older_ignored Admission.replacement Admission.failed_verification Admission.expiry Admission.removal Admission.no_revival Admission.leave_clears Admission.incremental Admission.update_origin Admission.step_origin Admission.history Admission.grouped_origin Admission.Lobby.request_alone Admission.Lobby.approval_required Admission.Lobby.issued_to_joined Admission.Lobby.withdrawal Admission.Lobby.blocked_stays_out Roster.confirmed_devices Roster.pending_irrelevant Roster.both_routes Roster.stale_denied Roster.profile_iff Roster.server_cannot_grant_profile

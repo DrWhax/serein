@@ -535,19 +535,17 @@ theorem maySignal_allowed {s : St} {p c : Nat} (h : maySignal s p c = true) : Al
   · right; exact lookup_eq h
 
 theorem mayMessage_allowed {s : St} {u : Nat} (h : mayMessage s u = true) :
-    (s.selfKnown = true ∧ u = selfId) ∨ ∃ g ∈ s.groups, (g.link = false ∧ u ∈ g.members) ∨ (g.link = true ∧ u ∈ g.participants) := by
+    (s.selfKnown = true ∧ u = selfId) ∨ ∃ g ∈ s.groups, g.link = false ∧ u ∈ g.members := by
   simp only [mayMessage, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.any_eq_true] at h
   rcases h with h | ⟨g, hg, h⟩
   · exact Or.inl h
   · refine Or.inr ⟨g, hg, ?_⟩
     simp only [Bool.not_eq_true', List.contains_iff_mem] at h
-    rcases h with h | h
-    · exact Or.inl h
-    · exact Or.inr h
+    exact h
 
 /-- **Everything the app does for the service was allowed in the state the request arrived in**:
 signalling to a call's peer or an offer's sender, an incoming call only for an offer, call
-messages to ourselves, members or call-link participants, group messages to a group with a call
+messages to ourselves or app-supplied members, group messages to a group with a call
 or a cancelled ring, rings from call-message senders, and `onEnded` only for clients it had. -/
 theorem step_out (s : St) (e : Ev) : ∃ n, (step s e).out = s.out ++ n ∧ ∀ o ∈ n, Allowed s o := by
   have nothing : ∀ s' : St, s'.out = s.out → ∃ n, s'.out = s.out ++ n ∧ ∀ o ∈ n, Allowed s o :=
@@ -654,14 +652,16 @@ theorem step_out (s : St) (e : Ev) : ∃ n, (step s e).out = s.out ++ n ∧ ∀ 
       exact ⟨g, hg, rfl⟩
     · apply nothing; split <;> (try split) <;> rfl
 
-/-! ## The limit -/
+/-- A reported participant alone can never justify an unscoped message.
+This includes the former counterexample with a single call-link client. -/
+theorem reported_only_refused (s : St) (u : Nat)
+    (notSelf : ¬ (s.selfKnown = true ∧ u = selfId))
+    (unknown : ¬ ∃ g ∈ s.groups, g.link = false ∧ u ∈ g.members) :
+    (step s (.message u)).out = s.out := by
+  have no : mayMessage s u ≠ true := fun yes => (mayMessage_allowed yes).elim notSelf unknown
+  cases h : mayMessage s u <;> simp_all [step]
 
-/-- **Fails**: a call message can go to someone neither we nor a group's members are. In a
-call-link call the participants are the service's word, and the app has no list of its own. -/
-theorem message_from_service :
-    let s := run' St.init [.group 9 5 true, .devices 5 [7]]
-    Ev.message 7 ∈ [Ev.message 7] ∧ (step s (.message 7)).out = s.out ++ [.message 7] ∧
-      s.selfKnown = false ∧ ∀ g ∈ s.groups, g.link = true := by
+example : (step (run' St.init [.group 9 5 true, .devices 5 [7]]) (.message 7)).out = [] := by
   decide
 
 end CallBoundary

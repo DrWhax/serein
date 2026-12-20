@@ -12,10 +12,10 @@ def Allowed (s : St) : Out → Prop
   | .signal p c => (∃ k, s.call = some k ∧ k.peer = p ∧ k.id = c) ∨ lookup s.offers c = some p
   | .incoming p c => lookup s.offers c = some p
   | .message u => (s.selfKnown = true ∧ u = selfId) ∨
-      ∃ g ∈ s.groups, (g.link = false ∧ u ∈ g.members) ∨ (g.link = true ∧ u ∈ g.participants)
+      ∃ g ∈ s.groups, g.link = false ∧ u ∈ g.members
   | .groupMessage gid us => ((∃ g ∈ s.groups, g.link = false ∧ g.group = gid) ∨ gid ∈ s.cancelled) ∧
       ∀ u ∈ us, (s.selfKnown = true ∧ u = selfId) ∨
-        ∃ g ∈ s.groups, (g.link = false ∧ u ∈ g.members) ∨ (g.link = true ∧ u ∈ g.participants)
+        ∃ g ∈ s.groups, g.link = false ∧ u ∈ g.members
   | .ring u _ => u ∈ s.senders
   | .groupEnded c => ∃ g ∈ s.groups, g.client = c
 
@@ -70,9 +70,7 @@ def staleRefusedB (s : St) (e : Ev) : Bool :=
     | none => true
   | _ => true
 
-/-- **Fails** (`message_from_service`): a call message goes only to ourselves or to a member the
-app gave. In a call-link call the participants are the service's word: ringrtc learns them from
-the SFU and decrypts them with the link's key, and the app has no list of its own. -/
+/-- Unscoped messages require self or app-supplied Signal group membership. -/
 def messageAppKnownB (s : St) (e : Ev) : Bool :=
   ((step s e).out.drop s.out.length).all fun
     | .message u => (s.selfKnown && u == selfId) || s.groups.any (fun g => !g.link && g.members.contains u)

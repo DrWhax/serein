@@ -40,7 +40,7 @@ public struct PeekInfo: Sendable, Equatable {
     private var opaqueCreator: String?
     private var opaquePending: [String] = []
 
-    static func ciphertext(_ opaque: String) -> Data? {
+    public static func ciphertext(_ opaque: String) -> Data? {
         guard (2...512).contains(opaque.utf8.count), opaque.utf8.count.isMultiple(of: 2) else { return nil }
         var raw = Data()
         var high: UInt8?

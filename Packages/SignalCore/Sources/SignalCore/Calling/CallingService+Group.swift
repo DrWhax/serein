@@ -132,6 +132,8 @@ extension CallingService {
         let endorsementKey = server.endorsementPublicKey
         let observer = GroupObserver(service: self, conversationId: roomId, mode: .adhoc, keys: nil)
         let params = CallLinkSecretParams.deriveFromRootKey(rootKey.bytes)
+        observer.rosterVerifier = try CallLinkRoster(http: http, sfu: config.sfuURL, root: rootKey,
+                                                     presentation: presentation, local: Self.uuidBytes(account.aci))
         guard let call = rtc.getCallLinkCall(sfuUrl: config.sfuURL.absoluteString, endorsementPublicKey: endorsementKey,
                                              authCredentialPresentation: presentation, rootKey: rootKey, adminPasskey: adminPasskey, hkdfExtraInfo: Data(),
                                              audioLevelsIntervalMillis: Self.audioLevelIntervalMillis, dredDuration: config.dredDuration,
@@ -140,7 +142,10 @@ extension CallingService {
                                              }) else { throw CallingError.noConversation }
         observer.endorsements = CallLinkEndorsements(params: params, server: server)
         call.receiveLinkEndorsements = { [weak observer] response, members in
-            if response == nil && members.isEmpty { observer?.endorsements?.clear() }
+            if response == nil && members.isEmpty {
+                observer?.endorsements?.clear()
+                observer?.rosterVerifier?.invalidate()
+            }
             else { observer?.endorsements?.receive(response, members: members) }
         }
         call.linkEndorsements = { [weak observer] in observer?.endorsements?.endorsements(for: $0) }
@@ -148,9 +153,14 @@ extension CallingService {
             guard let observer, let call, let scope = call.callLinkAuthorization(for: recipients) else { return }
             // Capture the original join generation before scheduling any work.
             let scopes = recipients.map { call.callLinkAuthorization(for: [$0]) }
-            Task {
+            Task { @MainActor in
+                guard let confirmed = await observer.confirm(call, recipients: recipients, scope: scope) else { return }
+                let verifiedScopes: [CallLinkRoster.Scope?] = scopes.map { individual in
+                    guard let individual else { return nil }
+                    return { @Sendable in try confirmed(); try individual() }
+                }
                 await observer.sendCallLinkMessage(data, urgency: urgency, recipients: recipients, proofs: proofs,
-                                                   expiration: expiration, scope: scope, individualScopes: scopes)
+                    expiration: expiration, scope: { try confirmed(); try scope() }, individualScopes: verifiedScopes)
             }
         }
         observers[roomId] = observer
@@ -320,19 +330,6 @@ extension CallingService {
         messenger.jobs.poke()
     }
 
-    /// `#sendProfileKeysForAdhocCall`: everyone in a call link call gets our profile key once.
-    func sendProfileKeysForAdhoc(peekInfo: PeekInfo?) async {
-        guard let peekInfo else { return }
-        let ourAci = account.aci
-        for device in peekInfo.devices {
-            guard let id = device.userId, let aci = Self.uuidString(id), aci != ourAci, !adhocProfileKeysSent.contains(aci) else { continue }
-            let blocked = (try? await database.pool.read { db in try BlockedList.contains(db, contact: aci) }) ?? false
-            if blocked { continue }
-            adhocProfileKeysSent.insert(aci)
-            sendProfileKey(to: aci)
-        }
-    }
-
     // MARK: call links
 
     /// `createCallLink`: a new admin-approval link; saved, synced to our devices and uploaded
@@ -477,6 +474,44 @@ final class GroupObserver: GroupCallObserver {
     private var disconnectWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
     private let linkDistributionId = UUID()
     var endorsements: CallLinkEndorsements?
+    var rosterVerifier: CallLinkRoster?
+
+    func confirm(_ call: GroupCall, recipients: [Data], scope: CallLinkRoster.Scope) async -> CallLinkRoster.Scope? {
+        guard let service, let rosterVerifier, service.groupCall(for: conversationId) === call else { return nil }
+        let generation = service.setupGeneration
+        do {
+            try scope()
+            guard let confirmed = await rosterVerifier.confirm(call, recipients: recipients),
+                  isCurrent(call, generation: generation) else { return nil }
+            try scope()
+            try confirmed()
+            return confirmed
+        } catch { return nil }
+    }
+
+    /// Call participation never creates local profile-sharing permission.
+    func sendProfileKeysForAdhoc(_ call: GroupCall) async {
+        guard mode == .adhoc, let service, service.account.profileKey != nil,
+              service.groupCall(for: conversationId) === call,
+              let claim = CallLinkRoster.Claim(call) else { return }
+        let database = service.database
+        let candidates = Set(claim.devices.values.compactMap(CallingService.uuidString))
+            .subtracting(service.adhocProfileKeysSent).subtracting([service.account.aci])
+        guard !candidates.isEmpty else { return }
+        let permitted = try? await database.pool.read { db in
+            candidates.filter { (try? CallLinkRoster.checkProfilePermission(db, peer: $0)) != nil }
+        }
+        guard let permitted, claim.version == call.linkRosterVersion else { return }
+        for aci in permitted {
+            let id = CallingService.uuidBytes(aci)
+            guard !service.adhocProfileKeysSent.contains(aci),
+                  let membership = call.callLinkAuthorization(for: [id]) else { continue }
+            let permission = CallLinkRoster.profileScope(database: database, peer: aci, membership: membership)
+            guard let verified = await confirm(call, recipients: [id], scope: permission),
+                  service.adhocProfileKeysSent.insert(aci).inserted else { continue }
+            service.sendProfileKey(to: aci, scope: { try verified(); try permission() })
+        }
+    }
 
     func sendCallLinkMessage(_ data: Data, urgency: CallMessageUrgency, recipients: [Data], proofs: [Data], expiration: Date?,
                              scope: @escaping @Sendable () throws -> Void, individualScopes: [(@Sendable () throws -> Void)?]) async {
@@ -549,7 +584,7 @@ final class GroupObserver: GroupCallObserver {
                 await service.sendGroupCallUpdate(conversationId: id, eraId: eraId)
             } else {
                 service.emit(.joinedAdhocCall(roomId: id))
-                await service.sendProfileKeysForAdhoc(peekInfo: groupCall.peekInfo)
+                await self.sendProfileKeysForAdhoc(groupCall)
             }
             // Alone in the call: warm up the microphone (which records), but only if this is
             // still our call and we are still in it: the call may have ended while the update
@@ -592,8 +627,7 @@ final class GroupObserver: GroupCallObserver {
         guard let service, service.groupCall(for: conversationId) === groupCall else { return }
         service.emit(.groupCallChanged(conversationId: conversationId, mode: mode))
         if mode == .adhoc {
-            let peek = groupCall.peekInfo
-            Task { @MainActor in await service.sendProfileKeysForAdhoc(peekInfo: peek) }
+            Task { @MainActor in await self.sendProfileKeysForAdhoc(groupCall) }
         }
     }
 
@@ -642,6 +676,7 @@ final class GroupObserver: GroupCallObserver {
     }
 
     private func finish(_ groupCall: GroupCall, reason: CallEndReason) {
+        rosterVerifier?.invalidate()
         guard let service, service.groupCall(for: conversationId) === groupCall else { return }
         service.callsLookup[conversationId] = nil
         // As upstream: only one call captures at a time, so an ending group call releases

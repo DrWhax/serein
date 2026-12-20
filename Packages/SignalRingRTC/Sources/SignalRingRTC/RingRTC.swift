@@ -518,19 +518,12 @@ public final class RingRTC {
         return callInfoByCallId[callId]?.peer == remoteUserId
     }
 
-    /// A call message (group call media keys, ring answers): to ourselves (our other devices),
-    /// a member of a Signal group call ringrtc runs (the members are the app's own list,
-    /// `setGroupMembers`; ringrtc can name no one else in such a call), or a participant of a
-    /// call-link call ringrtc runs. A call link has no list of the app's own: its participants
-    /// are the service's word (Verification/CallBoundary proves this limit).
+    /// Unscoped messages require our own identity or app-supplied group
+    /// membership. Call-link sends use the separate room-bound path.
     func mayMessage(_ recipient: Data) -> Bool {
         if let selfUuid, recipient == selfUuid { return true }
         return groupCallByClientId.values.contains { g in
-            switch g.kind {
-            case .signalGroup: g.members.contains { $0.userId == recipient }
-            case .callLink:
-                (g.remoteDeviceStates ?? []).contains { $0.userId == recipient } || (g.peekInfo?.devices ?? []).contains { $0.userId == recipient }
-            }
+            g.kind == .signalGroup && g.members.contains { $0.userId == recipient }
         }
     }
 

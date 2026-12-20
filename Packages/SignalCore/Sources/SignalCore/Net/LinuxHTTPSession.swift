@@ -38,6 +38,9 @@ struct LinuxHTTPSession: Sendable {
             guard [301, 302, 303, 307, 308].contains(response.statusCode), let location = response.value(forHTTPHeaderField: "Location")
             else { return (LinuxHTTPBytes(transfer: transfer), response) }
             transfer.cancel()
+            if url.path.hasSuffix("/v2/conference/participants"), request.value(forHTTPHeaderField: "X-Room-Id") != nil {
+                throw HTTPError.invalidResponse
+            }
             guard redirect < 10 else { throw URLError(.httpTooManyRedirects) }
             guard let next = URL(string: location, relativeTo: url)?.absoluteURL else { throw URLError(.badURL) }
             guard next.scheme?.lowercased() == "https" else { throw HTTPError.insecureURL }

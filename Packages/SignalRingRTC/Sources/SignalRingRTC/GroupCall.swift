@@ -38,7 +38,9 @@ public final class GroupCall {
     public var linkEndorsements: ((_ recipients: [Data]) -> (Date, [Data])?)?
     public var sendLinkMessage: ((_ message: Data, _ urgency: CallMessageUrgency, _ recipients: [Data], _ endorsements: [Data], _ expiration: Date?) -> Void)?
     private var linkLeaving = false
-    private var linkRoster = Set<Data>()
+    private var linkRoster: [Data: Set<UInt32>] = [:]
+    /// Also changes across leave/rejoin with identical device IDs.
+    public private(set) var linkRosterVersion = UUID()
     private let linkAudience = Mutex<[Data: UUID]>([:])
 
     /// Checked again by the app immediately before submitting a signaling message.
@@ -58,6 +60,7 @@ public final class GroupCall {
 
     private func revokeLinkAudience() {
         guard kind == .callLink else { return }
+        linkRosterVersion = UUID()
         linkRoster.removeAll()
         linkAudience.withLock { $0.removeAll() }
         receiveLinkEndorsements?(nil, [])
@@ -65,7 +68,7 @@ public final class GroupCall {
 
     private func refreshLinkAudience() {
         guard kind == .callLink, !linkLeaving, localDeviceState.joinState == .joined else { return }
-        let participants = linkRoster
+        let participants = Set(linkRoster.keys)
         linkAudience.withLock { audience in
             audience = audience.filter { participants.contains($0.key) }
             for user in participants where audience[user] == nil { audience[user] = UUID() }
@@ -185,6 +188,10 @@ public final class GroupCall {
 
     func handleJoinStateChanged(_ s: JoinState, demuxId: UInt32?) {
         let wasPending = localDeviceState.joinState == .pending
+        if kind == .callLink, localDeviceState.joinState == .joined,
+           s != .joined || (demuxId != nil && demuxId != localDeviceState.demuxId) {
+            revokeLinkAudience()
+        }
         localDeviceState.joinState = s
         if s == .joined { refreshLinkAudience() } else if s == .notJoined { revokeLinkAudience() }
         if let demuxId { localDeviceState.demuxId = demuxId }
@@ -220,12 +227,32 @@ public final class GroupCall {
             states[i].videoAspectRatio = remoteDeviceStates?.first { $0.demuxId == states[i].demuxId }?.videoAspectRatio
         }
         remoteDeviceStates = states
-        if kind == .callLink && !linkLeaving { linkRoster = Set(states.map(\.userId)) }
+        if kind == .callLink && !linkLeaving {
+            // Membership scopes are tied to the set of devices, even when
+            // a new device takes over from the same account in one update.
+            var next: [Data: Set<UInt32>] = [:]
+            var seen = Set<UInt32>()
+            if states.count <= 4096 {
+                for state in states {
+                    guard state.userId.count == 16, state.demuxId != 0, state.demuxId & 15 == 0,
+                          seen.insert(state.demuxId).inserted else { next.removeAll(); break }
+                    next[state.userId, default: []].insert(state.demuxId)
+                }
+            }
+            if next != linkRoster { linkRosterVersion = UUID() }
+            linkAudience.withLock { audience in
+                audience = audience.filter { next[$0.key] == linkRoster[$0.key] }
+            }
+            linkRoster = next
+        }
         refreshLinkAudience()
         observer?.onRemoteDeviceStatesChanged(self)
     }
 
     func handlePeekChanged(_ info: PeekInfo) {
+        if kind == .callLink, let previous = peekInfo?.eraId, previous != info.eraId {
+            revokeLinkAudience()
+        }
         peekInfo = info
         observer?.onPeekChanged(self)
     }
