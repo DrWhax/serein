@@ -130,16 +130,20 @@ enum ConversationState {
         return Timer(seconds: seconds == 0 ? nil : seconds, version: (json["expireTimerVersion"] as? NSNumber)?.uint32Value ?? 1)
     }
 
-    /// An incoming or synced 1:1 timer (flag or carried by a message): applied when its version
-    /// is newer (version 1 = a legacy client, applied when the timer differs). Returns whether
-    /// it changed.
+    /// An incoming or synced 1:1 timer (flag or carried by a message): applied only when its
+    /// version is newer than ours (upstream `updateExpirationTimer`). A message without a version
+    /// (0) never changes the timer, and an older version never does, so a stale or versionless
+    /// message cannot switch disappearing messages off. Upstream applies an equal version that
+    /// differs ("glare"), but only for legacy version 1; a later version must be newer. Returns
+    /// whether it changed.
     @discardableResult
     static func applyIncomingTimer(_ db: Database, conversationId: String, seconds: UInt32, version: UInt32, from: String, sentAt: UInt64,
                                    isGroup: Bool, isUpdate: Bool) throws -> Bool {
         guard !isGroup else { return false }   // group timers come with group changes
+        guard version > 0 else { return false }
         let current = try timer(db, conversationId: conversationId)
         let newSeconds: UInt32? = seconds == 0 ? nil : seconds
-        if version > 1 { guard version > current.version else { return false } }
+        guard version > current.version || (version == 1 && current.version == 1) else { return false }
         guard newSeconds != current.seconds || version > current.version else { return false }
         let changed = newSeconds != current.seconds
         try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in

@@ -93,10 +93,10 @@ public final class ContactSync: Sendable {
             try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
                 if c.hasNumber, !c.number.isEmpty { json["e164"] = c.number }
                 if c.hasName { json["name"] = c.name }
-                if c.hasExpireTimer {
-                    json["expireTimer"] = c.expireTimer
-                    if c.hasExpireTimerVersion { json["expireTimerVersion"] = c.expireTimerVersion }
-                }
+                // The disappearing timer is left alone: upstream takes it from a contact sync
+                // only during the initial sync after linking (we import it from the link
+                // backup then, with its version), and ignores it afterwards. Applying it here
+                // switched timers off silently whenever the phone's list was stale.
                 if c.hasInboxPosition { json["inbox_position"] = c.inboxPosition }
             }
             try db.execute(sql: "UPDATE conversations SET e164 = coalesce(?, e164), name = coalesce(?, name) WHERE id = ?",

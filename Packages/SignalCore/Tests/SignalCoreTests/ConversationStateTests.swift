@@ -30,6 +30,33 @@ import Testing
             #expect(try await timer().seconds == 60)   // same version: ignored
             #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM messages WHERE type = 'timer-notification'") } == 1)
 
+            // Nothing but a newer version switches it off: not a message without a version, not
+            // a legacy version 1, not an older or equal version, flagged or not.
+            for (flags, version) in [(0, nil), (2, nil), (0, 1), (2, 1), (0, 2), (2, 2)] as [(Int, Int?)] {
+                var message: [String: Any] = ["expireTimer": 0]
+                if flags != 0 { message["flags"] = flags } else { message["body"] = "no timer" }
+                if let version { message["expireTimerVersion"] = version }
+                let t = TestClock.next()
+                if flags == 0 {
+                    _ = try await c.send(message, timestamp: t)
+                } else {
+                    try await c.server.callJSON("sendDataMessage", ["timestamp": t, "message": message])
+                    _ = try await c.log.waitFor("timer \(t)") { if case .other(kind: "timerUpdate:\(t)", _) = $0 { true } else { false } }
+                }
+                let after = try await timer()
+                #expect(after.seconds == 60 && after.version == 2, "flags \(flags) version \(String(describing: version)) at \(t)")
+            }
+            #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM messages WHERE type = 'timer-notification'") } == 1)
+            // A contact sync never touches it either (upstream: only the initial sync does).
+            var stale = Signalservice_ContactDetails()
+            stale.aci = c.aliceAci
+            stale.expireTimer = 0
+            stale.expireTimerVersion = 9
+            let staleList = [stale]
+            try await c.database.pool.write { try ContactSync.apply($0, staleList) }
+            let synced = try await timer()
+            #expect(synced.seconds == 60 && synced.version == 2)
+
             // A disappearing message starts counting when read, then goes.
             let t = try await c.send(["body": "poof", "expireTimer": 60, "expireTimerVersion": 2])
             #expect(try await c.messageJSON(sentAt: t)["expirationStartTimestamp"] == nil)
