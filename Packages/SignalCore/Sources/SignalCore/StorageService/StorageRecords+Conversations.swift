@@ -128,12 +128,6 @@ enum StorageRecords {
         var result = StorageMergeResult()
         var needsSync = false
         let j = local.json
-        let dirty = j["needsStorageServiceSync"] as? Bool == true
-        let localBlock = try BlockedList.serviceIds.blockedAt(db, serviceId)
-        let blocked = c.blocked || (dirty && localBlock.blocked)
-        let revoked = dirty && j["profileSharing"] as? Bool == false
-        let sharing = !blocked && c.whitelisted && !revoked
-        if dirty && (blocked != c.blocked || sharing != c.whitelisted) { needsSync = true }
 
         // Profile key
         let localKey = j["profileKey"] as? String
@@ -214,7 +208,7 @@ enum StorageRecords {
             set(&json, "sharedFamilyName", c.hasSharedName ? c.sharedName.family : "")
             set(&json, "note", c.note)
             json["pniSignatureVerified"] = c.pniSignatureVerified ? true : nil
-            applyMessageRequestState(&json, blocked: blocked, whitelisted: sharing)
+            applyMessageRequestState(&json, blocked: c.blocked, whitelisted: c.whitelisted)
             StorageLocal.setUnknownFields(&json, StorageLocal.unknownFields(c))
             json["hideStory"] = c.hideStory
             json["isArchived"] = c.archived
@@ -225,7 +219,13 @@ enum StorageRecords {
             json["storageVersion"] = ctx.version
             json["needsStorageServiceSync"] = needsSync
             // removeContact / restoreContact
-            if c.hidden { if json["removalStage"] == nil { json["removalStage"] = "justNotification" } } else { json["removalStage"] = nil }
+            if c.hidden {
+                if json["removalStage"] == nil {
+                    json["removalStage"] = "justNotification"
+                    json["profileSharing"] = false
+                    json["messageRequestResponseType"] = 0
+                }
+            } else { json["removalStage"] = nil }
             json["muteExpiresAt"] = mutedUntil
             // setRegistered / setUnregistered
             if c.unregisteredAtTimestamp == 0 {
@@ -246,19 +246,17 @@ enum StorageRecords {
             result.needsProfileFetch = serviceId
         }
         let blockedAt = c.blockedAtTimestamp > 0 ? Int64(clamping: c.blockedAtTimestamp) : nil
-        try ConversationState.setBlocked(db, serviceId: serviceId, groupId: nil, blocked, at: c.blocked ? blockedAt : localBlock.at)
+        try ConversationState.setBlocked(db, serviceId: serviceId, groupId: nil, c.blocked, at: blockedAt)
         return result
     }
 
     /// `applyMessageRequestState` (BLOCK / ACCEPT / unblock, then disable sharing if not whitelisted).
     static func applyMessageRequestState(_ json: inout [String: Any], blocked: Bool, whitelisted: Bool) {
-        if blocked {
-            json["profileSharing"] = false
-        } else if whitelisted {
-            json["profileSharing"] = true
-            json["messageRequestResponseType"] = 1   // ACCEPT
-        }
-        if !whitelisted { json["profileSharing"] = false }
+        // Signal Desktop applies the record regardless of the upload flag.
+        // Unblock without whitelisting leaves the previous response in place.
+        json["profileSharing"] = VerifiedPolicy.storageSharing(blocked: blocked, whitelisted: whitelisted)
+        if blocked { json["messageRequestResponseType"] = MessageRequestResponse.block.rawValue }
+        else if whitelisted { json["messageRequestResponseType"] = MessageRequestResponse.accept.rawValue }
     }
 
     // MARK: GroupV2Record
@@ -326,7 +324,8 @@ enum StorageRecords {
             StorageLocal.setUnknownFields(&json, StorageLocal.unknownFields(g))
             deletedAndTerminated = (json["messagesDeleted"] as? Bool ?? false) && (json["terminated"] as? Bool ?? false)
         }
-        try BlockedList.groups.set(db, groupId.base64EncodedString(), blocked: g.blocked, at: g.blockedAtTimestamp > 0 ? Int64(g.blockedAtTimestamp) : nil)
+        let stamp = g.blockedAtTimestamp > 0 ? Int64(clamping: g.blockedAtTimestamp) : nil
+        try BlockedList.groups.set(db, groupId.base64EncodedString(), blocked: g.blocked, at: stamp)
         var result = StorageMergeResult()
         if !deletedAndTerminated { result.groupToUpdate = g.masterKey }
         return result

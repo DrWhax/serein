@@ -210,6 +210,54 @@ import Testing
         }
     }
 
+    @Test func sameGroupConflictUsesPhoneRecord() async throws {
+        try await LinkedClient.with { c in
+            let state = try await c.server.json("setStorageState")
+            let masterKey = try #require(state["groupMasterKey"] as? String)
+            let keys = try GroupKeys(masterKey: #require(Data(base64Encoded: masterKey)))
+            try await c.storage.sync()
+            _ = try await phoneStorage(c) { $0.payloads(5, "storyDistributionList").count == 1 }
+            try await c.jobs.waitUntilIdle()
+            let before = try await c.database.pool.write { db in
+                let id = try #require(try GroupStore.find(db, groupId: keys.groupId)?.conversationId)
+                let old = try #require(try StorageLocal.conversation(db, id: id)?.json["storageID"] as? String)
+                // An unrelated local change ensures the retry produces a write,
+                // so we can assert the conflict count and its survival together.
+                let alice = try MessageStore.privateConversation(db, serviceId: c.aliceAci)
+                try MessageStore.updateConversationJSON(db, conversationId: alice) {
+                    $0["note"] = "local during conflict"
+                    $0["needsStorageServiceSync"] = true
+                }
+                try ConversationState.setBlocked(db, serviceId: nil, groupId: keys.groupIdBase64, true)
+                try MessageStore.updateConversationJSON(db, conversationId: id) {
+                    $0["needsStorageServiceSync"] = true
+                    $0["profileSharing"] = false
+                    $0["isArchived"] = true
+                    $0["muteExpiresAt"] = 4_102_444_800_000
+                }
+                return (id, old)
+            }
+            // Bypass the normal pre-upload fetch to force an actual HTTP 409.
+            let version = try await c.server.json("updateGroupRecord", ["masterKey": masterKey])["version"] as? Int
+            let result = try #require(try await c.storage.upload(fromSync: true))
+            #expect(result.conflicts == 1)
+            let phone = try await phoneStorage(c) { $0.contact(aci: c.aliceAci)?["note"] as? String == "local during conflict" }
+            #expect(phone.group(masterKey: masterKey)?["whitelisted"] as? Bool == true)
+            try await c.database.pool.read { db in
+                let json = try #require(try StorageLocal.conversation(db, id: before.0)?.json)
+                #expect(json["storageID"] as? String != before.1)
+                #expect(json["storageVersion"] as? Int == version)
+                #expect(try !BlockedList.groups.blockedAt(db, keys.groupIdBase64).blocked)
+                #expect(json["profileSharing"] as? Bool == true)
+                #expect(json["isArchived"] as? Bool == false)
+                #expect(json["muteExpiresAt"] == nil)
+                #expect(json["needsStorageServiceSync"] as? Bool == false)
+            }
+            let next = try await c.storage.upload()
+            #expect(next == nil)
+        }
+    }
+
     @Test func unknownFieldsSurviveMergeAndRegeneration() async throws {
         try await LinkedClient.with { c in
             var contact = Signalservice_ContactRecord()

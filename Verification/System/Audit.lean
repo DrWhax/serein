@@ -55,14 +55,27 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.revocation Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation
+#audit_closure step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.privacy_from_record Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation Interleaving.monotone Interleaving.no_regression Interleaving.unchanged Interleaving.converge Interleaving.snapshot Interleaving.record_boundary Interleaving.current_only Interleaving.revoked Interleaving.disagreement Interleaving.purge Interleaving.recovery Interleaving.combined Interleaving.transfer
+#check @Interleaving.monotone
+#check @Interleaving.no_regression
+#check @Interleaving.unchanged
+#check @Interleaving.converge
+#check @Interleaving.snapshot
+#check @Interleaving.record_boundary
+#check @Interleaving.current_only
+#check @Interleaving.revoked
+#check @Interleaving.disagreement
+#check @Interleaving.purge
+#check @Interleaving.recovery
+#check @Interleaving.combined
+#check @Interleaving.transfer
 #check @Recovery.atomic
 #check @Recovery.rollback
 #check @Recovery.once
 #check @Recovery.held
 #check @Recovery.ordered
 #check @Recovery.stale
-#check @Recovery.revocation
+#check @Recovery.privacy_from_record
 #check @Disclosure.consecutive
 #check @Disclosure.promotion
 #check @Disclosure.removed
@@ -118,4 +131,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.revocation Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation
+#audit_axioms step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.privacy_from_record Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation Interleaving.monotone Interleaving.no_regression Interleaving.unchanged Interleaving.converge Interleaving.snapshot Interleaving.record_boundary Interleaving.current_only Interleaving.revoked Interleaving.disagreement Interleaving.purge Interleaving.recovery Interleaving.combined Interleaving.transfer

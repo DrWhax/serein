@@ -135,6 +135,7 @@ The slice's README says everything its rig covers.
 | SignalCore `AttachmentCipher`, `AttachmentDownloadManager`, `HTTPClient` | `lean:attachments` `test:core`. Run `lean:attachments` also after changing Queue lifecycle or Media permission definitions. |
 | SignalCore `MediaAvailability`; the app's image cache and viewers (`SignalSession`, `MediaAvailability.swift`, `MediaViewer.swift`) | `lean:media` `test:core` `test:app` |
 | `MessageSender`, `GroupSender`, `SocketManager` | `lean:send` `lean:group` `test:core` |
+| Timer versions, profile gates, storage sync, reply erasure, export recovery or aggregate admission | `models` `lean:system` `test:core`. Review the [Swift and Lean boundary](Verification/System/README.md#source-generation) and the [Desktop comparison](Verification/System/README.md#storage-conflicts-and-desktop-parity). Regenerate the checked-in Swift predicates when necessary. |
 | `MessageReceiver`, `GroupMessageGate`, `StoryReceiver`, `BlockedList`, `ConversationState` | `lean:receive` `test:core` |
 | Incoming message effects in `MessageStore+Attachments`, `AttachmentPolicy`, `NotificationPolicy` or delivery receipts | `lean:receive` `test:core`. The two effects tests compare persisted rows, message events, notification candidates and queued work. |
 | `SystemNotifications.swift`, notification preview settings or localized notification text | `lean:receive` `test:app`. The Receive step checks the title and body in every bundled locale. |
@@ -218,6 +219,13 @@ Update this table when the counts change on purpose.
 ## 7. Releases
 
 ### Reading the evidence
+
+The System step compares the generated policy source byte for byte, checks all
+40 Boolean inputs and runs isolated mutation checks. The release gate requires
+the mutation result in its log. To compare the reviewed sources and tracked
+dependencies with a prior release, run `python3 Tools/check-policy.py --compare v0.2.11`
+with the desired tag. This comparison describes source changes. It does not
+assert equivalence of the resulting binaries.
 
 Run `Tools/release-qa.py report` to print the JSON report for this checkout. For a local
 copy after QA, use `Tools/release-qa.py report > .build/qa/verification-report.json`.

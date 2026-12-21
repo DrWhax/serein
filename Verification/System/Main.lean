@@ -2,6 +2,8 @@ import System.Trace
 import System.Boundaries
 import System.Lifecycle
 import System.Continuity
+import System.Interleaving
+import System.Swift
 
 open SereinSystem
 
@@ -50,18 +52,29 @@ private def explore (seed count length : Nat) : IO Unit := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["swift-policy"] =>
+    IO.print Interleaving.swift
+    return 0
   | ["explore", seed, n, len] =>
     explore seed.toNat! n.toNat! len.toNat!
     return 0
   | [mode] =>
-    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity"].contains mode then return 2
+    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity", "interleaving"].contains mode then return 2
     let stdin ← IO.getStdin
     repeat
       let raw ← stdin.getLine
       if raw.isEmpty then break
       let line := raw.trimAsciiEnd.toString
-      let some result := (if mode == "continuity" then Continuity.scenario else if mode == "lifecycle" then Lifecycle.scenario else if mode == "clock" then clockCase else if mode == "replay" then replay else if mode == "viewer" then viewer else inspectTrace) line
+      let run := match mode with
+        | "interleaving" => Interleaving.scenario
+        | "continuity" => Continuity.scenario
+        | "lifecycle" => Lifecycle.scenario
+        | "clock" => clockCase
+        | "replay" => replay
+        | "viewer" => viewer
+        | _ => inspectTrace
+      let some result := run line
         | IO.eprintln s!"invalid event in {line}"; return 1
       IO.println result
     return 0
-  | _ => IO.eprintln "usage: oracle replay | viewer | inspect | clock | lifecycle | continuity | explore <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle replay | viewer | inspect | clock | lifecycle | continuity | interleaving | explore <seed> <traces> <length>"; return 2

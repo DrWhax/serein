@@ -890,6 +890,13 @@ const commands = {
     return { version: Number(state.version), records, orphaned: phone.getOrphanedStorageKeys().length };
   },
   // A phone-side change made while the desktop also changes something (409 path).
+  async updateGroupRecord({ masterKey }) {
+    const group = { masterKey: Buffer.from(masterKey, 'base64') };
+    const state = await phoneStorageWrite(st => st.updateGroup(group, {
+      blocked: false, whitelisted: true, archived: false, mutedUntilTimestamp: 0n,
+    }));
+    return { version: Number(state.version) };
+  },
   async updateAliceRecord({ markedUnread = false, nickname = null }) {
     const state = await phoneStorageWrite((st) =>
       st.updateContact(alice, { markedUnread, ...(nickname ? { nickname: { given: nickname, family: '' } } : {}) }));

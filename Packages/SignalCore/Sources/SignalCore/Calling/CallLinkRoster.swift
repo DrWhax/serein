@@ -9,6 +9,15 @@ import Synchronization
 @MainActor final class CallLinkRoster {
     typealias Scope = @Sendable () throws -> Void
 
+    /// Both observations can originate at the same SFU. A current Signal
+    /// witness remains mandatory even when they agree.
+    nonisolated static func profileGrant(confirmation: @escaping Scope, witness: @escaping Scope) -> Scope {
+        {
+            try confirmation()
+            try witness()
+        }
+    }
+
     nonisolated static func profileScope(database: SignalDatabase, peer: String, identity: Data,
                                          membership: @escaping Scope) -> Scope {
         {

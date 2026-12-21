@@ -125,8 +125,19 @@ struct BackupImporter {
     }
 
     static func writeConversation(_ db: Database, _ c: [String: Any]) throws {
+        var c = c
         let id = c["id"] as? String ?? UUID().uuidString.lowercased()
         let type = c["type"] as? String ?? "private"
+        if type == "private", let peer = c["serviceId"] as? String,
+           let previous = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE id = ? AND type = 'private' AND serviceId = ?",
+                                              arguments: [id, peer]) {
+            let old = try MessageStore.jsonObject(previous)
+            if let version = old["expireTimerVersion"] as? NSNumber,
+               version.uint32Value >= ((c["expireTimerVersion"] as? NSNumber)?.uint32Value ?? 1) {
+                c["expireTimerVersion"] = version
+                c["expireTimer"] = old["expireTimer"]
+            }
+        }
         let given = c["profileName"] as? String, family = c["profileFamilyName"] as? String
         let full = [given, family].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
         let members = (c["membersV2"] as? [[String: Any]])?.compactMap { $0["aci"] as? String }.joined(separator: " ")

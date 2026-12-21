@@ -74,15 +74,17 @@ structure Contact where
   trusted : Bool
   deriving DecidableEq
 
-def reconcile (dirty : Bool) (localState remote : Contact) : Contact :=
-  let blocked := remote.blocked || (dirty && localState.blocked)
-  ⟨blocked, !blocked && remote.sharing && (!dirty || localState.sharing),
-   if dirty then localState.trusted else remote.trusted⟩
+/-- Project the upstream BLOCK / ACCEPT / unblock branches. -/
+def storageSharing (blocked whitelisted : Bool) := !blocked && whitelisted
 
-theorem revocation (l r : Contact) :
-    ((reconcile true l r).sharing = true →
-      l.sharing = true ∧ r.sharing = true ∧ l.blocked = false ∧ r.blocked = false) ∧
+def reconcile (trustPending : Bool) (localState remote : Contact) : Contact :=
+  ⟨remote.blocked, storageSharing remote.blocked remote.sharing,
+   if trustPending then localState.trusted else remote.trusted⟩
+
+theorem privacy_from_record (l r : Contact) (p : Bool) :
+    (reconcile p l r).blocked = r.blocked ∧
+    ((reconcile p l r).sharing = true ↔ r.blocked = false ∧ r.sharing = true) ∧
     (reconcile true l r).trusted = l.trusted := by
-  simp [reconcile]; grind
+  simp [reconcile, storageSharing]
 
 end SereinSystem.Recovery

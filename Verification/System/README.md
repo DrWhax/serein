@@ -1,5 +1,111 @@
 # System verification
 
+## Interleavings and generated Swift
+
+[Interleaving.lean](System/Interleaving.lean) models decisions that cross
+subsystems. Run `Tools/qa.sh models lean:system test:core` from the project root.
+
+* A timer version never decreases. Two devices receiving a common strictly
+  newer version above 1 agree after any suffix of older or equal updates.
+  Legacy wire version 1 can change itself. Restore cannot replace an equal
+  local version. A local edit at the maximum UInt32 version fails without wrapping.
+  Two different values already stored at the same modern version need a later
+  common update. Contact sync has no timer authority.
+* A linked-device block snapshot supplies the current list, even when local
+  changes are pending. Modern lists carry timestamps. A legacy snapshot
+  without ACI fields preserves the previous ACI list. An empty snapshot clears
+  all lists. A block timestamp records when the block started. It does not
+  order conflicting snapshots.
+* The send model composes the profile rule with identity, membership and message
+  lifetime. Revocations stay effective through further losses of permission.
+  The Swift harness holds a submission across multiple database changes. It also
+  checks ordinary messages, reactions, edits, stories and group removals. A
+  group notice sent outside the current membership omits the profile key.
+* Logical erasure clears draft references, stored reply quotes and their
+  thumbnails, retry payloads, searchable content and notification eligibility.
+  File removal is deferred to the existing reference-aware sweep. An unrelated
+  draft and the text of a reply remain. The claim covers identifiable stored
+  references at erasure time. It excludes independent copies, later deliveries,
+  OS-rendered notifications and physical overwrite of storage.
+* The call-link check combines a Signal witness with the helper's roster and
+  the independent HTTPS snapshot. The 64 cases include a missing witness
+  with two agreeing SFU observations, a replaced roster and expiration at
+  exactly 15 seconds. This does not establish physical presence at the SFU.
+
+### Source generation
+
+[Swift.lean](System/Swift.lean) specializes small finite functions by evaluating
+both choices of each Boolean input. It emits the resulting decisions as ordinary
+Swift in [VerifiedPolicy.generated.swift](../../Packages/SignalCore/Sources/SignalCore/Messaging/VerifiedPolicy.generated.swift).
+The app builds the checked-in Swift without invoking Lean or linking a new runtime.
+The generator has no general support for Lean compiler IR, allocation, recursion
+or arbitrary numeric operations. Swift still supplies timer comparisons and
+other database facts. The generator and Swift compiler remain trusted.
+
+1. Edit the Lean decision and proofs, then run `Tools/generate-policy.sh --write`.
+2. Review the Swift output and the production adapters. Run
+   `python3 Tools/check-policy.py --compare v0.2.11` to see changes since a release.
+   This also reports tracked library and calling package changes.
+3. Update the conformance cases as needed. Record the reviewed boundary with
+   `python3 Tools/check-policy.py --review "explanation of the change"` and
+   inspect the diff of `correspondence.json`. A compatible refactor can keep
+   the same model. The file digests detect edits to listed files only.
+4. Run the QA command above. The System step checks regenerated source equality,
+   the 40 Boolean inputs against the oracle and single-operator mutations of
+   a temporary copy. A changed predicate that passes all cases fails this step.
+   The release evidence check requires the mutation result.
+
+### Storage conflicts and Desktop parity
+
+Signal Desktop v8.39.1 resolves a competing manifest write by syncing the
+newer manifest. A changed record has a new storage ID. An unrelated pending
+edit whose record ID stayed the same can still be uploaded. When the same
+group was changed, the [incoming group record](https://github.com/signalapp/Signal-Desktop/blob/v8.39.1/ts/services/storageRecordOps.preload.ts#L1433-L1557)
+sets archive and mute, applies the message request state and clears the upload
+flag. Blocking disables sharing even if the incoming record also whitelists
+the group. An unblocked, whitelisted record accepts the request and enables
+sharing. With both values false the group is unblocked without enabling
+sharing or changing the saved response. A pending local block can therefore
+be undone by the incoming record. No per-field generation counters are used.
+
+`desktopStorageMerge` compares 32 starting states and 16 incoming records for
+each of groups and contacts. It uses the same projection for archive, mute,
+block, sharing and pending upload as Lean, and also checks the response type
+against [storage-merge.json](storage-merge.json). The fixture stores one row
+per incoming record after checking that all local combinations agree.
+`sameGroupConflictUsesPhoneRecord` forces a real 409 with the mock phone and
+checks both the contested group and the survival of an unrelated contact edit.
+
+With a local Signal-Desktop checkout, the System step also runs
+`node Tools/upstream-storage-merge.mjs`. This extracts the pinned TypeScript
+merge, message request, profile sharing and mute methods using Node's type
+stripper. It substitutes an in-memory conversation, storage and side effects.
+Inputs use ordinary visible contacts without identity, name or profile-key
+conflicts and a mute of zero or one future date. Pending verification changes
+are covered separately by Identity. This comparison makes no claim about all
+Desktop fields, transport retry timing, or the rest of the Electron app.
+To refresh the fixture after reviewing a new Desktop tag, pin its commit in
+the script and run it with `--write` before reviewing the policy digests.
+
+### Storage and restart
+
+The SQLCipher journal registers a staging directory before the first plaintext
+write. Each open checks its UUID, device and inode, plus an exclusive lock and
+matching lease contents, before removing abandoned staging. A child-process
+exit test covers restart. The destination is never swept. The parent directory
+must be trusted and accessible. Offline volumes, revoked access, replaced
+directories or damaged leases can leave an unresolved entry. Directories from
+older builds without a journal entry are outside this recovery rule.
+
+Automatic downloads, including held attachments released on acceptance, have
+a second limit of 16 GiB of aggregate logical costs. SQL triggers track retained
+media, thumbnails, screenshots, stickers, queued job data, unprocessed envelopes
+and registered export estimates. Admission also counts outstanding ciphertext
+reservations and the proposed transfer. Failed transactions roll back the
+counters. Multiple references can overcount one physical file. The estimate
+excludes filesystem overhead, unreferenced files, avatars and unrelated caches.
+It gates new automatic work and leaves existing data and manual operations alone.
+
 ## Recovery, authority and cumulative limits
 
 Run `Tools/verify-system.sh` from the repository root. The `continuity`
@@ -19,18 +125,17 @@ viewer explorer has a separate event alphabet.
 | Plaintext export | Publication compares eligible frames and media again under the database writer. A private staging directory moves to an unused sibling destination. Tests change the account, erase data, cancel from media progress and collide with an existing export. Snapshot comparison costs a second build. An unrelated change to exported data can require a retry. |
 | Resource limits | [Continuity](System/Continuity.lean) proves preservation for arbitrary sequences starting within bounds. New automatic incoming attachments, stickers and previews count all outstanding jobs, including active jobs. Admission stops at 4,096 jobs or 2 GiB of estimated ciphertext. The pointer stays available for manual download. The importer counts the header and every frame against the parser's existing 2²⁶-record limit. |
 
-The limits bound automatic backlog and work per import. Manually requested
-downloads, already stored media, other queues and total lifetime traffic are
-outside those bounds. Completion assumes the correct job cost is released.
+The queue and import limits bound automatic backlog and work per import.
+The separate aggregate check above counts additional data at admission.
+Completion assumes the correct job cost is released.
 The Swift tests check persisted occupancy after reopening the database.
 
 The proofs concern model transitions. They rely on database transaction
 semantics, authenticated protocol inputs, libsignal and the final transport
 authorization callback. Cancellation is observed at explicit checkpoints.
 Revocation cannot recall data already sent or exported. Export assumes a
-trusted target directory and same-volume rename. The staging files are
-plaintext and a process crash can leave the private directory behind.
-The tests exercise ordinary error cleanup and cancellation.
+trusted target directory and same-volume rename. Staging files remain
+plaintext until successful cleanup or publication.
 
 ## Receive through deletion
 

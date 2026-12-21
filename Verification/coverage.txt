@@ -73,7 +73,7 @@ Packages/SignalCore/Sources/SignalCore/Calling/CallLinkRoster.swift  CallBoundar
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinkTitles.swift  - CallLinkTitleTests
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinkURLs.swift  - CallLinkURLTests
 Packages/SignalCore/Sources/SignalCore/Calling/CallLinks.swift  - CallingTests
-Packages/SignalCore/Sources/SignalCore/Calling/CallingService+Group.swift  CallBoundary
+Packages/SignalCore/Sources/SignalCore/Calling/CallingService+Group.swift  CallBoundary System
 Packages/SignalCore/Sources/SignalCore/Calling/CallingService.swift  CallBoundary System
 Packages/SignalCore/Sources/SignalCore/Calling/LocalCallLinkTestPeer.swift  - CallingTests
 Packages/SignalCore/Sources/SignalCore/Calling/OptionalResources.swift  - CallingTests AttachmentTests
@@ -86,6 +86,7 @@ Packages/SignalCore/Sources/SignalCore/Contacts/ContactSync.swift  - ChatEventNo
 Packages/SignalCore/Sources/SignalCore/Database/DatabaseKeyStore.swift  - ConnectedSurfacesTests SignalClientTests
 Packages/SignalCore/Sources/SignalCore/Database/KeychainKeyStore.swift  ! Keychain access needs the signed app; not run by the tests
 Packages/SignalCore/Sources/SignalCore/Database/SecretServiceKeyStore.swift  - ContactDiscoveryTests CryptoConformanceTests
+Packages/SignalCore/Sources/SignalCore/Database/ResourceAccounting.swift  System
 Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift  System
 Packages/SignalCore/Sources/SignalCore/Database/UpstreamSchema.generated.swift  ! generated from upstream (Tools/gen-db-schema.py)
 
@@ -120,7 +121,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/ContactSpoofing.swift  - Contac
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationDetailsQuery.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationJob.swift  - CrossSliceSendTests IdentityConformanceTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationQueries.swift  - MessageActionsTests ChatEventNoticeTests
-Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift  Receive Send Media
+Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift  Receive Send Media System
 Packages/SignalCore/Sources/SignalCore/Messaging/DeleteForMe.swift  Modifiers Media
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupMessageGate.swift  Receive
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender+CallLinks.swift  - CallLinkEndorsementTests
@@ -128,9 +129,10 @@ Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift  Group Send R
 Packages/SignalCore/Sources/SignalCore/Messaging/InboundTimestamps.swift  - ParserSemanticSecurityTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift  Modifiers Media System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver+GroupCallUpdate.swift  - CallingTests GroupCallUpdateTests
-Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity CallBoundary
+Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity CallBoundary System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSearch.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift  Group Send Crypto Resend System
+Packages/SignalCore/Sources/SignalCore/Messaging/VerifiedPolicy.generated.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  Send Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift  Modifiers
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift  Identity
@@ -177,7 +179,7 @@ Packages/SignalCore/Sources/SignalCore/Stickers/StickerManagerState.swift  - Sti
 Packages/SignalCore/Sources/SignalCore/Stickers/StickerPackUpload.swift  - StickerTests UpstreamVectorTests
 Packages/SignalCore/Sources/SignalCore/Stickers/StickerService.swift  Crypto
 
-Packages/SignalCore/Sources/SignalCore/StorageService/StorageLocal.swift  Receive Send
+Packages/SignalCore/Sources/SignalCore/StorageService/StorageLocal.swift  Receive Send System
 Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Conversations.swift  Identity System
 Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Tables.swift  Crypto
 Packages/SignalCore/Sources/SignalCore/StorageService/StorageService.swift  Crypto System

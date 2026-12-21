@@ -64,7 +64,7 @@ public enum Unlinking {
         try db.execute(sql: "UPDATE storyDistributions SET senderKeyInfoJson = NULL")
         try db.execute(sql: """
             UPDATE conversations SET expireTimerVersion = 1,
-              json = json_remove(json, '$.senderKeyInfo', '$.storageID', '$.needsStorageServiceSync', '$.storageUnknownFields', '$.expireTimerVersion')
+              json = json_remove(json, '$.senderKeyInfo', '$.storageID', '$.needsStorageServiceSync', '$.pendingStorageTrust', '$.storageUnknownFields', '$.expireTimerVersion')
             """)
         if let aci = try previousAci(db) {
             try db.execute(sql: "UPDATE conversations SET json = json_remove(json, '$.username') WHERE serviceId = ? AND type = 'private'", arguments: [aci])

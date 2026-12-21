@@ -20,6 +20,8 @@ echo "== 2. lake build"
 lake build > "$tmp/build" 2>&1 || { tail -80 "$tmp/build" >&2; exit 1; }
 
 echo "== 3. audit"
+"$root/Tools/generate-policy.sh" --check-built
+python3 "$root/Tools/check-policy.py"
 lake env lean Audit.lean > "$tmp/audit" 2>&1 || { tail -80 "$tmp/audit" >&2; exit 1; }
 total=$(grep -c ' depends on axioms: ' "$tmp/audit")
 bad=$(grep ' depends on axioms: ' "$tmp/audit" | sed 's/.* depends on axioms: \[\(.*\)\]$/\1/' | tr ',' '\n' | tr -d ' ' \
@@ -42,14 +44,23 @@ cat "$tmp/explore"
 if [ "${SKIP_SWIFT:-}" = 1 ]; then echo "== 5. Swift: skipped"; exit 0; fi
 echo "== 5. Swift: recovery, permissions, resource limits and viewer lifecycle"
 export SEREIN_SYSTEM_ORACLE="$dir/.lake/build/bin/oracle"
-swift test --package-path "$root/Packages/SignalCore" --filter 'SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages' > "$tmp/store" 2>&1 ||
+python3 "$root/Tools/check-policy.py" --mutations
+if [ -e "$root/Signal-Desktop/.git" ]; then
+  node "$root/Tools/upstream-storage-merge.mjs"
+else
+  echo "No Desktop reference checkout. Checking the pinned storage merge fixture in Swift."
+fi
+swift test --package-path "$root/Packages/SignalCore" --filter 'InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
   { tail -80 "$tmp/store" >&2; exit 1; }
 swift test --package-path "$root/App/SignalSafe" --filter SystemViewerTests > "$tmp/viewer" 2>&1 ||
   { tail -80 "$tmp/viewer" >&2; exit 1; }
 for name in durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingleUse concurrentPublicOpens closeDropsViewer viewerHandoff committedGrantToViewer refusedVideoIsUnloaded clockAgainstLean sleepRollbackAndRestart quitDeadlineWhileDraining generatedLifecycle interruptedLeaseMigration \
     restoreAtCommit linkHoldsDelivery storageConflicts rosterTransitions profileAndStoryChanges profileResultAfterRotation exportPublication persistentLimits \
     tokensVerifyForExactlyTheRecipientsTheyWereBuiltFor historyArrivesBeforeTheSessionStarts aBadFrameIsSkipped \
-    changeMadeWhileAnUploadIsOnItsWayIsNotLost exportsAccountRecipientsChatsAndMessages; do
+    changeMadeWhileAnUploadIsOnItsWayIsNotLost exportsAccountRecipientsChatsAndMessages \
+    timerSchedules delayedBlockSnapshots profileAndRevocation erasedCopies exportCrashRecovery combinedBudget \
+    generatedDecisions independentCallEvidence memberGrantExpires desktopStorageMerge blockSnapshotFormats \
+    sameGroupConflictUsesPhoneRecord conflictWithPhoneWriteIsMergedAndRetried; do
   if ! grep -Fq "$name() passed" "$tmp/store" "$tmp/viewer"; then
     echo "error: $name did not pass" >&2
     exit 1

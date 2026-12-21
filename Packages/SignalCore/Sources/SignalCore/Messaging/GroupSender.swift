@@ -93,6 +93,7 @@ public struct GroupSender: Sendable {
     {
         var payload = payload
         payload.groupId = keys.groupId
+        payload = try await sender.preparingProfile(payload, to: nil)
         try sender.authorization(to: nil, groupId: keys.groupId, messageIds: messageIds, retracting: payload.onlyRetracts)()
         try await PreKeyMaintenance(account: account, database: database, socket: socket).ensureKeysCurrent()
         let ourAci = account.aci
@@ -108,8 +109,12 @@ public struct GroupSender: Sendable {
             return (plan, try Self.sendableRecipients(db, plan.members), try Self.sendableRecipients(db, plan.outside))
         }
         let blocked = (plan.members + plan.outside).filter { !targets.contains($0) && !outsideTargets.contains($0) }
+        // Invitees and removed participants can receive the membership
+        // notice. They have no grant to receive our profile as a member.
+        var notice = payload
+        notice.omitProfileKey()
         for t in outsideTargets {
-            do { _ = try await sender.send(payload, to: t, messageIds: messageIds) } catch SendError.unregistered {}
+            do { _ = try await sender.send(notice, to: t, messageIds: messageIds) } catch SendError.unregistered {}
         }
         guard !targets.isEmpty else {
             return GroupSendResult(senderKeyRecipients: [], normalRecipients: outsideTargets, unregistered: [], blocked: blocked, notMembers: plan.dropped)
@@ -277,16 +282,24 @@ public struct GroupSender: Sendable {
         let proto = try payload.content.serializedBytes() as Data
         let padded = MessageSender.pad(proto)
         let addresses = try devices.flatMap { id, ds in try ds.map { try ProtocolAddress(name: id, deviceId: $0) } }
-        let multi = try await database.pool.write { db in
+        let (multi, identities) = try await database.pool.write { db in
             try Self.authorizeSenderKey(db, conversationId: conversationId, generation: generation, groupId: keys.groupId)
+            var identities = [String: Data]()
+            for peer in recipients {
+                guard let key = try ProtocolStore.identityRow(db, serviceId: peer)?.key else {
+                    throw SendError.untrustedIdentities([peer])
+                }
+                identities[peer] = key
+            }
             let ctx = DatabaseStoreContext(db)
             let message = try groupEncrypt(padded, from: local, distributionId: distributionId, store: sender.store, context: ctx)
             let usmc = try UnidentifiedSenderMessageContent(message, from: certificate, contentHint: payload.contentHint, groupId: keys.groupId)
-            return try sealedSenderMultiRecipientEncrypt(usmc, for: addresses, identityStore: sender.store, sessionStore: sender.store, context: ctx)
+            return (try sealedSenderMultiRecipientEncrypt(usmc, for: addresses, identityStore: sender.store, sessionStore: sender.store, context: ctx), identities)
         }
         let authorize = sender.authorization(to: nil, groupId: keys.groupId, messageIds: messageIds,
                                              retracting: payload.onlyRetracts, recipients: devices.map(\.0),
-                                             senderKey: .init(conversationId: conversationId, generation: generation, endorsements: endorsements))
+                                             senderKey: .init(conversationId: conversationId, generation: generation, endorsements: endorsements,
+                                                              identities: identities), profileKey: payload.attachedProfileKey)
         let gone = try await socket.sendMultiRecipient(multi, timestamp: payload.timestamp, token: token, online: payload.online, urgent: payload.urgent,
                                                        authorize: authorize)
             .map { $0.serviceIdString.lowercased() }

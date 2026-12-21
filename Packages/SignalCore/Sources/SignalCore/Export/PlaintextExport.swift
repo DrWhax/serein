@@ -13,6 +13,11 @@ import Foundation
 import GRDB
 import LibSignalClient
 import SignalProtos
+#if os(Linux)
+import Glibc
+#else
+import Darwin
+#endif
 
 public enum PlaintextExportError: Error, Equatable {
     case notEnoughStorage(bytesNeeded: Int64)
@@ -32,6 +37,74 @@ public enum PlaintextExport {
     public static let minimumDiskSpace: Int64 = 200 * 1024 * 1024
     static let localBackupVersion = 1
 
+    /// A journal entry is durable before any plaintext write. A sibling
+    /// export and a second opener must never sweep a live writer.
+    struct Stage: Sendable {
+        let id: String
+        let dir: URL
+        let lease: FileHandle
+        let device: Int64
+        let inode: Int64
+
+        static func identity(_ dir: URL) throws -> (Int64, Int64) {
+            let attrs = try FileManager.default.attributesOfItem(atPath: dir.path)
+            guard attrs[.type] as? FileAttributeType == .typeDirectory,
+                  let dev = attrs[.systemNumber] as? NSNumber, let ino = attrs[.systemFileNumber] as? NSNumber
+            else { throw PlaintextExportError.storagePermissions }
+            return (dev.int64Value, ino.int64Value)
+        }
+
+        init(parent: URL) throws {
+            id = UUID().uuidString
+            dir = parent.resolvingSymlinksInPath().appendingPathComponent(".serein-export-\(id)")
+            let fm = FileManager.default
+            try fm.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            do {
+                (device, inode) = try Self.identity(dir)
+                let lock = dir.appendingPathComponent(".lease")
+                try Data(id.utf8).write(to: lock, options: .withoutOverwriting)
+                lease = try FileHandle(forReadingFrom: lock)
+                guard flock(lease.fileDescriptor, LOCK_EX | LOCK_NB) == 0 else { throw PlaintextExportError.storagePermissions }
+            } catch {
+                try? fm.removeItem(at: dir)
+                throw error
+            }
+        }
+
+        func register(_ db: Database, bytes: Int64) throws {
+            try db.execute(sql: "INSERT INTO serein_exportStages VALUES (?, ?, ?, ?, ?)",
+                           arguments: [id, dir.deletingLastPathComponent().path, device, inode, bytes])
+        }
+
+        func check() throws {
+            guard try Self.identity(dir) == (device, inode) else { throw PlaintextExportError.storagePermissions }
+        }
+    }
+
+    static func recoverInterrupted(_ db: Database) throws {
+        for row in try Row.fetchAll(db, sql: "SELECT * FROM serein_exportStages") {
+            let id: String = row["id"], parent: String = row["parent"]
+            guard UUID(uuidString: id)?.uuidString == id else { continue }
+            let dir = URL(fileURLWithPath: parent).appendingPathComponent(".serein-export-\(id)")
+            do {
+                let identity = try Stage.identity(dir)
+                guard identity == (row["device"] as Int64, row["inode"] as Int64) else { continue }
+                let lock = dir.appendingPathComponent(".lease")
+                guard let handle = try? FileHandle(forReadingFrom: lock) else { continue }
+                defer { try? handle.close() }
+                guard flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) == 0,
+                      try handle.read(upToCount: 37) == Data(id.utf8),
+                      try Stage.identity(dir) == identity else { continue }
+                try FileManager.default.removeItem(at: dir)
+            } catch {
+                // An offline drive or missing access may be temporary.
+                guard (error as? CocoaError)?.code == .fileReadNoSuchFile,
+                      FileManager.default.fileExists(atPath: parent) else { continue }
+            }
+            try db.execute(sql: "DELETE FROM serein_exportStages WHERE id = ?", arguments: [id])
+        }
+    }
+
     /// `exportPlaintext`: into a new folder in `target`; on any error the folder is removed.
     public static func export(database: SignalDatabase, account: Account, attachments: AttachmentStore?, to target: URL, includeMedia: Bool,
                               appVersion: String = "SignalSafe", now: Date = Date(),
@@ -49,8 +122,7 @@ public enum PlaintextExport {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HH-mm-ss"
         let destination = target.appendingPathComponent("signal-export-\(formatter.string(from: now))")
-        let dir = target.appendingPathComponent(".serein-export-\(UUID())")
-        var staged = false
+        var staged: Stage?
         do {
             try Task.checkCancellation()
             let built = try await database.pool.write { db in      // ourConversation may create our row
@@ -59,8 +131,6 @@ public enum PlaintextExport {
                 var builder = FrameBuilder(db: db, account: live, now: now)
                 return try builder.build()
             }
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            staged = true
             var info = BackupProto_BackupInfo()
             info.version = 1
             info.backupTimeMs = UInt64(now.timeIntervalSince1970 * 1000)
@@ -77,6 +147,22 @@ public enum PlaintextExport {
                 }
             }
             try? exporter.finishExport()
+            let stage = try Stage(parent: target)
+            staged = stage
+            let dir = stage.dir
+            let estimate = try (includeMedia ? built.media : []).reduce(Int64(out.count)) { subtotal, a in
+                let (n, overflow) = subtotal.addingReportingOverflow(Int64(a.size))
+                guard !overflow, a.size >= 0 else { throw PlaintextExportError.general("Invalid media size") }
+                return n
+            }
+            guard estimate <= free - minimumDiskSpace else {
+                throw PlaintextExportError.notEnoughStorage(bytesNeeded: estimate - (free - minimumDiskSpace))
+            }
+            try await database.pool.write { db in
+                guard try account.ownsCurrentLink(db) else { throw PlaintextExportError.general("Account changed") }
+                try stage.register(db, bytes: estimate)
+            }
+            try stage.check()
             try out.write(to: dir.appendingPathComponent("main.jsonl"))
             try Data("{\"version\":\(localBackupVersion)}".utf8).write(to: dir.appendingPathComponent("metadata.json"))
             var written = 0
@@ -104,11 +190,18 @@ public enum PlaintextExport {
                 guard built.frames == current.frames, !includeMedia || built.media == current.media
                 else { throw PlaintextExportError.general("Export data changed. Please retry.") }
                 try Task.checkCancellation()
+                try stage.check()
+                try db.execute(sql: "DELETE FROM serein_exportStages WHERE id = ?", arguments: [stage.id])
                 try FileManager.default.moveItem(at: dir, to: destination)
             }
+            try? FileManager.default.removeItem(at: destination.appendingPathComponent(".lease"))
             return PlaintextExportResult(exportDirectory: destination, frameCount: built.frames.count, mediaFiles: written)
         } catch {
-            if staged { try? FileManager.default.removeItem(at: dir) }
+            if let stage = staged {
+                if (try? stage.check()) != nil { try? FileManager.default.removeItem(at: stage.dir) }
+                try? stage.lease.close()
+                try? await database.pool.write { db in try recoverInterrupted(db) }
+            }
             if error is CancellationError { throw error }
             let ns = error as NSError
             if ns.domain == NSCocoaErrorDomain, [NSFileWriteNoPermissionError, NSFileReadNoPermissionError].contains(ns.code) {

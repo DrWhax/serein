@@ -47,7 +47,9 @@ public enum AttachmentDownloads {
             """, arguments: [automaticBytes, automaticBytes, automaticJobs]) else { return false }
         let adding = AttachmentCipher.ivLength + AttachmentCipher.aesCBCCiphertextSize(AttachmentCipher.logPadSize(attachment.size))
             + AttachmentCipher.macLength
-        return fitsAutomaticQueue(jobs: totals["jobs"], bytes: totals["bytes"], adding: adding)
+        let queued: Int = totals["bytes"]
+        guard fitsAutomaticQueue(jobs: totals["jobs"], bytes: queued, adding: adding) else { return false }
+        return try ResourceAccounting.allowsAutomatic(db, queued: Int64(queued), adding: Int64(adding))
     }
 
     /// `addJob` (insert or replace on the same message/type/signature).

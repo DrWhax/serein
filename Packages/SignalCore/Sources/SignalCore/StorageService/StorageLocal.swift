@@ -296,6 +296,74 @@ enum BlockedList: String {
     case serviceIds = "blocked-uuids"
     case groups = "blocked-groups"
 
+    typealias Entry = (id: String, blockedAt: Int64?)
+
+    /// Signal Desktop _handleBlocked. Modern fields form a complete snapshot.
+    /// A legacy sender can omit ACIs and cannot provide block timestamps.
+    static func snapshot(_ db: Database, _ b: Signalservice_SyncMessage.Blocked) throws
+        -> (numbers: [Entry], acis: [Entry], groups: [Entry])
+    {
+        let modern = !b.blockedE164S.isEmpty || !b.blockedAcis.isEmpty || !b.blockedGroups.isEmpty
+        let legacy = !b.numbers.isEmpty || !b.acisBinary.isEmpty || !b.acis.isEmpty || !b.groupIds.isEmpty
+        if modern || !legacy {
+            func stamp(_ n: UInt64) -> Int64? { n == 0 ? nil : Int64(clamping: n) }
+            return (
+                b.blockedE164S.compactMap { $0.e164.isEmpty ? nil : ($0.e164, stamp($0.timestamp)) },
+                b.blockedAcis.compactMap { item -> Entry? in
+                    guard let id = StorageLocal.uuidString(item.aciBinary), id != StorageLocal.deletedAci else { return nil }
+                    return (id, stamp(item.timestamp))
+                },
+                b.blockedGroups.compactMap { $0.groupID.count == 32 ? ($0.groupID.base64EncodedString(), stamp($0.timestamp)) : nil }
+            )
+        }
+        func merge(_ list: BlockedList, _ ids: [String]) throws -> [Entry] {
+            let previous = try list.entries(db)
+            let requested = Set(ids)
+            var seen = Set(previous.map(\.id))
+            return previous.filter { requested.contains($0.id) } + ids.compactMap { seen.insert($0).inserted ? ($0, nil) : nil }
+        }
+        let acis: [Entry]
+        if b.acisBinary.isEmpty && b.acis.isEmpty {
+            acis = try serviceIds.entries(db)
+        } else {
+            let ids = b.acisBinary.isEmpty ? b.acis.compactMap { StorageLocal.aci(binary: Data(), string: $0)?.lowercased() }
+                                          : b.acisBinary.compactMap(StorageLocal.uuidString)
+            acis = try merge(.serviceIds, ids.filter { !StorageLocal.isReserved($0) })
+        }
+        return try (merge(.numbers, b.numbers), acis, merge(.groups, b.groupIds.compactMap {
+            $0.count == 32 ? $0.base64EncodedString() : nil
+        }))
+    }
+
+    /// Send both formats so older linked devices still receive the lists.
+    static func syncMessage(_ db: Database) throws -> Signalservice_SyncMessage.Blocked {
+        var b = Signalservice_SyncMessage.Blocked()
+        for entry in try numbers.entries(db) {
+            var item = Signalservice_SyncMessage.Blocked.BlockedE164()
+            item.e164 = entry.id
+            if let at = entry.blockedAt, at > 0 { item.timestamp = UInt64(at) }
+            b.numbers.append(entry.id)
+            b.blockedE164S.append(item)
+        }
+        for entry in try serviceIds.entries(db) {
+            guard let id = StorageLocal.uuidBytes(entry.id) else { continue }
+            var item = Signalservice_SyncMessage.Blocked.BlockedAci()
+            item.aciBinary = id
+            if let at = entry.blockedAt, at > 0 { item.timestamp = UInt64(at) }
+            b.acisBinary.append(id)
+            b.blockedAcis.append(item)
+        }
+        for entry in try groups.entries(db) {
+            guard let id = Data(base64Encoded: entry.id), id.count == 32 else { continue }
+            var item = Signalservice_SyncMessage.Blocked.BlockedGroup()
+            item.groupID = id
+            if let at = entry.blockedAt, at > 0 { item.timestamp = UInt64(at) }
+            b.groupIds.append(id)
+            b.blockedGroups.append(item)
+        }
+        return b
+    }
+
     var field: String {
         switch self {
         case .numbers: "e164"

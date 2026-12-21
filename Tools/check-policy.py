@@ -1,0 +1,130 @@
+"""Check the reviewed Swift/Lean boundary, compare releases and test generated predicates."""
+import argparse
+import hashlib
+import itertools
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parent.parent
+CORE = ROOT / "Packages/SignalCore/Sources/SignalCore"
+TESTS = ROOT / "Packages/SignalCore/Tests/SignalCoreTests"
+SYSTEM = ROOT / "Verification/System"
+PINS = SYSTEM / "correspondence.json"
+GENERATED = CORE / "Messaging/VerifiedPolicy.generated.swift"
+
+# Pin the complete files, including the code that assembles each decision's
+# inputs and submits the result. A helper outside this list needs its own entry.
+SOURCES = [
+    "Account/Account", "Account/Unlinking", "Backups/BackupImport", "Contacts/ContactSync",
+    "Messaging/ConversationState", "Messaging/MessageReceiver", "Messaging/MessageSender",
+    "Messaging/Messenger", "Messaging/Messenger+Modifiers", "Stories/Messenger+Stories",
+    "Messaging/GroupSender", "Messaging/MessageModifiers", "Messaging/SendLog",
+    "Messaging/VerifiedPolicy.generated", "StorageService/StorageRecords+Conversations",
+    "StorageService/StorageService", "StorageService/StorageLocal", "Notifications/NotificationPolicy", "Stories/StoryStore",
+    "Groups/GroupStore", "Groups/GroupsService+Modify", "Calling/CallingService+Group", "Calling/CallLinkRoster",
+    "Database/ResourceAccounting", "Database/SignalDatabase", "Export/PlaintextExport",
+    "Attachments/AttachmentDownloadManager",
+]
+
+
+def fingerprint():
+    paths = [CORE / (name + ".swift") for name in SOURCES]
+    paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity")]
+    paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]
+    paths += [SYSTEM / "storage-merge.json", ROOT / "Tools/upstream-desktop.txt", ROOT / "Tools/upstream-storage-merge.mjs",
+              TESTS / "StorageWriteTests.swift", TESTS / "ContinuityConformanceTests.swift"]
+    paths += [TESTS / name for name in ("InterleavingTests.swift", "SFUAdmissionConformanceTests.swift")]
+    return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+
+
+def check(note=None):
+    current = fingerprint()
+    old = json.loads(PINS.read_text()) if PINS.exists() else {}
+    baseline = old.get("files", {})
+    changed = sorted(p for p in set(current) | set(baseline) if current.get(p) != baseline.get(p))
+    if not changed:
+        return
+    for p in changed:
+        print("Policy boundary changed:", p)
+    if not note:
+        raise SystemExit("Review the model, adapter and tests. Record the decision with python3 Tools/check-policy.py --review 'reason'.")
+    if not note.strip():
+        raise SystemExit("A review explanation is required")
+    PINS.write_text(json.dumps({"review": note, "files": current}, indent=2, sort_keys=True) + "\n")
+
+
+def compare(ref):
+    # Compare to the working tree, including freshly added policy sources.
+    commit = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"],
+                                     cwd=ROOT, text=True).strip()
+    old = subprocess.check_output(["git", "ls-tree", "-r", commit], cwd=ROOT, text=True)
+    blobs = {row.split("\t", 1)[1]: row.split("\t", 1)[0].split()[-1] for row in old.splitlines()}
+    for p in fingerprint():
+        if p not in blobs:
+            print("added", p)
+        elif subprocess.check_output(["git", "hash-object", "--", p], cwd=ROOT, text=True).strip() != blobs[p]:
+            print("changed", p)
+    subprocess.run(["git", "diff", "--ignore-submodules=dirty", "--stat", commit, "--",
+                    "vendor/libsignal", "Packages/SignalRingRTC", "Packages/SignalCore/Package.swift",
+                    "Verification/System/audit-expected.txt"], cwd=ROOT, check=True)
+
+
+def mutations():
+    # Compile only isolated, pure truth functions. Nothing in the working tree
+    # or in the Swift package is modified by this check.
+    text = GENERATED.read_text()
+    edits = {"&&": "||", "||": "&&", "!": ""}
+    functions = [("acceptsTimer", "newer legacy", "accept"),
+                 ("storageSharing", "blocked whitelisted", "storage"),
+                 ("profile", "owner key sharing blocked hidden", "send")]
+    queries, calls = [], []
+    for name, args, mode in functions:
+        labels = args.split()
+        for bits in itertools.product((0, 1), repeat=len(labels)):
+            query = mode + " " + " ".join(map(str, bits))
+            queries.append(query + (" 1 1 1" if mode == "send" else ""))
+            fields = ", ".join(f"{k}: {str(bool(v)).lower()}" for k, v in zip(labels, bits))
+            calls.append(f"{name}({fields})")
+    reference = subprocess.run([SYSTEM / ".lake/build/bin/oracle", "interleaving"], check=True, text=True,
+                               input="\n".join(queries) + "\n", capture_output=True).stdout.splitlines()
+    if len(reference) != len(queries) or set(reference) != {"0", "1"}:
+        raise SystemExit("Invalid oracle output")
+    body = text[text.index("enum VerifiedPolicy"):]
+    variants = [body]
+    for match in re.finditer(r"&&|\|\||!", body):
+        variants.append(body[:match.start()] + edits[match.group()] + body[match.end():])
+    if len(variants) < 2:
+        raise SystemExit("No generated operations to test")
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp) / "main.swift"
+        with path.open("w") as stream:
+            for i, variant in enumerate(variants):
+                print(variant.replace("VerifiedPolicy", f"Policy{i}"), file=stream)
+                for call in calls:
+                    print(f"print(Policy{i}.{call} ? 1 : 0)", file=stream)
+        result = subprocess.run(["swift", str(path)], check=True, capture_output=True, text=True).stdout.splitlines()
+    n = len(reference)
+    if len(result) != len(variants) * n or result[:n] != reference:
+        raise SystemExit("Swift and Lean differ on baseline decisions")
+    for i in range(1, len(variants)):
+        if result[i*n:(i+1)*n] == reference:
+            raise SystemExit(f"Undetected mutation {i}")
+    print(f"Checked {n} inputs and detected all {len(variants)-1} single-operator mutations")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--review", metavar="EXPLANATION")
+    mode.add_argument("--compare", metavar="RELEASE")
+    mode.add_argument("--mutations", action="store_true")
+    args = cli.parse_args()
+    if args.compare:
+        compare(args.compare)
+    elif args.mutations:
+        mutations()
+    else:
+        check(args.review)

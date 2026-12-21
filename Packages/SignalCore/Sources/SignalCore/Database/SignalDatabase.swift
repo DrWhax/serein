@@ -19,6 +19,7 @@ public final class SignalDatabase: Sendable {
         }
         pool = try DatabasePool(path: url.path, configuration: config)
         try Self.migrator.migrate(pool)
+        try pool.write { db in try PlaintextExport.recoverInterrupted(db) }
     }
 
     /// Opens the database with the key held in `keyStore`.
@@ -95,6 +96,11 @@ public final class SignalDatabase: Sendable {
         m.registerMigration("serein-unprocessed-retries") { db in
             try db.execute(sql: "ALTER TABLE unprocessed ADD COLUMN parserTimeouts INTEGER NOT NULL DEFAULT 0")
             try db.execute(sql: "ALTER TABLE unprocessed ADD COLUMN unfinished INTEGER NOT NULL DEFAULT 0")
+        }
+        m.registerMigration("serein-resource-accounting") { db in
+            try ResourceAccounting.install(db)
+            try db.execute(sql: "CREATE INDEX serein_draft_quote ON conversations(json_extract(json, '$.quotedMessageId')) WHERE json_extract(json, '$.quotedMessageId') IS NOT NULL")
+            try db.execute(sql: "CREATE INDEX serein_quote_source ON messages(json_extract(json, '$.quote.id')) WHERE json_extract(json, '$.quote.id') IS NOT NULL")
         }
         return m
     }

@@ -797,7 +797,9 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             } else if let aci = MessageModifiers.aci(r.threadAciBinary, r.threadAci) {
                 conversation = try MessageStore.privateConversation(db, serviceId: aci)
             }
-            if let conversation { try ConversationState.applyResponse(db, conversationId: conversation, type, ourAci: account.aci) }
+            if let conversation {
+                try ConversationState.applyResponse(db, conversationId: conversation, type, ourAci: account.aci)
+            }
             events.append(.sync(kind: "messageRequestResponse", senderDevice: d.senderDevice))
         }
         if case .verified? = s.content {
@@ -874,8 +876,9 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         case .blocked(let b):
             // `handleBlocked`: the newly blocked get a BLOCK response, the newly unblocked an
             // ACCEPT (with their notices), before the lists are replaced.
-            let acis = Set(b.acisBinary.compactMap { Self.serviceIdString(binary: $0, string: nil) } + b.acis), numbers = Set(b.numbers)
-            let groups = Set(b.groupIds.map { $0.base64EncodedString() })
+            let snapshot = try BlockedList.snapshot(db, b)
+            let acis = Set(snapshot.acis.map(\.id)), numbers = Set(snapshot.numbers.map(\.id))
+            let groups = Set(snapshot.groups.map(\.id))
             let groupsWereBlocked = Set(try BlockedList.groups.entries(db).map(\.id))
             // A contact is blocked by id or by number (BlockedList.contains): compared as a whole.
             for id in try acis.union(BlockedList.serviceIds.entries(db).map(\.id)).union(String.fetchAll(db, sql: """
@@ -891,9 +894,9 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                 guard let c = try String.fetchOne(db, sql: "SELECT id FROM conversations WHERE groupId = ?", arguments: [id]) else { continue }
                 try ConversationState.applyResponse(db, conversationId: c, block ? .block : .accept, ourAci: account.aci)
             }
-            try BlockedList.numbers.replaceAll(db, b.numbers)
-            try BlockedList.serviceIds.replaceAll(db, b.acisBinary.compactMap { Self.serviceIdString(binary: $0, string: nil) } + b.acis)
-            try BlockedList.groups.replaceAll(db, b.groupIds.map { $0.base64EncodedString() })
+            try BlockedList.numbers.save(db, snapshot.numbers)
+            try BlockedList.serviceIds.save(db, snapshot.acis)
+            try BlockedList.groups.save(db, snapshot.groups)
             return events + [.sync(kind: "blocked", senderDevice: d.senderDevice)]
         case .sent(let sent):
             let destination = Self.serviceIdString(binary: sent.hasDestinationServiceIDBinary ? sent.destinationServiceIDBinary : nil,

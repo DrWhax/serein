@@ -51,6 +51,24 @@ public struct OutgoingPayload: Sendable {
     public var groupId = Data()
     var resendAuthorization: SendLog.Authorization? = nil
 
+    var attachedProfileKey: Data? {
+        switch content.content {
+        case .dataMessage(let m): return m.hasProfileKey ? m.profileKey : nil
+        case .editMessage(let e): return e.dataMessage.hasProfileKey ? e.dataMessage.profileKey : nil
+        case .storyMessage(let s): return s.hasProfileKey ? s.profileKey : nil
+        default: return nil
+        }
+    }
+
+    mutating func omitProfileKey() {
+        switch content.content {
+        case .dataMessage: content.dataMessage.clearProfileKey()
+        case .editMessage: content.editMessage.dataMessage.clearProfileKey()
+        case .storyMessage: content.storyMessage.clearProfileKey()
+        default: break
+        }
+    }
+
     public init(content: Signalservice_Content, timestamp: UInt64, contentHint: ContentHint = .resendable, urgent: Bool = true, online: Bool = false,
                 story: Bool = false) {
         self.story = story
@@ -143,17 +161,17 @@ public final class MessageSender: Sendable {
         return try BlockedList.contains(db, contact: serviceId)
     }
 
-    static func mayShareProfile(_ db: Database, peer: String) throws -> Bool {
-        guard try !isBlocked(db, serviceId: peer),
-              let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE type = 'private' AND serviceId = ?",
+    static func mayShareProfile(_ db: Database, peer: String, owner: Bool = true, key: Bool = true) throws -> Bool {
+        guard let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE type = 'private' AND serviceId = ?",
                                              arguments: [peer]) else { return false }
         let state = try MessageStore.jsonObject(json)
-        return state["profileSharing"] as? Bool == true && state["removalStage"] == nil
+        return try VerifiedPolicy.profile(owner: owner, key: key, sharing: state["profileSharing"] as? Bool == true,
+                                          blocked: isBlocked(db, serviceId: peer), hidden: state["removalStage"] != nil)
     }
 
     static func authorizeProfile(_ db: Database, peer: String, account: Account, key: Data) throws {
-        guard try mayShareProfile(db, peer: peer), try account.ownsCurrentLink(db),
-              let active = try Account.load(db)?.profileKey, SignalCrypto.constantTimeEqual(key, active)
+        guard let active = try Account.load(db)?.profileKey,
+              try mayShareProfile(db, peer: peer, owner: account.ownsCurrentLink(db), key: SignalCrypto.constantTimeEqual(key, active))
         else { throw JobError.permanent("profile permission changed") }
     }
 
@@ -161,6 +179,37 @@ public final class MessageSender: Sendable {
         let conversationId: String
         let generation: String
         var endorsements: GroupSendEndorsements.State? = nil
+        var identities: [String: Data] = [:]
+    }
+
+    static func groupSharesProfile(_ db: Database, groupId: Data, account: Account, key: Data) throws -> Bool {
+        guard try account.ownsCurrentLink(db), let active = try Account.load(db)?.profileKey,
+              SignalCrypto.constantTimeEqual(active, key),
+              let group = try GroupStore.find(db, groupId: groupId), !group.left,
+              let state = group.state, !state.terminated, state.isMember(account.aci)
+        else { return false }
+        return try Bool.fetchOne(db, sql: "SELECT json_extract(json, '$.profileSharing') FROM conversations WHERE id = ?",
+                                 arguments: [group.conversationId]) == true
+    }
+
+    /// Redact an optional key before serialization. A dedicated key update
+    /// and a replay must instead be refused if their grant has expired.
+    func preparingProfile(_ payload: OutgoingPayload, to peer: String?) async throws -> OutgoingPayload {
+        guard let key = payload.attachedProfileKey, peer != account.aci else { return payload }
+        let permitted = try await database.pool.read { db in
+            if !payload.groupId.isEmpty {
+                return try Self.groupSharesProfile(db, groupId: payload.groupId, account: self.account, key: key)
+            }
+            guard let peer else { return false }
+            return (try? Self.authorizeProfile(db, peer: peer, account: self.account, key: key)) != nil
+        }
+        if permitted { return payload }
+        guard payload.resendAuthorization == nil,
+              payload.content.dataMessage.flags & ConversationState.profileKeyUpdateFlag == 0
+        else { throw JobError.permanent("profile permission changed") }
+        var redacted = payload
+        redacted.omitProfileKey()
+        return redacted
     }
 
     /// Re-evaluated after connection setup, immediately before transport submission.
@@ -178,7 +227,10 @@ public final class MessageSender: Sendable {
                     if try BlockedList.groups.blockedAt(db, groupId.base64EncodedString()).blocked {
                         throw JobError.permanent("group blocked")
                     }
-                    if !groupUpdate || resend != nil {
+                    if let profileKey, try !Self.groupSharesProfile(db, groupId: groupId, account: account, key: profileKey) {
+                        throw JobError.permanent("group profile permission changed")
+                    }
+                    if !groupUpdate || resend != nil || profileKey != nil {
                         let members = try Self.currentMembers(db, groupId: groupId)
                         for r in recipients + [serviceId].compactMap({ $0 }) where r != account.aci && !members.contains(r) {
                             throw SendError.notAMember(r)
@@ -195,7 +247,7 @@ public final class MessageSender: Sendable {
                     if resend.payload.story, groupId.isEmpty {
                         let content = try Signalservice_Content(serializedBytes: resend.payload.proto)
                         guard case .storyMessage(let story)? = content.content else { throw JobError.permanent("missing story") }
-                        guard (story.hasProfileKey ? story.profileKey : nil) == account.profileKey else {
+                        guard !story.hasProfileKey || story.profileKey == account.profileKey else {
                             throw JobError.permanent("story profile changed")
                         }
                         let plans = try messageIds.compactMap { id -> (id: String, list: String)? in
@@ -215,6 +267,11 @@ public final class MessageSender: Sendable {
                     }
                 }
                 if let senderKey {
+                    for (peer, identity) in senderKey.identities {
+                        guard try ProtocolStore.identityRow(db, serviceId: peer)?.key == identity,
+                              try !ProtocolStore.needsApproval(db, serviceId: peer),
+                              try !Self.isBlocked(db, serviceId: peer) else { throw SendError.untrustedIdentities([peer]) }
+                    }
                     try senderKey.endorsements?.authorize(db, for: Set(recipients), group: groupId, account: account)
                     try GroupSender.authorizeSenderKey(db, conversationId: senderKey.conversationId,
                                                        generation: senderKey.generation, groupId: groupId)
@@ -237,10 +294,8 @@ public final class MessageSender: Sendable {
     public func send(_ payload: OutgoingPayload, to serviceId: String, sealed allowSealed: Bool = true, messageIds: [String] = [],
                      logged: Bool = true, scope: (@Sendable () throws -> Void)? = nil) async throws -> SendResult {
         try scope?()
-        // Standalone key updates (accept, direct call, call link and resend)
-        // must pass the same grant at preparation and transport submission.
-        let data = payload.content.dataMessage
-        let keyUpdate = data.hasProfileKey && data.flags & ConversationState.profileKeyUpdateFlag != 0 ? data.profileKey : nil
+        let payload = try await preparingProfile(payload, to: serviceId)
+        let keyUpdate = payload.attachedProfileKey
         let authorize = authorization(to: serviceId, groupId: payload.groupId, messageIds: messageIds, retracting: payload.onlyRetracts,
                                       groupUpdate: payload.isGroupUpdateOnly, resend: payload.resendAuthorization, profileKey: keyUpdate)
         try authorize()

@@ -160,6 +160,11 @@ def check_models():
         if any(p.rglob("*.lean")):
             say(f"Verification/{p.name} has Lean files but no lakefile.toml")
     by_slice = scripts()
+    if "System" in slices:
+        boundary = subprocess.run([sys.executable, str(ROOT / "Tools/check-policy.py")],
+                                  cwd=ROOT, capture_output=True, text=True)
+        if boundary.returncode:
+            say("System policy correspondence: " + (boundary.stdout + boundary.stderr).strip())
     for name in sorted(set(by_slice) - set(slices)):
         say(f"{by_slice[name][0].name}: its slice {name} does not exist")
     release = qa_steps("--release")
@@ -312,6 +317,9 @@ def evidence(step, log):
         return "part of it was skipped"
     if step.startswith(("test:", "lean:")) and step != "lean:runners" and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
         return "no test ran"
+    if step == "lean:system" and not re.search(
+            r"^Checked 40 inputs and detected all [1-9]\d* single-operator mutations$", text, re.M):
+        return "missing generated Swift decision checks"
     if step == "lean:codecs":
         for leaf in ("frameCapacity", "fitsCount"):
             if not re.search(rf"^{leaf} matched [1-9]\d* audited arm64 instructions in SwiftPM release object$", text, re.M):

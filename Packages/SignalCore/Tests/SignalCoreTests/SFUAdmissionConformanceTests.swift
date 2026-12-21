@@ -60,6 +60,13 @@ private final class AdmissionEndpoint: RingRTCEndpoint {
     func onObservedRemoteMute(_ groupCall: GroupCall, sourceDemuxId: UInt32, targetDemuxId: UInt32) {}
 }
 
+@Suite(.enabled(if: SystemOracle.available, "build the oracle: Tools/verify-system.sh"))
+struct CallEvidenceInterleavingTests {
+    @MainActor @Test func independentCallEvidence() async throws {
+        try await SFUAdmissionConformanceTests().compareCallEvidence()
+    }
+}
+
 @Suite(.enabled(if: AdmissionOracle.available, "build the oracle: Tools/verify-callboundary.sh"))
 struct SFUAdmissionConformanceTests {
     private enum Failure: Error { case unknownEvent }
@@ -154,6 +161,53 @@ struct SFUAdmissionConformanceTests {
             try #require(actual == cases[i], "roster mask \(i): Swift \(actual), Lean \(cases[i])")
         }
         #expect(authorized == 4 && shared == 1)
+    }
+
+    @MainActor fileprivate func compareCallEvidence() async throws {
+        let rtc = try RingRTC(endpoint: { _ in AdmissionEndpoint() })
+        let observer = AdmissionObserver()
+        let guest = Data(repeating: 2, count: 16), local = Data(repeating: 1, count: 16)
+        let peer = try #require(CallingService.uuidString(guest))
+        let (db, url) = try LinkedClient.temporaryDatabase()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let identity = IdentityKeyPair.generate().identityKey.serialize()
+        let chat = try await db.pool.write { db in
+            try ProtocolStore.setIdentity(db, serviceId: peer, key: identity, verified: .verified)
+            return try MessageStore.privateConversation(db, serviceId: peer)
+        }
+        var cases: [String] = [], observed: [String] = []
+        for i in 0..<64 {
+            let b = (0..<6).map { (i >> $0) & 1 }
+            let call = room(rtc, observer)
+            if b[0] == 0 { call.handleRemoteDevicesChanged([device(48)]) }
+            let snapshot = try Self.response(b[1] == 1 ? 0 : 16)
+            let verifier = CallLinkRoster(local: local) { snapshot }
+            let base = ContinuousClock.now, clock = Mutex(ContinuousClock.now)
+            clock.withLock { $0 = base }
+            var m = Signalservice_CallMessage()
+            m.destinationDeviceID = 2
+            m.opaque.data = Self.mediaKey(room: Data(repeating: 42, count: 32), demux: 32)
+            let envelope = CallMessageEnvelope(receivedIdentity: b[2] == 1 ? identity : nil, sender: peer,
+                senderDevice: 1, destinationIsPni: false, timestamp: 1, serverTimestamp: 999_999,
+                receivedAt: 1_000_000, serverGuid: "evidence", message: m)
+            let witness = CallLinkRoster.witness(envelope, call: call, localDevice: 2, database: db, now: 1_000_000)
+            let confirmation = await verifier.confirm(call, recipients: [guest], now: { clock.withLock { $0 } })
+            try await db.pool.write { db in
+                try MessageStore.updateConversationJSON(db, conversationId: chat) { $0["profileSharing"] = b[5] == 1 }
+            }
+            if b[3] == 0 { call.handleRemoteDevicesChanged([]); call.handleRemoteDevicesChanged([device(32)]) }
+            clock.withLock { $0 = base + .seconds(b[4] == 1 ? 14 : 15) }
+            var allowed = false
+            if let confirmation, let witness {
+                let grant = CallLinkRoster.profileGrant(confirmation: confirmation, witness: witness)
+                allowed = (try? grant()) != nil
+            }
+            cases.append("call " + b.map(String.init).joined(separator: " "))
+            observed.append(allowed ? "1" : "0")
+        }
+        let expected = try SystemOracle.replay(cases, mode: "interleaving")
+        #expect(observed == expected)
+        #expect(observed.filter { $0 == "1" }.count == 1)
     }
 
     @MainActor @Test func authenticatedParticipation() async throws {

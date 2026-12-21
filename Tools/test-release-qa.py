@@ -50,6 +50,14 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_system_needs_generated_decision_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "summary"
+            log.write_text("Test run with 6 tests passed\n")
+            self.assertIn("generated Swift", gate.evidence("lean:system", log))
+            log.write_text(log.read_text() + "Checked 40 inputs and detected all 8 single-operator mutations\n")
+            self.assertIsNone(gate.evidence("lean:system", log))
+
     def test_codecs_needs_arm64_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "summary"

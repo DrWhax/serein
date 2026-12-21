@@ -231,15 +231,55 @@ enum MessageModifiers {
         return true
     }
 
+    /// Invalidate cached payloads and copies made by quoting this exact
+    /// author and timestamp. A private reply also binds the source group.
+    static func removeCopies(_ db: Database, _ id: String) throws {
+        try db.execute(sql: """
+            UPDATE conversations SET json = json_remove(json, '$.quotedMessageId')
+            WHERE json_extract(json, '$.quotedMessageId') = ?
+            """, arguments: [id])
+        func forgetPayload(_ message: String) throws {
+            try db.execute(sql: """
+                DELETE FROM sendLogPayloads WHERE id IN
+                  (SELECT payloadId FROM sendLogMessageIds WHERE messageId = ?)
+                """, arguments: [message])
+        }
+        try forgetPayload(id)
+        guard let row = try Row.fetchOne(db, sql: """
+            SELECT m.type, m.sourceServiceId, m.sent_at, m.conversationId, c.groupId
+            FROM messages m JOIN conversations c ON c.id = m.conversationId
+            WHERE m.id = ? AND m.type IN ('incoming', 'outgoing')
+            """, arguments: [id]) else { return }
+        let owner: String? = try Items.get(db, "uuid_id")
+        let author: String? = (row["type"] as String) == "outgoing"
+            ? owner?.split(separator: ".").first.map(String.init) : row["sourceServiceId"]
+        guard let author, let timestamp: Int64 = row["sent_at"] else { return }
+        let ids = try String.fetchAll(db, sql: """
+            SELECT id FROM messages
+            WHERE json_extract(json, '$.quote.id') = ?
+              AND json_extract(json, '$.quote.authorAci') = ? COLLATE NOCASE
+              AND ((conversationId = ? AND json_extract(json, '$.quote.groupId') IS NULL)
+                   OR json_extract(json, '$.quote.groupId') = ?)
+            """, arguments: [timestamp, author, row["conversationId"] as String, row["groupId"] as String?])
+        for reply in ids {
+            try db.execute(sql: "UPDATE messages SET json = json_remove(json, '$.quote') WHERE id = ?", arguments: [reply])
+            try db.execute(sql: "DELETE FROM attachment_downloads WHERE messageId = ? AND attachmentType = 'quote'", arguments: [reply])
+            try db.execute(sql: "DELETE FROM message_attachments WHERE messageId = ? AND attachmentType = 'quote'", arguments: [reply])
+            try forgetPayload(reply)
+        }
+    }
+
     /// `eraseMessageContents`: body, attachments, previews, quote, sticker, poll, edit history.
     static func erase(_ db: Database, _ id: String, _ extra: (inout [String: Any]) -> Void = { _ in }) throws {
+        try removeCopies(db, id)
         try MessageStore.updateJSON(db, messageId: id) { json in
             for k in ["body", "attachments", "preview", "quote", "sticker", "contact", "poll", "editHistory", "bodyRanges", "giftBadge"] { json[k] = nil }
             json["isErased"] = true
             extra(&json)
         }
-        try db.execute(sql: "UPDATE messages SET body = NULL, hasAttachments = 0, hasFileAttachments = 0, hasVisualMediaAttachments = 0 WHERE id = ?",
+        try db.execute(sql: "UPDATE messages SET body = NULL, isErased = 1, hasAttachments = 0, hasFileAttachments = 0, hasVisualMediaAttachments = 0 WHERE id = ?",
                        arguments: [id])
+        try db.execute(sql: "DELETE FROM messages_fts WHERE rowid = (SELECT rowid FROM messages WHERE id = ?)", arguments: [id])
         for table in ["message_attachments", "attachment_downloads", "reactions", "edited_messages", "mentions", "sticker_references"] {
             try db.execute(sql: "DELETE FROM \(table) WHERE messageId = ?", arguments: [id])
         }

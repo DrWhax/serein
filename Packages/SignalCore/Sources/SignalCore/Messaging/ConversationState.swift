@@ -95,6 +95,7 @@ enum ConversationState {
     static func queueHeldDownloads(_ db: Database, conversationId: String) throws {
         for id in try String.fetchAll(db, sql: "SELECT id FROM messages WHERE conversationId = ? AND type = 'incoming'", arguments: [conversationId]) {
             for (loc, a) in try MessageAttachments.fetch(db, messageId: id) where !a.isDownloaded && a.pending != true && a.cdnKey != nil {
+                guard try AttachmentDownloads.hasAutomaticCapacity(db, for: a) else { continue }
                 try MessageStore.queueDownload(db, loc)
             }
         }
@@ -124,6 +125,11 @@ enum ConversationState {
 
     struct Timer { var seconds: UInt32?; var version: UInt32 }
 
+    static func nextTimerVersion(_ current: UInt32) throws -> UInt32 {
+        guard current < .max else { throw ModifierError.notAllowed("timer version exhausted") }
+        return current + 1
+    }
+
     static func timer(_ db: Database, conversationId: String) throws -> Timer {
         let json = try MessageStore.jsonObject(try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE id = ?", arguments: [conversationId]) ?? "{}")
         let seconds = (json["expireTimer"] as? NSNumber)?.uint32Value
@@ -143,7 +149,7 @@ enum ConversationState {
         guard version > 0 else { return false }
         let current = try timer(db, conversationId: conversationId)
         let newSeconds: UInt32? = seconds == 0 ? nil : seconds
-        guard version > current.version || (version == 1 && current.version == 1) else { return false }
+        guard VerifiedPolicy.acceptsTimer(newer: version > current.version, legacy: version == 1 && current.version == 1) else { return false }
         guard newSeconds != current.seconds || version > current.version else { return false }
         let changed = newSeconds != current.seconds
         try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
@@ -266,11 +272,7 @@ extension Messenger {
             }
             if blocked { try MessageStore.updateConversationJSON(db, conversationId: conversationId) { $0["profileSharing"] = false } }
             try StorageWriteBack.conversationChanged(db, conversationId: conversationId)
-            var b = Signalservice_SyncMessage.Blocked()
-            b.numbers = try BlockedList.numbers.entries(db).map(\.id)
-            b.acisBinary = try BlockedList.serviceIds.entries(db).compactMap { StorageLocal.uuidBytes($0.id) }
-            b.groupIds = try BlockedList.groups.entries(db).compactMap { Data(base64Encoded: $0.id) }
-            return b
+            return try BlockedList.syncMessage(db)
         }
         var s = Self.syncMessage()
         s.blocked = sync
@@ -418,7 +420,7 @@ extension Messenger {
         let timestamp = UInt64(MessageStore.now())
         let data = try await database.pool.write { db -> Signalservice_DataMessage in
             let current = try ConversationState.timer(db, conversationId: conversationId)
-            let version = current.version + 1
+            let version = try ConversationState.nextTimerVersion(current.version)
             try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
                 json["expireTimer"] = seconds == 0 ? nil : seconds
                 json["expireTimerVersion"] = version

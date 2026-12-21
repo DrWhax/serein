@@ -344,7 +344,7 @@ extension CallingService {
                 guard let self, let observer, let call, !self.adhocProfileKeysSent.contains(peer),
                       let confirmed = await observer.confirm(call, recipients: [id], scope: permission),
                       self.adhocProfileKeysSent.insert(peer).inserted else { return }
-                self.sendProfileKey(to: peer, scope: { try confirmed(); try permission() })
+                self.sendProfileKey(to: peer, scope: CallLinkRoster.profileGrant(confirmation: confirmed, witness: permission))
             }
         }
         return nil

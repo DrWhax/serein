@@ -1,5 +1,77 @@
 [
   {
+    "id": "System.timer-order",
+    "model": "System",
+    "owner": "ConversationState",
+    "claim": "A strictly newer timer dominates reordered older messages, contact sync and restore. Version 1 has a wire-only legacy exception.",
+    "enforcement": "Compare version boundaries, restores, group exclusion and reordered device histories. Conflicting values at the same modern version require a later common update.",
+    "test": "InterleavingTests"
+  },
+  {
+    "id": "System.profile-carriers",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "A direct optional profile key is removed without a current grant. A standalone update or logged replay is refused instead.",
+    "enforcement": "Exercise ordinary, reaction, edit and story payloads and compare the final database authorization after permission, visibility and identity changes.",
+    "test": "InterleavingTests"
+  },
+  {
+    "id": "System.revocation",
+    "model": "System",
+    "owner": "GroupSender",
+    "claim": "Final submission uses current permission and membership. A removed member can receive a membership notice without a profile key.",
+    "enforcement": "Hold closures across block, erase, identity and group membership changes and distinguish content from a keyless group notice.",
+    "test": "InterleavingTests"
+  },
+  {
+    "id": "System.erasure",
+    "model": "System",
+    "owner": "MessageModifiers",
+    "claim": "Logical erasure removes searchable text, stored quote copies, draft references, attachment rows and retry payloads for the identified source.",
+    "enforcement": "Inspect SQLCipher, FTS, notification policy and the durable file deletion queue. External copies, delivered notices and physical overwriting are outside the model.",
+    "test": "InterleavingTests"
+  },
+  {
+    "id": "System.pending-block",
+    "model": "System",
+    "owner": "MessageReceiver",
+    "claim": "An incoming block list replaces the listed state even during a pending upload. A legacy snapshot without an ACI field keeps the previous ACI list.",
+    "enforcement": "Exercise duplicates, delayed accepts, timestamped lists and mixed modern and legacy payloads. These events carry no common ordering token.",
+    "test": "InterleavingTests"
+  },
+  {
+    "id": "System.export-restart",
+    "model": "System",
+    "owner": "PlaintextExport",
+    "claim": "Before writing plaintext, the export registers its private directory. Restart cleanup requires the same directory and an available exclusive lease.",
+    "enforcement": "Exit during staging, reopen and check that an active export, a replaced directory and published output survive. The target must be reachable and trusted.",
+    "test": "InterleavingTests"
+  },
+  {
+    "id": "System.aggregate-cost",
+    "model": "System",
+    "owner": "ResourceAccounting",
+    "claim": "Automatic download admission respects aggregate logical media, cache, inbox, queue and staged export costs.",
+    "enforcement": "Check exact limits and overflow, real insert and update triggers and restart. Physical storage overhead and explicit user requests are outside the bound.",
+    "test": "InterleavingTests"
+  },
+  {
+    "id": "System.call-agreement",
+    "model": "System",
+    "owner": "CallLinkRoster",
+    "claim": "Both SFU observations and a live authenticated Signal witness are required for call-link profile disclosure.",
+    "enforcement": "Compare 64 combinations of device agreement, witness, epoch, freshness and current sharing using the real scopes.",
+    "test": "SFUAdmissionConformanceTests"
+  },
+  {
+    "id": "System.policy-generation",
+    "model": "System",
+    "owner": "VerifiedPolicy",
+    "claim": "The three generated Boolean decisions agree with Lean across every argument tuple.",
+    "enforcement": "Regenerate from Lean, compare the Swift source, run the exhaustive Swift truth tables and compile isolated operator mutations. File fingerprints require review of surrounding changes.",
+    "test": "InterleavingTests"
+  },
+  {
     "id": "System.viewer-grant",
     "model": "System",
     "owner": "SignalSession",
@@ -195,9 +267,17 @@
     "id": "System.reconciliation",
     "model": "System",
     "owner": "StorageService",
-    "claim": "A delayed response must still own the manifest base. Pending contact blocks, explicit sharing revocations and local trust decisions take priority over conflicting grants.",
+    "claim": "A delayed response must still own the manifest base. An incoming contact record determines blocking and sharing independently of pending identity verification.",
     "enforcement": "Compare contact merges, manifest checks and upload races. The Identity rig models decisions before the matching upload completes.",
     "test": "ContinuityConformanceTests"
+  },
+  {
+    "id": "System.desktop-group-merge",
+    "model": "System",
+    "owner": "StorageRecords",
+    "claim": "The incoming group record determines blocking, sharing, archive, mute and the pending upload flag. Other records with unchanged storage IDs keep their local edits.",
+    "enforcement": "Compare the pinned Desktop fixture and Lean against 512 Swift group and 512 ordinary contact merges. The mock phone exercises same-group and different-record HTTP 409s.",
+    "test": "InterleavingTests"
   },
   {
     "id": "System.membership",
