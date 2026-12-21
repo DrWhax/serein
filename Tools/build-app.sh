@@ -40,10 +40,16 @@ cd "$pkg"
 # Tools/stage-call-test-peer.py). A shipping build has none of it; checked below.
 qa_peer=""
 if [ "${SEREIN_QA_CALL_PEER:-}" = 1 ]; then qa_peer="-Xswiftc -DSEREIN_CALL_TEST_PEER"; fi
-swift build -c release --product SignalSafe $qa_peer
+swift build -c release --product SignalSafe -Xlinker -map -Xlinker "$pkg/.build/Serein-LinkMap.txt" $qa_peer
 products="$pkg/.build/out/Products/Release"
-app="$pkg/.build/Serein.app"
-rm -rf "$app" "$pkg/.build/SignalSafe.app"
+if [ "${1:-}" = --policy-check ]; then
+  # Build a separate, ad-hoc signed app without replacing an existing bundle.
+  app="$(mktemp -d "$pkg/.build/check.XXXXXX")/Serein.app"
+  export SIGNALSAFE_SIGN_IDENTITY=-
+else
+  app="$pkg/.build/Serein.app"
+  rm -rf "$app" "$pkg/.build/SignalSafe.app"
+fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$products/SignalSafe" "$app/Contents/MacOS/Serein"
 # App icon: the trusted logo, resized and packed by the system tools at build time.
@@ -393,4 +399,7 @@ for target in "$app" $(for n in $services; do echo "$app/Contents/XPCServices/$n
   codesign -d --entitlements - "$target" 2>/dev/null | grep -q "com.apple.security.temporary-exception.sbpl" || { echo "error: $target lacks its Seatbelt profile" >&2; exit 1; }
 done
 python3 "$root/Tools/check-shipping-calling.py" "$app" --link-map "$callmap"
+if [ "${1:-}" = --policy-check ]; then
+  python3 "$root/Tools/check-linked-policies.py" "$app" --output "$root/.build/qa/linked-policies.json"
+fi
 echo "$app"

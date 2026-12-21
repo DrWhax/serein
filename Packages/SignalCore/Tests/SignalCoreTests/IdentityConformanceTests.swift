@@ -95,6 +95,7 @@ final class IdentityRig: @unchecked Sendable {   // used by one serialized test 
     var pending: [[ReviewedIdentity]] = []
     var sent: [String] = []
     var last = "-"
+    private var traceStart = MessageStore.now()
 
     init() throws {
         (db, databaseURL) = try LinkedClient.temporaryDatabase()
@@ -124,6 +125,7 @@ final class IdentityRig: @unchecked Sendable {   // used by one serialized test 
     }
 
     func reset() throws {
+        traceStart = MessageStore.now()
         try db.pool.write { db in
             try account(0, 0).save(db)
             try db.execute(sql: "DELETE FROM identityKeys")
@@ -204,9 +206,10 @@ final class IdentityRig: @unchecked Sendable {   // used by one serialized test 
             try await db.pool.write { try active.save($0) }
         case "win":
             let id = peers[n(1)]
+            let expired = traceStart - ProtocolStore.approvalWindow
             try await db.pool.write { db in
-                try db.execute(sql: "UPDATE identityKeys SET json = json_set(json, '$.timestamp', json_extract(json, '$.timestamp') - ?) WHERE id = ?",
-                               arguments: [ProtocolStore.approvalWindow + 60_000, id])
+                try db.execute(sql: "UPDATE identityKeys SET json = json_set(json, '$.timestamp', ?) WHERE id = ?",
+                               arguments: [expired, id])
             }
         case "store":
             var c = Signalservice_ContactRecord()
@@ -263,7 +266,8 @@ final class IdentityRig: @unchecked Sendable {   // used by one serialized test 
         var out: [String] = []
         for e in t.events {
             try await step(e)
-            out.append(try observation())
+            // Only a win event ages a key in the model. Scheduler delays are not events.
+            out.append(try observation(at: traceStart))
         }
         return out
     }

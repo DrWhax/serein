@@ -32,6 +32,12 @@ ROOT = Path(os.environ.get("SEREIN_QA_ROOT") or Path(__file__).resolve().parent.
 RECORDS = ROOT / ".build/qa/records"
 # What ships from vendor/; the rest is reference material for tests.
 SHIPPED = ["vendor/libsignal", "vendor/GRDB.swift"]
+CONTRACT_PINS = ("libsignal", "ringrtc")
+CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisioningEnvelopes",
+                  "endpointLifecycle", "agreesWithNativeEntropyCoderAndDecoder", "nativeRecoversMissingSwiftVideoFragmentWithULPFEC")
+SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
+SCENARIO_TESTS = ("desktopGroupAndSync", "desktopAttachmentsAndStories", "desktopReactionsAndReceipts",
+                  "threeDeviceReplay", "migrationPrivacy")
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
 # With any of these set a step checks less, or accepts what it should compare.
 WEAKENING = re.compile(r"^(SKIP_\w+|UPDATE_EXPECTED|SEREIN_\w+_(CASES|TRACES|ORACLE)|SEREIN_TEST_CALLING_APP)$")
@@ -253,7 +259,7 @@ def state():
     dirt = [l for l in git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!vendor").splitlines()]
     # An untracked source is compiled like any other.
     dirt += [f"?? {f}" for f in git("ls-files", "-o", "--exclude-standard", "--", "Packages", "App", "Verification", "Tools").splitlines()]
-    for v in SHIPPED:
+    for v in [*SHIPPED, "vendor/ringrtc"]:
         pinned = git("ls-tree", "HEAD", "--", v).split()
         if not pinned:
             continue
@@ -316,6 +322,16 @@ def evidence(step, log):
     text = Path(log).read_text(errors="replace")
     if re.search(r"^== \d+\. .*: skipped|build the oracle", text, re.M):
         return "part of it was skipped"
+    if step == "dependency:contracts":
+        for dep in CONTRACT_PINS:
+            if f"{dep} {git('rev-parse', 'HEAD:vendor/' + dep).strip()}" not in text.splitlines():
+                return f"missing pinned {dep} contract"
+        for test in CONTRACT_TESTS:
+            if test + "() passed" not in text:
+                return f"missing {test} contract"
+    if step == "app:sandbox" and not re.search(
+            r"^Linked Serein: 7 policies, (?:[7-9]|[1-9]\d+) verified entry points, sha256 [a-f0-9]{64}$", text, re.M):
+        return "missing linked Serein policy comparison"
     if step.startswith(("test:", "lean:")) and step != "lean:runners" and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
         return "no test ran"
     if step == "lean:system":
@@ -326,6 +342,13 @@ def evidence(step, log):
         for leaf in POLICY_LEAVES:
             if not re.search(rf"^{leaf} matched [1-9]\d* audited arm64 instructions in SwiftPM release object$", text, re.M):
                 return f"missing arm64 {leaf} object comparison"
+        if SCENARIOS not in text.splitlines():
+            return "missing Desktop scenarios"
+        if "Desktop merge matched 512 group and 512 contact cases across 16 incoming records" not in text.splitlines():
+            return "missing Desktop storage merge"
+        for name in SCENARIO_TESTS:
+            if name + "() passed" not in text:
+                return f"missing {name}"
     if step == "lean:codecs":
         for leaf in ("frameCapacity", "fitsCount"):
             if not re.search(rf"^{leaf} matched [1-9]\d* audited arm64 instructions in SwiftPM release object$", text, re.M):
@@ -403,8 +426,27 @@ def report():
             "audited_statements": checks, "model_and_swift_recorded": step in records,
             "obligations": [row["id"] for row in rows if row["model"] == name],
         }
+    details = {}
+    if "System" in models:
+        base = ROOT / "Packages/SignalCore/Sources"
+        generated = {}
+        for path in ["PolicyCore/VerifiedPolicy.generated.swift", "SignalCore/Messaging/Transitions.generated.swift"]:
+            generated[path] = re.findall(r"public static func (\w+)\(", (base / path).read_text())
+        docs = [json.loads((ROOT / f"Verification/System/{name}.json").read_text())
+                for name in ("desktop-decisions", "desktop-scenarios", "storage-merge")]
+        cases = {k: len(v) for doc in docs[:2] for k, v in doc.items() if isinstance(v, list) and k != "schedules"}
+        schedules = docs[1]["schedules"]
+        details = {
+            "generated": generated,
+            "desktop": {"tag": docs[0]["tag"], "commit": docs[0]["commit"], "cases": cases,
+                        "merge_cases": 1024, "schedules": len(schedules),
+                        "replica_checks": sum(len(s["states"]) for trace in schedules for s in trace)},
+            "dependencies": {dep: git("rev-parse", ":vendor/" + dep).strip() for dep in CONTRACT_PINS},
+            "linked_check": {"step": "app:sandbox", "policies": POLICY_LEAVES,
+                             "recorded": "app:sandbox" in records},
+        }
     return {
-        "schema": 1, "commit": git("rev-parse", "HEAD").strip(), "tree": tree, "clean": not dirt,
+        **details, "schema": 1, "commit": git("rev-parse", "HEAD").strip(), "tree": tree, "clean": not dirt,
         "release_ready": bool(release) and not (dirt or missing or problems),
         "inventory": summary, "inventory_errors": problems, "models": models,
         "records": records, "missing_steps": missing, "assumptions": rows,

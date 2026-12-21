@@ -1,10 +1,14 @@
 # Only trusted pushes run on the release Mac. No PR code or release credentials.
-name: Libsignal contracts
+name: Libsignal and RingRTC contracts
 on:
   push:
     branches: [main]
     paths:
       - vendor/libsignal
+      - vendor/ringrtc
+      - Packages/SignalRingRTC/rust/**
+      - Tools/build-ringrtc-ffi.sh
+      - Tools/check-dependency-contracts.sh
       - Tools/vendor-patches/libsignal-*.patch
       - Tools/apply-vendor-patches.sh
       - Tools/check-libsignal-upgrade.sh
@@ -44,6 +48,9 @@ jobs:
           Tools/apply-vendor-patches.sh
           CARGO_BUILD_TARGET=aarch64-apple-darwin vendor/libsignal/swift/build_ffi.sh --release
           Tools/build-mock-server.sh
+          Tools/build-ringrtc-ffi.sh
           npm ci --prefix Tools/crypto-vectors --no-audit --no-fund
       - name: Verify the interface, authorization models and interoperability
-        run: sh Tools/check-libsignal-upgrade.sh
+        run: |
+          sh Tools/check-libsignal-upgrade.sh
+          Tools/qa.sh dependency:contracts

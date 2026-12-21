@@ -164,7 +164,7 @@ enum MessageModifiers {
     static func wasSent(_ t: Target, to conversationId: String) -> Bool {
         let states = t.json["sendStateByConversationId"] as? [String: [String: Any]] ?? [:]
         guard let status = states[conversationId]?["status"] as? String else { return false }
-        return ["Sent", "Delivered", "Read", "Viewed"].contains(status)
+        return ["Sent", "Delivered", "Read", "Viewed", "Skipped"].contains(status)
     }
 
     static func conversationOf(_ db: Database, sender: String) throws -> String { try MessageStore.privateConversation(db, serviceId: sender) }

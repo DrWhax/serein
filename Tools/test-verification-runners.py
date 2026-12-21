@@ -54,6 +54,16 @@ class VerificationRunnerTests(unittest.TestCase):
             else:
                 expected = "sentinel OK\n"
             (folder / "explore-expected.txt").write_text(expected)
+            if name == "System":
+                shutil.copy(ROOT / "Tools/generate-policy.sh", root / "Tools")
+                (root / "Tools/check-policy.py").write_text(
+                    "import os\nif os.environ['FAILURE'] == 'pins': raise SystemExit('stale pins')\n")
+                sources = root / "Packages/SignalCore/Sources"
+                for rel, enum in (("PolicyCore/VerifiedPolicy", "VerifiedPolicy"),
+                                  ("SignalCore/Messaging/Transitions", "Transitions")):
+                    file = sources / (rel + ".generated.swift")
+                    file.parent.mkdir(parents=True)
+                    file.write_text("public enum " + enum + " {\n}\n")
             bin_dir = root / "bin"
             bin_dir.mkdir()
             lake = bin_dir / "lake"
@@ -62,6 +72,14 @@ class VerificationRunnerTests(unittest.TestCase):
             oracle = folder / ".lake/build/bin/oracle"
             oracle.parent.mkdir(parents=True)
             oracle.write_text('''#!/bin/sh
+case "$1" in
+    swift-policy) echo 'public enum VerifiedPolicy {'; echo '}'; exit 0 ;;
+    swift-transitions)
+        echo 'public enum Transitions {'
+        if [ "$FAILURE" = transitions ]; then echo 'changed'; fi
+        echo '}'
+        exit 0 ;;
+esac
 if [ "$1" = check ]; then
     if [ "$FAILURE" = check ]; then echo 'bad trace' >&2; exit 7; fi
     echo 'fails=[] trace'
@@ -90,6 +108,13 @@ exit 0
                 with self.subTest(script=script.name, failure=failure):
                     result = self.run_script(script, failure)
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_system_stops_on_stale_sources(self):
+        for reason, message in (("pins", "stale pins"), ("transitions", "Regenerate and review Swift transitions")):
+            with self.subTest(reason=reason):
+                result = self.run_script(ROOT / "Tools/verify-system.sh", reason)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
 
     def test_bad_regression_trace_is_rejected(self):
         result = self.run_script(ROOT / "Tools/verify-send.sh", "check")

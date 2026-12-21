@@ -35,6 +35,9 @@ trap 'rm -rf "$stage"' EXIT
 
 # ditto keeps the bundle's signatures, extended attributes and symlinks intact.
 ditto "$app" "$stage/Serein.app"
+if [ -n "${SEREIN_LINKED_REPORT:-}" ]; then
+  python3 "$root/Tools/check-linked-policies.py" "$stage/Serein.app" --output "$SEREIN_LINKED_REPORT"
+fi
 ln -s /Applications "$stage/Applications"
 
 # A compressed (LZFSE), read-only image.

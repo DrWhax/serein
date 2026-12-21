@@ -1,9 +1,78 @@
 import Foundation
 import GRDB
 import Testing
+import LibSignalClient
 @testable import SignalCore
 
 @Suite struct AsyncBoundaryMigrationTests {
+    /// Snapshot complete protected rows at every production schema boundary.
+    /// Guards include Note to Self credentials, both kinds of block and
+    /// grants, expiry, erased content, a missing row and peer trust.
+    @Test func migrationPrivacy() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let key = SignalCrypto.randomBytes(32)
+        let queue = try Self.open(url, key)
+        let migrator = SignalDatabase.migrator
+        let versions = ["upstream-1870", "serein-send-log-authorization", Self.leaseMigration,
+                        "serein-pending-file-deletes", "upstream-1890-hidden-sticker-packs",
+                        "upstream-1910-profiles", "serein-unprocessed-retries", "serein-resource-accounting"]
+        try migrator.migrate(queue, upTo: versions[0])
+        let me = LinkAndSyncUnitTests.account()
+        let peer = UUID().uuidString.lowercased()
+        let group = try GroupKeys.generate()
+        try queue.write { db in
+            try me.save(db)
+            let chat = try MessageStore.privateConversation(db, serviceId: peer)
+            try MessageStore.setProfileSharing(db, conversationId: chat)
+            try ProtocolStore.setIdentity(db, serviceId: peer, key: IdentityKeyPair.generate().identityKey.serialize(), verified: .verified)
+            try BlockedList.serviceIds.set(db, UUID().uuidString.lowercased(), blocked: true, at: 11)
+            try BlockedList.groups.set(db, group.groupIdBase64, blocked: true, at: 12)
+            try MessageStore.updateConversationJSON(db, conversationId: chat) {
+                $0["expireTimerVersion"] = 13
+                $0["expireTimer"] = 30
+            }
+            for i in 1...3 {
+                let id = try MessageStore.insert(db, .init(conversationId: chat, type: "incoming", body: "input",
+                    sentAt: UInt64(i), source: peer, sourceDevice: 1, serverGuid: nil, serverTimestamp: nil, unidentified: false))
+                if i == 1 { try ConversationState.setMessageTimer(db, messageId: id, seconds: 30, startedAt: 1000) }
+                if i == 2 { try MessageModifiers.erase(db, id) }
+                if i == 3 { try DeleteForMe.deleteMessage(db, id) }
+            }
+        }
+        func snapshot(_ db: Database) throws -> [[Row]] {
+            try ["items", "identityKeys", "conversations", "messages"].map { name in
+                try Row.fetchAll(db, sql: "SELECT * FROM \(name) ORDER BY id")
+            }
+        }
+        let initial = try queue.read(snapshot)
+        for name in versions.dropFirst() {
+            try migrator.migrate(queue, upTo: name)
+            let after = try queue.read(snapshot)
+            // Report the table number only. Rows contain generated credentials.
+            for i in initial.indices {
+                let same = initial[i] == after[i]
+                try #require(same, "protected table \(i) changed during \(name)")
+            }
+        }
+        try queue.close()
+        let live = try SignalDatabase(url: url, key: key)
+        defer { try? live.pool.close() }
+        try live.pool.read { db throws in
+            let installed = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid")
+            #expect(installed == versions)
+            let preserved = try snapshot(db) == initial
+            #expect(preserved)
+            #expect(try me.ownsCurrentLink(db))
+            #expect(try ProtocolStore.verifiedStatus(db, serviceId: peer) == .verified)
+            #expect(try BlockedList.groups.blockedAt(db, group.groupIdBase64).blocked)
+            #expect(try MessageSender.mayShareProfile(db, peer: peer))
+            #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM messages") == 2)
+            #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM messages WHERE isErased=1 AND body IS NULL") == 1)
+            #expect(try Int.fetchOne(db, sql: "SELECT expiresAt FROM messages WHERE sent_at=1") == 31000)
+        }
+    }
+
     private static let leaseMigration = "serein-attachment-download-leases"
 
     private static func open(_ url: URL, _ key: Data) throws -> DatabaseQueue {

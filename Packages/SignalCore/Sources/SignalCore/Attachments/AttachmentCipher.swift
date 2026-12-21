@@ -59,7 +59,7 @@ public enum AttachmentCipher {
     public static func aesCBCCiphertextSize(_ plaintextLength: Int) -> Int { (1 + plaintextLength / 16) * 16 }
 
     /// `getAttachmentCiphertextSize` (standard tier). Upstream pads the already padded size once
-    /// more here; the result only feeds the incremental MAC's chunk-size inference, so it is kept.
+    /// more here. This size is used for chunk-size inference and automatic download limits.
     public static func ciphertextSizeForChunking(unpaddedPlaintextSize: Int) -> Int {
         ivLength + aesCBCCiphertextSize(logPadSize(logPadSize(unpaddedPlaintextSize))) + macLength
     }

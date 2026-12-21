@@ -156,7 +156,9 @@ enum StorageRecords {
         let localIdentity = (identityJSON?["publicKey"] as? String).flatMap { Data(base64Encoded: $0) }
         let haveRemoteKey = !c.identityKey.isEmpty
         let keysMatch = haveRemoteKey && localIdentity.map { SignalCrypto.constantTimeEqual($0, c.identityKey) } == true
-        if haveRemoteKey, ctx.isFirstSync || localIdentity == nil || keysMatch, let identity = try? IdentityKey(bytes: c.identityKey) {
+        let action = Transitions.identity(first: ctx.isFirstSync, known: localIdentity != nil, supplied: haveRemoteKey,
+                                          same: keysMatch, aci: aci != nil)
+        if action == .install, let identity = try? IdentityKey(bytes: c.identityKey) {
             let newVerified: VerifiedStatus = c.identityState == .verified ? .verified : c.identityState == .unverified ? .unverified : .default
             let oldVerified = VerifiedStatus(rawValue: identityJSON?["verified"] as? Int ?? 0) ?? .default
             if localIdentity != nil && !keysMatch {
@@ -180,7 +182,8 @@ enum StorageRecords {
                                                   extra: ["verified": newVerified == .verified, "verifiedChanged": id, "local": false,
                                                           "readStatus": ReadStatus.read.rawValue, "seenStatus": SeenStatus.unseen.rawValue]))
             }
-        } else if haveRemoteKey, localIdentity != nil, !keysMatch, aci != nil {
+        } else if action == .refresh || (action == .install && localIdentity != nil && !keysMatch && aci != nil) {
+            // A malformed replacement key also requires a refresh.
             result.needsProfileFetch = serviceId
             needsSync = true
         }

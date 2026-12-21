@@ -145,7 +145,7 @@ enum MessageStore {
                              includeMessages: Bool, includeStories: Bool) throws -> Int {
         let conversationId = try privateConversation(db, serviceId: from)
         let status = ["delivery": "Delivered", "read": "Read", "viewed": "Viewed"][kind.rawValue]!
-        let rank = ["Delivered": 1, "Read": 2, "Viewed": 3]
+        let rank = ["Delivered": 1, "Read": 2, "Viewed": 3, "Skipped": 4]
         var updated = 0
         for t in timestamps {
             let rows = try Row.fetchAll(db, sql: """

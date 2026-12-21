@@ -6,14 +6,11 @@
 // (`StorageWriteBack`) as upstream's `captureChange` does.
 
 import Foundation
-import PolicyCore
 import GRDB
 import LibSignalClient
 import SignalProtos
 
-public enum MessageRequestResponse: Int, Sendable {
-    case accept = 1, delete = 2, block = 3, blockAndDelete = 4, spam = 5, blockAndSpam = 6
-}
+public typealias MessageRequestResponse = Transitions.Request
 
 enum ConversationState {
     // MARK: message requests (util/isConversationAccepted.preload.ts)
@@ -59,35 +56,14 @@ enum ConversationState {
         let before = try ChatEventNotices.RequestState.of(db, conversationId: conversationId)
         let row = try Row.fetchOne(db, sql: "SELECT serviceId, groupId FROM conversations WHERE id = ?", arguments: [conversationId])
         let serviceId: String? = row?["serviceId"], groupId: String? = row?["groupId"]
-        switch type {
-        case .accept:
-            try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
-                json["messageRequestResponseType"] = type.rawValue
-                json["profileSharing"] = true
-                json["removalStage"] = nil
-            }
-            try setBlocked(db, serviceId: serviceId, groupId: groupId, false)
-        case .delete:
-            // `rejectConversation({ isDelete })`
-            try deleteMessages(db, conversationId: conversationId)
-            try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
-                json["messageRequestResponseType"] = type.rawValue
-                json["profileSharing"] = false
-            }
-        case .spam:
-            // `rejectConversation({ isSpam })`: reported; the messages stay.
-            try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
-                json["messageRequestResponseType"] = type.rawValue
-                json["isReportingSpam"] = true
-            }
-        case .block, .blockAndDelete, .blockAndSpam:
-            try setBlocked(db, serviceId: serviceId, groupId: groupId, true)
-            try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
-                json["messageRequestResponseType"] = type.rawValue
-                json["profileSharing"] = false
-                if type == .blockAndSpam { json["isReportingSpam"] = true }
-            }
-            if type == .blockAndDelete { try deleteMessages(db, conversationId: conversationId) }
+        let decision = Transitions.response(type)
+        if let blocked = decision.blocked { try setBlocked(db, serviceId: serviceId, groupId: groupId, blocked) }
+        if decision.remove { try deleteMessages(db, conversationId: conversationId) }
+        try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
+            json["messageRequestResponseType"] = type.rawValue
+            if let sharing = decision.sharing { json["profileSharing"] = sharing }
+            if decision.sharing == true { json["removalStage"] = nil }
+            if decision.report { json["isReportingSpam"] = true }
         }
         try ChatEventNotices.requestResponded(db, conversationId: conversationId, type, before: before, at: timestamp)
     }
@@ -126,21 +102,17 @@ enum ConversationState {
 
     struct Timer { var seconds: UInt32?; var version: UInt32 }
 
-    static func nextTimerVersion(_ current: UInt32) -> UInt32 {
-        current == .max ? current : current + 1
-    }
-
     static func setLocalTimer(_ db: Database, conversationId: String, seconds: UInt32, ourAci: String,
                               timestamp: UInt64) throws -> UInt32? {
         let current = try timer(db, conversationId: conversationId)
-        guard (current.seconds ?? 0) != seconds else { return nil }
-        let version = nextTimerVersion(current.version)
+        let change = Transitions.localTimer(version: current.version, seconds: current.seconds, duration: seconds)
+        guard change.notice else { return nil }
         try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
-            json["expireTimer"] = seconds == 0 ? nil : seconds
-            json["expireTimerVersion"] = version
+            json["expireTimer"] = change.seconds
+            json["expireTimerVersion"] = change.version
         }
         try insertTimerNotification(db, conversationId: conversationId, seconds: seconds, from: ourAci, sentAt: timestamp)
-        return version
+        return change.version
     }
 
     static func timer(_ db: Database, conversationId: String) throws -> Timer {
@@ -157,17 +129,15 @@ enum ConversationState {
                                    isGroup: Bool, isUpdate: Bool) throws -> Bool {
         guard !isGroup else { return false }   // group timers come with group changes
         let current = try timer(db, conversationId: conversationId)
-        let newSeconds: UInt32? = seconds == 0 ? nil : seconds
-        let advance = VerifiedPolicy.acceptsTimer(present: version > 0, current: version >= current.version)
-        guard isUpdate || advance else { return false }
-        let changed = newSeconds != current.seconds
-        guard isUpdate || changed || version > current.version else { return false }
+        let change = Transitions.remoteTimer(version: current.version, seconds: current.seconds, incoming: version,
+                                             duration: seconds, explicitUpdate: isUpdate)
+        guard change.notice || change.version != current.version else { return false }
         try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
-            json["expireTimer"] = newSeconds
-            json["expireTimerVersion"] = advance ? version : current.version
+            json["expireTimer"] = change.seconds
+            json["expireTimerVersion"] = change.version
         }
-        if changed || isUpdate { try insertTimerNotification(db, conversationId: conversationId, seconds: newSeconds ?? 0, from: from, sentAt: sentAt) }
-        return changed
+        if change.notice { try insertTimerNotification(db, conversationId: conversationId, seconds: change.seconds ?? 0, from: from, sentAt: sentAt) }
+        return change.seconds != current.seconds
     }
 
     static func insertTimerNotification(_ db: Database, conversationId: String, seconds: UInt32, from: String?, sentAt: UInt64) throws {

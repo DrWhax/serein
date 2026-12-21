@@ -82,7 +82,7 @@ import Testing
         await second.stop()
     }
 
-    @Test func retriesWithBackoffThenSucceeds() async throws {
+    @Test(.timeLimit(.minutes(1))) func retriesWithBackoffThenSucceeds() async throws {
         struct Flaky: Error {}
         let (db, _) = try LinkedClient.temporaryDatabase()
         let attempts = Mutex(0)
@@ -92,9 +92,21 @@ import Testing
             if n < 3 { throw Flaky() }
         }
         await queue.start()
-        try await queue.enqueue(queueType: "flaky", payload: Payload(n: 0))
-        let deadline = ContinuousClock.now + .seconds(5)
-        while try await queue.pendingCount() > 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let id = try await queue.enqueue(queueType: "flaky", payload: Payload(n: 0))
+        // A delayed retry can appear idle. Wait for the actual terminal event.
+        var retries = 0, succeeded = false
+        for await event in queue.events {
+            switch event {
+            case .failed(let job, _, let final):
+                #expect(job.id == id)
+                if !final { retries += 1; continue }
+            case .succeeded(let job):
+                #expect(job.id == id)
+                succeeded = true
+            }
+            break
+        }
+        #expect(succeeded && retries == 2)
         #expect(attempts.withLock { $0 } == 3)
         #expect(try await queue.pendingCount() == 0)
         await queue.stop()

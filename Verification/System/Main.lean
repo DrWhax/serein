@@ -5,6 +5,7 @@ import System.Continuity
 import System.Interleaving
 import System.Swift
 import System.PolicyArm64
+import System.Transitions
 
 open SereinSystem
 
@@ -53,6 +54,9 @@ private def explore (seed count length : Nat) : IO Unit := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["swift-transitions"] =>
+    IO.print Transitions.swift
+    return 0
   | ["swift-policy"] =>
     IO.print Interleaving.swift
     return 0

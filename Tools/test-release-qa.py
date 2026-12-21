@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("release_qa", TOOLS / "release-qa.py")
@@ -61,7 +62,29 @@ class ReleaseQATests(unittest.TestCase):
             for name in gate.POLICY_LEAVES:
                 self.assertIn(name, gate.evidence("lean:system", log))
                 log.write_text(log.read_text() + f"{name} matched 3 audited arm64 instructions in SwiftPM release object\n")
+            self.assertIn("Desktop scenarios", gate.evidence("lean:system", log))
+            log.write_text(log.read_text() + gate.SCENARIOS + "\n")
+            self.assertIn("storage merge", gate.evidence("lean:system", log))
+            log.write_text(log.read_text() + "Desktop merge matched 512 group and 512 contact cases across 16 incoming records\n")
+            for name in gate.SCENARIO_TESTS:
+                self.assertIn(name, gate.evidence("lean:system", log))
+                log.write_text(log.read_text() + name + "() passed\n")
             self.assertIsNone(gate.evidence("lean:system", log))
+
+    def test_linked_and_native_evidence(self):
+        log = self.root / "summary"
+        digest = "b" * 64
+        for count in (0, 6, 7, 14):
+            log.write_text(f"Linked Serein: 7 policies, {count} verified entry points, sha256 {digest}\n")
+            self.assertEqual(gate.evidence("app:sandbox", log) is None, count >= 7)
+        with patch.object(gate, "git", return_value="a" * 40):
+            log.write_text("libsignal " + "a"*40 + "\nringrtc " + "c"*40 + "\n")
+            self.assertIn("ringrtc", gate.evidence("dependency:contracts", log))
+            log.write_text(log.read_text().replace("c"*40, "a"*40))
+            for test in gate.CONTRACT_TESTS:
+                self.assertIn(test, gate.evidence("dependency:contracts", log))
+                log.write_text(log.read_text() + test + "() passed\n")
+            self.assertIsNone(gate.evidence("dependency:contracts", log))
 
     def test_codecs_needs_arm64_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -80,7 +103,7 @@ class ReleaseQATests(unittest.TestCase):
         self.root = Path(self.tmp.name) / "repo"
         for name, text in FILES.items():
             self.write(name, text)
-        for name in ["release-qa.py", "release-binary.sh"]:
+        for name in ["release-qa.py", "release-binary.sh", "verification-dashboard.py"]:
             shutil.copy(TOOLS / name, self.root / "Tools" / name)
         for p in (self.root / "Tools").iterdir():
             p.chmod(0o755)
@@ -142,6 +165,25 @@ class ReleaseQATests(unittest.TestCase):
         self.assertTrue(data["models"]["Foo"]["model_and_swift_recorded"])
         self.assertEqual(data["assumptions_without_test"], ["Foo.clock"])
         self.assertEqual(data["machine_code_verification"], "not established")
+        html = (self.root / "dist/Serein-1.0.verification.html").read_text()
+        self.assertIn("Foo.clock", html)
+        self.assertIn("Release QA complete", html)
+
+    def test_dashboard_does_not_promote_development_logs(self):
+        log = self.root / ".build/run.log"
+        log.parent.mkdir(exist_ok=True)
+        log.write_text(f'== QA {self.git("rev-parse", "--short", "HEAD")}\nlean:foo  ok   1s  <check>\nQA: ok\n')
+        args = ["verification-dashboard.py", "--output", str(self.root / "dist/check"), "--development-log", str(log)]
+        code, out = self.run_tool(*args)
+        self.assertEqual(code, 0, out)
+        d = json.loads((self.root / "dist/check.json").read_text())
+        self.assertFalse(d["release_ready"])
+        self.assertFalse(d["records"])
+        self.assertEqual(d["development_runs"], {"lean:foo": "<check>"})
+        self.assertIn("&lt;check&gt;", (self.root / "dist/check.html").read_text())
+        self.assertNotEqual(self.run_tool(*args, "--release")[0], 0)
+        log.write_text("== QA deadbeef\nQA: FAILED\n")
+        self.assertNotEqual(self.run_tool(*args)[0], 0)
 
     def test_assumptions_are_checked(self):
         path = "Verification/assumptions.json"

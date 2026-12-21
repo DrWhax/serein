@@ -452,18 +452,21 @@ public enum AttachmentPolicy {
     /// Whether a received attachment is queued without the user asking (`isAutoDownloadEnabled`
     /// with the disposition queueNormalAttachments picks).
     public static func shouldAutoDownload(_ a: MessageAttachment, type: MessageAttachmentType, settings: AutoDownload, maxAutoDownload: Int) -> Bool {
+        guard UInt32(exactly: a.size) != nil else { return false }
+        let cost = AttachmentCipher.ciphertextSizeForChunking(unpaddedPlaintextSize: a.size)
         switch type {
-        case .longMessage, .sticker: return true
-        case .quote, .preview, .contact: return settings.photos && a.size < maxAutoDownload
+        case .longMessage: return true
+        case .sticker: return cost <= 100 * 1024 || (settings.photos && cost <= maxAutoDownload)
+        case .quote, .preview, .contact: return settings.photos && cost <= maxAutoDownload
         case .attachment:
             let allowed: Bool
             if isVideo(a.contentType) { allowed = settings.videos }
             else if isImage(a.contentType) { allowed = settings.photos }
             else if isAudio(a.contentType) {
-                if a.isVoiceMessage && a.size < maxVoiceMessageAutoDownloadSize { return true }
+                if a.isVoiceMessage && cost <= maxVoiceMessageAutoDownloadSize { return true }
                 allowed = settings.audio
             } else { allowed = settings.documents }
-            return allowed && a.size < maxAutoDownload
+            return allowed && cost <= maxAutoDownload
         }
     }
 }

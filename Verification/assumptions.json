@@ -518,5 +518,37 @@
     "claim": "Swift agrees with the pinned Desktop vectors and Desktop can read the Swift outputs.",
     "enforcement": "The libsignal upgrade workflow checks the pinned sources, rebuilds the FFI and runs interface conformance and bidirectional interoperability.",
     "test": "UpstreamVectorTests"
+  },
+  {
+    "id": "System.typed-transitions",
+    "model": "System",
+    "owner": "SignalCore",
+    "claim": "Swift identifiers, integer and optional encodings, request raw values and the database writes implement the typed Lean decisions.",
+    "enforcement": "Regenerate Swift, check reviewed source digests and compare timer, request and identity decisions with pinned Desktop fixtures.",
+    "test": "DesktopDecisionTests"
+  },
+  {
+    "id": "System.desktop-scenarios",
+    "model": "System",
+    "owner": "SignalCore",
+    "claim": "The in-memory Desktop adapters and delivery schedules represent the selected upstream decisions.",
+    "enforcement": "Execute the pinned method bodies and compare the observed decisions and replica states in Swift.",
+    "test": "DesktopScenarioTests"
+  },
+  {
+    "id": "System.migration-projection",
+    "model": "System",
+    "owner": "SignalCore",
+    "claim": "Production additive migrations preserve existing account, trust, privacy, expiration and deletion state.",
+    "enforcement": "Compare protected SQLCipher rows after each migration from schema 1870 and after reopening. Exercise interrupted lease backfill.",
+    "test": "AsyncBoundaryMigrationTests"
+  },
+  {
+    "id": "System.linked-policies",
+    "model": "System",
+    "owner": "SignalSafe",
+    "claim": "The Darwin toolchain, linker map, instruction model and ABI identify the intended Boolean functions and their inputs.",
+    "enforcement": "Check code signing, executable symbols, function boundaries and instruction bytes in the staged arm64 app.",
+    "test": null
   }
 ]

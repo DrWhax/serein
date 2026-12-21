@@ -133,6 +133,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive 
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSearch.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift  Group Send Crypto Resend System
 Packages/SignalCore/Sources/PolicyCore/VerifiedPolicy.generated.swift  System
+Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  Send Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift  Modifiers
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift  Identity

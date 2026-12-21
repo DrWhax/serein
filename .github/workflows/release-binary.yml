@@ -34,8 +34,28 @@ jobs:
         with:
           ref: ${{ env.TAG }}
           fetch-depth: 0
-          # Tools/build-app.sh initialises only the shipping submodules (libsignal, GRDB).
           submodules: false
+      - name: Read the Desktop comparison tag
+        id: desktop
+        run: |
+          tag=$(cat Tools/upstream-desktop.txt)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: signalapp/Signal-Desktop
+          ref: ${{ steps.desktop.outputs.tag }}
+          path: Signal-Desktop
+          persist-credentials: false
+      - name: Prepare the pinned Swift FFI and fixtures
+        run: |
+          expected=$(python3 -I -c 'import json; print(json.load(open("Packages/SignalCore/Tests/SignalCoreTests/Resources/Crypto/upstream-vectors.json"))["desktopCommit"])')
+          test "$(git -C Signal-Desktop rev-parse HEAD)" = "$expected"
+          git submodule update --init -- vendor/libsignal vendor/GRDB.swift
+          Tools/apply-vendor-patches.sh
+          CARGO_BUILD_TARGET=aarch64-apple-darwin vendor/libsignal/swift/build_ffi.sh --release
+          Tools/build-mock-server.sh
+          npm ci --prefix Tools/crypto-vectors --no-audit --no-fund
       # release-binary.sh refuses a commit whose QA has not passed on this machine (QA.md §7).
       - name: Security QA
         run: Tools/qa.sh --for-release

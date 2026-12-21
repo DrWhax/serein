@@ -72,6 +72,18 @@ def compare(obj, programs):
         print(f"{name} matched {len(expected)//4} audited arm64 instructions in SwiftPM release object")
 
 
+def reference():
+    programs = {}
+    for line in subprocess.check_output([ORACLE, "arm64-policy"], text=True).splitlines():
+        name, *words = line.split()
+        if name in programs:
+            raise ValueError("duplicate policy")
+        programs[name] = b"".join(struct.pack("<I", int(w)) for w in words)
+    if programs.keys() != SYMBOLS.keys():
+        raise ValueError("mismatched policy registry")
+    return programs
+
+
 def main():
     subprocess.run(["swift", "build", "--package-path", PACKAGE,
                     "-c", "release", "--target", "PolicyCore"], check=True)
@@ -80,13 +92,7 @@ def main():
                and any(part.startswith("PolicyCore") for part in p.parts)]
     if len(objects) != 1:
         raise SystemExit(f"expected one PolicyCore release object, got {objects}")
-    programs = {}
-    for line in subprocess.check_output([ORACLE, "arm64-policy"], text=True).splitlines():
-        name, *words = line.split()
-        if name in programs:
-            raise ValueError("duplicate policy")
-        programs[name] = b"".join(struct.pack("<I", int(w)) for w in words)
-    compare(objects[0].read_bytes(), programs)
+    compare(objects[0].read_bytes(), reference())
 
 
 if __name__ == "__main__":

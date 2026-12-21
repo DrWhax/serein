@@ -122,8 +122,9 @@ sends. Capturing the key during encryption remains a caller obligation.
   boundary. A change of password or device number alone does not invalidate this tuple.
 - The rig's random traces use three peers, four keys and two ACIs × two keys of ours. The proofs
   are for any numbers.
-- `recent` is wall-clock time in production (5 s, upstream's `TIMESTAMP_THRESHOLD`); the rig moves
-  a row's timestamp back for `window`, and assumes a trace runs in under 5 s.
+- Production uses wall-clock time for `recent` (5 s, upstream's `TIMESTAMP_THRESHOLD`).
+  The rig observes recency at trace start and sets the row timestamp exactly one
+  window earlier on `win`. This keeps scheduler delays out of the modeled events.
 - The race event shows atomicity for one interleaving (the commit queued behind a key change
   holding the writer); a split implementation is caught because its read runs meanwhile. It does
   not show GRDB's or SQLite's transaction isolation, which is assumed.

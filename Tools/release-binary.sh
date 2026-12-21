@@ -38,7 +38,7 @@ fi
 
 python3 "$root/Tools/release-qa.py" gate
 
-"$root/Tools/make-installer.sh"
+SEREIN_LINKED_REPORT="$root/dist/Serein-$version.linked.json" "$root/Tools/make-installer.sh"
 # The build itself must not have changed what was checked.
 python3 "$root/Tools/release-qa.py" gate >/dev/null
 dmg="$root/dist/Serein-$version.dmg"
@@ -47,7 +47,8 @@ dmg="$root/dist/Serein-$version.dmg"
 cat "$dmg.sha256"
 
 # Local release evidence only. The published assets remain the DMG and checksum.
-python3 "$root/Tools/release-qa.py" report > "$root/dist/Serein-$version.verification.json"
+python3 "$root/Tools/verification-dashboard.py" --release --output "$root/dist/Serein-$version.verification" \
+  --linked "$root/dist/Serein-$version.linked.json"
 
 if [ "$upload" = 1 ]; then
   gh release upload "$tag" "$dmg" "$dmg.sha256" --clobber

@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Write a self-contained HTML dashboard and the same evidence as JSON."""
+import argparse
+from html import escape as h
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+
+ROOT = Path(__file__).resolve().parent.parent
+QA = runpy.run_path(str(ROOT / "Tools/release-qa.py"))
+
+
+def changes(data, ref):
+    if not ref:
+        ref = subprocess.run(["git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "HEAD^"],
+                             cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    if not ref:
+        return None
+    git = QA["git"]
+    rev = git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip()
+    files = set(git("ls-tree", "-r", "--name-only", rev, "--", "Verification").splitlines())
+    path = "Verification/assumptions.json"
+    if path not in files:
+        return None
+    old = {r["id"]: r for r in json.loads(git("show", rev + ":" + path))}
+    new = {r["id"]: r for r in data["assumptions"]}
+    then = {line.split(" depends on axioms: ")[0] for p in files if p.endswith("/audit-expected.txt")
+            for line in git("show", rev + ":" + p).splitlines() if " depends on axioms: " in line}
+    now = {n for m in data["models"].values() for n in m["audited_statements"]}
+    return {"baseline": ref, "commit": rev, "new statements": sorted(now - then),
+            "removed statements": sorted(then - now), "added assumptions": sorted(new.keys() - old.keys()),
+            "removed assumptions": sorted(old.keys() - new.keys()),
+            "revised assumptions": sorted(k for k in old.keys() & new.keys() if old[k] != new[k])}
+
+
+def dashboard(d):
+    status = "Release QA complete" if d["release_ready"] else (
+        "Development build · uncommitted changes" if not d["clean"] else "Release QA incomplete")
+    models = d["models"]
+    statements = sum(len(m["audited_statements"]) for m in models.values())
+    desktop = d.get("desktop", {})
+    entries = d.get("linked_binary", {}).get("functions", [])
+    cases = dict(desktop.get("cases", {}), storage=desktop.get("merge_cases", 0))
+    totals = [(statements, "Audited statements"), (len(d["assumptions"]), "Assumptions"),
+              (sum(cases.values()), "Desktop cases"), (len(entries), "Linked entries checked")]
+    def badge(step):
+        if step in d["records"]:
+            return '<b class="pass">Recorded</b>'
+        if step in d.get("development_runs", {}):
+            return '<b class="local">Local pass only</b>'
+        return '<b>Unrecorded</b>'
+
+    def tags(names):
+        return " ".join(f"<code>{h(name)}</code>" for name in names)
+
+    out = [STYLE, f'<header>SEREIN &nbsp; / &nbsp; VERIFICATION <span>{h(d["commit"][:12])}</span></header>',
+           f'<h1>Verification overview</h1><strong>{status}</strong>',
+           f'<p>{h(d["inventory"])}. Counts describe the inventory. Only recorded steps count toward release QA.</p>',
+           '<div class="tiles">']
+    for number, label in totals:
+        out.append(f'<article><strong>{number:,}</strong>{label}</article>')
+    out.append('</div><nav><a href="#scope">Implementation</a><a href="#models">Models &amp; assumptions</a>'
+               '<a href="#gate">Release checks</a></nav>')
+    delta = d.get("changes")
+    if delta:
+        out.append(f'<h2>Since {h(delta["baseline"])}</h2><p>Changes to audited names and assumption records. '
+                   'A statement can change without a rename.</p>')
+        for label, items in delta.items():
+            if isinstance(items, list):
+                out.append(f'<details><summary>{len(items)} {h(label)}</summary>{tags(items)}</details>')
+    out.append('<h2 id="scope">Implementation</h2>')
+    if desktop:
+        out.append(f'<section>{badge("lean:system")}<h3>Generated Swift</h3>')
+        for path, names in d["generated"].items():
+            out.append(f'<p>{h(path)}</p>{tags(names)}')
+        out.append('<p>Lean checks the decision trees and their transformations. Swift printing, argument '
+                   'binding and database effects rely on source comparisons and tests.</p></section>')
+        out.append(f'<section>{badge("lean:system")}<h3>Signal Desktop {h(desktop["tag"])}</h3>'
+                   + tags([f"{k} · {n}" for k,n in cases.items()])
+                   + f'<p>{desktop["schedules"]} schedules · {desktop["replica_checks"]} replica comparisons. '
+                   'The harness runs selected methods with simulated I/O.</p></section>')
+        out.append(f'<section>{badge("dependency:contracts")}<h3>Dependency contracts</h3>')
+        for name, sha in d["dependencies"].items():
+            out.append(f'<p>{h(name)} <code>{h(sha)}</code></p>')
+        out.append('</section>')
+    out.append(f'<section>{badge("app:sandbox")}<h3>Machine code</h3>')
+    if entries:
+        out.append(f'<p>Signed arm64 executable · SHA-256 <code>{h(d["linked_binary"]["sha256"])}</code></p>')
+        for name in sorted(set(e["name"] for e in entries)):
+            addresses = [e["address"] + (" ↗" if e["forwarded"] else "") for e in entries if e["name"] == name]
+            out.append(f'<div class="row">{h(name)} <span>{tags(addresses)}</span></div>')
+        out.append('<p>↗ indicates a checked branch to the same policy. The executable comparison covers '
+                   'the listed Boolean routines. Callers, inlining and typed transitions are outside its scope.</p>')
+    else:
+        out.append('<p>No linked executable evidence supplied.</p>')
+    for name, obj in d["object_checks"].items():
+        out.append(f'<div class="row">{h(name)} · object {badge(obj["step"])}</div>')
+    out.append('</section><h2 id="models">Models &amp; assumptions</h2>'
+               '<input type="search" aria-label="Filter models" placeholder="Find a statement, assumption or test…">')
+    for name, model in models.items():
+        checks = model["audited_statements"]
+        out.append(f'<details class="model"><summary>{badge(model["step"])}{h(name)} · {len(checks)} statements'
+                   f' · {len(model["obligations"])} assumptions</summary>')
+        for r in d["assumptions"]:
+            if r["model"] == name:
+                out.append(f'<h3>{h(r["id"])}</h3>{h(r["claim"])}<p>{h(r["enforcement"])}</p>'
+                           + tags([r["owner"], r["test"] or "No Swift test linked"]))
+        out.append(f'<details><summary>Audited statements</summary>{tags(checks)}</details></details>')
+    out.append('<h2 id="gate">Release checks</h2>')
+    if d.get("development_runs"):
+        out.append('<p>Local results come from supplied development logs at this base commit. '
+                   'They can predate working tree edits and do not count toward release QA.</p>')
+    out.append('<section>')
+    for step in sorted([*d["records"], *d["missing_steps"]]):
+        summary = d.get("development_runs", {}).get(step, "")
+        out.append(f'<div class="row">{h(step)} <small>{h(summary)}</small> {badge(step)}</div>')
+    out.append('</section><p>Local release records apply to the checked source. Neither a complete proof of Swift '
+               'refinement nor whole-program machine-code verification is established.</p>'
+               '<script>document.querySelector("input").oninput=e=>{const q=e.target.value.toLowerCase().trim();'
+               'document.querySelectorAll(".model").forEach(m=>{m.hidden=!m.textContent.toLowerCase().includes(q);'
+               'm.open=!!q&&!m.hidden})}</script>')
+    return "\n".join(out)
+
+
+STYLE = """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Serein · Verification</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f6f9;color:#152940;font:16px/1.55 -apple-system,system-ui,sans-serif;
+max-width:1040px;margin:auto;padding:4vw;overflow-wrap:anywhere}header{font-size:12px;letter-spacing:.18em;
+font-weight:700;color:#15675d;border-bottom:1px solid #cfdbe0;padding-bottom:16px}header span,b{float:right}
+h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.045em;margin:32px 0 0}h2{margin:40px 0 12px}
+h3{font-size:18px;margin:8px 0}p{color:#50647a}strong{color:#185c59}nav,.row{display:flex;gap:10px;
+justify-content:space-between;align-items:center;flex-wrap:wrap}a{color:#165d83}nav{justify-content:flex-start;
+gap:20px;font-size:14px}.tiles{display:grid;gap:12px;grid-template-columns:repeat(4,1fr);margin:24px 0}
+article,section,details,input{background:white;border:1px solid #dae2e9;border-radius:12px;padding:18px}
+section,details,input{margin:8px 0}article{font-size:14px}article strong{display:block;font-size:32px}
+summary{cursor:pointer;font-weight:600}code,b{display:inline-block;background:#eef2f7;color:#36526f;
+padding:4px 8px;border-radius:6px;margin:2px;font-size:13px;max-width:100%}b{color:#874811;background:#fff2db;
+font-size:12px}.pass{color:#196458;background:#dcf6ed}.row{padding:8px 0;border-top:1px solid #eef2f7}
+.local{background:#deeaff;color:#25487a}input{width:100%;font:inherit}@media(max-width:680px){.tiles{grid-template-columns:1fr 1fr}b{float:none}
+summary b{display:block;width:fit-content}article,section,details{padding:12px}}
+</style><body>"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, help="Path prefix for .json and .html")
+    parser.add_argument("--baseline")
+    parser.add_argument("--development-log", action="append", type=Path, default=[], help="Successful Tools/qa.sh summary for local preview only")
+    parser.add_argument("--linked", type=Path, help="Output of check-linked-policies.py for this build")
+    parser.add_argument("--release", action="store_true")
+    args = parser.parse_args()
+    d = QA["report"]()
+    if args.development_log and args.release:
+        parser.error("Release reports cannot include development logs")
+    for log in args.development_log:
+        body = log.read_text(errors="replace").rstrip()
+        summary = body.rpartition("== QA ")[2]
+        if not body.endswith("QA: ok") or not summary or not d["commit"].startswith(summary.split()[0]):
+            raise SystemExit(f"Expected a successful QA summary at this commit in {log}")
+        for step, info in re.findall(r"^([a-z:]+)\s+ok\s+\d+s  (.*)$", summary, re.M):
+            d.setdefault("development_runs", {})[step] = info
+    if d["inventory_errors"] or (args.release and not d["release_ready"]):
+        raise SystemExit(f'Incomplete verification: {d["inventory_errors"] or d["missing_steps"]}')
+    if "linked_check" in d and (args.linked or args.release):
+        if not args.linked:
+            raise SystemExit("Missing linked executable evidence")
+        linked = json.loads(args.linked.read_text())
+        if (linked["architecture"] != "arm64" or not re.fullmatch("[0-9a-f]{64}", linked["sha256"])
+                or {f["name"] for f in linked["functions"]} != set(d["linked_check"]["policies"])):
+            raise SystemExit("Incomplete linked policy evidence")
+        d["linked_binary"] = linked
+    d["changes"] = changes(d, args.baseline)
+    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.output + ".json").write_text(json.dumps(d, indent=2, sort_keys=True) + "\n")
+    Path(args.output + ".html").write_text(dashboard(d) + "</body></html>\n")
+
+
+if __name__ == "__main__":
+    main()

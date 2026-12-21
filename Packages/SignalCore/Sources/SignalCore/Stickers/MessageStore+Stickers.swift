@@ -24,7 +24,9 @@ extension MessageStore {
         let haveLocal = (status == .downloaded || status == .installed) && stored
         var a = MessageAttachment(pointer: s.data)
         let accepted = try isAcceptedForDownloads(db, conversationId: conversationId)
-        let queue = try !haveLocal && accepted && AttachmentDownloads.hasAutomaticCapacity(db, for: a)
+        let queue = try !haveLocal && accepted && AttachmentPolicy.shouldAutoDownload(a, type: .sticker,
+            settings: AttachmentPolicy.autoDownload(db), maxAutoDownload: AttachmentPolicy.maximumAutoDownloadSize(db))
+            && AttachmentDownloads.hasAutomaticCapacity(db, for: a)
         a.pending = queue
         let loc = MessageAttachments.Location(messageId: messageId, type: .sticker, order: 0)
         try MessageAttachments.upsert(db, loc, conversationId: conversationId, sentAt: sentAt, receivedAt: receivedAt, messageType: messageType, a)

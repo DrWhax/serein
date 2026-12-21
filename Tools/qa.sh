@@ -22,7 +22,7 @@ logs="$root/.build/qa"
 mkdir -p "$logs"
 
 slices="attachments broker callboundary calls codecs crypto group identity media modifiers queue receive resend send system"
-all="models interop:prepare"
+all="models interop:prepare dependency:contracts"
 for s in $slices; do all="$all lean:$s"; done
 all="$all lean:runners"
 all="$all test:codecs test:core test:i18n test:media test:ringrtc test:ui test:app lint:codecs lint:calling calling:playout calling:speech calling:speech-relay calling:turn-streams calling:sfu app:sandbox calling:staged vectors"
@@ -65,6 +65,7 @@ run() {
   case "$step" in
     models) Tools/release-qa.py models ;;
     interop:prepare) Tools/build-ringrtc-ffi.sh ;;
+    dependency:contracts) sh Tools/check-dependency-contracts.sh ;;
     lean:runners)
       python3 Tools/test-release-qa.py && python3 Tools/test-verification-runners.py ;;
     lean:*) "Tools/verify-${step#lean:}.sh" ;;
@@ -106,7 +107,9 @@ run() {
         swift test --package-path Packages/SignalRingRTC -c release --enable-testable-imports --filter GroupAdmissionTests
         swift test --package-path Packages/SignalCore -c release --enable-testable-imports --filter verifiesUpstreamSFUAdmissionEndorsements' || return 1
       fi ;;
-    app:sandbox) Tools/build-app.sh && Tools/check-sandbox-profile.sh ;;
+    app:sandbox)
+      Tools/build-app.sh && python3 Tools/check-linked-policies.py App/SignalSafe/.build/Serein.app \
+        --output .build/qa/linked-policies.json && Tools/check-sandbox-profile.sh ;;
     calling:staged) python3 Tools/check-staged-calling.py "${SEREIN_TEST_CALLING_APP:-App/SignalSafe/.build/Serein.app}" ;;
     vectors) Tools/crypto-vectors/check.sh ;;
   esac

@@ -501,6 +501,10 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
 
     // MARK: dispatch
 
+    static func acceptsLinkedSync(sender: String, device: UInt32, ourAci: String, localDevice: UInt32) -> Bool {
+        sender == ourAci && device != localDevice
+    }
+
     /// - Parameter groupRefreshed: the message's group was refreshed for it already (or could
     ///   not be): it is judged on the stored group state, never held again.
     func dispatch(_ d: Decrypted, envelope e: Signalservice_Envelope, _ db: Database, groupRefreshed: Bool = false) throws -> [ReceiveEvent] {
@@ -568,7 +572,8 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                     """, arguments: [placeholder.receivedAtCounter, placeholder.receivedAtCounter, placeholder.receivedAt, d.sender, Int64(e.clientTimestamp)])
             }
         case .syncMessage(let s):
-            guard fromOurDevice else { throw ReceiveError.invalidEnvelope("SyncMessage from \(d.sender)") }
+            guard Self.acceptsLinkedSync(sender: d.sender, device: d.senderDevice, ourAci: account.aci, localDevice: account.deviceId)
+            else { throw ReceiveError.invalidEnvelope("SyncMessage from \(d.sender)") }
             events += try handleSyncMessage(s, d, db)
         case .receiptMessage(let r):
             let kind: ReceiptKind = r.type == .read ? .read : r.type == .viewed ? .viewed : .delivery

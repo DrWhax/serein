@@ -75,8 +75,28 @@ must terminate with an explicit one-bit mask and return. The
 ranges in the SwiftPM release build of PolicyCore, rejecting relocations inside
 a routine, missing symbols and changed bytes. These results rely on the
 instruction model, Swift calling convention and Mach-O extraction. They cover
-the named leaves in that object. Linker transformations, other build targets
-and the rest of the executable remain outside the proof.
+the named leaves in that object.
+
+[The linked checker](../../Tools/check-linked-policies.py) repeats the comparison on
+the signed arm64 Serein executable. It reconciles the linker map with executable
+symbols and function starts, checks specializations and follows a single direct
+branch only when it lands on the same policy. It rejects unknown instruction
+sequences. Run `Tools/build-app.sh --policy-check` for an isolated ad-hoc build.
+Pass its final app path to `python3 Tools/check-linked-policies.py APP --self-test`
+to compare the unchanged image and a separate one-bit change per entry in memory.
+The release process checks the signed copy staged for the DMG. These checks
+exclude callers, inlined expressions, other architectures and other functions.
+
+[Transitions.lean](System/Transitions.lean) also emits
+[Swift state transitions](../../Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift).
+The expression type tracks UInt32, Boolean, request and identity enums and
+optional results. The lowering proof preserves evaluation. The timer proofs
+cover saturation, explicit duration changes and the retained maximum version.
+The other proofs characterize request effects and identity installation.
+Swift applies the results inside the existing transactions. Key parsing,
+database effects, field bindings and rendering remain separate obligations.
+These four transitions have source and behavioral checks only. Both generated
+files compile as ordinary Swift without embedding a Lean runtime.
 
 1. Edit the Lean decision and proofs, then run `Tools/generate-policy.sh --write`.
 2. Review the Swift output and the production adapters. Run
@@ -143,7 +163,33 @@ distinct test keys. The Swift side exercises the real store. Post-first-sync
 key changes still need a profile fetch. Pending local edits do not override
 matching-key verification updates.
 
+[Additional scenarios](../../Tools/upstream-scenarios.mjs) exercise 32 group
+posting decisions, 112 group reaction cases, 21 delivery state changes, 384
+automatic download decisions, 16 story audience cases and six sync envelope
+checks. Receipt and reaction cases include Desktop's `Skipped` state. The
+download threshold uses padded ciphertext size and includes equality.
+Sync requires our ACI and a different device. A Desktop mismatch fails verification.
+Keep the pinned upstream decision unless the user explicitly approves a documented
+difference. Do not regenerate expected output to conceal a mismatch.
+
+The [fixture](desktop-scenarios.json) also records 12 delivery schedules.
+Each has two competing offline edits, reordering, duplicate delivery, disconnects,
+message request actions and receipt updates. Three independent Swift stores
+replay 20 events each, comparing all three states after every event, including
+after reopening a disconnected store. A common explicit timer change brings
+the timers together. This tests specific histories, without a claim of general
+convergence or a live three-device network.
+
 ### Storage and restart
+
+[Migration.lean](System/Migration.lean) proves preservation of the protected
+row projection through sequences of additive migrations and rollbacks. It also
+checks retry idempotence and that time cannot make an expired row readable again.
+`migrationPrivacy` checks actual SQLCipher tables from upstream schema 1870
+through all seven subsequent migrations and a normal reopen. The fixture
+includes account and device ownership, identity trust, block and sharing
+state, expiration, erasure and deletion. The proof assumes the modeled updates.
+The Swift test checks a seeded database and the registered migration sequence.
 
 The SQLCipher journal registers a staging directory before the first plaintext
 write. Each open checks its UUID, device and inode, plus an exclusive lock and

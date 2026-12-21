@@ -26,7 +26,8 @@ SOURCES = [
     "StorageService/StorageService", "StorageService/StorageLocal", "Notifications/NotificationPolicy", "Stories/StoryStore",
     "Groups/GroupStore", "Groups/GroupsService+Modify", "Calling/CallingService+Group", "Calling/CallLinkRoster",
     "Database/ResourceAccounting", "Database/SignalDatabase", "Export/PlaintextExport",
-    "Attachments/AttachmentDownloadManager",
+    "Attachments/AttachmentDownloadManager", "Attachments/MessageAttachment", "Attachments/AttachmentCipher",
+    "Messaging/Transitions.generated", "Messaging/MessageStore", "Stickers/MessageStore+Stickers",
 ]
 
 
@@ -35,6 +36,10 @@ def fingerprint():
     paths += [GENERATED, CORE.parent.parent / "Package.swift", ROOT / "Tools/check-policy-arm64.py"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity", "PolicyArm64")]
     paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]
+    paths += [SYSTEM / "System/Transitions.lean", SYSTEM / "System/Migration.lean",
+              SYSTEM / "desktop-scenarios.json", ROOT / "Tools/upstream-scenarios.mjs",
+              ROOT / "Tools/check-linked-policies.py", ROOT / "Tools/build-app.sh",
+              TESTS / "DesktopScenarioTests.swift", TESTS / "AsyncBoundaryMigrationTests.swift"]
     paths += [SYSTEM / "storage-merge.json", ROOT / "Tools/upstream-desktop.txt", ROOT / "Tools/upstream-storage-merge.mjs",
               TESTS / "StorageWriteTests.swift", TESTS / "ContinuityConformanceTests.swift"]
     paths += [TESTS / name for name in ("InterleavingTests.swift", "SFUAdmissionConformanceTests.swift",
@@ -73,7 +78,7 @@ def compare(ref):
         elif subprocess.check_output(["git", "hash-object", "--", p], cwd=ROOT, text=True).strip() != blobs[p]:
             print("changed", p)
     subprocess.run(["git", "diff", "--ignore-submodules=dirty", "--stat", commit, "--",
-                    "vendor/libsignal", "Packages/SignalRingRTC", "Packages/SignalCore/Package.swift",
+                    "vendor/libsignal", "vendor/ringrtc", "Packages/SignalRingRTC", "Packages/SignalCore/Package.swift",
                     "Verification/System/audit-expected.txt"], cwd=ROOT, check=True)
 
 

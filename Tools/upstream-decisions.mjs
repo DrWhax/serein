@@ -70,6 +70,8 @@ export async function compareDecisions({ api, context: env, git, extract, tag, c
     cases.request.push(bits([mask,response,c.isBlocked(),c.get('profileSharing'),!!c.get('destroyed'),
                              !!c.get('isReported'),c.get('messageRequestResponseType')]));
   }
+  const { scenarios } = await import('./upstream-scenarios.mjs');
+  await scenarios({ source, extract, api, env, receive, tag, commit, root });
   const helpers = source('messages/helpers.std.ts');
   // Stop after the actual history update, before attachment download and
   // storage side effects. Track the displayed body as well as acceptance.

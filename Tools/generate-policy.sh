@@ -15,9 +15,14 @@ case "${1:-}" in
 esac
 ./.lake/build/bin/oracle swift-policy > "$tmp/source"
 grep -q '^public enum VerifiedPolicy {' "$tmp/source"
+states="$root/Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
+./.lake/build/bin/oracle swift-transitions > "$tmp/states"
+grep -q '^public enum Transitions {' "$tmp/states"
 if [ "$1" = --write ]; then
     mkdir -p "$(dirname "$out")"
     cp "$tmp/source" "$out"
+    cp "$tmp/states" "$states"
 else
+    diff -u "$states" "$tmp/states" || { echo "Regenerate and review Swift transitions." >&2; exit 1; }
     diff -u "$out" "$tmp/source" || { echo "Run Tools/generate-policy.sh --write and review the Swift diff." >&2; exit 1; }
 fi

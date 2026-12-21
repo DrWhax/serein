@@ -78,7 +78,7 @@ no conformance suite is skipped (see the first trap in §3).
 - `python3 Tools/check-calling-speech.py --live-hardware` places a local call through a signed, launchd-hosted `SignalCalling.xpc`. The Swift endpoint opens the default microphone and speaker. RingRTC sends a quiet spoken phrase, reports the microphone RTP it receives, and discards the samples. The host checks playback, mute and hangup. macOS may request microphone permission. As in the existing local video test, the temporary service profile permits same-Mac UDP. The app bundle keeps its production profile.
 - `Tools/with-calling-turn.py python3 Tools/check-calling-speech.py --live-hardware --relay` runs the hardware call through coturn. RingRTC must report a relayed local and remote candidate for the selected pair.
 - `App/SignalSafe/.build/Serein.app/Contents/MacOS/Serein --check-calling-service` starts the signed production endpoint, queries its audio devices and exits before opening the account. `Tools/check-shipping-calling.py` verifies the signature and checks the bundle and Mach-O files for native RingRTC and WebRTC. The release build also passes the calling service’s linker map to this check.
-- `app:sandbox` (`Tools/build-app.sh`, then `Tools/check-sandbox-profile.sh`): builds Serein.app,
+- `app:sandbox` builds Serein.app, checks the seven linked policies in the signed executable,
   then runs each XPC service under its real Seatbelt profile. Each may do what its process needs
   and nothing else, and the services refuse a host signed with any other identifier.
 - `vectors` (`Tools/crypto-vectors/check.sh`): the Swift crypto matches Signal-Desktop's both
@@ -198,12 +198,13 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:media` | 38 | 16 tests in 2 runs | |
 | `lean:modifiers` | 17 | rig: 3 tests | |
 | `lean:queue` | 17 | 8 tests | |
-| `lean:receive` | 43 | 26 tests in 2 runs | |
+| `lean:receive` | 43 | 27 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 33 | 15 tests in 2 runs | |
+| `lean:system` | 83 | 52 tests in 2 runs | |
+| `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 534 tests including the optional SFU fixture | 1.6 min |
+| `test:core` | | 565 tests including the optional SFU fixture | 2.2 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -222,7 +223,8 @@ Update this table when the counts change on purpose.
 
 The System step compares the generated policy source byte for byte, checks all
 120 input combinations and runs isolated mutation checks. Release evidence
-requires the mutation result, the pinned Desktop decision run and seven
+requires the mutation result, the pinned Desktop comparisons including three-device
+replay, the migration tests and seven
 [PolicyCore ARM64 object matches](Verification/System/README.md#source-generation).
 To compare the reviewed sources and tracked
 dependencies with a prior release, run `python3 Tools/check-policy.py --compare v0.2.11`
@@ -240,14 +242,38 @@ The `object_checks` entries for `CodecCore.frameCapacity` and `CodecCore.fitsCou
 [Darwin arm64 leaf check](Verification/Codecs/README.md#animation-capacity).
 A release record for `lean:codecs` requires both object matches and Swift tests.
 
+The release build writes local `.verification.html`, `.verification.json` and
+`.linked.json` files alongside the installer. The dashboard compares the inventory
+with the previous reachable version tag when available. It includes the generated
+functions, pinned reference cases, selected linked functions, executable digest,
+assumptions, test references and missing steps. Only the DMG and its checksum are uploaded.
+To preview it locally, run the following from the repository root.
+
+```sh
+Tools/build-app.sh --policy-check
+python3 Tools/verification-dashboard.py --output dist/lean-experiment.verification \
+  --linked .build/qa/linked-policies.json --baseline v0.2.11
+```
+
+Use the linked report produced by that build. The dashboard reads the supplied
+report and never grants a release record for it. Omit `--linked` for an inventory only.
+For a preview with local results, pass `--development-log PATH` for each successful
+`Tools/qa.sh` summary from this base commit. Release reports reject this option.
+
 For a libsignal bump, prepare the patched FFI and mock server, then run
 `sh Tools/check-libsignal-upgrade.sh` with Signal-Desktop at the commit in
-the vector file. [Libsignal contracts](.github/workflows/libsignal-contracts.yml)
+the vector file. [Dependency contracts](.github/workflows/libsignal-contracts.yml)
 runs on relevant pushes to main or manual dispatch using the release runner
 labels. It needs the macOS SDK, Swift, Rust, Lean, Python and Node 22+.
 It checks identity, group, resend, send and crypto contracts and runs the
 Desktop comparisons in both directions. It does not update submodule pins or
 regenerate the committed expectations.
+
+Changes to either gitlink also trigger a native RingRTC build. After preparing
+libsignal, run `Tools/qa.sh interop:prepare dependency:contracts` locally.
+The required step checks both pins before and after the Swift vector tests and
+RingRTC lifecycle, audio coding and video recovery tests. The release gate
+checks both hashes and the named test results. RingRTC remains a test reference.
 
 After building the app, `Tools/check-sandbox-profile.sh --peers-only` checks
 the signed profiles, peer maps and local message parser handshake. The narrow
@@ -305,8 +331,8 @@ they need an SFU built by hand, or take long. Run those for a change to calling.
 
 **What counts.** `Tools/qa.sh` records each step that passes in `.build/qa/records/`, for the
 code of the commit. It doesn't count a step when:
-- something was uncommitted before or after it, an untracked source file included, or libsignal or
-  GRDB is not at its pinned commit;
+- something was uncommitted before or after it, an untracked source file included, or a
+  libsignal, RingRTC or GRDB checkout differs from the pinned commit;
 - it did less than it should: `SKIP_…`, `UPDATE_EXPECTED`, a
   `SEREIN_…_CASES`, `SEREIN_…_TRACES` or an oracle of your own was set, its log says something was skipped, or no test ran.
 
