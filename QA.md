@@ -221,8 +221,10 @@ Update this table when the counts change on purpose.
 ### Reading the evidence
 
 The System step compares the generated policy source byte for byte, checks all
-40 Boolean inputs and runs isolated mutation checks. The release gate requires
-the mutation result in its log. To compare the reviewed sources and tracked
+120 input combinations and runs isolated mutation checks. Release evidence
+requires the mutation result, the pinned Desktop decision run and seven
+[PolicyCore ARM64 object matches](Verification/System/README.md#source-generation).
+To compare the reviewed sources and tracked
 dependencies with a prior release, run `python3 Tools/check-policy.py --compare v0.2.11`
 with the desired tag. This comparison describes source changes. It does not
 assert equivalence of the resulting binaries.

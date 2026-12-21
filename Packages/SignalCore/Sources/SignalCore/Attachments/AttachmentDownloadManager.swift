@@ -5,6 +5,7 @@
 // message_attachments row updated (plus a 150 px thumbnail for images, via the media service).
 
 import Foundation
+import PolicyCore
 import GRDB
 import MediaXPCInterface
 
@@ -33,8 +34,10 @@ public enum AttachmentDownloads {
     static let automaticBytes = 2 * 1024 * 1024 * 1024
 
     static func fitsAutomaticQueue(jobs: Int, bytes: Int, adding: Int) -> Bool {
-        jobs >= 0 && jobs < automaticJobs && bytes >= 0 && bytes <= automaticBytes
-            && adding >= 0 && adding <= automaticBytes - bytes
+        let (sum, overflow) = bytes.addingReportingOverflow(adding)
+        return VerifiedPolicy.attachment(slot: jobs >= 0 && jobs < automaticJobs,
+                                         validBytes: bytes >= 0 && bytes <= automaticBytes,
+                                         validCost: adding >= 0, fitsBytes: !overflow && sum <= automaticBytes)
     }
 
     static func hasAutomaticCapacity(_ db: Database, for attachment: MessageAttachment) throws -> Bool {

@@ -185,7 +185,7 @@ struct ModifierWorld {
             let id: String = row["id"]
             let sentAt: Int64 = row["sent_at"]
             let deleted = json["deletedForEveryone"] as? Bool ?? false
-            let rev = max(sentAt, (json["editMessageTimestamp"] as? NSNumber)?.int64Value ?? 0)
+            let rev = deleted ? sentAt : (json["editMessageTimestamp"] as? NSNumber)?.int64Value ?? sentAt
             let revs = try Int64.fetchAll(db, sql: "SELECT sentAt FROM edited_messages WHERE messageId = ? ORDER BY sentAt", arguments: [id])
             let pinned = try Int.fetchOne(db, sql: "SELECT 1 FROM pinnedMessages WHERE messageId = ?", arguments: [id]) != nil
             let poll = json["poll"] as? [String: Any]

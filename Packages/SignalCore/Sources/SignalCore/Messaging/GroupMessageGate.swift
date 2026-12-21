@@ -6,6 +6,7 @@
 // or one behind the message's revision, is refreshed first, and the envelope waits for that.
 
 import Foundation
+import PolicyCore
 import GRDB
 import SignalProtos
 
@@ -56,8 +57,8 @@ extension MessageReceiver {
     /// Upstream's drops: "which we or the sender are not a part of", announcement-only groups
     /// where the sender is not an admin, terminated groups.
     static func mayPost(_ sender: String, in state: GroupV2State, ourAci: String) -> Bool {
-        guard state.isMember(ourAci), state.isMember(sender), !state.terminated else { return false }
-        return !state.announcementsOnly || state.isAdmin(sender)
+        VerifiedPolicy.mayPost(ours: state.isMember(ourAci), sender: state.isMember(sender),
+                               terminated: state.terminated, announcements: state.announcementsOnly, admin: state.isAdmin(sender))
     }
 }
 

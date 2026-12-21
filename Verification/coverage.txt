@@ -123,7 +123,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/ConversationJob.swift  - CrossS
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationQueries.swift  - MessageActionsTests ChatEventNoticeTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift  Receive Send Media System
 Packages/SignalCore/Sources/SignalCore/Messaging/DeleteForMe.swift  Modifiers Media
-Packages/SignalCore/Sources/SignalCore/Messaging/GroupMessageGate.swift  Receive
+Packages/SignalCore/Sources/SignalCore/Messaging/GroupMessageGate.swift  Receive System
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender+CallLinks.swift  - CallLinkEndorsementTests
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift  Group Send Resend System
 Packages/SignalCore/Sources/SignalCore/Messaging/InboundTimestamps.swift  - ParserSemanticSecurityTests
@@ -132,7 +132,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver+GroupCallUpdate
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity CallBoundary System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSearch.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift  Group Send Crypto Resend System
-Packages/SignalCore/Sources/SignalCore/Messaging/VerifiedPolicy.generated.swift  System
+Packages/SignalCore/Sources/PolicyCore/VerifiedPolicy.generated.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore+State.swift  Send Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift  Modifiers
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift  Identity
@@ -142,7 +142,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Quotes.swift  - Messa
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+RetryRequests.swift  Resend
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift  Media
 Packages/SignalCore/Sources/SignalCore/Messaging/ReceiveEvent.swift  CallBoundary
-Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift  Resend Send
+Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift  Resend Send System
 Packages/SignalCore/Sources/SignalCore/Messaging/SenderCertificates.swift  - SendMessageTests
 Packages/SignalCore/Sources/SignalCore/Messaging/SharedContacts.swift  - ShareContactCandidatesTests SharedContactTests
 

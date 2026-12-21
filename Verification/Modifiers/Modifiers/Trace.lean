@@ -71,7 +71,7 @@ def parseAct (s : String) : Option Act :=
 
 def rowCode (r : Row) : String :=
   let revs := r.revs.mergeSort (· ≤ ·)
-  s!"{r.author}:{r.sentAt}:{b01 r.deleted}:{r.rev}:{if revs.isEmpty then "-" else ".".intercalate (revs.map toString)}:{b01 r.pinned}:{b01 r.poll}:{b01 r.terminated}"
+  s!"{r.author}:{r.sentAt}:{b01 r.deleted}:{r.revs.headD r.sentAt}:{if revs.isEmpty then "-" else ".".intercalate (revs.map toString)}:{b01 r.pinned}:{b01 r.poll}:{b01 r.terminated}"
 
 def stateCode (s : S) : String :=
   let rows := if s.rows.isEmpty then "-" else " ".intercalate (s.rows.map rowCode)

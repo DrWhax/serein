@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-439 definitions
+519 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -284,7 +284,11 @@ Receive.Effects.project 4282377236 1837366022
 Receive.Effects.project._sparseCasesOn_1 3431246755 1112299410
 Receive.Effects.project.match_1 2981256566 1675310308
 Receive.Grp 3931117990 9100670076413314949
+Receive.Grp.admins 59170802 2393308143
+Receive.Grp.announce 2162852002 3106201814
+Receive.Grp.members 59170802 1792789497
 Receive.Grp.mk 4020833254 -
+Receive.Grp.terminated 2162852002 1286620174
 Receive.Kind 3931117990 6523488321273951375
 Receive.Kind.call 670486221 -
 Receive.Kind.casesOn 1516675802 4003968285
@@ -335,6 +339,7 @@ Receive.instDecidableEqKind._proof_1 3736100650 -
 Receive.instDecidableEqKind._proof_2 2323121215 -
 Receive.instReprConv.repr.match_1 2541743813 3263845096
 Receive.isAccepted 1519448141 869871453
+Receive.mayPost 2626997407 1354414830
 SereinSystem.Account 3931117990 3744442406
 SereinSystem.Continuity.Event 3931117990 1018375318093708444
 SereinSystem.Continuity.Event.batch 1026455451 -
@@ -391,6 +396,27 @@ SereinSystem.Event.restart 3067269105 -
 SereinSystem.Event.syncOpen 3067269105 -
 SereinSystem.Event.unlink 3067269105 -
 SereinSystem.Event.write 916678096 -
+SereinSystem.Interleaving.Arm64.Input 3931117990 370874285930575935
+SereinSystem.Interleaving.Arm64.Input.a 1516158605 2431168961
+SereinSystem.Interleaving.Arm64.Input.b 1516158605 450262765
+SereinSystem.Interleaving.Arm64.Input.c 1516158605 3342107188
+SereinSystem.Interleaving.Arm64.Input.d 1516158605 2632650418
+SereinSystem.Interleaving.Arm64.Input.e 1516158605 4242077031
+SereinSystem.Interleaving.Arm64.Input.mk 4163782360 -
+SereinSystem.Interleaving.Arm64.attachmentCode 403126073 3975157553
+SereinSystem.Interleaving.Arm64.leaves.match_1 1841823155 1246387584
+SereinSystem.Interleaving.Arm64.postCode 403126073 2761498895
+SereinSystem.Interleaving.Arm64.profileCode 403126073 3011094691
+SereinSystem.Interleaving.Arm64.programs 3463852112 3375301682
+SereinSystem.Interleaving.Arm64.resendCode 403126073 2042962141
+SereinSystem.Interleaving.Arm64.run 1174596929 1879365591
+SereinSystem.Interleaving.Arm64.run._f 3073873260 1782322530
+SereinSystem.Interleaving.Arm64.run._sparseCasesOn_1 232071730 1208867370
+SereinSystem.Interleaving.Arm64.run._sparseCasesOn_2 2511927106 3287480023
+SereinSystem.Interleaving.Arm64.run.match_1 3040349143 2524613589
+SereinSystem.Interleaving.Arm64.storageCode 403126073 3461614197
+SereinSystem.Interleaving.Arm64.timerCode 403126073 3525066360
+SereinSystem.Interleaving.Arm64.viewCode 403126073 2767064347
 SereinSystem.Interleaving.Copies 3931117990 1835478117773226978
 SereinSystem.Interleaving.Copies.attachment 63030359 2283072564
 SereinSystem.Interleaving.Copies.body 63030359 2952587459
@@ -400,6 +426,35 @@ SereinSystem.Interleaving.Copies.pendingFile 63030359 2373365811
 SereinSystem.Interleaving.Copies.quote 63030359 3436854407
 SereinSystem.Interleaving.Copies.retry 63030359 3081573094
 SereinSystem.Interleaving.Copies.search 63030359 3611016473
+SereinSystem.Interleaving.Expr 3931117990 7937775677215353333
+SereinSystem.Interleaving.Expr.below 331495016 3070998104
+SereinSystem.Interleaving.Expr.both 1089633280 -
+SereinSystem.Interleaving.Expr.both.elim 1818687626 3890582970
+SereinSystem.Interleaving.Expr.both.noConfusion 1697116685 1511706275
+SereinSystem.Interleaving.Expr.branch 2730346827 -
+SereinSystem.Interleaving.Expr.branch.elim 2652354377 3939403188
+SereinSystem.Interleaving.Expr.branch.noConfusion 2278040414 4132574125
+SereinSystem.Interleaving.Expr.brecOn 3861583796 3863972355
+SereinSystem.Interleaving.Expr.brecOn.go 947998010 2897500201
+SereinSystem.Interleaving.Expr.casesOn 2765055340 1341868246
+SereinSystem.Interleaving.Expr.ctorElim 2007696911 583180542
+SereinSystem.Interleaving.Expr.ctorElimType 3700117222 3621810743
+SereinSystem.Interleaving.Expr.ctorIdx 1475935436 754372504
+SereinSystem.Interleaving.Expr.either 1089633280 -
+SereinSystem.Interleaving.Expr.either.elim 652328827 21640711
+SereinSystem.Interleaving.Expr.either.noConfusion 680825014 3475317916
+SereinSystem.Interleaving.Expr.input 730576990 -
+SereinSystem.Interleaving.Expr.input.elim 216875547 3328992855
+SereinSystem.Interleaving.Expr.input.noConfusion 3558659828 976332254
+SereinSystem.Interleaving.Expr.lit 3868025119 -
+SereinSystem.Interleaving.Expr.lit.elim 4223312885 414305454
+SereinSystem.Interleaving.Expr.lit.noConfusion 1899596675 2712160172
+SereinSystem.Interleaving.Expr.neg 3538157536 -
+SereinSystem.Interleaving.Expr.neg.elim 4043988055 1436529796
+SereinSystem.Interleaving.Expr.neg.noConfusion 2027912740 4138526459
+SereinSystem.Interleaving.Expr.noConfusion 3589360130 1102410175
+SereinSystem.Interleaving.Expr.noConfusionType 2426270551 3572309048
+SereinSystem.Interleaving.Expr.rec 59381096 -
 SereinSystem.Interleaving.GroupRecord 3931117990 6856554852073537850
 SereinSystem.Interleaving.GroupRecord.archived 3418677996 1120847594
 SereinSystem.Interleaving.GroupRecord.blocked 3418677996 4242618110
@@ -425,6 +480,11 @@ SereinSystem.Interleaving.Permit.member 2859446459 4175251132
 SereinSystem.Interleaving.Permit.mk 3725140868 -
 SereinSystem.Interleaving.Permit.owner 2859446459 2872298743
 SereinSystem.Interleaving.Permit.sharing 2859446459 3050786966
+SereinSystem.Interleaving.Policy 3931117990 17147828293988399793
+SereinSystem.Interleaving.Policy.labels 3115580538 3590732125
+SereinSystem.Interleaving.Policy.mk 3203854936 -
+SereinSystem.Interleaving.Policy.name 1180712284 1786904497
+SereinSystem.Interleaving.Policy.run 3833908425 1131783807
 SereinSystem.Interleaving.Stage 3931117990 7781546340598562647
 SereinSystem.Interleaving.Stage.absent 3715729791 -
 SereinSystem.Interleaving.Stage.casesOn 1852163012 191173071
@@ -436,15 +496,17 @@ SereinSystem.Interleaving.Stage.registered 3715729791 -
 SereinSystem.Interleaving.Stage.writing 3715729791 -
 SereinSystem.Interleaving.Timer 3931117990 17133985759892357811
 SereinSystem.Interleaving.Timer.mk 3123705704 -
+SereinSystem.Interleaving.Timer.seconds 3555757968 468481112
 SereinSystem.Interleaving.Timer.version 3555757968 2224140012
-SereinSystem.Interleaving.Update 3931117990 17975299903908663789
-SereinSystem.Interleaving.Update.casesOn 1298033297 2078036350
+SereinSystem.Interleaving.Update 3931117990 1329448934415771631
+SereinSystem.Interleaving.Update.casesOn 2431643159 2289826372
 SereinSystem.Interleaving.Update.contact 3399515964 -
-SereinSystem.Interleaving.Update.ctorIdx 2015975906 1953818976
+SereinSystem.Interleaving.Update.ctorIdx 2015975906 2082060677
 SereinSystem.Interleaving.Update.direct 617327137 -
+SereinSystem.Interleaving.Update.explicitUpdate 617327137 -
 SereinSystem.Interleaving.Update.group 3399515964 -
 SereinSystem.Interleaving.Update.localEdit 61624843 -
-SereinSystem.Interleaving.Update.rec 375679674 -
+SereinSystem.Interleaving.Update.rec 4074595028 -
 SereinSystem.Interleaving.Update.restore 617327137 -
 SereinSystem.Interleaving.Usage 3931117990 18216064288504562152
 SereinSystem.Interleaving.Usage.cache 183218225 1004153738
@@ -452,25 +514,43 @@ SereinSystem.Interleaving.Usage.mk 4194094646 -
 SereinSystem.Interleaving.Usage.queued 183218225 790991569
 SereinSystem.Interleaving.Usage.retained 183218225 3565212558
 SereinSystem.Interleaving.Usage.temporary 183218225 3981345530
-SereinSystem.Interleaving.acceptsTimer 603921427 2866809403
+SereinSystem.Interleaving.acceptsTimer 603921427 2672448684
+SereinSystem.Interleaving.attachment 2028179184 3871958015
 SereinSystem.Interleaving.block 1590092559 2706726526
 SereinSystem.Interleaving.call 1108503965 4192208173
+SereinSystem.Interleaving.compile 186673981 1463595202
+SereinSystem.Interleaving.compile._f 825422456 1354270344
+SereinSystem.Interleaving.compile.match_1 3494277982 4046756681
 SereinSystem.Interleaving.erase 3937111673 3466495974
+SereinSystem.Interleaving.eval 2492586057 438105809
+SereinSystem.Interleaving.eval._f 3460658800 2949292393
+SereinSystem.Interleaving.eval.match_1 2646187511 408081965
 SereinSystem.Interleaving.fits 2179606330 1861597769
+SereinSystem.Interleaving.instDecidableEqExpr 1902463455 979806834
+SereinSystem.Interleaving.instDecidableEqExpr.decEq 3760548760 990771695
+SereinSystem.Interleaving.instDecidableEqExpr.decEq._f 3790496059 3724162931
+SereinSystem.Interleaving.instDecidableEqExpr.decEq.match_1 3418032356 3572108247
+SereinSystem.Interleaving.join 2730346827 1675941498
+SereinSystem.Interleaving.join._sparseCasesOn_1 3865738873 2856109824
+SereinSystem.Interleaving.join.match_1 1800298549 2933407426
+SereinSystem.Interleaving.mayPost 4235785499 1076694495
 SereinSystem.Interleaving.mergeGroup 2096109833 3027207419
 SereinSystem.Interleaving.mergeGroup.match_1 457956422 337050559
+SereinSystem.Interleaving.policies 2119686449 3603457669
 SereinSystem.Interleaving.recover 3021999016 3314832288
 SereinSystem.Interleaving.recover._sparseCasesOn_1 3290456406 1699825606
 SereinSystem.Interleaving.recover.match_1 3645042472 2958861172
+SereinSystem.Interleaving.resend 2028179184 2817096230
 SereinSystem.Interleaving.revoke 4128876205 3894239510
 SereinSystem.Interleaving.revoke.match_1 846291510 2564099805
-SereinSystem.Interleaving.stale 3153439793 1865780329
-SereinSystem.Interleaving.stale._sparseCasesOn_1 1409163398 1237647448
-SereinSystem.Interleaving.stale.match_1 4196657474 3376957565
+SereinSystem.Interleaving.stale 3153439793 1654984959
+SereinSystem.Interleaving.stale._sparseCasesOn_1 3578623497 533797098
+SereinSystem.Interleaving.stale.match_1 1849773384 4071532618
 SereinSystem.Interleaving.submit 2859446459 2140926472
-SereinSystem.Interleaving.tick 129146707 3198157885
-SereinSystem.Interleaving.tick.match_1 2191982665 3899903392
+SereinSystem.Interleaving.tick 129146707 271851525
+SereinSystem.Interleaving.tick.match_1 3744497894 3460883492
 SereinSystem.Interleaving.total 183218225 1965206135
+SereinSystem.Interleaving.viewOnce 2028179184 1338053509
 SereinSystem.Interleaving.visible 63030359 4025600240
 SereinSystem.Lifecycle.Event 3931117990 6437969457679724956
 SereinSystem.Lifecycle.Event.advance 2284592882 -
@@ -524,7 +604,7 @@ SereinSystem.Recovery.Disk.pending 106879297 3725652018
 SereinSystem.Recovery.canFinish 3683080475 1145211834
 SereinSystem.Recovery.current 4074742423 816043063
 SereinSystem.Recovery.deliver 2835564865 2680891961
-SereinSystem.Recovery.reconcile 1142016275 826168873
+SereinSystem.Recovery.reconcile 1142016275 2915294552
 SereinSystem.Recovery.restore 3016869625 1435814394
 SereinSystem.Recovery.storageSharing 603921427 1468125903
 SereinSystem.Result 3931117990 1136877249748552851
@@ -571,20 +651,52 @@ SereinSystem.step 2433147528 1786881150
 SereinSystem.step.match_1 2784539099 2996407935
 SereinSystem.submitNotice 157666406 2858021598
 SereinSystem.write 2661974275 197755746
+Interleaving.explicit_duration : ∀ (t u : Interleaving.Timer),
+  (Interleaving.tick t (Interleaving.Update.explicitUpdate u)).seconds = u.seconds ∧
+    (Interleaving.tick t (Interleaving.Update.explicitUpdate u)).version = max t.version u.version
+Interleaving.equal_version : ∀ (v old new : Nat),
+  0 < v →
+    Interleaving.tick { version := v, seconds := old } (Interleaving.Update.direct { version := v, seconds := new }) =
+      { version := v, seconds := new }
+Interleaving.join_correct : ∀ (env : String → Bool) (x y n : Interleaving.Expr),
+  Interleaving.eval env (Interleaving.join x y n) = Interleaving.eval env (x.branch y n)
+Interleaving.compile_correct : ∀ (env : String → Bool) (names : List String) (f : List Bool → Bool),
+  Interleaving.eval env (Interleaving.compile names f) = f (List.map env names)
+Interleaving.group_projection : ∀ (g : Receive.Grp) (sender : Nat),
+  Interleaving.mayPost (g.members.contains 0) (g.members.contains sender) g.terminated g.announce
+      (g.admins.contains sender) =
+    Receive.mayPost g sender
+Interleaving.resend_exact : ∀ (requester : Nat) (targets logged : List Nat) (u s : Bool),
+  Interleaving.resend u s (targets.contains requester) (targets.all logged.contains) = true ↔
+    u = false ∧ s = true ∧ requester ∈ targets ∧ ∀ (d : Nat), d ∈ targets → d ∈ logged
+Interleaving.view_once_exact : ∀ (m e v d : Bool),
+  Interleaving.viewOnce m e v d = true ↔ m = true ∧ e = false ∧ v = false ∧ d = false
+Interleaving.queue_exact : ∀ (jobs bytes cost : Int),
+  Interleaving.attachment (decide (0 ≤ jobs ∧ jobs < 4096)) (decide (0 ≤ bytes ∧ bytes ≤ 2147483648))
+        (decide (0 ≤ cost)) (decide (bytes + cost ≤ 2147483648)) =
+      true ↔
+    0 ≤ jobs ∧ jobs < 4096 ∧ 0 ≤ bytes ∧ 0 ≤ cost ∧ bytes + cost ≤ 2147483648
+Interleaving.Arm64.leaves : ∀ (i : Interleaving.Arm64.Input) (x y z : Bool),
+  List.map
+      (fun x_1 =>
+        match x_1 with
+        | (name, code) => (name, Interleaving.Arm64.run i x y z code))
+      Interleaving.Arm64.programs =
+    List.map (fun p => (p.name, some (p.run (List.take p.labels.length [i.a, i.b, i.c, i.d, i.e]))))
+      Interleaving.policies
 Interleaving.monotone : ∀ (t : Interleaving.Timer) (e : Interleaving.Update),
   t.version ≤ (Interleaving.tick t e).version
 Interleaving.no_regression : ∀ (t : Interleaving.Timer) (xs : List Interleaving.Update),
   t.version ≤ (List.foldl Interleaving.tick t xs).version
 Interleaving.unchanged : ∀ (t : Interleaving.Timer) (xs : List Interleaving.Update),
-  1 < t.version → (∀ (e : Interleaving.Update), e ∈ xs → Interleaving.stale t e) → List.foldl Interleaving.tick t xs = t
+  (∀ (e : Interleaving.Update), e ∈ xs → Interleaving.stale t e) → List.foldl Interleaving.tick t xs = t
 Interleaving.converge : ∀ (a b newest : Interleaving.Timer) (x y : List Interleaving.Update),
   a.version < newest.version →
     b.version < newest.version →
-      1 < newest.version →
-        (∀ (e : Interleaving.Update), e ∈ x → Interleaving.stale newest e) →
-          (∀ (e : Interleaving.Update), e ∈ y → Interleaving.stale newest e) →
-            List.foldl Interleaving.tick a (Interleaving.Update.direct newest :: x) =
-              List.foldl Interleaving.tick b (Interleaving.Update.direct newest :: y)
+      (∀ (e : Interleaving.Update), e ∈ x → Interleaving.stale newest e) →
+        (∀ (e : Interleaving.Update), e ∈ y → Interleaving.stale newest e) →
+          List.foldl Interleaving.tick a (Interleaving.Update.direct newest :: x) =
+            List.foldl Interleaving.tick b (Interleaving.Update.direct newest :: y)
 Interleaving.snapshot : ∀ (prior supplied remote : Bool),
   Interleaving.block (Interleaving.block prior supplied remote) supplied remote =
       Interleaving.block prior supplied remote ∧
@@ -645,7 +757,7 @@ Recovery.stale : ∀ (o k b o' k' v : Nat), o ≠ o' ∨ k ≠ k' ∨ b ≠ v �
 Recovery.privacy_from_record : ∀ (l r : Recovery.Contact) (p : Bool),
   (Recovery.reconcile p l r).blocked = r.blocked ∧
     ((Recovery.reconcile p l r).sharing = true ↔ r.blocked = false ∧ r.sharing = true) ∧
-      (Recovery.reconcile true l r).trusted = l.trusted
+      (Recovery.reconcile true l r).trusted = r.trusted ∧ (Recovery.reconcile false l r).trusted = l.trusted
 Disclosure.consecutive : ∀ (r : Disclosure.Role) (v n op : Nat), n ≠ v + 1 → Disclosure.applyDelta r v n op = (r, v)
 Disclosure.promotion : ∀ (r : Disclosure.Role) (v n op : Nat),
   r ≠ Disclosure.Role.admin →
@@ -828,3 +940,12 @@ SereinSystem.Interleaving.purge depends on axioms: [Classical.choice, Quot.sound
 SereinSystem.Interleaving.recovery depends on axioms: [propext]
 SereinSystem.Interleaving.combined depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.Interleaving.transfer depends on axioms: [Quot.sound, propext]
+SereinSystem.Interleaving.equal_version depends on axioms: [Quot.sound, propext]
+SereinSystem.Interleaving.join_correct depends on axioms: [propext]
+SereinSystem.Interleaving.compile_correct depends on axioms: [propext]
+SereinSystem.Interleaving.group_projection depends on axioms: []
+SereinSystem.Interleaving.resend_exact depends on axioms: [Quot.sound, propext]
+SereinSystem.Interleaving.view_once_exact depends on axioms: [propext]
+SereinSystem.Interleaving.queue_exact depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Interleaving.Arm64.leaves depends on axioms: [propext]
+SereinSystem.Interleaving.explicit_duration depends on axioms: [propext]

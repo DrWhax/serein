@@ -5,12 +5,17 @@
 [Interleaving.lean](System/Interleaving.lean) models decisions that cross
 subsystems. Run `Tools/qa.sh models lean:system test:core` from the project root.
 
-* A timer version never decreases. Two devices receiving a common strictly
-  newer version above 1 agree after any suffix of older or equal updates.
-  Legacy wire version 1 can change itself. Restore cannot replace an equal
-  local version. A local edit at the maximum UInt32 version fails without wrapping.
-  Two different values already stored at the same modern version need a later
-  common update. Contact sync has no timer authority.
+* An ordinary direct message can change the disappearing timer when its
+  version is nonzero and at least as recent as the local one. Desktop's
+  [explicit timer handler](https://github.com/signalapp/Signal-Desktop/blob/v8.39.1/ts/messages/handleDataMessage.preload.ts#L682-L730)
+  applies the duration before the version check. An explicit update can
+  therefore disable the timer even at an older or zero version. It leaves
+  the higher version in place and the update itself is a notice. Identical
+  ordinary durations create no extra notice. At the UInt32 maximum the
+  duration can change without wrapping. The convergence proof permits only
+  strictly older ordinary messages in the suffix, along with non-overriding
+  restores, group events and subsequent contact syncs. Conflicting equal
+  versions and explicit changes depend on arrival order.
 * A linked-device block snapshot supplies the current list, even when local
   changes are pending. Modern lists carry timestamps. A legacy snapshot
   without ACI fields preserves the previous ACI list. An empty snapshot clears
@@ -36,11 +41,42 @@ subsystems. Run `Tools/qa.sh models lean:system test:core` from the project root
 
 [Swift.lean](System/Swift.lean) specializes small finite functions by evaluating
 both choices of each Boolean input. It emits the resulting decisions as ordinary
-Swift in [VerifiedPolicy.generated.swift](../../Packages/SignalCore/Sources/SignalCore/Messaging/VerifiedPolicy.generated.swift).
+Swift in [VerifiedPolicy.generated.swift](../../Packages/SignalCore/Sources/PolicyCore/VerifiedPolicy.generated.swift).
 The app builds the checked-in Swift without invoking Lean or linking a new runtime.
 The generator has no general support for Lean compiler IR, allocation, recursion
 or arbitrary numeric operations. Swift still supplies timer comparisons and
-other database facts. The generator and Swift compiler remain trusted.
+other database facts. The kernel checks `join_correct` for every optimization
+and `compile_correct` for the full expression tree at arbitrary arity. The proof
+ends at the Boolean expression tree. Printing, argument extraction, compilation
+and integration have separate checks.
+
+| Generated decision | Inputs checked | ARM64 instructions |
+| --- | ---: | ---: |
+| Direct timer version | 4 | 3 |
+| Storage sharing | 4 | 3 |
+| Profile permission | 32 | 6 |
+| Group posting | 32 | 10 |
+| Resend payload and device batch | 16 | 6 |
+| View-once eligibility | 16 | 5 |
+| Automatic attachment queue | 16 | 6 |
+
+The adapters retain non-Boolean checks. Examples include looking up a current
+delivery log entry, resolving the exact attachment, querying the message expiry,
+checking device ownership and detecting signed integer overflow. The resend
+target tests apply at submission. A preparation without a device batch still
+validates the requester and the held payload.
+
+On Apple silicon, [PolicyArm64.lean](System/PolicyArm64.lean) evaluates the
+instruction lists under the low-bit semantics needed by the seven routines.
+`Arm64.leaves` quantifies over every Boolean argument and initial scratch bits
+and compares all results to the registry of specifications. Every sequence
+must terminate with an explicit one-bit mask and return. The
+[object checker](../../Tools/check-policy-arm64.py) verifies the actual symbol
+ranges in the SwiftPM release build of PolicyCore, rejecting relocations inside
+a routine, missing symbols and changed bytes. These results rely on the
+instruction model, Swift calling convention and Mach-O extraction. They cover
+the named leaves in that object. Linker transformations, other build targets
+and the rest of the executable remain outside the proof.
 
 1. Edit the Lean decision and proofs, then run `Tools/generate-policy.sh --write`.
 2. Review the Swift output and the production adapters. Run
@@ -51,7 +87,7 @@ other database facts. The generator and Swift compiler remain trusted.
    inspect the diff of `correspondence.json`. A compatible refactor can keep
    the same model. The file digests detect edits to listed files only.
 4. Run the QA command above. The System step checks regenerated source equality,
-   the 40 Boolean inputs against the oracle and single-operator mutations of
+   the 120 Boolean inputs against the oracle and single-operator mutations of
    a temporary copy. A changed predicate that passes all cases fails this step.
    The release evidence check requires the mutation result.
 
@@ -80,12 +116,32 @@ With a local Signal-Desktop checkout, the System step also runs
 `node Tools/upstream-storage-merge.mjs`. This extracts the pinned TypeScript
 merge, message request, profile sharing and mute methods using Node's type
 stripper. It substitutes an in-memory conversation, storage and side effects.
-Inputs use ordinary visible contacts without identity, name or profile-key
-conflicts and a mute of zero or one future date. Pending verification changes
-are covered separately by Identity. This comparison makes no claim about all
-Desktop fields, transport retry timing, or the rest of the Electron app.
+Storage inputs use ordinary visible contacts without name or profile-key
+conflicts and a mute of zero or one future date. This comparison makes no
+claim about all Desktop fields, transport retry timing or the Electron app.
 To refresh the fixture after reviewing a new Desktop tag, pin its commit in
 the script and run it with `--write` before reviewing the policy digests.
+
+[upstream-decisions.mjs](../../Tools/upstream-decisions.mjs) runs an additional
+1,060 cases through Desktop v8.39.1. The Swift suite reads the resulting
+[fixture](desktop-decisions.json) even without a Desktop checkout. Release
+evidence requires running the pinned reference as well.
+
+| Decision | Cases | Compared outputs |
+| --- | ---: | --- |
+| Direct timers | 180 | Version, duration and notice count for ordinary, explicit and local changes |
+| Linked-device message requests | 24 | Block, sharing, message removal, spam, saved response |
+| Outgoing text edits | 384 | Eligibility and edit-count limit including Note to Self |
+| Incoming edits | 8 | Displayed body, history size and duplicate handling after each arrival |
+| Incoming deletes | 320 | Sender or administrator authority, conversation and age checks |
+| Stored identity | 144 | Resulting key and status, profile fetch and upload flags |
+
+The fixture supplies a fixed clock, ordinary protocol fields and in-memory
+backends. It compares decision results and selected persisted effects. In
+particular, the identity fixture models the protocol store write and uses
+distinct test keys. The Swift side exercises the real store. Post-first-sync
+key changes still need a profile fetch. Pending local edits do not override
+matching-key verification updates.
 
 ### Storage and restart
 
@@ -117,7 +173,7 @@ viewer explorer has a separate event alphabet.
 | --- | --- |
 | Backup | [Recovery](System/Recovery.lean) proves an atomic change from staged frames to history. A failed MAC, absent account, rollback or observed cancellation retains the checkpoint. The SQLCipher fixture cancels at final progress and reopens the database. Individual malformed non-account frames can still be skipped under the importer policy. |
 | Link and sync | The model binds a transfer to one owner and checkpoint, appends accepted history once and orders subsequent durable deliveries after it. Swift varies the device, ephemeral key and archive location, then retries and replays. The tests count acknowledgments from HoldingListener and check message order after session startup with a mock primary. Server redelivery and durable receiver enqueue are assumptions. |
-| Storage service | Completions compare the linked device, storage key and manifest base. The contact model projects explicit sharing, block and verification values. Swift tests pending versus clean merges and edits during upload. A pending trust decision survives until the corresponding contact bytes have been uploaded. See [Identity](../Identity/README.md) for key changes. |
+| Storage service | Completions compare the linked device, storage key and manifest base. The contact model projects explicit sharing, block and verification values. The pinned Desktop matrix covers key matching, verification state and first sync. See [Identity](../Identity/README.md) for key changes. |
 | Group transitions | [Disclosure](System/Disclosure.lean) projects one ACI across an invitation, acceptance, promotion, demotion and removal. Swift applies consecutive authenticated deltas and checks the saved state again before writing. A full authenticated snapshot can skip revisions. The service supplies authorization for issuing actions. |
 | Endorsements | The model requires the sent audience to match the sealed audience and be a nonempty roster subset. The cache holds the local group revision. Old entries without a revision fall back to normal sends until refreshed. Swift checks a real libsignal token against recipient sets and enforces the open interval from two hours to two days. The revision is a local condition on using the token. |
 | Profile | The profile key unlocks encrypted metadata and avatars. Standalone direct key updates require a current device and key, explicit sharing, visibility and no block. The existing call-link witness remains necessary. Incoming profile and avatar results independently check current storage before applying. Regular messages carrying a profile key have separate send rules. |

@@ -31,7 +31,7 @@ const share = extract(model, '  enableProfileSharing(', '  hasDraft(');
 const mute = extract(model, '  setMuteExpiration(', '  isMuted(');
 const noop = () => {};
 const context = {
-  Proto: { SyncMessage: { MessageRequestResponse: { Type: { ACCEPT: 1, BLOCK: 3, SPAM: 5, BLOCK_AND_SPAM: 6, BLOCK_AND_DELETE: 4 } } },
+  Proto: { SyncMessage: { MessageRequestResponse: { Type: { ACCEPT: 1, DELETE: 2, BLOCK: 3, SPAM: 5, BLOCK_AND_SPAM: 6, BLOCK_AND_DELETE: 4 } } },
            GroupV2Record: { StorySendMode: { DEFAULT: 0 } } },
   StorySendMode: { IfActive: 'IfActive' },
   MessageRequestResponseSource: { STORAGE_SERVICE: 'storage', LOCAL: 'local' },
@@ -68,12 +68,22 @@ class Conversation {
   addMessageRequestResponseEventMessage() {}
   handleReadAndDownloadAttachments() {}
   startMuteTimer() {}
+  captureChange() { this.set({ needsStorageServiceSync: true }); }
+  destroyMessages() { this.set({ destroyed: true }); }
+  updateLastMessage() {}
+  maybeRemoveUniversalTimer() {}
+  addSingleMessage() {}
+  throttledUpdateUnread() {}
+  safeGetVerified() { return this.get('verified'); }
+  ${extract(model, '  async updateExpirationTimer(', '  async terminateGroup(')}
+  ${extract(model, '  getExpireTimerVersion()', '  // Set of items to captureChanges')}
   #promotePendingMember() { throw Error('unexpected group mutation'); }
   ${respond}
   ${share}
   ${mute}
 }
 ${request}
+${extract(ops, 'function fromRecordVerified(', 'function toOptionalBool(')}
 ${group.replace("export async", "async")}
 ${contact.replace("export async", "async")}
 ({ Conversation, mergeGroupV2Record, mergeContactRecord })
@@ -111,3 +121,8 @@ const output = JSON.stringify({ tag, commit, rows }) + '\n';
 if (process.argv[2] === '--write') writeFileSync(fixture, output);
 else assert.equal(output, readFileSync(fixture, 'utf8'));
 console.log('Desktop merge matched 512 group and 512 contact cases across 16 incoming records');
+
+// The same pinned TypeScript bodies and conversation adapter feed the
+// decision fixtures. Test backends only supply I/O and protocol values.
+const { compareDecisions } = await import('./upstream-decisions.mjs');
+await compareDecisions({ api, context, git, extract, tag, commit, root });

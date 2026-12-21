@@ -6,6 +6,7 @@
 // (`StorageWriteBack`) as upstream's `captureChange` does.
 
 import Foundation
+import PolicyCore
 import GRDB
 import LibSignalClient
 import SignalProtos
@@ -125,9 +126,21 @@ enum ConversationState {
 
     struct Timer { var seconds: UInt32?; var version: UInt32 }
 
-    static func nextTimerVersion(_ current: UInt32) throws -> UInt32 {
-        guard current < .max else { throw ModifierError.notAllowed("timer version exhausted") }
-        return current + 1
+    static func nextTimerVersion(_ current: UInt32) -> UInt32 {
+        current == .max ? current : current + 1
+    }
+
+    static func setLocalTimer(_ db: Database, conversationId: String, seconds: UInt32, ourAci: String,
+                              timestamp: UInt64) throws -> UInt32? {
+        let current = try timer(db, conversationId: conversationId)
+        guard (current.seconds ?? 0) != seconds else { return nil }
+        let version = nextTimerVersion(current.version)
+        try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
+            json["expireTimer"] = seconds == 0 ? nil : seconds
+            json["expireTimerVersion"] = version
+        }
+        try insertTimerNotification(db, conversationId: conversationId, seconds: seconds, from: ourAci, sentAt: timestamp)
+        return version
     }
 
     static func timer(_ db: Database, conversationId: String) throws -> Timer {
@@ -136,27 +149,24 @@ enum ConversationState {
         return Timer(seconds: seconds == 0 ? nil : seconds, version: (json["expireTimerVersion"] as? NSNumber)?.uint32Value ?? 1)
     }
 
-    /// An incoming or synced 1:1 timer (flag or carried by a message): applied only when its
-    /// version is newer than ours (upstream `updateExpirationTimer`). A message without a version
-    /// (0) never changes the timer, and an older version never does, so a stale or versionless
-    /// message cannot switch disappearing messages off. Upstream applies an equal version that
-    /// differs ("glare"), but only for legacy version 1; a later version must be newer. Returns
-    /// whether it changed.
+    /// Desktop handleDataMessage installs an explicit update's duration before
+    /// updateExpirationTimer checks the version. Ordinary messages need a
+    /// nonzero version at least as recent as the local one.
     @discardableResult
     static func applyIncomingTimer(_ db: Database, conversationId: String, seconds: UInt32, version: UInt32, from: String, sentAt: UInt64,
                                    isGroup: Bool, isUpdate: Bool) throws -> Bool {
         guard !isGroup else { return false }   // group timers come with group changes
-        guard version > 0 else { return false }
         let current = try timer(db, conversationId: conversationId)
         let newSeconds: UInt32? = seconds == 0 ? nil : seconds
-        guard VerifiedPolicy.acceptsTimer(newer: version > current.version, legacy: version == 1 && current.version == 1) else { return false }
-        guard newSeconds != current.seconds || version > current.version else { return false }
+        let advance = VerifiedPolicy.acceptsTimer(present: version > 0, current: version >= current.version)
+        guard isUpdate || advance else { return false }
         let changed = newSeconds != current.seconds
+        guard isUpdate || changed || version > current.version else { return false }
         try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
             json["expireTimer"] = newSeconds
-            json["expireTimerVersion"] = max(version, current.version)
+            json["expireTimerVersion"] = advance ? version : current.version
         }
-        if changed { try insertTimerNotification(db, conversationId: conversationId, seconds: newSeconds ?? 0, from: from, sentAt: sentAt) }
+        if changed || isUpdate { try insertTimerNotification(db, conversationId: conversationId, seconds: newSeconds ?? 0, from: from, sentAt: sentAt) }
         return changed
     }
 
@@ -418,14 +428,9 @@ extension Messenger {
         }
         let ourAci = account.aci
         let timestamp = UInt64(MessageStore.now())
-        let data = try await database.pool.write { db -> Signalservice_DataMessage in
-            let current = try ConversationState.timer(db, conversationId: conversationId)
-            let version = try ConversationState.nextTimerVersion(current.version)
-            try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
-                json["expireTimer"] = seconds == 0 ? nil : seconds
-                json["expireTimerVersion"] = version
-            }
-            try ConversationState.insertTimerNotification(db, conversationId: conversationId, seconds: seconds, from: ourAci, sentAt: timestamp)
+        let changed = try await database.pool.write { db -> Bool in
+            guard let version = try ConversationState.setLocalTimer(db, conversationId: conversationId, seconds: seconds,
+                                                                    ourAci: ourAci, timestamp: timestamp) else { return false }
             var d = Signalservice_DataMessage()
             d.timestamp = timestamp
             d.flags = ConversationState.expirationTimerUpdateFlag
@@ -435,10 +440,9 @@ extension Messenger {
             content.dataMessage = d
             try JobQueue.insert(db, queueType: ConversationJob.queueType,
                                 payload: ConversationJob.modifierSend(conversationId: conversationId, content: try content.serializedBytes(), timestamp: timestamp))
-            return d
+            return true
         }
-        _ = data
-        jobs.poke()
+        if changed { jobs.poke() }
     }
 
     /// Removes messages whose timer ran out (call periodically; upstream's expiringMessagesDeletionService).

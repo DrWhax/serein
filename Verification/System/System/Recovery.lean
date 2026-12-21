@@ -77,14 +77,14 @@ structure Contact where
 /-- Project the upstream BLOCK / ACCEPT / unblock branches. -/
 def storageSharing (blocked whitelisted : Bool) := !blocked && whitelisted
 
-def reconcile (trustPending : Bool) (localState remote : Contact) : Contact :=
+def reconcile (sameKey : Bool) (localState remote : Contact) : Contact :=
   ⟨remote.blocked, storageSharing remote.blocked remote.sharing,
-   if trustPending then localState.trusted else remote.trusted⟩
+   if sameKey then remote.trusted else localState.trusted⟩
 
 theorem privacy_from_record (l r : Contact) (p : Bool) :
     (reconcile p l r).blocked = r.blocked ∧
     ((reconcile p l r).sharing = true ↔ r.blocked = false ∧ r.sharing = true) ∧
-    (reconcile true l r).trusted = l.trusted := by
+    (reconcile true l r).trusted = r.trusted ∧ (reconcile false l r).trusted = l.trusted := by
   simp [reconcile, storageSharing]
 
 end SereinSystem.Recovery

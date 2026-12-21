@@ -4,6 +4,7 @@ import System.Lifecycle
 import System.Continuity
 import System.Interleaving
 import System.Swift
+import System.PolicyArm64
 
 open SereinSystem
 
@@ -55,17 +56,22 @@ def main (args : List String) : IO UInt32 := do
   | ["swift-policy"] =>
     IO.print Interleaving.swift
     return 0
+  | ["arm64-policy"] =>
+    for (name, words) in Interleaving.Arm64.programs do
+      IO.println (String.intercalate " " (name :: words.map toString))
+    return 0
   | ["explore", seed, n, len] =>
     explore seed.toNat! n.toNat! len.toNat!
     return 0
   | [mode] =>
-    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity", "interleaving"].contains mode then return 2
+    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity", "interleaving", "policy"].contains mode then return 2
     let stdin ← IO.getStdin
     repeat
       let raw ← stdin.getLine
       if raw.isEmpty then break
       let line := raw.trimAsciiEnd.toString
       let run := match mode with
+        | "policy" => Interleaving.policyCase
         | "interleaving" => Interleaving.scenario
         | "continuity" => Continuity.scenario
         | "lifecycle" => Lifecycle.scenario
@@ -77,4 +83,4 @@ def main (args : List String) : IO UInt32 := do
         | IO.eprintln s!"invalid event in {line}"; return 1
       IO.println result
     return 0
-  | _ => IO.eprintln "usage: oracle replay | viewer | inspect | clock | lifecycle | continuity | interleaving | explore <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle replay | viewer | inspect | clock | lifecycle | continuity | interleaving | policy | swift-policy | arm64-policy | explore <seed> <traces> <length>"; return 2

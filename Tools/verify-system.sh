@@ -45,12 +45,17 @@ if [ "${SKIP_SWIFT:-}" = 1 ]; then echo "== 5. Swift: skipped"; exit 0; fi
 echo "== 5. Swift: recovery, permissions, resource limits and viewer lifecycle"
 export SEREIN_SYSTEM_ORACLE="$dir/.lake/build/bin/oracle"
 python3 "$root/Tools/check-policy.py" --mutations
+if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then
+  python3 "$root/Tools/check-policy-arm64.py"
+else
+  echo "PolicyCore object comparison requires Darwin arm64"
+fi
 if [ -e "$root/Signal-Desktop/.git" ]; then
   node "$root/Tools/upstream-storage-merge.mjs"
 else
   echo "No Desktop reference checkout. Checking the pinned storage merge fixture in Swift."
 fi
-swift test --package-path "$root/Packages/SignalCore" --filter 'InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
+swift test --package-path "$root/Packages/SignalCore" --filter 'DesktopDecisionTests|InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
   { tail -80 "$tmp/store" >&2; exit 1; }
 swift test --package-path "$root/App/SignalSafe" --filter SystemViewerTests > "$tmp/viewer" 2>&1 ||
   { tail -80 "$tmp/viewer" >&2; exit 1; }
@@ -60,6 +65,7 @@ for name in durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingl
     changeMadeWhileAnUploadIsOnItsWayIsNotLost exportsAccountRecipientsChatsAndMessages \
     timerSchedules delayedBlockSnapshots profileAndRevocation erasedCopies exportCrashRecovery combinedBudget \
     generatedDecisions independentCallEvidence memberGrantExpires desktopStorageMerge blockSnapshotFormats \
+    desktopTimers desktopRequests desktopEdits desktopEditOrder desktopDeletes desktopIdentity \
     sameGroupConflictUsesPhoneRecord conflictWithPhoneWriteIsMergedAndRetried; do
   if ! grep -Fq "$name() passed" "$tmp/store" "$tmp/viewer"; then
     echo "error: $name did not pass" >&2

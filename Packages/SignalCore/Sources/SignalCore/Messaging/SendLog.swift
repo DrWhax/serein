@@ -4,6 +4,7 @@
 // from one of those devices can be answered by re-sending the exact payload.
 
 import Foundation
+import PolicyCore
 import GRDB
 import SignalProtos
 import Synchronization
@@ -48,22 +49,23 @@ public enum SendLog {
     /// Repeat the lookup at submission: receipts, retention and story-list changes can occur
     /// while the resend fetches keys or encrypts. Group authorization additionally checks membership.
     static func authorize(_ db: Database, _ snapshot: Authorization, ourAci: String, targets: [UInt32]? = nil) throws {
-        guard try !MessageSender.isBlocked(db, serviceId: snapshot.requester) else {
-            throw JobError.permanent("recipient blocked")
-        }
+        let blocked = try MessageSender.isBlocked(db, serviceId: snapshot.requester)
         guard case .resend(let current) = try answer(db, requester: snapshot.requester, deviceId: snapshot.device,
-            timestamp: snapshot.payload.timestamp, answered: 0, ourAci: ourAci), current == snapshot.payload else {
+            timestamp: snapshot.payload.timestamp, answered: 0, ourAci: ourAci) else {
             throw JobError.permanent("resend no longer authorized")
         }
+        var covered = true
         if let targets {
             // The transport submits an account-wide batch. Never widen a
             // retry to a newly added device or one whose row was removed.
             let logged = try Set(UInt32.fetchAll(db, sql: """
                 SELECT deviceId FROM sendLogRecipients WHERE payloadId = ? AND recipientServiceId = ?
                 """, arguments: [current.id, snapshot.requester]))
-            guard targets.contains(snapshot.device), targets.allSatisfy(logged.contains) else {
-                throw JobError.permanent("resend destinations changed")
-            }
+            covered = targets.allSatisfy(logged.contains)
+        }
+        guard VerifiedPolicy.resend(blocked: blocked, unchanged: current == snapshot.payload,
+                                    includesRequester: targets?.contains(snapshot.device) ?? true, covered: covered) else {
+            throw JobError.permanent("resend no longer authorized")
         }
     }
 

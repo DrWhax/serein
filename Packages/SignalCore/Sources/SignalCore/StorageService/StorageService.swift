@@ -698,13 +698,7 @@ public final class StorageService: Sendable {
             let current = try Self.localEntries(db, ctx: try self.context(db, version: version))
             var changedDuringWrite = false
             for entry in current {
-                guard let id = entry.storageID, let bytes = sent[id] else { continue }
-                if try entry.record.serializedData() == bytes {
-                    if case .conversation(let conversationId) = entry.owner {
-                        try MessageStore.updateConversationJSON(db, conversationId: conversationId) { $0["pendingStorageTrust"] = nil }
-                    }
-                    continue
-                }
+                guard let id = entry.storageID, let bytes = sent[id], try entry.record.serializedData() != bytes else { continue }
                 try entry.owner.markNeedsSync(db)
                 changedDuringWrite = true
             }

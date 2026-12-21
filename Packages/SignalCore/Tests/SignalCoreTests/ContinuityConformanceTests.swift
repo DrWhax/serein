@@ -131,12 +131,11 @@ struct ContinuityConformanceTests {
                     try ConversationState.setBlocked(db, serviceId: peer, groupId: nil, bits[1])
                     try MessageStore.updateConversationJSON(db, conversationId: id) {
                         $0["needsStorageServiceSync"] = bits[0]
-                        $0["pendingStorageTrust"] = bits[0]
                         $0["profileSharing"] = bits[2]
                     }
                     var contact = Signalservice_ContactRecord()
                     contact.aci = peer
-                    contact.identityKey = identity
+                    contact.identityKey = bits[0] ? identity : IdentityKeyPair.generate().identityKey.serialize()
                     contact.blocked = bits[4]
                     contact.whitelisted = bits[5]
                     contact.identityState = bits[6] ? .verified : .unverified

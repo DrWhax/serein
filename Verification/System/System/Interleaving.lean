@@ -11,21 +11,22 @@ inductive Update where
   | contact
   | group
   | direct (incoming : Timer)
+  | explicitUpdate (incoming : Timer)
   | restore (incoming : Timer)
   | localEdit (seconds : Nat)
 
-def acceptsTimer (newer legacy : Bool) := newer || legacy
+def acceptsTimer (present current : Bool) := present && current
 
-/-- Legacy equal-version changes apply only to wire updates. A restore
-may initialize an empty conversation, never replace a newer local decision. -/
+/-- A wire update can resolve a same-version conflict in arrival order. -/
 def tick (t : Timer) : Update → Timer
   | .contact | .group => t
-  | .direct u => if acceptsTimer (decide (u.version > t.version)) (u.version == 1 && t.version == 1) then u else t
+  | .direct u => if acceptsTimer (decide (0 < u.version)) (decide (t.version ≤ u.version)) then u else t
+  | .explicitUpdate u => ⟨max t.version u.version, u.seconds⟩
   | .restore u => if u.version > t.version then u else t
-  | .localEdit s => if t.version < 4294967295 then ⟨t.version + 1, s⟩ else t
+  | .localEdit s => if s = t.seconds then t else ⟨if t.version < 4294967295 then t.version + 1 else t.version, s⟩
 
 theorem monotone (t : Timer) (e : Update) : t.version ≤ (tick t e).version := by
-  cases e <;> simp [tick, acceptsTimer] <;> split <;> first | omega | simp
+  cases e <;> simp [tick, acceptsTimer] <;> (repeat' split) <;> (try simp_all) <;> omega
 
 theorem no_regression (t : Timer) (xs : List Update) :
     t.version ≤ (xs.foldl tick t).version := by
@@ -34,11 +35,13 @@ theorem no_regression (t : Timer) (xs : List Update) :
   | cons e xs ih => exact Nat.le_trans (monotone t e) (ih _)
 
 def stale (t : Timer) : Update → Prop
-  | .direct u | .restore u => u.version ≤ t.version
+  | .direct u => u.version < t.version
+  | .explicitUpdate _ => False
+  | .restore u => u.version ≤ t.version
   | .localEdit _ => False
   | _ => True
 
-theorem unchanged (t : Timer) (xs : List Update) (modern : 1 < t.version)
+theorem unchanged (t : Timer) (xs : List Update)
     (h : ∀ e ∈ xs, stale t e) : xs.foldl tick t = t := by
   induction xs with
   | nil => rfl
@@ -50,10 +53,19 @@ theorem unchanged (t : Timer) (xs : List Update) (modern : 1 < t.version)
     exact ih (fun x hx => h x (by simp [hx]))
 
 theorem converge (a b newest : Timer) (x y : List Update)
-    (ha : a.version < newest.version) (hb : b.version < newest.version) (v : 1 < newest.version)
+    (ha : a.version < newest.version) (hb : b.version < newest.version)
     (hx : ∀ e ∈ x, stale newest e) (hy : ∀ e ∈ y, stale newest e) :
     (Update.direct newest :: x).foldl tick a = (Update.direct newest :: y).foldl tick b := by
-  simp [tick, acceptsTimer, ha, hb, unchanged newest x v hx, unchanged newest y v hy]
+  have pos : 0 < newest.version := by omega
+  simp [tick, acceptsTimer, pos, Nat.le_of_lt ha, Nat.le_of_lt hb, unchanged newest x hx, unchanged newest y hy]
+
+theorem equal_version (v old new : Nat) (pos : 0 < v) :
+    tick ⟨v,old⟩ (.direct ⟨v,new⟩) = ⟨v,new⟩ := by
+  simp [tick, acceptsTimer, pos]
+
+theorem explicit_duration (t u : Timer) :
+    (tick t (.explicitUpdate u)).seconds = u.seconds ∧
+    (tick t (.explicitUpdate u)).version = max t.version u.version := by simp [tick]
 
 /-- Legacy snapshots can omit the ACI field. A supplied list replaces it. -/
 def block (prior supplied remote : Bool) := if supplied then remote else prior
@@ -199,6 +211,7 @@ def scenario (line : String) : Option String := do
       | 1 => .restore ⟨w,d⟩
       | 2 => .localEdit d
       | 3 => .group
+      | 4 => .explicitUpdate ⟨w,d⟩
       | _ => .contact
     let t := tick ⟨v,s⟩ e
     return s!"{t.version} {t.seconds}"

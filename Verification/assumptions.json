@@ -3,8 +3,8 @@
     "id": "System.timer-order",
     "model": "System",
     "owner": "ConversationState",
-    "claim": "A strictly newer timer dominates reordered older messages, contact sync and restore. Version 1 has a wire-only legacy exception.",
-    "enforcement": "Compare version boundaries, restores, group exclusion and reordered device histories. Conflicting values at the same modern version require a later common update.",
+    "claim": "Ordinary direct messages require a current nonzero version. Explicit changes apply their duration without lowering the stored version.",
+    "enforcement": "Compare local and incoming timer decisions, version saturation, restores, group exclusion and reordered device histories with Lean and pinned Desktop cases.",
     "test": "InterleavingTests"
   },
   {
@@ -67,9 +67,25 @@
     "id": "System.policy-generation",
     "model": "System",
     "owner": "VerifiedPolicy",
-    "claim": "The three generated Boolean decisions agree with Lean across every argument tuple.",
-    "enforcement": "Regenerate from Lean, compare the Swift source, run the exhaustive Swift truth tables and compile isolated operator mutations. File fingerprints require review of surrounding changes.",
+    "claim": "The optimized Boolean tree preserves its specification. The Swift printer and mapping of production facts to Boolean inputs are tested boundaries.",
+    "enforcement": "Regenerate from Lean, compare the Swift source, test 120 argument tuples across seven decisions and compile isolated operator mutations.",
     "test": "InterleavingTests"
+  },
+  {
+    "id": "System.policy-arm64",
+    "model": "System",
+    "owner": "PolicyCore",
+    "claim": "The modeled instruction sequences implement the seven registered decisions for Boolean input registers under Darwin arm64 calling conventions.",
+    "enforcement": "Compare the complete relocation-free symbol ranges of the optimized SwiftPM object to the Lean programs. Instruction semantics, ABI and extraction are assumed.",
+    "test": "InterleavingTests"
+  },
+  {
+    "id": "System.desktop-decisions",
+    "model": "System",
+    "owner": "SignalCore",
+    "claim": "The selected direct timer, request, edit, delete and identity decisions agree with the pinned Desktop reference on the enumerated inputs.",
+    "enforcement": "Execute the extracted TypeScript methods with test backends, then compare 1,060 rows against Swift. This does not check full device or UI behavior.",
+    "test": "DesktopDecisionTests"
   },
   {
     "id": "System.viewer-grant",

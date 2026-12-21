@@ -1,36 +1,133 @@
 import System.Interleaving
+import Receive.Model
 
 namespace SereinSystem.Interleaving
 
-/-- Enumerate both branches of each Boolean argument. Collapse constants
-and repeated branches into ordinary Swift Boolean expressions. -/
-private def expression : List String → (List Bool → Bool) → String
-  | [], f => if f [] then "true" else "false"
-  | x :: xs, f =>
-    let yes := expression xs (fun rest => f (true :: rest))
-    let no := expression xs (fun rest => f (false :: rest))
-    if yes == no then yes else
-    match yes, no with
-    | "true", "false" => x
-    | "false", "true" => "!" ++ x
-    | _, "false" => "(" ++ x ++ " && " ++ yes ++ ")"
-    | "false", _ => "(!" ++ x ++ " && " ++ no ++ ")"
-    | "true", _ => "(" ++ x ++ " || " ++ no ++ ")"
-    | _, "true" => "(!" ++ x ++ " || " ++ yes ++ ")"
-    | _, _ => "(" ++ x ++ " ? " ++ yes ++ " : " ++ no ++ ")"
+/-- Pure, side-effect-free Boolean fragment emitted to Swift. -/
+inductive Expr where
+  | lit (value : Bool)
+  | input (name : String)
+  | neg (x : Expr)
+  | both (x y : Expr)
+  | either (x y : Expr)
+  | branch (test yes no : Expr)
+  deriving DecidableEq
 
-private def emit (name : String) (xs : List String) (f : List Bool → Bool) : String :=
-  let args := String.intercalate ", " (xs.map (· ++ ": Bool"))
-  "    static func " ++ name ++ "(" ++ args ++ ") -> Bool {\n        " ++
-    expression xs f ++ "\n    }\n"
+def eval (env : String → Bool) : Expr → Bool
+  | .lit b => b
+  | .input name => env name
+  | .neg x => !(eval env x)
+  | .both x y => eval env x && eval env y
+  | .either x y => eval env x || eval env y
+  | .branch t y n => if eval env t then eval env y else eval env n
+
+/-- Constant folding and elimination of identical subtrees. -/
+def join (x yes no : Expr) : Expr :=
+  if yes = no then yes else
+  match yes, no with
+  | .lit true, .lit false => x
+  | .lit false, .lit true => .neg x
+  | _, .lit false => .both x yes
+  | .lit false, _ => .both (.neg x) no
+  | .lit true, _ => .either x no
+  | _, .lit true => .either (.neg x) yes
+  | _, _ => .branch x yes no
+
+theorem join_correct (env : String → Bool) (x y n : Expr) :
+    eval env (join x y n) = eval env (.branch x y n) := by
+  unfold join
+  split
+  · simp_all [eval]
+  · split <;> cases h : eval env x <;> simp [eval, h]
+
+def compile : List String → (List Bool → Bool) → Expr
+  | [], f => .lit (f [])
+  | x :: xs, f =>
+    join (.input x) (compile xs (fun rest => f (true :: rest)))
+                    (compile xs (fun rest => f (false :: rest)))
+
+/-- For any arity, specification and input assignment, the optimized tree
+computes the specification on the inputs in declaration order. -/
+theorem compile_correct (env : String → Bool) (names : List String) (f : List Bool → Bool) :
+    eval env (compile names f) = f (names.map env) := by
+  induction names generalizing f with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [compile, join_correct]
+    cases h : env x <;> simp [eval, h, ih]
+
+def render : Expr → String
+  | .lit b => toString b
+  | .input x => x
+  | .neg x => "!" ++ render x
+  | .both l r => "(" ++ render l ++ " && " ++ render r ++ ")"
+  | .either l r => "(" ++ render l ++ " || " ++ render r ++ ")"
+  | .branch t y n => "(" ++ render t ++ " ? " ++ render y ++ " : " ++ render n ++ ")"
+
+def mayPost (ours sender terminated announcements admin : Bool) : Bool :=
+  ours && sender && !terminated && (!announcements || admin)
+
+def resend (blocked unchanged includesRequester covered : Bool) : Bool :=
+  !blocked && unchanged && includesRequester && covered
+
+def viewOnce (marked erased viewed deleted : Bool) : Bool :=
+  marked && !erased && !viewed && !deleted
+
+def attachment (slot validBytes validCost fitsBytes : Bool) : Bool :=
+  slot && validBytes && validCost && fitsBytes
+
+theorem group_projection (g : Receive.Grp) (sender : Nat) :
+    mayPost (g.members.contains 0) (g.members.contains sender) g.terminated g.announce
+      (g.admins.contains sender) = Receive.mayPost g sender := by rfl
+
+theorem resend_exact (requester : Nat) (targets logged : List Nat) (u s : Bool) :
+    resend u s (targets.contains requester) (targets.all logged.contains) = true ↔
+      u = false ∧ s = true ∧ requester ∈ targets ∧ ∀ d ∈ targets, d ∈ logged := by
+  simp [resend, and_assoc]
+
+theorem view_once_exact (m e v d : Bool) :
+    viewOnce m e v d = true ↔ m = true ∧ e = false ∧ v = false ∧ d = false := by
+  simp [viewOnce, and_assoc]
+
+theorem queue_exact (jobs bytes cost : Int) :
+    attachment (decide (0 ≤ jobs ∧ jobs < 4096)) (decide (0 ≤ bytes ∧ bytes ≤ 2147483648))
+      (decide (0 ≤ cost)) (decide (bytes + cost ≤ 2147483648)) = true ↔
+      0 ≤ jobs ∧ jobs < 4096 ∧ 0 ≤ bytes ∧ 0 ≤ cost ∧ bytes + cost ≤ 2147483648 := by
+  simp [attachment]
+  omega
+
+structure Policy where
+  name : String
+  labels : List String
+  run : List Bool → Bool
+
+def policies : List Policy := [
+  ⟨"acceptsTimer", ["present","current"], fun a => acceptsTimer a[0]! a[1]!⟩,
+  ⟨"storageSharing", ["blocked","whitelisted"], fun a => Recovery.storageSharing a[0]! a[1]!⟩,
+  ⟨"profile", ["owner","key","sharing","blocked","hidden"],
+    fun a => Disclosure.profile a[0]! a[1]! a[2]! a[3]! a[4]!⟩,
+  ⟨"mayPost", ["ours","sender","terminated","announcements","admin"],
+    fun a => mayPost a[0]! a[1]! a[2]! a[3]! a[4]!⟩,
+  ⟨"resend", ["blocked","unchanged","includesRequester","covered"],
+    fun a => resend a[0]! a[1]! a[2]! a[3]!⟩,
+  ⟨"viewOnce", ["marked","erased","viewed","deleted"],
+    fun a => viewOnce a[0]! a[1]! a[2]! a[3]!⟩,
+  ⟨"attachment", ["slot","validBytes","validCost","fitsBytes"],
+    fun a => attachment a[0]! a[1]! a[2]! a[3]!⟩]
+
+def emit (p : Policy) : String :=
+  let args := String.intercalate ", " (p.labels.map (· ++ ": Bool"))
+  "    @inline(never) public static func " ++ p.name ++ "(" ++ args ++ ") -> Bool {\n        " ++
+    render (compile p.labels p.run) ++ "\n    }\n"
 
 def swift : String :=
   "// Generated by Tools/generate-policy.sh from Verification/System. Do not edit.\n" ++
-  "enum VerifiedPolicy {\n" ++
-  emit "acceptsTimer" ["newer","legacy"] (fun a => acceptsTimer a[0]! a[1]!) ++ "\n" ++
-  emit "storageSharing" ["blocked","whitelisted"] (fun a => Recovery.storageSharing a[0]! a[1]!) ++ "\n" ++
-  emit "profile" ["owner","key","sharing","blocked","hidden"]
-    (fun a => Disclosure.profile a[0]! a[1]! a[2]! a[3]! a[4]!) ++
-  "}\n"
+  "public enum VerifiedPolicy {\n" ++ String.intercalate "\n" (policies.map emit) ++ "}\n"
+
+def policyCase (line : String) : Option String := do
+  let name :: bits := line.splitOn " " | none
+  let some p := policies.find? (·.name == name) | none
+  guard (bits.length == p.labels.length && bits.all (fun b => b == "0" || b == "1"))
+  return if p.run (bits.map (· == "1")) then "1" else "0"
 
 end SereinSystem.Interleaving

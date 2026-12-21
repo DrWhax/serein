@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 import GRDB
 import LibSignalClient
 import SignalProtos
@@ -14,8 +15,8 @@ private struct Observations {
         outputs.append(output)
     }
 
-    func check() throws {
-        let expected = try SystemOracle.replay(inputs, mode: "interleaving")
+    func check(mode: String = "interleaving") throws {
+        let expected = try SystemOracle.replay(inputs, mode: mode)
         try #require(!inputs.isEmpty && outputs.count == expected.count)
         for i in inputs.indices { #expect(outputs[i] == expected[i], "\(inputs[i])") }
     }
@@ -29,15 +30,24 @@ struct InterleavingTests {
             let b = (0..<5).map { mask & (1 << $0) != 0 }
             let fields = b.map { $0 ? "1" : "0" }
             if mask < 4 {
-                results.add("accept " + fields.prefix(2).joined(separator: " "),
-                            VerifiedPolicy.acceptsTimer(newer: b[0], legacy: b[1]) ? "1" : "0")
-                results.add("storage " + fields.prefix(2).joined(separator: " "),
+                results.add("acceptsTimer " + fields.prefix(2).joined(separator: " "),
+                            VerifiedPolicy.acceptsTimer(present: b[0], current: b[1]) ? "1" : "0")
+                results.add("storageSharing " + fields.prefix(2).joined(separator: " "),
                             VerifiedPolicy.storageSharing(blocked: b[0], whitelisted: b[1]) ? "1" : "0")
             }
-            results.add("send " + fields.joined(separator: " ") + " 1 1 1",
+            if mask < 16 {
+                let args = fields.prefix(4).joined(separator: " ")
+                results.add("resend " + args, VerifiedPolicy.resend(blocked: b[0], unchanged: b[1], includesRequester: b[2], covered: b[3]) ? "1" : "0")
+                results.add("viewOnce " + args, VerifiedPolicy.viewOnce(marked: b[0], erased: b[1], viewed: b[2], deleted: b[3]) ? "1" : "0")
+                results.add("attachment " + args, VerifiedPolicy.attachment(slot: b[0], validBytes: b[1], validCost: b[2], fitsBytes: b[3]) ? "1" : "0")
+            }
+            results.add("mayPost " + fields.joined(separator: " "),
+                        VerifiedPolicy.mayPost(ours: b[0], sender: b[1], terminated: b[2], announcements: b[3], admin: b[4]) ? "1" : "0")
+            results.add("profile " + fields.joined(separator: " "),
                         VerifiedPolicy.profile(owner: b[0], key: b[1], sharing: b[2], blocked: b[3], hidden: b[4]) ? "1" : "0")
         }
-        try results.check()
+        try #require(results.inputs.count == 120)
+        try results.check(mode: "policy")
     }
 
     @Test func timerSchedules() async throws {
@@ -50,7 +60,7 @@ struct InterleavingTests {
             for v: UInt32 in [1, 2, 7, .max] {
                 for w: UInt32 in [0, 1, 2, 7, 8, .max] {
                     for d: UInt32 in [0, 60, 90] {
-                        for kind in 0...3 {
+                        for kind in 0...4 {
                             try MessageStore.updateConversationJSON(db, conversationId: id) {
                                 $0["expireTimerVersion"] = v
                                 $0["expireTimer"] = 60
@@ -60,15 +70,10 @@ struct InterleavingTests {
                                 try BackupImporter.writeConversation(db, ["id": id, "type": "private", "serviceId": peer,
                                     "expireTimerVersion": w, "expireTimer": d])
                             case 2:
-                                if let next = try? ConversationState.nextTimerVersion(v) {
-                                    try MessageStore.updateConversationJSON(db, conversationId: id) {
-                                        $0["expireTimerVersion"] = next
-                                        $0["expireTimer"] = d
-                                    }
-                                }
+                                _ = try ConversationState.setLocalTimer(db, conversationId: id, seconds: d, ourAci: peer, timestamp: 1)
                             default:
                                 try ConversationState.applyIncomingTimer(db, conversationId: id, seconds: d, version: w, from: peer,
-                                                                         sentAt: 1, isGroup: kind == 3, isUpdate: false)
+                                                                         sentAt: 1, isGroup: kind == 3, isUpdate: kind == 4)
                             }
                             let t = try ConversationState.timer(db, conversationId: id)
                             results.add("timer \(v) 60 \(kind) \(w) \(d)", "\(t.version) \(t.seconds ?? 0)")
@@ -81,7 +86,7 @@ struct InterleavingTests {
                 let chat = try MessageStore.privateConversation(db, serviceId: UUID().uuidString.lowercased())
                 for version in versions {
                     try ConversationState.applyIncomingTimer(db, conversationId: chat, seconds: version == 8 ? 90 : 0,
-                        version: version, from: peer, sentAt: 1, isGroup: false, isUpdate: true)
+                        version: version, from: peer, sentAt: 1, isGroup: false, isUpdate: false)
                 }
                 let t = try ConversationState.timer(db, conversationId: chat)
                 #expect(t.version == 8 && t.seconds == 90)

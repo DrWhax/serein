@@ -692,7 +692,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             return events + [.other(kind: "timerUpdate:\(m.timestamp)", sender: d.sender)]
         }
         if m.flags & ConversationState.profileKeyUpdateFlag != 0 { return events + [.other(kind: "profileKeyUpdate:\(m.timestamp)", sender: d.sender)] }
-        if m.hasExpireTimer || m.hasExpireTimerVersion {
+        if (m.hasExpireTimer || m.hasExpireTimerVersion) && (!isEndSession || m.expireTimer > 0) {
             try ConversationState.applyIncomingTimer(db, conversationId: conversation, seconds: m.expireTimer, version: m.expireTimerVersion, from: d.sender,
                                                      sentAt: m.timestamp, isGroup: isGroupMessage, isUpdate: false)
         }

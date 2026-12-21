@@ -81,9 +81,11 @@ let package = Package(
                            .product(name: "CodecCore", package: "SignalCodecs")],
             swiftSettings: strict
         ),
+        .target(name: "PolicyCore", swiftSettings: strict),
         .target(
             name: "SignalCore",
             dependencies: [
+                "PolicyCore",
                 "SignalProtos",
                 "MessageParsing",
                 .product(name: "LibSignalClient", package: "libsignal"),
@@ -101,7 +103,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SignalCoreTests",
-            dependencies: ["SignalCore", "SignalProtos", "MessageParsing", .product(name: "LibSignalClient", package: "libsignal"),
+            dependencies: ["SignalCore", "PolicyCore", "SignalProtos", "MessageParsing", .product(name: "LibSignalClient", package: "libsignal"),
                            .product(name: "SignalRingRTC", package: "SignalRingRTC"),
                            .product(name: "RingRTCNative", package: "SignalRingRTC"),
                            .product(name: "MediaXPCInterface", package: "SignalMediaService"),

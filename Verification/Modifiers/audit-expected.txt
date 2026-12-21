@@ -75,7 +75,7 @@ fun w r m =>
     !r.deleted && inConv r m && r.conv != w.us && m.sender == r.author && within m.server r.server deleteWindow
   | Kind.adminDelete =>
     !r.deleted && inConv r m && r.conv != w.us && isAdmin w r.conv m.sender && within m.server r.server deleteWindow
-  | Kind.edit => editValid w r m && decide (r.rev < m.ts)
+  | Kind.edit => editValid w r m
   | Kind.reaction =>
     !r.deleted && !r.viewOnce &&
       (m.sender == w.us ||
@@ -89,8 +89,11 @@ fun w r m =>
 def Modifiers.editValid : World → Row → Modifiers.Mod → Bool :=
 fun w r m =>
   editable r && m.sender == r.author && r.conv == m.conv &&
-      (within m.server r.server editWindow || m.src != Src.other) &&
-    (m.src != Src.other || !blockedIn w r.conv m.sender)
+            (within m.server r.server editWindow || m.src != Src.other) &&
+          (m.src != Src.other || !blockedIn w r.conv m.sender) &&
+        m.ts != r.sentAt &&
+      m.ts != r.rev &&
+    !r.revs.contains m.ts
 def Modifiers.pinnable : World → Row → Modifiers.Mod → Bool :=
 fun w r m =>
   !r.deleted && !r.giftBadge && inConv r m && !blockedIn w r.conv m.sender && belongs w m.sender r.conv &&
@@ -126,7 +129,7 @@ fun r m =>
   | Kind.edit =>
     { gen := r.gen, author := r.author, sentAt := r.sentAt, conv := r.conv, server := r.server, outgoing := r.outgoing,
       sentTo := r.sentTo, viewOnce := r.viewOnce, voice := r.voice, poll := r.poll, terminated := r.terminated,
-      giftBadge := r.giftBadge, pinned := r.pinned, deleted := r.deleted, erased := r.erased, rev := m.ts,
+      giftBadge := r.giftBadge, pinned := r.pinned, deleted := r.deleted, erased := r.erased, rev := max r.rev m.ts,
       revs := m.ts :: r.revs }
   | Kind.terminate =>
     { gen := r.gen, author := r.author, sentAt := r.sentAt, conv := r.conv, server := r.server, outgoing := r.outgoing,
@@ -222,7 +225,7 @@ fun s =>
     x ∈ s.resolved → resolves x.snd.fst x.fst = true ∧ x.snd.snd.fst = accepts x.snd.snd.snd x.snd.fst x.fst
 def Modifiers.PendingUnresolvable : S → Prop :=
 fun s => ∀ (e : Entry), e ∈ s.pending → ∀ (r : Row), r ∈ s.rows → resolves r e.mod = false
-def Modifiers.NewestShown : S → Prop :=
+def Modifiers.MaximumRecorded : S → Prop :=
 fun s =>
   ∀ (r : Row),
     r ∈ s.rows →
@@ -258,13 +261,13 @@ fields:
   Modifiers.Inv.resLt : ∀ (x : Modifiers.Mod × Row × Bool × World), x ∈ s.resolved → x.snd.fst.gen < s.next
   Modifiers.Inv.res : ResolvedCorrect s
   Modifiers.Inv.pend : PendingUnresolvable s
-  Modifiers.Inv.newest : NewestShown s
+  Modifiers.Inv.newest : MaximumRecorded s
   Modifiers.Inv.clean : ∀ (r : Row), r ∈ s.rows → r.deleted = true → r.poll = false
 constructor:
   Modifiers.Inv.mk {s : S} (genLt : ∀ (r : Row), r ∈ s.rows → r.gen < s.next)
     (nodup : (List.map (fun x => x.gen) s.rows).Nodup)
     (resLt : ∀ (x : Modifiers.Mod × Row × Bool × World), x ∈ s.resolved → x.snd.fst.gen < s.next)
-    (res : ResolvedCorrect s) (pend : PendingUnresolvable s) (newest : NewestShown s)
+    (res : ResolvedCorrect s) (pend : PendingUnresolvable s) (newest : MaximumRecorded s)
     (clean : ∀ (r : Row), r ∈ s.rows → r.deleted = true → r.poll = false) : Modifiers.Inv s
 class _root_.Inv.{u} (α : Type u) : Type u
 number of parameters: 1
@@ -304,6 +307,7 @@ Modifiers.Kind.rec 2971409034 -
 Modifiers.Kind.terminate 2251398039 -
 Modifiers.Kind.unpin 2251398039 -
 Modifiers.Kind.vote 2251398039 -
+Modifiers.MaximumRecorded 1671334738 830189704
 Modifiers.Mod 3931117990 17835566030998576337
 Modifiers.Mod.author 638959300 842551581
 Modifiers.Mod.casesOn 2402288545 2530700098
@@ -316,7 +320,6 @@ Modifiers.Mod.server 638959300 589327084
 Modifiers.Mod.src 3400098392 2037391661
 Modifiers.Mod.target 638959300 979220975
 Modifiers.Mod.ts 638959300 1308658964
-Modifiers.NewestShown 1671334738 830189704
 Modifiers.PendingUnresolvable 1671334738 3262407529
 Modifiers.Reach 1671334738 6431791972654294811
 Modifiers.Reach.init 2046531406 -
@@ -366,7 +369,7 @@ Modifiers.World.group 230850498 298332466
 Modifiers.World.groups 1291459984 1067784136
 Modifiers.World.mk 4104896325 -
 Modifiers.World.us 777818911 168076899
-Modifiers.accepts 2405000370 2466249212
+Modifiers.accepts 2405000370 3325551134
 Modifiers.applyMod 3782581163 2707609003
 Modifiers.applyMod._f 1076226768 465154
 Modifiers.applyMod.match_1 906576482 50675263
@@ -377,10 +380,10 @@ Modifiers.blockedIn 158955988 2922383877
 Modifiers.canEditAttrs 158955988 1772344584
 Modifiers.count 823351457 545785282
 Modifiers.deleteWindow 421340980 1058794658
-Modifiers.editValid 2405000370 3032560954
+Modifiers.editValid 2405000370 2234611242
 Modifiers.editWindow 421340980 1058794658
 Modifiers.editable 294421089 864589112
-Modifiers.effect 199464894 3407609201
+Modifiers.effect 199464894 3858438192
 Modifiers.effect.match_1 2080962170 2482869979
 Modifiers.evict 420759948 125107693
 Modifiers.evict.match_1 2333361662 2654507951
@@ -449,7 +452,10 @@ accepts_sent : ∀ (w : World) (r : Row) (m : Modifiers.Mod),
     m.sender ≠ w.us → r.outgoing = true → accepts w r m = true → r.sentTo.contains m.sender = true
 deleted_accepts_nothing : ∀ (w : World) (r : Row) (m : Modifiers.Mod),
   r.deleted = true → r.poll = false → accepts w r m = false
-edit_newer : ∀ (w : World) (r : Row) (m : Modifiers.Mod), m.kind = Kind.edit → accepts w r m = true → r.rev < m.ts
+edit_fresh : ∀ (w : World) (r : Row) (m : Modifiers.Mod),
+  m.kind = Kind.edit →
+    accepts w r m = true →
+      m.ts ≠ r.sentAt ∧ ¬m.ts ∈ r.revs ∧ (effect r m).revs.head? = some m.ts ∧ accepts w (effect r m) m = false
 edit_refuses : ∀ (w : World) (r : Row) (m : Modifiers.Mod),
   m.kind = Kind.edit → r.erased = true ∨ r.viewOnce = true ∨ r.voice = true → accepts w r m = false
 evict_heaviest : ∀ (l : List Entry),
@@ -459,7 +465,7 @@ evict_spares_lighter : ∀ (l : List Entry) (x y : Entry),
 kept_sub : ∀ (l : List Entry) (e : Entry) (limit now : Nat) (x : Entry), x ∈ kept l e limit now → x ∈ l ∨ x = e
 @resolvedCorrect_holds : ∀ {s : S}, Reach s → ResolvedCorrect s
 @pendingUnresolvable_holds : ∀ {s : S}, Reach s → PendingUnresolvable s
-@newestShown_holds : ∀ {s : S}, Reach s → NewestShown s
+@maximumRecorded_holds : ∀ {s : S}, Reach s → MaximumRecorded s
 stepOk_holds : ∀ (w : World) {s : S}, Reach s → ∀ (e : Ev), StepOk w s (step w s e)
 changed_authorized : ∀ (w : World) {s : S},
   Reach s →
@@ -472,14 +478,14 @@ Modifiers.accepts_author depends on axioms: [Quot.sound, propext]
 Modifiers.accepts_admin depends on axioms: [Quot.sound, propext]
 Modifiers.accepts_member depends on axioms: [Quot.sound, propext]
 Modifiers.accepts_sent depends on axioms: [Quot.sound, propext]
-Modifiers.deleted_accepts_nothing depends on axioms: [propext]
-Modifiers.edit_newer depends on axioms: [propext]
-Modifiers.edit_refuses depends on axioms: [propext]
+Modifiers.deleted_accepts_nothing depends on axioms: [Quot.sound, propext]
+Modifiers.edit_fresh depends on axioms: [Classical.choice, Quot.sound, propext]
+Modifiers.edit_refuses depends on axioms: [Quot.sound, propext]
 Modifiers.evict_heaviest depends on axioms: [Quot.sound, propext]
 Modifiers.evict_spares_lighter depends on axioms: [Classical.choice, Quot.sound, propext]
 Modifiers.kept_sub depends on axioms: [Quot.sound, propext]
 Modifiers.resolvedCorrect_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Modifiers.pendingUnresolvable_holds depends on axioms: [Classical.choice, Quot.sound, propext]
-Modifiers.newestShown_holds depends on axioms: [Classical.choice, Quot.sound, propext]
+Modifiers.maximumRecorded_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Modifiers.stepOk_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Modifiers.changed_authorized depends on axioms: [Classical.choice, Quot.sound, propext]

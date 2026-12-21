@@ -7,7 +7,7 @@ import Modifiers.Props
 1. The decision: someone else's modifier acts in its target's conversation; deletes, edits and
    terminations are by the author, admin deletes by an administrator; reactions, votes and pins
    by a member not blocked (and, on our message, one it was sent to); a message deleted for
-   everyone accepts nothing; an edit is accepted only if newer than what is shown.
+   everyone accepts nothing; edits require a timestamp absent from the history.
 2. The waiting list: an eviction removes an entry of the sender with the most waiting, never one
    of a sender with fewer than another; the list only loses entries (and gains the new one).
 3. The receiver: an invariant of every reachable state (`Inv`: the properties of `Props.lean`
@@ -61,8 +61,12 @@ theorem deleted_accepts_nothing (w : World) (r : Row) (m : Mod) (hd : r.deleted 
   unfold accepts
   split <;> simp_all [editValid, editable, pinnable]
 
-theorem edit_newer (w : World) (r : Row) (m : Mod) (hk : m.kind = .edit) (h : accepts w r m = true) : r.rev < m.ts := by
-  simp_all [accepts]
+theorem edit_fresh (w : World) (r : Row) (m : Mod) (hk : m.kind = .edit) (h : accepts w r m = true) :
+    m.ts ≠ r.sentAt ∧ m.ts ∉ r.revs ∧ (effect r m).revs.head? = some m.ts ∧
+    accepts w (effect r m) m = false := by
+  simp [accepts, hk, editValid] at h
+  simp [effect, hk, accepts, editValid]
+  <;> grind
 
 theorem edit_valid (w : World) (r : Row) (m : Mod) (hk : m.kind = .edit) (h : accepts w r m = true) : editValid w r m = true := by
   simp_all [accepts]
@@ -271,7 +275,7 @@ structure Inv (s : S) : Prop where
   resLt : ∀ x ∈ s.resolved, x.2.1.gen < s.next
   res : ResolvedCorrect s
   pend : PendingUnresolvable s
-  newest : NewestShown s
+  newest : MaximumRecorded s
   clean : ∀ r ∈ s.rows, r.deleted = true → r.poll = false
 
 def Evolves (r r' : Row) : Prop :=
@@ -350,7 +354,7 @@ theorem mem_of_get {s : S} {g : Nat} {r : Row} (h : s.get g = some r) : r ∈ s.
 theorem effect_rev (r : Row) (m : Mod) (hk : m.kind ≠ .edit) : (effect r m).rev = r.rev := by
   unfold effect; split <;> simp_all
 
-theorem effect_edit (r : Row) (m : Mod) (hk : m.kind = .edit) : effect r m = { r with rev := m.ts, revs := m.ts :: r.revs } := by
+theorem effect_edit (r : Row) (m : Mod) (hk : m.kind = .edit) : effect r m = { r with rev := max r.rev m.ts, revs := m.ts :: r.revs } := by
   simp [effect, hk]
 
 theorem effect_deleted (r : Row) (m : Mod) (h : (effect r m).deleted = true) :
@@ -429,7 +433,6 @@ theorem refused_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv s) (hr 
         have := same_gen h.nodup hr hr' hg
         subst this
         simp [accepts, hk, hv] at hok
-        exact hok
       · exact ha hd x hx hg hk hv
     · rcases hb with hb | ⟨x, hx, hx'⟩
       · exact .inl hb
@@ -502,14 +505,21 @@ theorem accepted_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv s) (hr
     · have ⟨ha, hb⟩ := h.newest r hr
       by_cases hk : m.kind = .edit
       · rw [effect_edit r m hk]
-        have hlt := edit_newer w r m hk hok
-        refine ⟨fun _ x hx hg hk' hv => ?_, .inr ⟨(m, r, true, w), by rw [hres]; exact List.mem_cons_self .., rfl, hk, rfl, rfl⟩⟩
-        rw [hres] at hx
-        rcases List.mem_cons.mp hx with rfl | hx
-        · exact Nat.le_refl _
-        · have := ha hnd x hx hg hk' hv
-          simp only
-          omega
+        constructor
+        · intro _ x hx hg hk' hv
+          rw [hres] at hx
+          rcases List.mem_cons.mp hx with rfl | hx
+          · exact Nat.le_max_right _ _
+          · exact Nat.le_trans (ha hnd x hx hg hk' hv) (Nat.le_max_left _ _)
+        · simp only
+          rw [hres]
+          by_cases ht : r.rev ≤ m.ts
+          · rw [Nat.max_eq_right ht]
+            exact .inr ⟨(m, r, true, w), List.mem_cons_self .., rfl, hk, rfl, rfl⟩
+          · rw [Nat.max_eq_left (by omega)]
+            rcases hb with hb | ⟨x, hx, hx'⟩
+            · exact .inl hb
+            · exact .inr ⟨x, List.mem_cons_of_mem _ hx, hx'⟩
       · rw [effect_rev r m hk, effect_gen, effect_sentAt]
         refine ⟨fun hd x hx hg hk' hv => ?_, ?_⟩
         · rw [hres] at hx
@@ -536,7 +546,7 @@ theorem accepted_case (w : World) (s s' : S) (m : Mod) (r : Row) (h : Inv s) (hr
         rw [hg]
         rfl
       · by_cases hk : m.kind = .edit
-        · rw [effect_edit r0 m hk]; exact Nat.le_of_lt (edit_newer w r0 m hk hok)
+        · rw [effect_edit r0 m hk]; exact Nat.le_max_left _ _
         · rw [effect_rev r0 m hk]; exact Nat.le_refl _
       · intro hd; rw [hnd] at hd; exact absurd hd (by decide)
       · intro _; exact ⟨(m, r0, true, w), List.mem_singleton_self _, hgr.symm, rfl⟩
@@ -693,7 +703,7 @@ theorem step_inv (w : World) (s : S) (e : Ev) (h : Inv s) : Inv (step w s e) := 
 
 theorem init_inv : Inv S.init :=
   ⟨by simp [S.init], by simp [S.init], by simp [S.init], by simp [ResolvedCorrect, S.init], by simp [PendingUnresolvable, S.init],
-   by simp [NewestShown, S.init], by simp [S.init]⟩
+   by simp [MaximumRecorded, S.init], by simp [S.init]⟩
 
 theorem reach_inv {s : S} (h : Reach s) : Inv s := by
   induction h with
@@ -715,13 +725,12 @@ theorem resolvedCorrect_holds {s : S} (h : Reach s) : ResolvedCorrect s := (reac
 /-- **Modifiers arriving before their target**: nothing waits whose target is there. -/
 theorem pendingUnresolvable_holds {s : S} (h : Reach s) : PendingUnresolvable s := (reach_inv h).pend
 
-/-- **Older edits do not overwrite newer revisions**: a message shows the newest valid edit that
-reached it, else its original. -/
-theorem newestShown_holds {s : S} (h : Reach s) : NewestShown s := (reach_inv h).newest
+/-- The greatest accepted timestamp is tracked independently of display order. -/
+theorem maximumRecorded_holds {s : S} (h : Reach s) : MaximumRecorded s := (reach_inv h).newest
 
-/-- **No resurrection, only the target changes**: in every step a stored message keeps its
-identity, its revision never goes back, once deleted for everyone it never changes again, and it
-changes only through an accepted modifier that named it — or it is removed here. -/
+/-- The stored identity is stable and the maximum timestamp never decreases.
+Deletion is final. Otherwise only an accepted modifier naming the target can
+change the row, or the row can be removed locally. -/
 theorem stepOk_holds (w : World) {s : S} (hs : Reach s) (e : Ev) : StepOk w s (step w s e) := by
   have h := reach_inv hs
   cases e with

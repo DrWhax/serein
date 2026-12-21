@@ -4,6 +4,7 @@
 // AccountRecord are not used by this client but kept as items so write-back preserves them.
 
 import Foundation
+import PolicyCore
 import GRDB
 import LibSignalClient
 import SignalProtos
@@ -155,11 +156,7 @@ enum StorageRecords {
         let localIdentity = (identityJSON?["publicKey"] as? String).flatMap { Data(base64Encoded: $0) }
         let haveRemoteKey = !c.identityKey.isEmpty
         let keysMatch = haveRemoteKey && localIdentity.map { SignalCrypto.constantTimeEqual($0, c.identityKey) } == true
-        if j["pendingStorageTrust"] as? Bool == true, localIdentity != nil {
-            // A still-pending local trust decision wins even for the same public key.
-            needsSync = true
-            if !keysMatch { result.needsProfileFetch = serviceId }
-        } else if haveRemoteKey, ctx.isFirstSync || localIdentity == nil || keysMatch, let identity = try? IdentityKey(bytes: c.identityKey) {
+        if haveRemoteKey, ctx.isFirstSync || localIdentity == nil || keysMatch, let identity = try? IdentityKey(bytes: c.identityKey) {
             let newVerified: VerifiedStatus = c.identityState == .verified ? .verified : c.identityState == .unverified ? .unverified : .default
             let oldVerified = VerifiedStatus(rawValue: identityJSON?["verified"] as? Int ?? 0) ?? .default
             if localIdentity != nil && !keysMatch {

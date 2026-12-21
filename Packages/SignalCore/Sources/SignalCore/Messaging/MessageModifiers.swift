@@ -214,11 +214,15 @@ enum MessageModifiers {
     }
 
     static func applyDelete(_ db: Database, _ t: Target, _ c: ModifierContext, admin: Bool, ourAci: String) throws -> Bool {
-        guard !t.deletedForEveryone, inTargetConversation(t, c) else { return false }
-        if try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ?", arguments: [t.conversationId]) == ourAci { return false }
+        guard !t.deletedForEveryone, inTargetConversation(t, c), t.json["sms"] as? Bool != true,
+              ["incoming", "outgoing", "story"].contains(t.type) else { return false }
+        if let peer = try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ?", arguments: [t.conversationId]),
+           peer == ourAci || StorageLocal.isReserved(peer) { return false }
+        let group = try GroupStore.load(db, conversationId: t.conversationId)
+        guard group?.state?.terminated != true else { return false }
         let age = abs(Int64(c.serverTimestamp) - (t.serverTimestamp ?? t.sentAt))
         if admin {
-            guard let g = try GroupStore.load(db, conversationId: t.conversationId), g.state?.isAdmin(c.sender) == true else { return false }
+            guard group?.state?.isAdmin(c.sender) == true else { return false }
         } else {
             guard t.json["sourceServiceId"] as? String == c.sender else { return false }
         }
@@ -304,9 +308,13 @@ enum MessageModifiers {
             """, arguments: [t.id]) == nil
     }
 
-    /// The timestamp of the revision shown: the newest edit applied, else the original.
-    static func shownRevision(_ t: Target) -> UInt64 {
-        max(UInt64(max(t.sentAt, 0)), (t.json["editMessageTimestamp"] as? NSNumber)?.uint64Value ?? 0)
+    /// Desktop handleEditMessage compares against the entire revision history.
+    static func hasRevision(_ t: Target, _ timestamp: UInt64) -> Bool {
+        if UInt64(exactly: t.sentAt) == timestamp ||
+            (t.json["editMessageTimestamp"] as? NSNumber)?.uint64Value == timestamp { return true }
+        return (t.json["editHistory"] as? [[String: Any]])?.contains {
+            ($0["timestamp"] as? NSNumber)?.uint64Value == timestamp
+        } == true
     }
 
     static func applyEdit(_ db: Database, _ t: Target, _ edit: Signalservice_EditMessage, _ c: ModifierContext, ourAci: String) throws -> Bool {
@@ -317,10 +325,7 @@ enum MessageModifiers {
         // Not for a blocked group (or from a blocked contact), also when it waited for its target.
         if c.source == .someoneElse, try isBlocked(db, conversationId: t.conversationId, sender: c.sender) { return false }
         let m = edit.dataMessage
-        // Revisions are ordered by their timestamps, the original's included: an edit no newer
-        // than the revision shown (a late or replayed one) changes nothing. (Upstream lets the
-        // last to arrive win.)
-        guard m.timestamp > shownRevision(t) else { return false }
+        guard !hasRevision(t, m.timestamp) else { return false }
         guard try MessageStore.applyEdit(db, author: c.sender, targetSentAt: UInt64(t.sentAt), newBody: m.body, editSentAt: m.timestamp) != nil else { return false }
         let ranges = MessageReceiver.bodyRangesJSON(m.bodyRanges)
         try MessageStore.updateJSON(db, messageId: t.id) { json in

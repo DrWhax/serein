@@ -65,9 +65,9 @@ structure Row where
   /-- Deleted for everyone; erased (contents gone: deleted, or a view-once opened). -/
   deleted : Bool
   erased : Bool
-  /-- The timestamp of the revision shown (the original's, or the newest edit applied), and
-  the edits' timestamps (`edited_messages`). -/
+  /-- Ghost maximum of the original and accepted timestamps. -/
   rev : Nat
+  /-- Accepted edits in reverse application order. The head is displayed. -/
   revs : List Nat
   deriving DecidableEq, Repr, Inhabited
 
@@ -130,11 +130,11 @@ def sentToSender (r : Row) (m : Mod) : Bool := !r.outgoing || r.sentTo.contains 
 /-- `editable`. -/
 def editable (r : Row) : Bool := !r.deleted && !r.erased && !r.viewOnce && !r.voice
 
-/-- An edit's checks other than its order: by the author, in the message's conversation (any
-device), on time and not blocked unless ours. -/
+/-- Valid author, conversation, age and permission, with a fresh timestamp. -/
 def editValid (w : World) (r : Row) (m : Mod) : Bool :=
   editable r && m.sender == r.author && r.conv == m.conv && (within m.server r.server editWindow || m.src != .other) &&
-    (m.src != .other || !blockedIn w r.conv m.sender)
+    (m.src != .other || !blockedIn w r.conv m.sender) && m.ts != r.sentAt && m.ts != r.rev &&
+    !r.revs.contains m.ts
 
 /-- `pinnable` (`validatePinnedMessageTarget`). -/
 def pinnable (w : World) (r : Row) (m : Mod) : Bool :=
@@ -146,7 +146,7 @@ def accepts (w : World) (r : Row) (m : Mod) : Bool :=
   match m.kind with
   | .delete => !r.deleted && inConv r m && r.conv != w.us && m.sender == r.author && within m.server r.server deleteWindow
   | .adminDelete => !r.deleted && inConv r m && r.conv != w.us && isAdmin w r.conv m.sender && within m.server r.server deleteWindow
-  | .edit => editValid w r m && r.rev < m.ts
+  | .edit => editValid w r m
   | .reaction => !r.deleted && !r.viewOnce &&
       (m.sender == w.us || (r.conv == m.conv && belongs w m.sender r.conv && !blockedIn w r.conv m.sender && sentToSender r m))
   | .vote => !r.deleted && r.poll && !r.terminated && belongs w m.sender r.conv &&
@@ -159,7 +159,7 @@ def accepts (w : World) (r : Row) (m : Mod) : Bool :=
 def effect (r : Row) (m : Mod) : Row :=
   match m.kind with
   | .delete | .adminDelete => { r with deleted := true, erased := true, revs := [], pinned := false, poll := false, terminated := false }
-  | .edit => { r with rev := m.ts, revs := m.ts :: r.revs }
+  | .edit => { r with rev := max r.rev m.ts, revs := m.ts :: r.revs }
   | .terminate => { r with terminated := true }
   | .pin => { r with pinned := true }
   | .unpin => { r with pinned := false }

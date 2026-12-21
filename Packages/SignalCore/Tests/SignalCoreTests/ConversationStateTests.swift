@@ -18,7 +18,7 @@ import Testing
             try await c.acceptAlice()
             let conv = try await aliceConversation(c)
             func timer() async throws -> ConversationState.Timer { try await c.database.pool.read { try ConversationState.timer($0, conversationId: conv) } }
-            // Timer updates from alice: applied when their version is newer.
+            // Timer updates from Alice apply at equal and newer nonzero versions.
             let u1 = TestClock.next()
             try await c.server.callJSON("sendDataMessage", ["timestamp": u1, "message": ["flags": 2, "expireTimer": 60, "expireTimerVersion": 2]])
             _ = try await c.log.waitFor("timer \(u1)") { if case .other(kind: "timerUpdate:\(u1)", _) = $0 { true } else { false } }
@@ -27,12 +27,12 @@ import Testing
             let u2 = TestClock.next()
             try await c.server.callJSON("sendDataMessage", ["timestamp": u2, "message": ["flags": 2, "expireTimer": 5, "expireTimerVersion": 2]])
             _ = try await c.log.waitFor("timer \(u2)") { if case .other(kind: "timerUpdate:\(u2)", _) = $0 { true } else { false } }
-            #expect(try await timer().seconds == 60)   // same version: ignored
-            #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM messages WHERE type = 'timer-notification'") } == 1)
+            #expect(try await timer().seconds == 5)
+            #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM messages WHERE type = 'timer-notification'") } == 2)
 
-            // Nothing but a newer version switches it off: not a message without a version, not
-            // a legacy version 1, not an older or equal version, flagged or not.
-            for (flags, version) in [(0, nil), (2, nil), (0, 1), (2, 1), (0, 2), (2, 2)] as [(Int, Int?)] {
+            // A versionless explicit update still installs its duration. An
+            // ordinary message carrying an older version cannot do that.
+            for (flags, version) in [(0, nil), (0, 1), (2, nil), (2, 1), (0, 2), (2, 2)] as [(Int, Int?)] {
                 var message: [String: Any] = ["expireTimer": 0]
                 if flags != 0 { message["flags"] = flags } else { message["body"] = "no timer" }
                 if let version { message["expireTimerVersion"] = version }
@@ -44,9 +44,10 @@ import Testing
                     _ = try await c.log.waitFor("timer \(t)") { if case .other(kind: "timerUpdate:\(t)", _) = $0 { true } else { false } }
                 }
                 let after = try await timer()
-                #expect(after.seconds == 60 && after.version == 2, "flags \(flags) version \(String(describing: version)) at \(t)")
+                let off = flags != 0 || version == 2
+                #expect(after.seconds == (off ? nil : 5) && after.version == 2, "flags \(flags) version \(String(describing: version)) at \(t)")
             }
-            #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM messages WHERE type = 'timer-notification'") } == 1)
+            #expect(try await c.database.pool.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM messages WHERE type = 'timer-notification'") } == 5)
             // A contact sync never touches it either (upstream: only the initial sync does).
             var stale = Signalservice_ContactDetails()
             stale.aci = c.aliceAci
@@ -55,7 +56,7 @@ import Testing
             let staleList = [stale]
             try await c.database.pool.write { try ContactSync.apply($0, staleList) }
             let synced = try await timer()
-            #expect(synced.seconds == 60 && synced.version == 2)
+            #expect(synced.seconds == nil && synced.version == 2)
 
             // A disappearing message starts counting when read, then goes.
             let t = try await c.send(["body": "poof", "expireTimer": 60, "expireTimerVersion": 2])

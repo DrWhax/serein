@@ -187,41 +187,39 @@ fun x b s =>
           grant := if b = true then upd s.grant x.peer (some (x.key, Src.user)) else s.grant }
 def Identity.storage : Nat → Nat → VS → Bool → S → S :=
 fun p k v first s =>
-  if s.localNotices p > 0 then s
-  else
-    have lo := s.rows p;
-    have keysMatch :=
+  have lo := s.rows p;
+  have keysMatch :=
+    match lo with
+    | some r => r.key == k
+    | none => false;
+  if (first || lo.isNone || keysMatch) = true then
+    have oldV :=
       match lo with
-      | some r => r.key == k
-      | none => false;
-    if (first || lo.isNone || keysMatch) = true then
-      have oldV :=
-        match lo with
-        | some r => r.verified
-        | none => VS.dflt;
-      have s :=
-        if (lo.isSome && !keysMatch) = true then
-          { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
-            sent := s.sent, keyChanges := bump s.keyChanges p, localNotices := s.localNotices,
-            remoteNotices := s.remoteNotices, last := s.last, shown := s.shown, grant := s.grant }
-        else s;
-      have s :=
-        if (!keysMatch || oldV != v) = true then
-          { aci := s.aci, ourKey := s.ourKey,
-            rows :=
-              upd s.rows p (some { key := k, firstUse := lo.isNone, recent := true, verified := v, approved := true }),
-            held := s.held, pending := s.pending, jobs := s.jobs, sent := s.sent, keyChanges := s.keyChanges,
-            localNotices := s.localNotices, remoteNotices := s.remoteNotices, last := s.last, shown := s.shown,
-            grant := upd s.grant p (some (k, Src.sync)) }
-        else s;
-      have became := v == VS.verified && (lo.isNone || oldV != VS.verified);
-      have noLonger := v != VS.verified && lo.isSome && oldV == VS.verified;
-      if (!(lo.isSome && !keysMatch) && (became || noLonger)) = true then
+      | some r => r.verified
+      | none => VS.dflt;
+    have s :=
+      if (lo.isSome && !keysMatch) = true then
         { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
-          sent := s.sent, keyChanges := s.keyChanges, localNotices := s.localNotices,
-          remoteNotices := bump s.remoteNotices p, last := s.last, shown := s.shown, grant := s.grant }
-      else s
+          sent := s.sent, keyChanges := bump s.keyChanges p, localNotices := s.localNotices,
+          remoteNotices := s.remoteNotices, last := s.last, shown := s.shown, grant := s.grant }
+      else s;
+    have s :=
+      if (!keysMatch || oldV != v) = true then
+        { aci := s.aci, ourKey := s.ourKey,
+          rows :=
+            upd s.rows p (some { key := k, firstUse := lo.isNone, recent := true, verified := v, approved := true }),
+          held := s.held, pending := s.pending, jobs := s.jobs, sent := s.sent, keyChanges := s.keyChanges,
+          localNotices := s.localNotices, remoteNotices := s.remoteNotices, last := s.last, shown := s.shown,
+          grant := upd s.grant p (some (k, Src.sync)) }
+      else s;
+    have became := v == VS.verified && (lo.isNone || oldV != VS.verified);
+    have noLonger := v != VS.verified && lo.isSome && oldV == VS.verified;
+    if (!(lo.isSome && !keysMatch) && (became || noLonger)) = true then
+      { aci := s.aci, ourKey := s.ourKey, rows := s.rows, held := s.held, pending := s.pending, jobs := s.jobs,
+        sent := s.sent, keyChanges := s.keyChanges, localNotices := s.localNotices,
+        remoteNotices := bump s.remoteNotices p, last := s.last, shown := s.shown, grant := s.grant }
     else s
+  else s
 def Identity.commitOf : S → Ev → Option (S × List Snap) :=
 fun s x =>
   match x with
@@ -518,7 +516,7 @@ Identity.step 3653530832 4051166623
 Identity.stepCore 3653530832 3836763531
 Identity.stepCore.match_1 1904420040 3680641827
 Identity.stepCore.match_3 1646203994 3849487261
-Identity.storage 3203635259 275564778
+Identity.storage 3203635259 3327031428
 Identity.storageNoSubstitute 3111540558 2714901640
 Identity.storageNoSubstitute._sparseCasesOn_1 2856476661 2334483051
 Identity.storageNoSubstitute._sparseCasesOn_2 3822172267 1704567389

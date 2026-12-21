@@ -523,9 +523,9 @@ struct PinMessageRequest {
     /// `canEditMessage`: our own text message, not deleted or a poll, sent within a day (any
     /// time in Note to Self).
     func canEdit(_ m: TimelineMessage, noteToSelf: Bool) -> Bool {
-        guard m.direction == .outgoing, !m.isDeleted, !m.body.isEmpty, m.sticker == nil else { return false }
-        let ageOK = noteToSelf || Int64(Date().timeIntervalSince1970 * 1000) - m.sentAt < 86_400_000
-        return ageOK && m.status != .pending
+        MessageEditPolicy.allowed(outgoing: m.direction == .outgoing, deleted: m.isDeleted, sms: false,
+                                  poll: m.poll != nil, hasBody: !m.body.isEmpty, noteToSelf: noteToSelf,
+                                  sentAt: m.sentAt, now: Int64(Date().timeIntervalSince1970 * 1000))
     }
 
     /// `MESSAGE_MAX_EDIT_COUNT`: versions of a message (outside Note to Self) past which it
@@ -536,7 +536,7 @@ struct PinMessageRequest {
     /// (`isWithinMaxEdits`) shows MessageMaxEditsModal instead.
     func startEdit(_ messageId: String, noteToSelf: Bool) {
         guard let m = messages.first(where: { $0.id == messageId }) else { return }
-        guard noteToSelf || m.editHistory.count <= Self.maxEditCount else {
+        guard MessageEditPolicy.withinLimit(m.editHistory.count, noteToSelf: noteToSelf) else {
             composeError = ComposeError(key: "icu:MessageMaxEditsModal__Description", args: [:], titleKey: "icu:MessageMaxEditsModal__Title",
                                         numbers: ["max": Double(Self.maxEditCount)])
             return

@@ -33,7 +33,7 @@ open Modifiers
 #print S.get
 #print ResolvedCorrect
 #print PendingUnresolvable
-#print NewestShown
+#print MaximumRecorded
 #print StepOk
 #print Inv
 
@@ -75,7 +75,7 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure accepts_conversation accepts_edit_conversation accepts_author accepts_admin accepts_member accepts_sent deleted_accepts_nothing edit_newer edit_refuses evict_heaviest evict_spares_lighter kept_sub resolvedCorrect_holds pendingUnresolvable_holds newestShown_holds stepOk_holds changed_authorized
+#audit_closure accepts_conversation accepts_edit_conversation accepts_author accepts_admin accepts_member accepts_sent deleted_accepts_nothing edit_fresh edit_refuses evict_heaviest evict_spares_lighter kept_sub resolvedCorrect_holds pendingUnresolvable_holds maximumRecorded_holds stepOk_holds changed_authorized
 
 #check @accepts_conversation
 #check @accepts_edit_conversation
@@ -84,14 +84,14 @@ elab "#audit_closure " roots:ident* : command => do
 #check @accepts_member
 #check @accepts_sent
 #check @deleted_accepts_nothing
-#check @edit_newer
+#check @edit_fresh
 #check @edit_refuses
 #check @evict_heaviest
 #check @evict_spares_lighter
 #check @kept_sub
 #check @resolvedCorrect_holds
 #check @pendingUnresolvable_holds
-#check @newestShown_holds
+#check @maximumRecorded_holds
 #check @stepOk_holds
 #check @changed_authorized
 
@@ -104,4 +104,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms accepts_conversation accepts_edit_conversation accepts_author accepts_admin accepts_member accepts_sent deleted_accepts_nothing edit_newer edit_refuses evict_heaviest evict_spares_lighter kept_sub resolvedCorrect_holds pendingUnresolvable_holds newestShown_holds stepOk_holds changed_authorized
+#audit_axioms accepts_conversation accepts_edit_conversation accepts_author accepts_admin accepts_member accepts_sent deleted_accepts_nothing edit_fresh edit_refuses evict_heaviest evict_spares_lighter kept_sub resolvedCorrect_holds pendingUnresolvable_holds maximumRecorded_holds stepOk_holds changed_authorized

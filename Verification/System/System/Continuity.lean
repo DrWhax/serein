@@ -67,8 +67,8 @@ def scenario (line : String) : Option String := do
     let r := restore d ⟨o, k, [1,2,3,4,5,6], flag mac, flag acc, flag cancel, flag commit⟩
     return s!"{r.history.length} {bit r.pending.isSome}"
   | "base", [o,k,v] => return bit (current 1 1 7 o k v)
-  | "contact", [trustPending,lb,ls,lt,rb,rs,rt] =>
-    let c := reconcile (flag trustPending) ⟨flag lb, flag ls, flag lt⟩ ⟨flag rb, flag rs, flag rt⟩
+  | "contact", [sameKey,lb,ls,lt,rb,rs,rt] =>
+    let c := reconcile (flag sameKey) ⟨flag lb, flag ls, flag lt⟩ ⟨flag rb, flag rs, flag rt⟩
     return bit c.blocked ++ bit c.sharing ++ bit c.trusted
   | "group", [r,v,n,op] =>
     let (next, rev) := applyDelta (role r) v n op

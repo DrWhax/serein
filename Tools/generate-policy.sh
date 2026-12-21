@@ -3,7 +3,7 @@
 # byte for byte. The app and Swift package build need no Lean installation.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-out="$root/Packages/SignalCore/Sources/SignalCore/Messaging/VerifiedPolicy.generated.swift"
+out="$root/Packages/SignalCore/Sources/PolicyCore/VerifiedPolicy.generated.swift"
 cd "$root/Verification/System"
 if ! command -v lake >/dev/null 2>&1 && [ -f "$HOME/.elan/env" ]; then . "$HOME/.elan/env"; fi
 tmp=$(mktemp -d)
@@ -14,8 +14,9 @@ case "${1:-}" in
   *) echo 'usage: Tools/generate-policy.sh --check | --write' >&2; exit 2 ;;
 esac
 ./.lake/build/bin/oracle swift-policy > "$tmp/source"
-grep -q '^enum VerifiedPolicy {' "$tmp/source"
+grep -q '^public enum VerifiedPolicy {' "$tmp/source"
 if [ "$1" = --write ]; then
+    mkdir -p "$(dirname "$out")"
     cp "$tmp/source" "$out"
 else
     diff -u "$out" "$tmp/source" || { echo "Run Tools/generate-policy.sh --write and review the Swift diff." >&2; exit 1; }

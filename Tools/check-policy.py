@@ -13,7 +13,7 @@ CORE = ROOT / "Packages/SignalCore/Sources/SignalCore"
 TESTS = ROOT / "Packages/SignalCore/Tests/SignalCoreTests"
 SYSTEM = ROOT / "Verification/System"
 PINS = SYSTEM / "correspondence.json"
-GENERATED = CORE / "Messaging/VerifiedPolicy.generated.swift"
+GENERATED = CORE.parent / "PolicyCore/VerifiedPolicy.generated.swift"
 
 # Pin the complete files, including the code that assembles each decision's
 # inputs and submits the result. A helper outside this list needs its own entry.
@@ -22,7 +22,7 @@ SOURCES = [
     "Messaging/ConversationState", "Messaging/MessageReceiver", "Messaging/MessageSender",
     "Messaging/Messenger", "Messaging/Messenger+Modifiers", "Stories/Messenger+Stories",
     "Messaging/GroupSender", "Messaging/MessageModifiers", "Messaging/SendLog",
-    "Messaging/VerifiedPolicy.generated", "StorageService/StorageRecords+Conversations",
+    "Identity/Identity", "Messaging/GroupMessageGate", "StorageService/StorageRecords+Conversations",
     "StorageService/StorageService", "StorageService/StorageLocal", "Notifications/NotificationPolicy", "Stories/StoryStore",
     "Groups/GroupStore", "Groups/GroupsService+Modify", "Calling/CallingService+Group", "Calling/CallLinkRoster",
     "Database/ResourceAccounting", "Database/SignalDatabase", "Export/PlaintextExport",
@@ -32,11 +32,16 @@ SOURCES = [
 
 def fingerprint():
     paths = [CORE / (name + ".swift") for name in SOURCES]
-    paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity")]
+    paths += [GENERATED, CORE.parent.parent / "Package.swift", ROOT / "Tools/check-policy-arm64.py"]
+    paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity", "PolicyArm64")]
     paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]
     paths += [SYSTEM / "storage-merge.json", ROOT / "Tools/upstream-desktop.txt", ROOT / "Tools/upstream-storage-merge.mjs",
               TESTS / "StorageWriteTests.swift", TESTS / "ContinuityConformanceTests.swift"]
-    paths += [TESTS / name for name in ("InterleavingTests.swift", "SFUAdmissionConformanceTests.swift")]
+    paths += [TESTS / name for name in ("InterleavingTests.swift", "SFUAdmissionConformanceTests.swift",
+                                       "DesktopDecisionTests.swift", "ConversationStateTests.swift")]
+    paths += [SYSTEM / "desktop-decisions.json", ROOT / "Tools/upstream-decisions.mjs",
+              ROOT / "App/SignalSafe/Sources/SignalSafe/MessageActions.swift",
+              ROOT / "Verification/Identity/Identity/Model.lean", ROOT / "Verification/Modifiers/Modifiers/Model.lean"]
     return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
 
@@ -77,20 +82,19 @@ def mutations():
     # or in the Swift package is modified by this check.
     text = GENERATED.read_text()
     edits = {"&&": "||", "||": "&&", "!": ""}
-    functions = [("acceptsTimer", "newer legacy", "accept"),
-                 ("storageSharing", "blocked whitelisted", "storage"),
-                 ("profile", "owner key sharing blocked hidden", "send")]
+    functions = re.findall(r"public static func (\w+)\(([^)]+)\) -> Bool", text)
+    if len(functions) != 7:
+        raise SystemExit("Expected seven generated policies")
     queries, calls = [], []
-    for name, args, mode in functions:
-        labels = args.split()
+    for name, args in functions:
+        labels = re.findall(r"(\w+): Bool", args)
         for bits in itertools.product((0, 1), repeat=len(labels)):
-            query = mode + " " + " ".join(map(str, bits))
-            queries.append(query + (" 1 1 1" if mode == "send" else ""))
+            queries.append(name + " " + " ".join(map(str, bits)))
             fields = ", ".join(f"{k}: {str(bool(v)).lower()}" for k, v in zip(labels, bits))
             calls.append(f"{name}({fields})")
-    reference = subprocess.run([SYSTEM / ".lake/build/bin/oracle", "interleaving"], check=True, text=True,
+    reference = subprocess.run([SYSTEM / ".lake/build/bin/oracle", "policy"], check=True, text=True,
                                input="\n".join(queries) + "\n", capture_output=True).stdout.splitlines()
-    if len(reference) != len(queries) or set(reference) != {"0", "1"}:
+    if len(reference) != 120 or len(reference) != len(queries) or set(reference) != {"0", "1"}:
         raise SystemExit("Invalid oracle output")
     body = text[text.index("enum VerifiedPolicy"):]
     variants = [body]
@@ -103,6 +107,7 @@ def mutations():
         with path.open("w") as stream:
             for i, variant in enumerate(variants):
                 print(variant.replace("VerifiedPolicy", f"Policy{i}"), file=stream)
+            for i in range(len(variants)):
                 for call in calls:
                     print(f"print(Policy{i}.{call} ? 1 : 0)", file=stream)
         result = subprocess.run(["swift", str(path)], check=True, capture_output=True, text=True).stdout.splitlines()

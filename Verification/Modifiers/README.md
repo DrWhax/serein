@@ -24,7 +24,7 @@ found, the target is judged by `accepts`, which is the conjunction of production
 |---|---|
 | delete | not already deleted; in the target's conversation; not note-to-self; **by the author**; within 48 h of the target (server time) |
 | admin delete | the same, but by an **administrator** of the target's group |
-| edit | **by the author, in the target's conversation** (from any device); not deleted, erased, view-once or a voice message; on time and not in a blocked group (unless ours); **newer than the revision shown** |
+| edit | The author in the target conversation, within the age and permission rules, with a timestamp absent from the original and prior edits. Deleted, erased, view-once and voice messages are ineligible. |
 | reaction | not deleted or view-once; someone else's: in the target's conversation, a member, not blocked, and on our message only if it was sent to them |
 | poll vote | a poll not terminated; a member; someone else's: in the conversation, not blocked, and on our poll only if it was sent to them |
 | termination | a poll not terminated; by the author; in the conversation |
@@ -45,12 +45,12 @@ be removed here (delete for me, expiry).
 | `accepts_conversation`, `accepts_edit_conversation` | **The right conversation**: someone else's accepted modifier was sent in its target's conversation. An edit always was, from any device. |
 | `accepts_author`, `accepts_admin` | **The right author**: deletes, edits and terminations are by the target's author; admin deletes are by an administrator of its group. |
 | `accepts_member`, `accepts_sent` | Someone else's reaction, vote or pin is by a member of the target's conversation who is not blocked. On our message, it is by someone the message was sent to. |
-| `deleted_accepts_nothing`, `edit_refuses`, `edit_newer` | A message deleted for everyone accepts nothing. Erased, view-once and voice messages accept no edit. An edit is accepted only if newer than what is shown. |
+| `deleted_accepts_nothing`, `edit_refuses`, `edit_fresh` | Erased, deleted, view-once and voice messages reject edits. A fresh accepted edit becomes the head of history and an immediate replay fails. |
 | `resolvedCorrect_holds` | In every reachable state, every modifier that reached a target named it (author, and its timestamp or an edit's), and was applied exactly if the decision accepted it. |
 | `pendingUnresolvable_holds` | **Modifiers arriving before their target**: nothing waits whose target is there. When a message or a revision arrives, everything that named it has been applied or refused, also through chains of edits naming edits. |
-| `newestShown_holds` | **Older edits cannot overwrite newer revisions**: a message shows the newest of the valid edits that reached it, else its original, whatever order they arrived in. |
+| `maximumRecorded_holds` | The maximum observed revision timestamp belongs to the original or an accepted edit. The model tracks that bound independently of display order. |
 | `changed_authorized` | **A permission change counts from the next event on, also for what waited**: if a step changes a stored message, a modifier naming it was accepted on the permissions at that step, whenever it was sent or first received. The theorems over runs all hold while membership, administrators, attribute access and blocks change between events. |
-| `stepOk_holds` | **No resurrection; only the target changes**: in every step, a stored message keeps its author, timestamp and conversation, and its revision never goes back. Once deleted for everyone, it never changes again: a duplicate is dropped, and edits and everything else are refused. It changes only through an accepted modifier that named it, or it is removed here. |
+| `stepOk_holds` | Stored messages keep their author, original timestamp and conversation. The maximum timestamp cannot decrease. Only an accepted modifier naming that target may change it. Once deleted for everyone it stays unchanged until local removal. |
 | `evict_heaviest`, `evict_spares_lighter`, `kept_sub` | **The waiting list is fair**: an eviction takes the oldest entry of the sender with the most waiting, never an entry of a sender with fewer waiting than another. The list only loses entries, and gains the new one. |
 
 **What the proofs are worth.** The decision theorems are about the function production's
@@ -76,9 +76,10 @@ Upstream (Signal-Desktop) is the reference. The changes marked *stricter* go bey
   - Refused for erased, view-once, contact-share and voice messages (upstream parity; an opened
     view-once message could be given a body).
   - Refused in a blocked group, at arrival (upstream) and when they waited for their target.
-  - Ordered by timestamp, the original's included (*stricter*: upstream lets the last to arrive
-    win). An edit no newer than the revision shown changes nothing; before, only edits older than
-    the last edit were refused, not those older than the original.
+  - Desktop applies each previously unseen timestamp in arrival order. An older
+    edit can become visible. The original timestamp and all applied timestamps
+    count for duplicate detection. The System fixture compares eight arrivals
+    with the pinned Desktop history update.
 - **R3: modifiers waiting for a revision are applied when the revision arrives.** Upstream edits
   name the latest revision. If an edit arrived before the one it names, it waited forever, and the
   message showed the older revision.
@@ -125,9 +126,8 @@ Upstream (Signal-Desktop) is the reference. The changes marked *stricter* go bey
   own devices).
 - Timestamps are unique per author in the rig, as they are on Signal clients. With collisions, the
   lookup's preference (the message's own timestamp first) is the model's too, but untested.
-- "Shown" is the newest revision **that reached the message**. An edit naming a revision that was
-  refused for being older waits until it ages out. Only an author's forked edit history (two
-  devices editing at once) produces that.
+- The displayed revision is the last accepted edit or the original. Two devices
+  can display different revisions if they receive conflicting edits in different orders.
 - A message removed here (delete for me, expiry) leaves no record: the same message arriving
   again would be stored again. Replay of an envelope is refused by the protocol (libsignal), and a
   resend only follows our own failure to decrypt it.

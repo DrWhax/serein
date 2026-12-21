@@ -5,10 +5,23 @@
 // … in ts/jobs/conversationJobQueue).
 
 import Foundation
+import PolicyCore
 import GRDB
 import LibSignalClient
 import SignalProtos
 import Synchronization
+
+/// Desktop checks the count separately so the composer can explain the limit.
+public enum MessageEditPolicy {
+    public static func allowed(outgoing: Bool, deleted: Bool, sms: Bool, poll: Bool, hasBody: Bool,
+                               noteToSelf: Bool, sentAt: Int64, now: Int64) -> Bool {
+        outgoing && !deleted && !sms && !poll && hasBody && (noteToSelf || sentAt > now - 86_400_000)
+    }
+
+    public static func withinLimit(_ count: Int, noteToSelf: Bool) -> Bool {
+        noteToSelf || count <= MessageModifiers.maxEditCount
+    }
+}
 
 public enum ModifierError: Error, Equatable {
     case notFound
@@ -235,14 +248,21 @@ extension Messenger {
     public func edit(_ messageId: String, newBody: String, timestamp: UInt64? = nil) async throws {
         let t = try await targetInfo(messageId)
         guard t.author == account.aci, t.type == "outgoing" else { throw ModifierError.notAllowed("edit someone else's message") }
-        guard abs(MessageStore.now() - (t.serverTimestamp ?? Int64(t.sentAt))) <= MessageModifiers.maxEditAge else { throw ModifierError.notAllowed("too old to edit") }
-        // isWithinMaxEdits: at most MESSAGE_MAX_EDIT_COUNT versions, outside Note to Self.
         let ourAci = account.aci
-        let (versions, noteToSelf) = try await database.pool.read { db in
-            (try Int.fetchOne(db, sql: "SELECT COALESCE(json_array_length(json, '$.editHistory'), 0) FROM messages WHERE id = ?", arguments: [messageId]) ?? 0,
-             try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ?", arguments: [t.conversationId]) == ourAci)
+        try await database.pool.read { db in
+            let note = try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ?", arguments: [t.conversationId]) == ourAci
+            guard let row = try Row.fetchOne(db, sql: "SELECT body, json FROM messages WHERE id = ?", arguments: [messageId])
+            else { throw ModifierError.notFound }
+            let j = try MessageStore.jsonObject(row["json"])
+            guard try GroupStore.load(db, conversationId: t.conversationId)?.state?.terminated != true,
+                  MessageEditPolicy.allowed(outgoing: t.type == "outgoing", deleted: j["deletedForEveryone"] as? Bool == true,
+                                            sms: j["sms"] as? Bool == true, poll: j["poll"] is [String: Any],
+                                            hasBody: !(row["body"] as String? ?? "").isEmpty, noteToSelf: note,
+                                            sentAt: Int64(t.sentAt), now: MessageStore.now())
+            else { throw ModifierError.notAllowed("message cannot be edited") }
+            guard MessageEditPolicy.withinLimit((j["editHistory"] as? [Any])?.count ?? 0, noteToSelf: note)
+            else { throw ModifierError.notAllowed("edited too many times") }
         }
-        guard noteToSelf || versions <= MessageModifiers.maxEditCount else { throw ModifierError.notAllowed("edited too many times") }
         var data = baseDataMessage(t, timestamp: timestamp ?? UInt64(MessageStore.now()))
         data.body = newBody
         data.attachments = try await uploadAttachments(messageId: messageId)
@@ -442,13 +462,15 @@ extension Messenger {
                 FROM messages WHERE id = ? AND type = 'incoming' AND expiresAt > ?
                 """, arguments: [id, now]),
               let author: String = row["sourceServiceId"], let sentAt: Int64 = row["sent_at"],
-              let timestamp = UInt64(exactly: sentAt),
-              (row["readStatus"] as Int?) != ReadStatus.viewed.rawValue else { return nil }
+              let timestamp = UInt64(exactly: sentAt) else { return nil }
         let conversation: String = row["conversationId"]
         let json = try MessageStore.jsonObject(row["json"])
         let target = MessageModifiers.Target(id: id, conversationId: conversation, type: "incoming", sentAt: sentAt,
             serverTimestamp: (json["serverTimestamp"] as? NSNumber)?.int64Value, json: json)
-        guard !target.deletedForEveryone else { return nil }
+        guard VerifiedPolicy.viewOnce(marked: json["isViewOnce"] as? Bool == true,
+                                      erased: json["isErased"] as? Bool == true,
+                                      viewed: (row["readStatus"] as Int?) == ReadStatus.viewed.rawValue,
+                                      deleted: target.deletedForEveryone) else { return nil }
         if let message {
             guard message.id == id, message.conversationId == conversation, message.sentAt == sentAt,
                   message.author == author, message.direction == .incoming, message.isViewOnce,

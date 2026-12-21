@@ -55,7 +55,12 @@ class ReleaseQATests(unittest.TestCase):
             log = Path(directory) / "summary"
             log.write_text("Test run with 6 tests passed\n")
             self.assertIn("generated Swift", gate.evidence("lean:system", log))
-            log.write_text(log.read_text() + "Checked 40 inputs and detected all 8 single-operator mutations\n")
+            log.write_text(log.read_text() + "Checked 120 inputs and detected all 28 single-operator mutations\n")
+            self.assertIn("pinned Desktop", gate.evidence("lean:system", log))
+            log.write_text(log.read_text() + "Desktop decisions timer=180 request=24 edit=384 deletion=320 identity=144 revision=8\n")
+            for name in gate.POLICY_LEAVES:
+                self.assertIn(name, gate.evidence("lean:system", log))
+                log.write_text(log.read_text() + f"{name} matched 3 audited arm64 instructions in SwiftPM release object\n")
             self.assertIsNone(gate.evidence("lean:system", log))
 
     def test_codecs_needs_arm64_evidence(self):

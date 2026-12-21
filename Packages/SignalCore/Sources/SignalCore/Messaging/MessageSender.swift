@@ -13,6 +13,7 @@
 // atomically). Successful sends are recorded in the send log.
 
 import Foundation
+import PolicyCore
 import GRDB
 import LibSignalClient
 import SignalProtos

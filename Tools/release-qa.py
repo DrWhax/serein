@@ -32,6 +32,7 @@ ROOT = Path(os.environ.get("SEREIN_QA_ROOT") or Path(__file__).resolve().parent.
 RECORDS = ROOT / ".build/qa/records"
 # What ships from vendor/; the rest is reference material for tests.
 SHIPPED = ["vendor/libsignal", "vendor/GRDB.swift"]
+POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
 # With any of these set a step checks less, or accepts what it should compare.
 WEAKENING = re.compile(r"^(SKIP_\w+|UPDATE_EXPECTED|SEREIN_\w+_(CASES|TRACES|ORACLE)|SEREIN_TEST_CALLING_APP)$")
 
@@ -317,9 +318,14 @@ def evidence(step, log):
         return "part of it was skipped"
     if step.startswith(("test:", "lean:")) and step != "lean:runners" and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
         return "no test ran"
-    if step == "lean:system" and not re.search(
-            r"^Checked 40 inputs and detected all [1-9]\d* single-operator mutations$", text, re.M):
-        return "missing generated Swift decision checks"
+    if step == "lean:system":
+        if not re.search(r"^Checked 120 inputs and detected all [1-9]\d* single-operator mutations$", text, re.M):
+            return "missing generated Swift decision checks"
+        if "Desktop decisions timer=180 request=24 edit=384 deletion=320 identity=144 revision=8" not in text:
+            return "missing pinned Desktop decision comparison"
+        for leaf in POLICY_LEAVES:
+            if not re.search(rf"^{leaf} matched [1-9]\d* audited arm64 instructions in SwiftPM release object$", text, re.M):
+                return f"missing arm64 {leaf} object comparison"
     if step == "lean:codecs":
         for leaf in ("frameCapacity", "fitsCount"):
             if not re.search(rf"^{leaf} matched [1-9]\d* audited arm64 instructions in SwiftPM release object$", text, re.M):
@@ -405,6 +411,11 @@ def report():
         "assumptions_without_test": [row["id"] for row in rows if row["test"] is None],
         "implementation_refinement": "not established", "machine_code_verification": "not established",
         "object_checks": {
+            **{f"PolicyCore.VerifiedPolicy.{leaf}": {
+                "scope": "Darwin arm64 SwiftPM release object, Boolean leaf under modeled instruction semantics",
+                "statement": "SereinSystem.Interleaving.Arm64.leaves", "step": "lean:system",
+                "recorded": "lean:system" in records,
+            } for leaf in POLICY_LEAVES if "System" in models},
             "CodecCore.fitsCount": {
                 "scope": "Darwin arm64 SwiftPM release object, signed count and limit check",
                 "statement": "Codecs.Arm64.count_leaf", "step": "lean:codecs",
