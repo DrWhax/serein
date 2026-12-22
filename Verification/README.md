@@ -65,8 +65,14 @@ obligations across all models. It is intentionally selective. The individual REA
 remain the detailed list of limitations. Each entry has a stable ID, model, component
 owner, claim, enforcement description and the stem of a supporting Swift test file,
 or `null` when none is linked. A test reference is not proof of the assumption.
+Each entry also records a disposition and references to audited statements.
+For an assumption, the residual text explains what the checks still rely on.
+Proof entries are statements about the specified model. Comparison entries
+hold for the enumerated cases only. The inventory checker rejects unknown
+proof names, a comparison without a test, and a missing residual condition.
 
-`Tools/release-qa.py report` lists the obligations without a linked test separately,
+`Tools/release-qa.py report` separates checked obligations from assumptions in
+schema 2 and lists assumptions without a linked test separately,
 alongside the checked-in audit statements and any current clean-tree records.
 Read the [release notes in QA.md](../QA.md#reading-the-evidence) before using the report
 to assess a build. The [arm64 comparisons](Codecs/README.md#animation-capacity)

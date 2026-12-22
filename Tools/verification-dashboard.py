@@ -25,14 +25,14 @@ def changes(data, ref):
     if path not in files:
         return None
     old = {r["id"]: r for r in json.loads(git("show", rev + ":" + path))}
-    new = {r["id"]: r for r in data["assumptions"]}
+    new = {r["id"]: r for r in data["assumptions"] + data["checked_obligations"]}
     then = {line.split(" depends on axioms: ")[0] for p in files if p.endswith("/audit-expected.txt")
             for line in git("show", rev + ":" + p).splitlines() if " depends on axioms: " in line}
     now = {n for m in data["models"].values() for n in m["audited_statements"]}
     return {"baseline": ref, "commit": rev, "new statements": sorted(now - then),
-            "removed statements": sorted(then - now), "added assumptions": sorted(new.keys() - old.keys()),
-            "removed assumptions": sorted(old.keys() - new.keys()),
-            "revised assumptions": sorted(k for k in old.keys() & new.keys() if old[k] != new[k])}
+            "removed statements": sorted(then - now), "added obligations": sorted(new.keys() - old.keys()),
+            "removed obligations": sorted(old.keys() - new.keys()),
+            "revised obligations": sorted(k for k in old.keys() & new.keys() if old[k] != new[k])}
 
 
 def dashboard(d):
@@ -72,6 +72,18 @@ def dashboard(d):
             if isinstance(items, list):
                 out.append(f'<details><summary>{len(items)} {h(label)}</summary>{tags(items)}</details>')
     out.append('<h2 id="scope">Implementation</h2>')
+    if d["checked_obligations"]:
+        checked = d["checked_obligations"]
+        count = sum(r["disposition"] == "proof" for r in checked)
+        out.append(f'<section><h3>Evidence review</h3><p>{count} model results and {len(checked)-count} '
+                   'finite comparisons have explicit checks. The assumption count covers the remaining conditions. '
+                   'Expand a model below to see its supporting statements and limitations.</p>'
+                   + tags([row["id"] for row in checked]) + '</section>')
+        out.append(f'<section>{badge("lean:system")}<h3>Authorization across suspension</h3>'
+                   '<p>168 queue and database schedules cover a profile-bearing group reply. The proof ends '
+                   'at the last authorization read. Changes after that read can still race network delivery.</p>'
+                   '<p>12,301 group transitions cover invitations, approvals, roles, removals, bans, termination '
+                   'and revision changes.</p></section>')
     if desktop:
         out.append(f'<section>{badge("lean:system")}<h3>Generated Swift</h3>')
         for path, names in d["generated"].items():
@@ -81,7 +93,8 @@ def dashboard(d):
         out.append(f'<section>{badge("lean:system")}<h3>Signal Desktop {h(desktop["tag"])}</h3>'
                    + tags([f"{k} · {n}" for k,n in cases.items()])
                    + f'<p>{desktop["schedules"]} SQLCipher schedules · {desktop["replica_checks"]} replica comparisons. '
-                   + f'{desktop["random_histories"]:,} seeded histories · {desktop["random_replica_checks"]:,} in-memory comparisons. '
+                   + f'{desktop["random_histories"]:,} seeded histories · {desktop["random_replica_checks"]:,} comparisons each in memory and SQLCipher. '
+                   'Persistent replay includes 64 snapshot restores and eight process exits during writes. '
                    'The harness runs selected methods with simulated I/O.</p></section>')
         out.append(f'<section>{badge("dependency:contracts")}<h3>Dependency contracts</h3>')
         for name, sha in d["dependencies"].items():
@@ -100,7 +113,8 @@ def dashboard(d):
             addresses = [e["address"] for e in typed if e["name"] == name]
             out.append(f'<div class="row">{h(name)} <span>{tags(addresses)}</span></div>')
         out.append(f'<p>{sum(linked["native_cases"].values()):,} native cases across eleven generated functions. '
-                   'The four typed routines match the tested Swift probe after checking direct call targets. '
+                   'The four typed routines match both the optimized Swift probe and 133 audited ARM64 instructions '
+                   'under the modeled return-value semantics. The ABI and stack behavior are assumed. '
                    'This comparison excludes callers, inlining and the rest of the executable.</p>')
         inputs = linked["inputs"]
         out.append('<details><summary>Build inputs and artifact digests</summary>')
@@ -121,11 +135,15 @@ def dashboard(d):
     for name, model in models.items():
         checks = model["audited_statements"]
         out.append(f'<details class="model"><summary>{badge(model["step"])}{h(name)} · {len(checks)} statements'
-                   f' · {len(model["obligations"])} assumptions</summary>')
-        for r in d["assumptions"]:
+                   f' · {len(model["obligations"])} obligations</summary>')
+        for r in d["assumptions"] + d["checked_obligations"]:
             if r["model"] == name:
                 out.append(f'<h3>{h(r["id"])}</h3>{h(r["claim"])}<p>{h(r["enforcement"])}</p>'
-                           + tags([r["owner"], r["test"] or "No Swift test linked"]))
+                           + tags([r.get("disposition", "assumption"), r["owner"], r["test"] or "No Swift test linked"]))
+                if r.get("residual"):
+                    out.append(f'<p><strong>Remaining assumption</strong> · {h(r["residual"])}</p>')
+                if r.get("basis"):
+                    out.append(tags(r["basis"]))
         out.append(f'<details><summary>Audited statements</summary>{tags(checks)}</details></details>')
     out.append('<h2 id="gate">Release checks</h2>')
     if d.get("development_runs"):
@@ -196,6 +214,9 @@ def main():
             raise SystemExit("Linked evidence differs from the current inputs or executable")
         linked["evidence_sha256"] = expected
         check = runpy.run_path(str(ROOT / "Tools/check-transitions.py"))
+        oracle = ROOT / "Verification/System/.lake/build/bin/oracle"
+        if not oracle.is_file() or linked.get("typed_programs") != check["audited_programs"](oracle):
+            raise SystemExit("Missing or stale typed ARM64 evidence")
         if (linked["architecture"] != "arm64" or not re.fullmatch("[0-9a-f]{64}", linked["sha256"])
                 or linked["native_cases"] != check["COUNTS"]
                 or len(linked["transitions"]) != 8

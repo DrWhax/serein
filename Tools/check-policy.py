@@ -28,6 +28,8 @@ SOURCES = [
     "Database/ResourceAccounting", "Database/SignalDatabase", "Export/PlaintextExport",
     "Attachments/AttachmentDownloadManager", "Attachments/MessageAttachment", "Attachments/AttachmentCipher",
     "Messaging/Transitions.generated", "Messaging/MessageStore", "Stickers/MessageStore+Stickers", "Groups/GroupChange",
+    "Jobs/JobQueue", "Net/SocketManager", "Groups/GroupModel", "Groups/GroupsService",
+    "Protocol/ProtocolStore", "Messaging/MessageStore+State",
 ]
 
 
@@ -36,6 +38,12 @@ def fingerprint():
     paths += [GENERATED, CORE.parent.parent / "Package.swift", ROOT / "Tools/check-policy-arm64.py"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity", "PolicyArm64")]
     paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]
+    paths += [SYSTEM / "System" / (name + ".lean") for name in
+              ("TypedArm64", "Membership", "Rows", "Composition", "CompositionCases")]
+    paths += [TESTS / (name + ".swift") for name in
+              ("ComposedSubmissionTests", "PersistentReplayTests", "MembershipLifecycleTests")]
+    paths += [ROOT / "Verification/Send/Send/Submission.lean", ROOT / "Verification/Queue/Queue/Model.lean",
+              ROOT / "Verification/Receive/Receive/Model.lean", ROOT / "Verification/Group/Group/Model.lean"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("Rendered", "RequestRecovery", "Decisions", "Native")]
     paths += [SYSTEM / "bindings.txt", ROOT / "Tools/PolicyBindings.swift", ROOT / "Tools/check-bindings.sh",
               ROOT / "Tools/TransitionProbe.swift", ROOT / "Tools/check-transitions.py",

@@ -25,7 +25,7 @@ elab "#audit_closure " roots:ident* : command => do
   let env ← getEnv
   let ours (c : Name) : Bool :=
     match env.getModuleIdxFor? c with
-    | some i => [`System, `Media, `Queue, `Receive, `Attachments].contains (env.header.moduleNames[i.toNat]!).getRoot
+    | some i => [`System, `Media, `Queue, `Receive, `Attachments, `Send, `Group, `Identity, `Resend].contains (env.header.moduleNames[i.toNat]!).getRoot
     | none => false
   let mut todo : Array Name := #[]
   for r in roots do
@@ -55,7 +55,7 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.privacy_from_record Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation Interleaving.monotone Interleaving.no_regression Interleaving.unchanged Interleaving.converge Interleaving.snapshot Interleaving.record_boundary Interleaving.current_only Interleaving.revoked Interleaving.disagreement Interleaving.purge Interleaving.recovery Interleaving.combined Interleaving.transfer Interleaving.equal_version Interleaving.join_correct Interleaving.compile_correct Interleaving.group_projection Interleaving.resend_exact Interleaving.view_once_exact Interleaving.queue_exact Interleaving.Arm64.leaves Interleaving.explicit_duration Transitions.select_correct Transitions.lower_correct Transitions.no_wrap Transitions.explicit_installs Transitions.versions Transitions.responses Transitions.install_iff Migration.unchanged Migration.access Migration.retry Transitions.render_correct Transitions.generated_correct Decisions.member_rules Decisions.edit_rule Decisions.delete_rule Decisions.reaction_rule Decisions.receipt_rule RequestRecovery.atomic RequestRecovery.idempotent RequestRecovery.retries RequestRecovery.authority RequestRecovery.revoked
+#audit_closure step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.privacy_from_record Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation Interleaving.monotone Interleaving.no_regression Interleaving.unchanged Interleaving.converge Interleaving.snapshot Interleaving.record_boundary Interleaving.current_only Interleaving.revoked Interleaving.disagreement Interleaving.purge Interleaving.recovery Interleaving.combined Interleaving.transfer Interleaving.equal_version Interleaving.join_correct Interleaving.compile_correct Interleaving.group_projection Interleaving.resend_exact Interleaving.view_once_exact Interleaving.queue_exact Interleaving.Arm64.leaves Interleaving.explicit_duration Transitions.select_correct Transitions.lower_correct Transitions.no_wrap Transitions.explicit_installs Transitions.versions Transitions.responses Transitions.install_iff Migration.unchanged Migration.access Migration.retry Transitions.render_correct Transitions.generated_correct Decisions.member_rules Decisions.edit_rule Decisions.delete_rule Decisions.reaction_rule Decisions.receipt_rule RequestRecovery.atomic RequestRecovery.idempotent RequestRecovery.retries RequestRecovery.authority RequestRecovery.revoked TypedArm64.identity_correct TypedArm64.response_correct TypedArm64.local_correct TypedArm64.remote_correct Membership.monotone Membership.history Membership.gap Membership.equal_revision Membership.no_post Membership.termination Membership.invite Rows.live_iff Rows.trusted_iff Rows.member_iff Rows.refine Rows.isolation Composition.origin Composition.initial Composition.preserve Composition.history Composition.submitted Composition.cancelled Composition.commit_cut Composition.rollback_cut Composition.witnesses TypedArm64.catalog
 #check @Transitions.select_correct
 #check @Transitions.lower_correct
 #check @Transitions.no_wrap
@@ -66,6 +66,32 @@ elab "#audit_closure " roots:ident* : command => do
 #check @Migration.unchanged
 #check @Migration.access
 #check @Migration.retry
+#check @TypedArm64.identity_correct
+#check @TypedArm64.catalog
+#check @TypedArm64.response_correct
+#check @TypedArm64.local_correct
+#check @TypedArm64.remote_correct
+#check @Membership.monotone
+#check @Membership.history
+#check @Membership.gap
+#check @Membership.equal_revision
+#check @Membership.no_post
+#check @Membership.termination
+#check @Membership.invite
+#check @Rows.live_iff
+#check @Rows.trusted_iff
+#check @Rows.member_iff
+#check @Rows.refine
+#check @Rows.isolation
+#check @Composition.origin
+#check @Composition.initial
+#check @Composition.preserve
+#check @Composition.history
+#check @Composition.submitted
+#check @Composition.cancelled
+#check @Composition.commit_cut
+#check @Composition.rollback_cut
+#check @Composition.witnesses
 #check @Transitions.render_correct
 #check @Transitions.generated_correct
 #check @Decisions.member_rules
@@ -162,4 +188,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.privacy_from_record Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation Interleaving.monotone Interleaving.no_regression Interleaving.unchanged Interleaving.converge Interleaving.snapshot Interleaving.record_boundary Interleaving.current_only Interleaving.revoked Interleaving.disagreement Interleaving.purge Interleaving.recovery Interleaving.combined Interleaving.transfer Interleaving.equal_version Interleaving.join_correct Interleaving.compile_correct Interleaving.group_projection Interleaving.resend_exact Interleaving.view_once_exact Interleaving.queue_exact Interleaving.Arm64.leaves Interleaving.explicit_duration Transitions.select_correct Transitions.lower_correct Transitions.no_wrap Transitions.explicit_installs Transitions.versions Transitions.responses Transitions.install_iff Migration.unchanged Migration.access Migration.retry Transitions.render_correct Transitions.generated_correct Decisions.member_rules Decisions.edit_rule Decisions.delete_rule Decisions.reaction_rule Decisions.receipt_rule RequestRecovery.atomic RequestRecovery.idempotent RequestRecovery.retries RequestRecovery.authority RequestRecovery.revoked
+#audit_axioms step_safe reachable_safe run_reachable at_most_one presentation_origin write_atomic interrupted crash_boundaries grant_iff grant_origin consumed_stays_closed crash_after_no_retry no_access_after_commit retire_close retire_unlink retired_step retired_run retired_ignored progress time_advance time_no_revival reboot_expired notice_authority stale_notice drained_all stalled_blocks cleanup_pending Lifecycle.rejected Lifecycle.erased Lifecycle.closed Lifecycle.withdrawn Lifecycle.no_late_effects Lifecycle.expired Recovery.atomic Recovery.rollback Recovery.once Recovery.held Recovery.ordered Recovery.stale Recovery.privacy_from_record Disclosure.consecutive Disclosure.promotion Disclosure.removed Disclosure.audience Disclosure.permission Disclosure.live_grant Disclosure.excluded Disclosure.fresh_export Continuity.preserved Continuity.no_refund Continuity.saturation Interleaving.monotone Interleaving.no_regression Interleaving.unchanged Interleaving.converge Interleaving.snapshot Interleaving.record_boundary Interleaving.current_only Interleaving.revoked Interleaving.disagreement Interleaving.purge Interleaving.recovery Interleaving.combined Interleaving.transfer Interleaving.equal_version Interleaving.join_correct Interleaving.compile_correct Interleaving.group_projection Interleaving.resend_exact Interleaving.view_once_exact Interleaving.queue_exact Interleaving.Arm64.leaves Interleaving.explicit_duration Transitions.select_correct Transitions.lower_correct Transitions.no_wrap Transitions.explicit_installs Transitions.versions Transitions.responses Transitions.install_iff Migration.unchanged Migration.access Migration.retry Transitions.render_correct Transitions.generated_correct Decisions.member_rules Decisions.edit_rule Decisions.delete_rule Decisions.reaction_rule Decisions.receipt_rule RequestRecovery.atomic RequestRecovery.idempotent RequestRecovery.retries RequestRecovery.authority RequestRecovery.revoked TypedArm64.identity_correct TypedArm64.response_correct TypedArm64.local_correct TypedArm64.remote_correct Membership.monotone Membership.history Membership.gap Membership.equal_revision Membership.no_post Membership.termination Membership.invite Rows.live_iff Rows.trusted_iff Rows.member_iff Rows.refine Rows.isolation Composition.origin Composition.initial Composition.preserve Composition.history Composition.submitted Composition.cancelled Composition.commit_cut Composition.rollback_cut Composition.witnesses TypedArm64.catalog

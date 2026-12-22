@@ -1,5 +1,44 @@
 # System verification
 
+## Group replies across asynchronous work
+
+[Composition.lean](System/Composition.lean) connects Receive, Queue, Identity,
+Group and Send for one fresh reply to a group sender. The outbound message
+includes a profile key and goes to one non-self peer. Receive judges the
+inbound message against its own permissions. A worker can then hold the reply
+across database changes and cancellation. The `submitted` theorem gives both
+the original posting authority and the identity, membership, live message
+and account conditions at the final authorization read.
+
+[Rows.lean](System/Rows.lean) relates the decoded SQL projection to the
+independent authorization predicate in both directions. A missing message
+row, a missing or null JSON field and an explicit true erasure flag have
+different meanings. The model covers profile sharing, membership, identity
+approval recency, link ownership and the held profile and identity keys.
+It assumes correct parsing, identifier lookup, equality of opaque values and
+transaction isolation. It does not formalize SQLite, SQLCipher or all schemas.
+
+[ComposedSubmissionTests](../../Packages/SignalCore/Tests/SignalCoreTests/ComposedSubmissionTests.swift)
+runs the real JobQueue, GRDB and MessageSender authorization closure. The
+[oracle cases](System/CompositionCases.lean) vary 28 row configurations and
+six schedules. A test barrier permits a commit, rollback, cancellation before
+or after the cancellation poll, a later write or a read during a staged write.
+The worker stops before network I/O. The receive side of this fixture starts
+at the stored group posting check. It does not decrypt a wire envelope.
+Cancellation is cooperative. A committed change after the authorization read
+cannot revoke a submission retroactively. Retries, retractions and multi-peer
+sender-key submission have separate [Send](../Send/README.md) models.
+
+[Membership.lean](System/Membership.lean) projects one ACI and its pending PNI
+from a sequence of authenticated group changes. Approval, invitation, role
+and ban are separate fields. The harness compares the order of compound
+actions against GroupChangeApply, and persists selected histories through
+GroupStore. Stale deltas are ignored, gaps require a snapshot, and an
+equal-revision snapshot may replace state. MembershipLifecycleTests checks
+12,301 transitions including a directed lifecycle and 256 seeded histories.
+Service authentication and whether a given combination of actions will be
+issued by the server remain external to the proof.
+
 ## Interleavings and generated Swift
 
 [Interleaving.lean](System/Interleaving.lean) models decisions that cross
@@ -126,8 +165,17 @@ public wrappers and specializations with the probe, checking symbol names,
 function boundaries and every instruction. The only normalized offsets are
 direct branches to the corresponding specialization or the checked timer leaf.
 The probe relies on the Swift compiler, linker and machine executing the cases.
-It provides differential evidence for the four typed routines. Only the
-original seven Boolean routines have an instruction semantics proof.
+[TypedArm64.lean](System/TypedArm64.lean) also models the return values
+of the four wrappers and their specialized bodies, totaling 133 instructions.
+The proofs use the exact word sequences with hand-written semantics for
+the live registers, flags and branches of each block. They cover every
+request and identity discriminator and arbitrary UInt32 timer inputs, including
+unconstrained payload bits for nil. The remote path invokes the modeled
+three-instruction timer check. The release checker verifies external branch
+destinations before normalizing their displacements and preserves the opcode.
+The instruction interpretations, stack preservation, enum layout and ABI
+are trusted. This is a restricted model of these compiled routines, without
+a general ARM decoder, calling-context proof or memory-safety theorem.
 
 1. Edit the Lean decision and proofs, then run `Tools/generate-policy.sh --write`.
 2. Review the Swift output and the production adapters. Run
@@ -216,8 +264,14 @@ convergence or a live three-device network.
 offline interval, competing local timer changes, duplicate deliveries, request
 responses and identity replacement. A separate identity contact avoids mixing
 unrelated storage fields into message requests. Swift compares all 147,456
-replica projections with the temporary Desktop trace. This supplements the
-SQLCipher replay. The daily drift job reruns the same methods and schedules
+replica projections with the temporary Desktop trace in memory and again
+through the production SQLCipher writers. The persistent run uses distinct
+conversations per seed, closes and reopens the disconnected replica, copies
+64 checkpointed encrypted stores to fresh paths and forces eight child
+process exits before commit. It checks all replicas after each event.
+Snapshots are closed database copies, separate from the Signal backup import
+format. Offline and profile-refresh indicators are harness observations.
+The daily drift job reruns the same methods and schedules
 on candidate stable tags and compares them with the pinned baseline.
 
 ### Storage and restart

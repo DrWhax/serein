@@ -108,6 +108,32 @@ def functions(image, lines, layout, timer, timer_bytes):
     return result
 
 
+def audited_programs(oracle):
+    result = {}
+    for row in subprocess.check_output([oracle, "arm64-transitions"], text=True).splitlines():
+        key, *words = row.split()
+        if key in result or not words:
+            raise ValueError("duplicate or empty typed program")
+        result[key] = list(map(int, words))
+    if set(result) != {name + suffix for name in TYPED for suffix in ("", ".body")}:
+        raise ValueError("incomplete typed program registry")
+    return result
+
+
+def check_audited(programs, candidate):
+    # functions() already checked the actual B/BL destination and the timer helper.
+    # Only replace the validated PC-relative offset. Preserve B versus BL.
+    seen = set()
+    for code, info in candidate.values():
+        key = info["name"] + (".body" if info["specialized"] else "")
+        words = [item if isinstance(item, int) else item[0] << 26 for item in code]
+        if key in seen or programs.get(key) != words:
+            raise ValueError(f"typed instruction mismatch for {key}")
+        seen.add(key)
+    if seen != set(programs):
+        raise ValueError("missing typed ARM64 program")
+
+
 def compare(reference, candidate):
     if reference.keys() != candidate.keys():
         raise ValueError("typed Swift ABI differs from the probe")

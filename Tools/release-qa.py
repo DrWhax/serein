@@ -38,7 +38,11 @@ CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisionin
                   "endpointLifecycle", "agreesWithNativeEntropyCoderAndDecoder", "nativeRecoversMissingSwiftVideoFragmentWithULPFEC")
 SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
 SCENARIO_TESTS = ("desktopGroupAndSync", "desktopAttachmentsAndStories", "desktopReactionsAndReceipts",
-                  "threeDeviceReplay", "migrationPrivacy", "interruptedRevocation", "randomizedDesktopHistories")
+                  "threeDeviceReplay", "migrationPrivacy", "interruptedRevocation", "randomizedDesktopHistories",
+                  "persistentDesktopHistories", "composedAuthorization", "lifecycleReconciliation",
+                  "desktopTimers", "desktopRequests", "desktopEdits", "desktopEditOrder", "desktopDeletes",
+                  "desktopIdentity", "desktopStorageMerge", "sameGroupConflictUsesPhoneRecord")
+TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
 BINDINGS = "Checked 19 Swift policy call sites"
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
@@ -129,6 +133,26 @@ def coverage():
     return folders, skipped, rows, problems
 
 
+def validate_basis(row, statements):
+    kind, basis, residual = row["disposition"], row["basis"], row["residual"]
+    if kind not in ("proof", "comparison", "assumption"):
+        return "invalid disposition"
+    if not isinstance(basis, list) or not all(isinstance(t, str) and t in statements for t in basis):
+        return "unknown audited statement"
+    if len(set(basis)) != len(basis):
+        return "duplicate audited statement"
+    if kind == "assumption":
+        if not isinstance(residual, str) or not residual.strip():
+            return "missing residual assumption"
+    elif residual is not None:
+        return "a checked result cannot hide a residual assumption"
+    if kind == "proof" and not basis:
+        return "proof requires an audited statement"
+    if kind == "comparison" and not row["test"]:
+        return "comparison requires a Swift fixture"
+    return None
+
+
 def assumptions(slices, tests):
     """Checked-in obligations. A test reference is supporting evidence, never a proof."""
     path = ROOT / "Verification/assumptions.json"
@@ -140,10 +164,12 @@ def assumptions(slices, tests):
         return [], ["assumptions.json: expected a list"]
     problems, ids, covered = [], set(), set()
     fields = {"id", "model", "owner", "claim", "enforcement", "test"}
+    reviewed = {"basis","disposition","residual"} if "System" in slices else set()
+    audits = {}
     suites = {Path(t).stem for t in tests}
     for n, row in enumerate(rows, 1):
         where = f"assumptions.json entry {n}"
-        if not isinstance(row, dict) or set(row) != fields or not all(
+        if not isinstance(row, dict) or set(row) != fields | reviewed or not all(
                 isinstance(row[k], str) and row[k].strip() for k in fields - {"test"}):
             problems.append(f"{where}: expected nonempty id, model, owner, claim, enforcement and a test or null")
             continue
@@ -155,6 +181,14 @@ def assumptions(slices, tests):
         ids.add(name)
         if test is not None and (not isinstance(test, str) or test not in suites):
             problems.append(f"{where}: unknown Swift test file {test}")
+        if reviewed and model in slices:
+            if model not in audits:
+                audit = ROOT / "Verification" / model / "audit-expected.txt"
+                audits[model] = {s.split(" depends on axioms: ")[0] for s in audit.read_text().splitlines()
+                                 if " depends on axioms: " in s} if audit.is_file() else set()
+            reason = validate_basis(row, audits[model])
+            if reason:
+                problems.append(f"{name}: {reason}")
         covered.add(model)
     for name in sorted(set(slices) - covered):
         problems.append(f"assumptions.json: no obligations listed for {name}")
@@ -339,7 +373,7 @@ def evidence(step, log):
     if step == "app:sandbox" and not re.search(
             r"^Linked Serein: 7 policies, (?:[7-9]|[1-9]\d+) verified entry points, sha256 [a-f0-9]{64}$", text, re.M):
         return "missing linked Serein policy comparison"
-    if step == "app:sandbox" and not {"Optimized transitions matched 15656 Lean cases",
+    if step == "app:sandbox" and not {TYPED_EVIDENCE, "Optimized transitions matched 15656 Lean cases",
                                        "Linked transitions: 4 decisions, 8 matched entry points"} <= set(text.splitlines()):
         return "missing linked transition comparison"
     if step.startswith(("test:", "lean:")) and step != "lean:runners" and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
@@ -458,12 +492,14 @@ def report():
             "linked_check": {"step": "app:sandbox", "policies": POLICY_LEAVES,
                              "recorded": "app:sandbox" in records},
         }
+    remaining = [r for r in rows if r.get("disposition", "assumption") == "assumption"]
     return {
-        **details, "schema": 1, "commit": git("rev-parse", "HEAD").strip(), "tree": tree, "clean": not dirt,
+        **details, "schema": 2, "commit": git("rev-parse", "HEAD").strip(), "tree": tree, "clean": not dirt,
         "release_ready": bool(release) and not (dirt or missing or problems),
         "inventory": summary, "inventory_errors": problems, "models": models,
-        "records": records, "missing_steps": missing, "assumptions": rows,
-        "assumptions_without_test": [row["id"] for row in rows if row["test"] is None],
+        "records": records, "missing_steps": missing, "assumptions": remaining,
+        "checked_obligations": [row for row in rows if row not in remaining],
+        "assumptions_without_test": [row["id"] for row in remaining if row["test"] is None],
         "implementation_refinement": "not established", "machine_code_verification": "not established",
         "object_checks": {
             **{f"PolicyCore.VerifiedPolicy.{leaf}": {

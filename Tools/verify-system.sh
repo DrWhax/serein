@@ -59,7 +59,7 @@ else
   unset SEREIN_DESKTOP_HISTORIES
   echo "No Desktop reference checkout. Checking the pinned storage merge fixture in Swift."
 fi
-swift test --package-path "$root/Packages/SignalCore" --filter 'DesktopScenarioTests|DesktopDecisionTests|InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
+swift test --package-path "$root/Packages/SignalCore" --filter 'PersistentReplayTests|MembershipLifecycleTests|ComposedSubmissionTests|DesktopScenarioTests|DesktopDecisionTests|InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
   { tail -80 "$tmp/store" >&2; exit 1; }
 swift test --package-path "$root/App/SignalSafe" --filter SystemViewerTests > "$tmp/viewer" 2>&1 ||
   { tail -80 "$tmp/viewer" >&2; exit 1; }
@@ -71,6 +71,7 @@ for name in durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingl
     generatedDecisions independentCallEvidence memberGrantExpires desktopStorageMerge blockSnapshotFormats \
     desktopTimers desktopRequests desktopEdits desktopEditOrder desktopDeletes desktopIdentity \
     desktopGroupAndSync desktopAttachmentsAndStories desktopReactionsAndReceipts threeDeviceReplay migrationPrivacy interruptedRevocation \
+    lifecycleReconciliation composedAuthorization \
     sameGroupConflictUsesPhoneRecord conflictWithPhoneWriteIsMergedAndRetried; do
   if ! grep -Fq "$name() passed" "$tmp/store" "$tmp/viewer"; then
     echo "error: $name did not pass" >&2
@@ -79,5 +80,6 @@ for name in durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingl
 done
 if [ -n "${SEREIN_DESKTOP_HISTORIES:-}" ]; then
   grep -Fq 'randomizedDesktopHistories() passed' "$tmp/store" || { echo 'missing randomized Desktop replay' >&2; exit 1; }
+  grep -Fq 'persistentDesktopHistories() passed' "$tmp/store" || { echo 'missing SQLCipher Desktop replay' >&2; exit 1; }
 fi
 cat "$tmp/store" "$tmp/viewer" | grep -E 'Test run|passed after'

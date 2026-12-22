@@ -52,6 +52,23 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_reviewed_obligations_require_evidence(self):
+        row = dict(disposition="proof", basis=["t"], residual=None, test=None)
+        self.assertIsNone(gate.validate_basis(row, {"t"}))
+        for changes in (dict(basis=[]), dict(basis=["absent"]), dict(basis=["t","t"]),
+                        dict(disposition="comparison"), dict(disposition="assumption"),
+                        dict(residual="pending")):
+            self.assertIsNotNone(gate.validate_basis(dict(row, **changes), {"t"}))
+        self.assertIsNone(gate.validate_basis(dict(row, disposition="assumption", residual="clock"), {"t"}))
+
+    def test_typed_word_audit_preserves_branch_kind(self):
+        check = runpy.run_path(str(TOOLS / "check-transitions.py"))["check_audited"]
+        actual = {b"x": ([42, (37, "acceptsTimer")], {"name":"timer", "specialized":True})}
+        check({"timer.body":[42,0x94000000]}, actual)
+        for bad in ({}, {"timer.body":[43,0x94000000]}, {"timer.body":[42,0x14000000]}):
+            with self.assertRaises(ValueError):
+                check(bad, actual)
+
     def test_drift_reports_reordered_or_missing_cases(self):
         compare = runpy.run_path(str(TOOLS / "desktop-drift.py"))["diff"]
         wanted = {"timer": [[1], [2]], "identity": [[3]]}
@@ -101,6 +118,8 @@ class ReleaseQATests(unittest.TestCase):
             self.assertIsNotNone(gate.evidence("app:sandbox", log))
             log.write_text(log.read_text() + "Optimized transitions matched 15656 Lean cases\n"
                            "Linked transitions: 4 decisions, 8 matched entry points\n")
+            self.assertIsNotNone(gate.evidence("app:sandbox", log))
+            log.write_text(log.read_text() + gate.TYPED_EVIDENCE + "\n")
             self.assertEqual(gate.evidence("app:sandbox", log) is None, count >= 7)
         with patch.object(gate, "git", return_value="a" * 40):
             log.write_text("libsignal " + "a"*40 + "\nringrtc " + "c"*40 + "\n")

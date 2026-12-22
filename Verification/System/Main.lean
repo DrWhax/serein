@@ -6,6 +6,9 @@ import System.Interleaving
 import System.Swift
 import System.PolicyArm64
 import System.Transitions
+import System.TypedArm64
+import System.Membership
+import System.CompositionCases
 import System.Decisions
 import System.Native
 
@@ -56,6 +59,10 @@ private def explore (seed count length : Nat) : IO Unit := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["arm64-transitions"] =>
+    for (name, words) in TypedArm64.programs do
+      IO.println (String.intercalate " " (name :: words.map toString))
+    return 0
   | ["native-cases"] =>
     Transitions.nativeCases
     return 0
@@ -73,13 +80,15 @@ def main (args : List String) : IO UInt32 := do
     explore seed.toNat! n.toNat! len.toNat!
     return 0
   | [mode] =>
-    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity", "interleaving", "policy"].contains mode then return 2
+    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity", "interleaving", "policy", "membership", "composition"].contains mode then return 2
     let stdin ← IO.getStdin
     repeat
       let raw ← stdin.getLine
       if raw.isEmpty then break
       let line := raw.trimAsciiEnd.toString
       let run := match mode with
+        | "membership" => Membership.scenario
+        | "composition" => Composition.scenario
         | "policy" => Interleaving.policyCase
         | "interleaving" => Interleaving.scenario
         | "continuity" => Continuity.scenario
@@ -92,4 +101,4 @@ def main (args : List String) : IO UInt32 := do
         | IO.eprintln s!"invalid event in {line}"; return 1
       IO.println result
     return 0
-  | _ => IO.eprintln "usage: oracle replay | viewer | inspect | clock | lifecycle | continuity | interleaving | policy | swift-policy | arm64-policy | explore <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle replay | viewer | inspect | clock | lifecycle | continuity | interleaving | policy | membership | composition | swift-policy | arm64-policy | swift-transitions | arm64-transitions | native-cases | explore <seed> <traces> <length>"; return 2

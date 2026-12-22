@@ -3,9 +3,17 @@
     "id": "System.timer-order",
     "model": "System",
     "owner": "ConversationState",
-    "claim": "Ordinary direct messages require a current nonzero version. Explicit changes apply their duration without lowering the stored version.",
+    "claim": "The modeled ordinary timer rule requires a current nonzero version. Explicit duration changes cannot lower the stored version.",
     "enforcement": "Compare local and incoming timer decisions, version saturation, restores, group exclusion and reordered device histories with Lean and pinned Desktop cases.",
-    "test": "InterleavingTests"
+    "test": "InterleavingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Interleaving.explicit_duration",
+      "SereinSystem.Transitions.versions",
+      "SereinSystem.Transitions.explicit_installs",
+      "SereinSystem.Interleaving.no_regression"
+    ],
+    "residual": null
   },
   {
     "id": "System.profile-carriers",
@@ -13,15 +21,28 @@
     "owner": "MessageSender",
     "claim": "A direct optional profile key is removed without a current grant. A standalone update or logged replay is refused instead.",
     "enforcement": "Exercise ordinary, reaction, edit and story payloads and compare the final database authorization after permission, visibility and identity changes.",
-    "test": "InterleavingTests"
+    "test": "InterleavingTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Interleaving.current_only"
+    ],
+    "residual": "Swift must identify every payload carrying a profile key and retain the correct target through serialization."
   },
   {
     "id": "System.revocation",
     "model": "System",
     "owner": "GroupSender",
     "claim": "Final submission uses current permission and membership. A removed member can receive a membership notice without a profile key.",
-    "enforcement": "Hold closures across block, erase, identity and group membership changes and distinguish content from a keyless group notice.",
-    "test": "InterleavingTests"
+    "enforcement": "Compare the last authorization read for a profile-bearing group reply across 28 row variants and six writer and cancellation schedules. InterleavingTests separately exercises membership notices.",
+    "test": "ComposedSubmissionTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Interleaving.revoked",
+      "SereinSystem.Composition.submitted",
+      "SereinSystem.Composition.commit_cut",
+      "SereinSystem.Composition.rollback_cut"
+    ],
+    "residual": "The authorization closure must be called on the actual payload at the transport boundary. A write after its read can still race delivery."
   },
   {
     "id": "System.erasure",
@@ -29,7 +50,12 @@
     "owner": "MessageModifiers",
     "claim": "Logical erasure removes searchable text, stored quote copies, draft references, attachment rows and retry payloads for the identified source.",
     "enforcement": "Inspect SQLCipher, FTS, notification policy and the durable file deletion queue. External copies, delivered notices and physical overwriting are outside the model.",
-    "test": "InterleavingTests"
+    "test": "InterleavingTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Interleaving.purge"
+    ],
+    "residual": "The erasure projection covers known references, excluding independent copies and future deliveries."
   },
   {
     "id": "System.pending-block",
@@ -37,7 +63,12 @@
     "owner": "MessageReceiver",
     "claim": "An incoming block list replaces the listed state even during a pending upload. A legacy snapshot without an ACI field keeps the previous ACI list.",
     "enforcement": "Exercise duplicates, delayed accepts, timestamped lists and mixed modern and legacy payloads. These events carry no common ordering token.",
-    "test": "InterleavingTests"
+    "test": "InterleavingTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Interleaving.snapshot"
+    ],
+    "residual": "The incoming list format and snapshot ordering must be decoded as modeled."
   },
   {
     "id": "System.export-restart",
@@ -45,7 +76,12 @@
     "owner": "PlaintextExport",
     "claim": "Before writing plaintext, the export registers its private directory. Restart cleanup requires the same directory and an available exclusive lease.",
     "enforcement": "Exit during staging, reopen and check that an active export, a replaced directory and published output survive. The target must be reachable and trusted.",
-    "test": "InterleavingTests"
+    "test": "InterleavingTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Interleaving.recovery"
+    ],
+    "residual": "Cleanup depends on file identity, locks and continued access to the original volume."
   },
   {
     "id": "System.aggregate-cost",
@@ -53,7 +89,12 @@
     "owner": "ResourceAccounting",
     "claim": "Automatic download admission respects aggregate logical media, cache, inbox, queue and staged export costs.",
     "enforcement": "Check exact limits and overflow, real insert and update triggers and restart. Physical storage overhead and explicit user requests are outside the bound.",
-    "test": "InterleavingTests"
+    "test": "InterleavingTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Interleaving.combined"
+    ],
+    "residual": "The counters must include all relevant logical allocations and the measured lengths must be accurate."
   },
   {
     "id": "System.call-agreement",
@@ -61,15 +102,26 @@
     "owner": "CallLinkRoster",
     "claim": "Both SFU observations and a live authenticated Signal witness are required for call-link profile disclosure.",
     "enforcement": "Compare 64 combinations of device agreement, witness, epoch, freshness and current sharing using the real scopes.",
-    "test": "SFUAdmissionConformanceTests"
+    "test": "SFUAdmissionConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Interleaving.disagreement"
+    ],
+    "residual": "Roster and witness observations must refer to the same room, generation and device."
   },
   {
     "id": "System.policy-generation",
     "model": "System",
     "owner": "VerifiedPolicy",
-    "claim": "The optimized Boolean tree preserves its specification. The Swift printer and mapping of production facts to Boolean inputs are tested boundaries.",
+    "claim": "The optimized Boolean expression tree evaluates to its specification for every assignment in declaration order.",
     "enforcement": "Regenerate from Lean, compare the Swift source, test 120 argument tuples across seven decisions and compile isolated operator mutations.",
-    "test": "InterleavingTests"
+    "test": "InterleavingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Interleaving.compile_correct",
+      "SereinSystem.Interleaving.join_correct"
+    ],
+    "residual": null
   },
   {
     "id": "System.policy-arm64",
@@ -77,7 +129,12 @@
     "owner": "PolicyCore",
     "claim": "The modeled instruction sequences implement the seven registered decisions for Boolean input registers under Darwin arm64 calling conventions.",
     "enforcement": "Compare the complete relocation-free symbol ranges of the optimized SwiftPM object to the Lean programs. Instruction semantics, ABI and extraction are assumed.",
-    "test": "InterleavingTests"
+    "test": "InterleavingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Interleaving.Arm64.leaves"
+    ],
+    "residual": null
   },
   {
     "id": "System.desktop-decisions",
@@ -85,7 +142,10 @@
     "owner": "SignalCore",
     "claim": "The selected direct timer, request, edit, delete and identity decisions agree with the pinned Desktop reference on the enumerated inputs.",
     "enforcement": "Execute the extracted TypeScript methods with test backends, then compare 1,060 rows against Swift. This does not check full device or UI behavior.",
-    "test": "DesktopDecisionTests"
+    "test": "DesktopDecisionTests",
+    "disposition": "comparison",
+    "basis": [],
+    "residual": null
   },
   {
     "id": "System.viewer-grant",
@@ -93,7 +153,13 @@
     "owner": "SignalSession",
     "claim": "Only the current operation with a successful local consume may present decoded media.",
     "enforcement": "The writer issues a single-use grant bound to the Messenger and message. The main actor checks the operation token and redeems the grant immediately before presentation.",
-    "test": "SystemViewerTests"
+    "test": "SystemViewerTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.grant_origin",
+      "SereinSystem.presentation_origin"
+    ],
+    "residual": "The viewer must use the committed grant and preserve its operation identifier."
   },
   {
     "id": "System.session-retirement",
@@ -101,7 +167,12 @@
     "owner": "SignalSession",
     "claim": "Close, unlink and session replacement retire all earlier viewer callbacks.",
     "enforcement": "Closing cancels the active token. A session change clears the viewer, and late decodes and writer results cannot replace a newer request.",
-    "test": "SystemViewerTests"
+    "test": "SystemViewerTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.retired_run"
+    ],
+    "residual": "All relevant callbacks must carry the retiring operation identifier."
   },
   {
     "id": "System.dismissal",
@@ -109,7 +180,12 @@
     "owner": "SignalSession",
     "claim": "Closing a visible view-once viewer removes it from session state.",
     "enforcement": "The main actor clears viewOnceViewer. The test starts with a seeded image.",
-    "test": "SystemViewerTests"
+    "test": "SystemViewerTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.retire_close"
+    ],
+    "residual": "UI dismissal must remove displayed content. OS screenshots and caches are outside the model."
   },
   {
     "id": "System.transaction-recovery",
@@ -117,7 +193,13 @@
     "owner": "SignalDatabase",
     "claim": "An interrupted erasure recovers either the complete old row or the complete consumed row.",
     "enforcement": "GRDB writes use SQLCipher transactions. Tests reopen a temporary database after process exit on either side of commit.",
-    "test": "SystemStoreConformanceTests"
+    "test": "SystemStoreConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.write_atomic",
+      "SereinSystem.crash_boundaries"
+    ],
+    "residual": "Recovery assumes SQLite durability and atomic transactions on functioning storage."
   },
   {
     "id": "System.clock",
@@ -125,7 +207,13 @@
     "owner": "SignalCore",
     "claim": "The time used to authorize display is nondecreasing across the operation.",
     "enforcement": "Continuous elapsed time includes sleep. A database checkpoint retains expired deadlines across restart and unlink. Elapsed time while powered off is unknown if the wall clock rolls back.",
-    "test": "SystemStoreConformanceTests"
+    "test": "SystemStoreConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.time_no_revival",
+      "SereinSystem.reboot_expired"
+    ],
+    "residual": "The OS elapsed clock and persisted checkpoint must be available and trustworthy."
   },
   {
     "id": "Media.fresh-target",
@@ -133,7 +221,12 @@
     "owner": "MessageModifiers",
     "claim": "Each open resolves the current row in a serialized writer.",
     "enforcement": "The fixture resolves both local and linked-device opens inside the GRDB writer.",
-    "test": "MediaLifetimeConformanceTests"
+    "test": "MediaLifetimeConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Media.Playback.completion_authorized"
+    ],
+    "residual": "Serialized database reads must resolve the intended current row and message occurrence."
   },
   {
     "id": "Media.availability",
@@ -141,7 +234,12 @@
     "owner": "MediaAvailability",
     "claim": "A live message must own the path being authorized.",
     "enforcement": "The per-message permission query and fetched path sets are compared on real rows.",
-    "test": "MediaAvailabilityConformanceTests"
+    "test": "MediaAvailabilityConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Media.avail_mem"
+    ],
+    "residual": "Stored path ownership must correspond to the file that the application opens."
   },
   {
     "id": "Queue.handoff",
@@ -149,7 +247,13 @@
     "owner": "SignalClient",
     "claim": "A retiring queue stops accepting work before another queue takes ownership of that partition.",
     "enforcement": "The handoff fixture waits for stopAndWait before replacing a queue.",
-    "test": "AccountLifecycleConformanceTests"
+    "test": "AccountLifecycleConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Queue.Lifecycle.finish_quiet",
+      "Queue.Lifecycle.unlink_cuts_over"
+    ],
+    "residual": "Every queue using a retiring partition must participate in its drain."
   },
   {
     "id": "Queue.returns",
@@ -157,7 +261,12 @@
     "owner": "JobQueue",
     "claim": "A handler can eventually return during shutdown.",
     "enforcement": "The quit deadline releases only the UI waiter. External termination still requires cooperation. The transfer barrier has separate stall tests.",
-    "test": null
+    "test": null,
+    "disposition": "assumption",
+    "basis": [
+      "Queue.drain_can_terminate"
+    ],
+    "residual": "External handlers may stall indefinitely. The termination witness gives no scheduler fairness guarantee."
   },
   {
     "id": "Queue.stalled-handoff",
@@ -165,7 +274,12 @@
     "owner": "SignalClient",
     "claim": "Unlink signals UI retirement and drains sibling workers even while a job is stalled. Final cleanup waits for that job.",
     "enforcement": "The unlink fixture holds a handler during server refusal, observes retirement and sibling cancellation, then releases the job before relinking.",
-    "test": "UnlinkTests"
+    "test": "UnlinkTests",
+    "disposition": "assumption",
+    "basis": [
+      "Queue.Lifecycle.shutdown_keeps_pending"
+    ],
+    "residual": "The session coordinator must actually wait for all sibling workers before cleanup."
   },
   {
     "id": "Receive.writer",
@@ -173,7 +287,13 @@
     "owner": "MessageReceiver",
     "claim": "The receive decision and associated message writes observe a consistent database state.",
     "enforcement": "The dispatch and encrypted pipeline tests compare committed rows and events after the writer finishes.",
-    "test": "ReceiveConformanceTests"
+    "test": "ReceiveConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Receive.judge_authorized",
+      "Receive.Effects.effect_authorized"
+    ],
+    "residual": "Production group reads and message writes rely on the same isolated GRDB writer."
   },
   {
     "id": "Receive.localization",
@@ -181,7 +301,12 @@
     "owner": "SignalSafeSystem",
     "claim": "A fixed locale and rendering recipe produce deterministic visible strings.",
     "enforcement": "Localized title and body bytes are compared with the preview model.",
-    "test": "NotificationPrivacyTests"
+    "test": "NotificationPrivacyTests",
+    "disposition": "assumption",
+    "basis": [
+      "Receive.Preview.localized_equal"
+    ],
+    "residual": "The bundled locale, substitutions and selected recipe must match the tested combination."
   },
   {
     "id": "Receive.system-presentation",
@@ -189,7 +314,10 @@
     "owner": "SignalSafeSystem",
     "claim": "The message displayed by the OS corresponds to the submitted title and body.",
     "enforcement": "The formatter and the local click gate have separate tests. Notification Center delivery and already rendered pixels remain outside these checks.",
-    "test": null
+    "test": null,
+    "disposition": "assumption",
+    "basis": [],
+    "residual": "OS presentation, truncation and external notification settings are outside application control."
   },
   {
     "id": "Receive.click",
@@ -197,7 +325,12 @@
     "owner": "SystemNotifications",
     "claim": "Only the active request may open its locally retained destination, once.",
     "enforcement": "Test replacement, withdrawal, policy revocation and duplicate clicks. AppDelegate rechecks the local database snapshot before disclosure.",
-    "test": "SignalSafeSystemTests"
+    "test": "SignalSafeSystemTests",
+    "disposition": "assumption",
+    "basis": [
+      "Receive.Preview.flush_consumes"
+    ],
+    "residual": "The system callback must retain the correct application request identifier."
   },
   {
     "id": "Receive.snapshot",
@@ -205,7 +338,12 @@
     "owner": "NotificationAuthorization",
     "claim": "The account, pending message and settings must still agree with the snapshot.",
     "enforcement": "Recompute notification eligibility from the current database for posting and routing.",
-    "test": "NotificationTests"
+    "test": "NotificationTests",
+    "disposition": "assumption",
+    "basis": [
+      "Receive.Preview.preview_authorized"
+    ],
+    "residual": "The notification callback must re-read current settings and the intended stored message."
   },
   {
     "id": "Attachments.fresh-lease",
@@ -213,7 +351,12 @@
     "owner": "AttachmentDownloads",
     "claim": "Durable job leases and physical run IDs are fresh, including across relinking.",
     "enforcement": "Production assigns UUIDs. The handoff suite checks equality and replacement of sampled leases.",
-    "test": "AttachmentHandoffConformanceTests"
+    "test": "AttachmentHandoffConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Attachments.Publication.publish_current"
+    ],
+    "residual": "Freshness depends on unique persisted lease and run identifiers."
   },
   {
     "id": "Attachments.external-storage",
@@ -221,7 +364,10 @@
     "owner": "AttachmentStore",
     "claim": "Logical deletion of a reference and physical removal of file contents are separate operations.",
     "enforcement": "Tests check removal of named files, retry after reopening, shared references and temporary paths. Secure physical erasure is outside scope.",
-    "test": "DisappearingMessageDeletionTests"
+    "test": "DisappearingMessageDeletionTests",
+    "disposition": "assumption",
+    "basis": [],
+    "residual": "Filesystem removal, media retention and external copies are outside SQL transaction guarantees."
   },
   {
     "id": "Attachments.unpublished",
@@ -229,7 +375,12 @@
     "owner": "AttachmentDownloadManager",
     "claim": "A cancelled download discards new unreferenced files before the worker returns on a functioning store.",
     "enforcement": "A real encrypted download is suspended before publication and its store inspected before cancellation, after cancellation and after retry.",
-    "test": "AttachmentPublicationTests"
+    "test": "AttachmentPublicationTests",
+    "disposition": "assumption",
+    "basis": [
+      "Attachments.Handoff.revoked_hidden"
+    ],
+    "residual": "Cleanup needs a functioning filesystem and complete reference accounting."
   },
   {
     "id": "Group.membership",
@@ -237,7 +388,12 @@
     "owner": "GroupStore",
     "claim": "Authorization uses the membership committed in the local database at the decision point.",
     "enforcement": "The fixture compares planning and submission on changing local membership.",
-    "test": "GroupConformanceTests"
+    "test": "GroupConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Group.contentToMembers_holds"
+    ],
+    "residual": "Local membership is authoritative at the read. A later server revision may still be unknown."
   },
   {
     "id": "Identity.review-snapshot",
@@ -245,7 +401,13 @@
     "owner": "Messenger",
     "claim": "The identity snapshot passed to the writer represents the keys reviewed by the user.",
     "enforcement": "Tests hold generated safety-number reviews across account and key changes.",
-    "test": "RetainedIdentityConformanceTests"
+    "test": "RetainedIdentityConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Identity.grantShown_holds",
+      "Identity.Retained.authorized_iff"
+    ],
+    "residual": "Displayed keys and the captured account must match the values supplied to the writer."
   },
   {
     "id": "Send.captured-key",
@@ -253,7 +415,13 @@
     "owner": "MessageSender",
     "claim": "The key captured during encryption identifies the encrypted request at submission.",
     "enforcement": "The rig checks authorization against matching and changed captured keys.",
-    "test": "SubmissionConformanceTests"
+    "test": "SubmissionConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Send.Submission.grant_for_encryption_key",
+      "Send.Submission.submission_preserves_key"
+    ],
+    "residual": "The encryption adapter must supply the identity key actually used to prepare the request."
   },
   {
     "id": "Send.generation",
@@ -261,7 +429,13 @@
     "owner": "GroupSender",
     "claim": "The generation carried to authorization names the key used for the group request.",
     "enforcement": "The fixture holds the authorization closure across delivery and rotation.",
-    "test": "FanoutConformanceTests"
+    "test": "FanoutConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Send.Fanout.rotation_retires",
+      "Send.Fanout.stale_refused"
+    ],
+    "residual": "The generation token must be unique and accompany the prepared sender-key payload."
   },
   {
     "id": "System.restore",
@@ -269,7 +443,13 @@
     "owner": "LinkAndSync",
     "claim": "A fatal import or cancellation observed before commit preserves the database and checkpoint. Individual skippable frames follow backup policy.",
     "enforcement": "Reopen the encrypted database after tampering, absent account data, final progress cancellation, success and replay.",
-    "test": "ContinuityConformanceTests"
+    "test": "ContinuityConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Recovery.atomic",
+      "SereinSystem.Recovery.rollback"
+    ],
+    "residual": "The importer and transaction manager must report fatal errors and cancellation before commit."
   },
   {
     "id": "System.resume",
@@ -277,7 +457,12 @@
     "owner": "SignalClient",
     "claim": "Only the same linked device, key and archive can consume the checkpoint. Held deliveries stay unacknowledged until the normal receiver starts.",
     "enforcement": "Change device, key and location independently. Invoke the holding listener with an acknowledgment counter and check durable message order with the mock primary and receiver. Server redelivery is assumed.",
-    "test": "ContinuityConformanceTests"
+    "test": "ContinuityConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Recovery.held"
+    ],
+    "residual": "The resumed checkpoint must preserve the correct archive and account identity."
   },
   {
     "id": "System.reconciliation",
@@ -285,23 +470,43 @@
     "owner": "StorageService",
     "claim": "A delayed response must still own the manifest base. An incoming contact record determines blocking and sharing independently of pending identity verification.",
     "enforcement": "Compare contact merges, manifest checks and upload races. The Identity rig models decisions before the matching upload completes.",
-    "test": "ContinuityConformanceTests"
+    "test": "ContinuityConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Recovery.stale"
+    ],
+    "residual": "The manifest base and identity fields must match the remote response being reconciled."
   },
   {
     "id": "System.desktop-group-merge",
     "model": "System",
     "owner": "StorageRecords",
-    "claim": "The incoming group record determines blocking, sharing, archive, mute and the pending upload flag. Other records with unchanged storage IDs keep their local edits.",
+    "claim": "The group and contact projections in the enumerated storage merge cases agree with pinned Desktop decisions.",
     "enforcement": "Compare the pinned Desktop fixture and Lean against 512 Swift group and 512 ordinary contact merges. The mock phone exercises same-group and different-record HTTP 409s.",
-    "test": "InterleavingTests"
+    "test": "InterleavingTests",
+    "disposition": "comparison",
+    "basis": [
+      "SereinSystem.Interleaving.record_boundary"
+    ],
+    "residual": null
   },
   {
     "id": "System.membership",
     "model": "System",
     "owner": "GroupChangeApply",
     "claim": "Deltas apply consecutively. Pending ACI invitations grant no administrator authority. The service authenticates snapshots and actions.",
-    "enforcement": "Exercise invite, accept, promote, demote and remove for each starting role across stale, consecutive and skipped revisions.",
-    "test": "ContinuityConformanceTests"
+    "enforcement": "Compare authenticated action projections, role changes, ACI and PNI promotion, bans, termination, gaps and snapshots across 12,301 transitions.",
+    "test": "MembershipLifecycleTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Membership.history",
+      "SereinSystem.Membership.equal_revision",
+      "SereinSystem.Membership.gap",
+      "SereinSystem.Membership.termination",
+      "SereinSystem.Membership.invite",
+      "SereinSystem.Membership.no_post"
+    ],
+    "residual": "The service authenticates actions and snapshots. The projection tracks one ACI and its pending PNI."
   },
   {
     "id": "System.endorsements",
@@ -309,7 +514,12 @@
     "owner": "GroupSendEndorsements",
     "claim": "Submission requires a live cached revision, audience and strict expiration window. Token issuance and verification use libsignal.",
     "enforcement": "Check time boundaries, wrong recipients and a delayed response after a revision change using real locally issued tokens.",
-    "test": "GroupSendTokenTests"
+    "test": "GroupSendTokenTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Disclosure.audience"
+    ],
+    "residual": "Token verification and the source of expiration time are trusted library and environment inputs."
   },
   {
     "id": "System.profile",
@@ -317,7 +527,12 @@
     "owner": "MessageSender",
     "claim": "Direct profile-key updates require the live link, current profile key, local sharing and an unblocked, visible peer. Call links also require the existing roster witness.",
     "enforcement": "Compare all permission combinations against the database gate and test incoming profile results across rotation and block. The call suite checks the roster and identity witness.",
-    "test": "ContinuityConformanceTests"
+    "test": "ContinuityConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Disclosure.permission"
+    ],
+    "residual": "The final grant depends on the current owner, key and evidence being bound to the right recipient."
   },
   {
     "id": "System.distribution",
@@ -325,7 +540,13 @@
     "owner": "StoryDistributionLists",
     "claim": "A list story needs current audience permission at submission. Replies require a current list that grants them.",
     "enforcement": "Exercise inclusion lists, My Story exclusions, connection changes, blocking, tombstones, message removal and the exact expiration instant.",
-    "test": "ContinuityConformanceTests"
+    "test": "ContinuityConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Disclosure.live_grant",
+      "SereinSystem.Disclosure.excluded"
+    ],
+    "residual": "List identity, recipient resolution and current story time must match the modeled values."
   },
   {
     "id": "System.export",
@@ -333,7 +554,12 @@
     "owner": "PlaintextExport",
     "claim": "Publication requires the original device and an unchanged eligible snapshot with an unused destination.",
     "enforcement": "Change state from real media progress, cancel, collide and inspect the published JSON and cleanup. Filesystem isolation and same-volume rename are assumed.",
-    "test": "ContinuityConformanceTests"
+    "test": "ContinuityConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Disclosure.fresh_export"
+    ],
+    "residual": "The filesystem must support exclusive creation at the selected destination."
   },
   {
     "id": "System.backlog",
@@ -341,7 +567,12 @@
     "owner": "AttachmentDownloads",
     "claim": "Automatic incoming downloads are bounded by outstanding jobs and estimated ciphertext bytes. Import processing has a cumulative record ceiling.",
     "enforcement": "Compare limit edges, extreme costs and a persisted active reservation across reopen. Manual requests remain available.",
-    "test": "ContinuityConformanceTests"
+    "test": "ContinuityConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Interleaving.queue_exact"
+    ],
+    "residual": "Counters must include all relevant persisted jobs and use the same byte estimates."
   },
   {
     "id": "System.lifecycle",
@@ -349,7 +580,12 @@
     "owner": "MessageReceiver",
     "claim": "A rejected or deleted message stays ineligible for notifications and display under subsequent callbacks and reopens.",
     "enforcement": "Lean generates schedules and expected observations. The Swift harness runs dispatch, publication, policy reads, expiry, deletion and SQLCipher reopen and compares each step.",
-    "test": "ReceiveConformanceTests"
+    "test": "ReceiveConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Lifecycle.no_late_effects"
+    ],
+    "residual": "Every consumer must use the current lifecycle state before publishing effects."
   },
   {
     "id": "System.migration",
@@ -357,7 +593,13 @@
     "owner": "SignalDatabase",
     "claim": "The migration journal, lease column and backfill recover together.",
     "enforcement": "A test child exits during the real schema migration and after commit. Reopen, resume and a second reopen check retained history and stable leases.",
-    "test": "AsyncBoundaryMigrationTests"
+    "test": "AsyncBoundaryMigrationTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Migration.unchanged",
+      "SereinSystem.Migration.retry"
+    ],
+    "residual": "The SQL schema and migration journal must implement the additive changes in the model."
   },
   {
     "id": "Attachments.reservations",
@@ -365,7 +607,12 @@
     "owner": "AttachmentDownloadManager",
     "claim": "A priority-ordered batch fits the remaining concurrency, transfer, local file and work reservations.",
     "enforcement": "Compare every prefix against the budget oracle. A separate mock CDN test holds two transfers and checks a third waits for release.",
-    "test": "AttachmentConformanceTests"
+    "test": "AttachmentConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Attachments.Budget.no_overbooking"
+    ],
+    "residual": "The allocator and workers must charge each reservation once at the modeled size."
   },
   {
     "id": "Resend.batch",
@@ -373,15 +620,26 @@
     "owner": "MessageSender",
     "claim": "Each device in a retry batch is still logged for the same requester and payload, including after a restart.",
     "enforcement": "Compare group result filtering, SQLCipher reopen, membership removal, receipts and final submission with Lean.",
-    "test": "ResendConformanceTests"
+    "test": "ResendConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Resend.Batch.every_device",
+      "Resend.Batch.reopen_same_authority"
+    ],
+    "residual": "Stored batch membership and payload identifiers must survive serialization faithfully."
   },
   {
     "id": "Codecs.count",
     "model": "Codecs",
     "owner": "CodecCore",
-    "claim": "The count guard admits exactly nonnegative counts within the signed limit.",
+    "claim": "The modeled count leaf admits exactly nonnegative counts within the signed limit.",
     "enforcement": "The Darwin arm64 object comparison checks the optimized leaf against the modeled instruction words. Swift checks signed boundaries.",
-    "test": "CodecConformanceTests"
+    "test": "CodecConformanceTests",
+    "disposition": "proof",
+    "basis": [
+      "Codecs.Arm64.count_leaf"
+    ],
+    "residual": null
   },
   {
     "id": "Resend.delivery-log",
@@ -389,7 +647,12 @@
     "owner": "SendLog",
     "claim": "Recorded device deliveries represent actual prior delivery to those devices.",
     "enforcement": "The log records the successful request's device batch after excluding accounts reported gone. A successful response cannot establish reception at a remote device.",
-    "test": null
+    "test": null,
+    "disposition": "assumption",
+    "basis": [
+      "Resend.answer_logged"
+    ],
+    "residual": "The delivery log records locally observed request success. It cannot establish physical remote receipt."
   },
   {
     "id": "Modifiers.row-identity",
@@ -397,7 +660,12 @@
     "owner": "MessageModifiers",
     "claim": "A message occurrence is identified consistently across target lookup and revision changes.",
     "enforcement": "Generated traces compare target resolution and updates with the database.",
-    "test": "ModifierConformanceTests"
+    "test": "ModifierConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Modifiers.resolvedCorrect_holds"
+    ],
+    "residual": "Conversation, author and revision lookups must identify the intended message occurrence."
   },
   {
     "id": "Broker.peer-validation",
@@ -405,7 +673,12 @@
     "owner": "MediaXPCInterface",
     "claim": "The application reaches the intended sandboxed helper.",
     "enforcement": "A named channel requires a peer rule. Swift tests cover the mapping and team flag. The sandbox gate separately checks the signed bundles and runtime probes. Ad-hoc signing cannot establish team membership.",
-    "test": "BrokerConformanceTests"
+    "test": "BrokerConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Broker.other_channel"
+    ],
+    "residual": "macOS must enforce the expected signing identifiers, entitlements and XPC peer checks."
   },
   {
     "id": "CallBoundary.admission",
@@ -413,7 +686,13 @@
     "owner": "GroupCall",
     "claim": "Approval requests do not authorize a new target before a roster confirmation. Old membership scopes stay retired after removal.",
     "enforcement": "Lean schedules drive real RingRTC state changes and retained closures, including removal and rejoin. The test supplies confirmed rosters.",
-    "test": "SFUAdmissionConformanceTests"
+    "test": "SFUAdmissionConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallBoundary.Admission.Lobby.approval_required",
+      "CallBoundary.Admission.Lobby.withdrawal"
+    ],
+    "residual": "The application must distinguish requests from live membership in the correct room."
   },
   {
     "id": "CallBoundary.endorsements",
@@ -421,7 +700,13 @@
     "owner": "CallLinkEndorsements",
     "claim": "A grouped route requires verified proofs for the full selected audience from a single unexpired epoch.",
     "enforcement": "The driver uses libsignal to issue and verify locally signed tokens. Older responses, duplicate members, wrong signatures, expiry and incremental updates are exercised.",
-    "test": "SFUAdmissionConformanceTests"
+    "test": "SFUAdmissionConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallBoundary.Admission.failed_verification",
+      "CallBoundary.Admission.expiry"
+    ],
+    "residual": "The library verifier and epoch clock remain trusted."
   },
   {
     "id": "CallBoundary.roster-agreement",
@@ -429,7 +714,13 @@
     "owner": "CallLinkRoster",
     "claim": "Both signaling routes require a live scope and agreement between the app's SFU read and the helper for each requested participant's device IDs.",
     "enforcement": "The app derives the room and credentials locally, decrypts joined identities, checks the era, local device and remote pairs and bounds the grant lifetime. Tests exercise delayed reads, device changes, pending users and HTTPS redirects.",
-    "test": "SFUAdmissionConformanceTests"
+    "test": "SFUAdmissionConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallBoundary.Roster.both_routes",
+      "CallBoundary.Roster.exact_device_sets"
+    ],
+    "residual": "Independent observations must refer to the requested room and include the relevant devices."
   },
   {
     "id": "CallBoundary.profile-consent",
@@ -437,7 +728,13 @@
     "owner": "GroupObserver",
     "claim": "A call-link roster cannot grant profile sharing. Local consent, a current membership grant and an unblocked recipient are required.",
     "enforcement": "Check the direct conversation's profileSharing bit at capture and again before submission. A test withdraws permission while a roster request is held.",
-    "test": "SFUAdmissionConformanceTests"
+    "test": "SFUAdmissionConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallBoundary.Roster.server_cannot_grant_profile",
+      "CallBoundary.Roster.profile_iff"
+    ],
+    "residual": "The link between local sharing preferences and the addressed recipient must be accurate."
   },
   {
     "id": "CallBoundary.peer-signal",
@@ -445,7 +742,13 @@
     "owner": "CallingService",
     "claim": "Call-link profile sharing requires a recent authenticated participant message for this room and device, with the original identity still trusted.",
     "enforcement": "The receive writer captures the identity. Swift compares message shapes and stale scopes against Lean, rejects plaintext and rechecks the identity after a roster delay.",
-    "test": "SFUAdmissionConformanceTests"
+    "test": "SFUAdmissionConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallBoundary.Session.signal_required",
+      "CallBoundary.Session.key_exact"
+    ],
+    "residual": "Authenticated signaling and the clock must identify the correct participant and freshness interval."
   },
   {
     "id": "CallBoundary.media-lifetime",
@@ -453,7 +756,13 @@
     "owner": "GroupFrameCrypto",
     "claim": "Losing a device retires its receiver and schedules a rotation. A second departure during distribution requires another rotation.",
     "enforcement": "Replay generated membership and timer schedules with the production media engine. Keys are opaque and timer progress assumes subsequent ticks.",
-    "test": "CallSessionConformanceTests"
+    "test": "CallSessionConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallBoundary.Session.departure",
+      "CallBoundary.Session.receiver_stays_revoked"
+    ],
+    "residual": "The media backend must retire receivers and apply rotations as instructed."
   },
   {
     "id": "CallBoundary.media-consent",
@@ -461,7 +770,12 @@
     "owner": "GroupMediaSession",
     "claim": "Transmission requires admission, a remote peer, live transport and local consent for that media source.",
     "enforcement": "All 256 modeled control combinations are compared with the Swift permission gate. Physical device behavior is outside the proof.",
-    "test": "CallSessionConformanceTests"
+    "test": "CallSessionConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallBoundary.Session.local_consent"
+    ],
+    "residual": "Capture callbacks and device permissions must implement local consent."
   },
   {
     "id": "CallBoundary.fixture",
@@ -469,7 +783,10 @@
     "owner": "Signal Calling Service fixture",
     "claim": "The pinned development SFU issues endorsements usable for the admitted guest audience.",
     "enforcement": "Tools/check-sfu-admission.sh exercises the upstream admission sequence and verifies its emitted endorsements with SignalCore. It fails on missing or skipped tests.",
-    "test": "CallLinkEndorsementTests"
+    "test": "CallLinkEndorsementTests",
+    "disposition": "assumption",
+    "basis": [],
+    "residual": "The optional local SFU fixture represents only the tested version and admission flow."
   },
   {
     "id": "CallBoundary.sfu-confirmation",
@@ -477,7 +794,10 @@
     "owner": "Signal Calling Service",
     "claim": "The configured SFU accurately reports live participation and departures for the current room.",
     "enforcement": "The separate app HTTPS read corroborates the helper. Both can still reflect the same stale or dishonest SFU. The optional upstream fixture cannot guarantee a deployed server's behavior.",
-    "test": null
+    "test": null,
+    "disposition": "assumption",
+    "basis": [],
+    "residual": "A reported roster cannot independently establish physical presence or departure."
   },
   {
     "id": "CallBoundary.endpoint",
@@ -485,7 +805,12 @@
     "owner": "SignalRingRTC",
     "claim": "The endpoint preserves generation ownership when forwarding a service event.",
     "enforcement": "The conformance rig compares endpoint and event decisions against the model.",
-    "test": "CallBoundaryConformanceTests"
+    "test": "CallBoundaryConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallBoundary.gens_report"
+    ],
+    "residual": "Endpoint callbacks must retain generation and route identifiers."
   },
   {
     "id": "CallCapture.callbacks",
@@ -493,7 +818,12 @@
     "owner": "SignalSafe",
     "claim": "Camera and capture callbacks are serialized through the modeled main-actor operations.",
     "enforcement": "Swift lifecycle comparisons exercise the modeled scheduling boundaries.",
-    "test": "CallCaptureConformanceTests"
+    "test": "CallCaptureConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallCapture.cameraFrames_gated"
+    ],
+    "residual": "Platform capture callbacks must be delivered through the modeled actor and session."
   },
   {
     "id": "Codecs.budget-accounting",
@@ -501,7 +831,12 @@
     "owner": "SignalCodecs",
     "claim": "Allocations represented by the model are charged to the configured limits.",
     "enforcement": "The Swift animation capacity is compared with Lean and its Darwin arm64 release object is checked against the audited instruction list. Tests also cover selected grammar and raster bounds. Total process memory is outside scope.",
-    "test": "CodecConformanceTests"
+    "test": "CodecConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "Codecs.run_budget"
+    ],
+    "residual": "The actual allocations and intermediate buffers must be charged as represented."
   },
   {
     "id": "Crypto.primitive-contract",
@@ -509,7 +844,10 @@
     "owner": "SignalCore",
     "claim": "The primitive implementations meet their specified functional contracts.",
     "enforcement": "Functional correctness of the complete library is external to the format proofs. Interoperability vectors are a separate obligation.",
-    "test": null
+    "test": null,
+    "disposition": "assumption",
+    "basis": [],
+    "residual": "Primitive correctness is an external library assumption."
   },
   {
     "id": "Crypto.upgrade-vectors",
@@ -517,7 +855,10 @@
     "owner": "SignalCore",
     "claim": "Swift agrees with the pinned Desktop vectors and Desktop can read the Swift outputs.",
     "enforcement": "The libsignal upgrade workflow checks the pinned sources, rebuilds the FFI and runs interface conformance and bidirectional interoperability.",
-    "test": "UpstreamVectorTests"
+    "test": "UpstreamVectorTests",
+    "disposition": "assumption",
+    "basis": [],
+    "residual": "Pinned interoperability fixtures cover selected versions and inputs only."
   },
   {
     "id": "System.typed-transitions",
@@ -525,15 +866,27 @@
     "owner": "SignalCore",
     "claim": "Swift identifiers, integer and optional encodings, request raw values and the database writes implement the typed Lean decisions.",
     "enforcement": "Check the typed expression rendering theorem, SwiftSyntax call bindings, optimized Swift probe and timer, request and identity decisions against pinned Desktop fixtures.",
-    "test": "DesktopDecisionTests"
+    "test": "DesktopDecisionTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Transitions.generated_correct",
+      "SereinSystem.TypedArm64.response_correct",
+      "SereinSystem.TypedArm64.identity_correct",
+      "SereinSystem.TypedArm64.local_correct",
+      "SereinSystem.TypedArm64.remote_correct"
+    ],
+    "residual": "The Swift ABI, parser and adapter must implement the modeled encodings and map to the correct columns."
   },
   {
     "id": "System.desktop-scenarios",
     "model": "System",
     "owner": "SignalCore",
     "claim": "The in-memory Desktop adapters and delivery schedules represent the selected upstream decisions.",
-    "enforcement": "Execute pinned method bodies, compare SQLCipher replay and run 2,048 seeded histories with Swift transitions. The transport and external services are simulated.",
-    "test": "DesktopScenarioTests"
+    "enforcement": "Run 2,048 pinned three-device histories in memory and through SQLCipher, with reopen, checkpoint copy and process-exit controls.",
+    "test": "PersistentReplayTests",
+    "disposition": "assumption",
+    "basis": [],
+    "residual": "In-memory Desktop backends, the simulated transport and the selected schedules approximate specific real decisions."
   },
   {
     "id": "System.migration-projection",
@@ -541,15 +894,31 @@
     "owner": "SignalCore",
     "claim": "Production additive migrations preserve existing account, trust, privacy, expiration and deletion state.",
     "enforcement": "Compare protected SQLCipher rows after each migration from schema 1870 and after reopening. Exercise interrupted lease backfill.",
-    "test": "AsyncBoundaryMigrationTests"
+    "test": "AsyncBoundaryMigrationTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Migration.access",
+      "SereinSystem.Migration.unchanged"
+    ],
+    "residual": "The seeded migration data covers a subset of historical databases."
   },
   {
     "id": "System.linked-policies",
     "model": "System",
     "owner": "SignalSafe",
-    "claim": "The Darwin toolchain, linker map, instruction model and ABI identify the intended Boolean functions and their inputs.",
-    "enforcement": "Check signing, symbols, function boundaries and instruction bytes in the staged arm64 app. Compare the four typed transitions with an independently compiled and exercised probe.",
-    "test": null
+    "claim": "The checked entry points and calling convention identify the intended Boolean decisions and typed state transitions.",
+    "enforcement": "Compare seven Boolean routines, four typed wrappers and their specialized bodies to audited ARM64 words and run the independently compiled transition probe.",
+    "test": null,
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.TypedArm64.catalog",
+      "SereinSystem.Interleaving.Arm64.leaves",
+      "SereinSystem.TypedArm64.local_correct",
+      "SereinSystem.TypedArm64.remote_correct",
+      "SereinSystem.TypedArm64.response_correct",
+      "SereinSystem.TypedArm64.identity_correct"
+    ],
+    "residual": "The compiler ABI, stack, instruction interpretation and Mach-O extraction are trusted."
   },
   {
     "id": "System.request-recovery",
@@ -557,14 +926,28 @@
     "owner": "SignalCore",
     "claim": "Rollback discards all uncommitted request changes. A replay uses the same authenticated request without an intervening decision.",
     "enforcement": "Exit during a block-and-delete transaction and immediately after it. Check ownership, profile permission and message visibility on reopen and after repeated retries.",
-    "test": "AsyncBoundaryMigrationTests"
+    "test": "AsyncBoundaryMigrationTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.RequestRecovery.authority",
+      "SereinSystem.RequestRecovery.revoked"
+    ],
+    "residual": "The same authenticated request is retried without a newer intervening decision."
   },
   {
     "id": "System.binding-review",
     "model": "System",
     "owner": "SignalCore",
     "claim": "Reviewed Swift inputs identify the intended sender, local account and durable state. Runtime dispatch and database access preserve their meaning.",
-    "enforcement": "SwiftParser checks argument expressions and selected local declarations. Source fingerprints and SQLite comparisons cover adapters beyond those expressions.",
-    "test": "DesktopScenarioTests"
+    "enforcement": "Check parsed arguments, source digests, row refinement, cancellation and commit order in the real queue and the final authorization closure.",
+    "test": "ComposedSubmissionTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Rows.refine",
+      "SereinSystem.Rows.isolation",
+      "SereinSystem.Composition.submitted",
+      "SereinSystem.Composition.cancelled"
+    ],
+    "residual": "Decoded rows, identifiers and cancellation points must represent the actual request. SQLite isolation and the Swift scheduler are assumed."
   }
 ]

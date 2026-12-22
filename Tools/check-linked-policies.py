@@ -148,7 +148,11 @@ def main():
     def typed(data, rows):
         return TYPED["functions"](data, rows, layout, ARM["PREFIX"] + ARM["SYMBOLS"]["acceptsTimer"], programs["acceptsTimer"])
     reference = typed(*TYPED["probe"](ARM["ORACLE"]))
-    matched = TYPED["compare"](reference, typed(image, records))
+    actual = typed(image, records)
+    audited = TYPED["audited_programs"](ARM["ORACLE"])
+    TYPED["check_audited"](audited, actual)
+    print(f"Typed ARM64: {sum(map(len, audited.values()))} audited instructions across {len(audited)} entries")
+    matched = TYPED["compare"](reference, actual)
     print(f"Linked transitions: 4 decisions, {len(matched)} matched entry points")
     if args.self_test:
         addr, _, start, _, _ = layout(image)
@@ -158,7 +162,7 @@ def main():
             copy[offset] ^= 1
             try:
                 if entry in matched:
-                    TYPED["compare"](reference, typed(copy, records))
+                    TYPED["check_audited"](audited, typed(copy, records))
                 else:
                     compare(copy, records, programs)
             except ValueError:
@@ -170,7 +174,7 @@ def main():
             raise ValueError("unchanged copy failed to match")
         print(f"Rejected all {len(entries)+len(matched)} altered entry points in memory")
     evidence = dict(sha256=hashlib.sha256(image).hexdigest(), architecture="arm64", functions=entries,
-                    transitions=matched, native_cases=TYPED["COUNTS"])
+                    transitions=matched, native_cases=TYPED["COUNTS"], typed_programs=audited)
     build = runpy.run_path(str(ROOT / "Tools/build-evidence.py"))
     evidence["inputs"] = build["provenance"]()
     evidence["link_map_sha256"] = build["sha"](args.map)

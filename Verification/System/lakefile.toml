@@ -18,6 +18,10 @@ path = "../Media"
 name = "Queue"
 path = "../Queue"
 
+[[require]]
+name = "Send"
+path = "../Send"
+
 [[lean_lib]]
 name = "System"
 

@@ -201,10 +201,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 27 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 95 | 54 tests in 2 runs with the Desktop checkout | |
+| `lean:system` | 121 | 57 tests in 2 runs with the Desktop checkout | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 567 tests including the SFU fixture and generated histories | 2.2 min |
+| `test:core` | | 570 tests including the SFU fixture and generated histories | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -228,7 +228,11 @@ replay, the migration tests and seven
 [PolicyCore ARM64 object matches](Verification/System/README.md#source-generation).
 It also checks 19 parsed application call sites, randomized Desktop histories
 and both crash points in a block-and-delete transaction. `app:sandbox` runs
-the native transition probe and checks the linked entries in the signed app.
+the native transition probe and checks all 133 modeled instructions of the
+four typed methods in addition to the seven Boolean policies. The
+[group reply model](Verification/System/README.md#group-replies-across-asynchronous-work)
+requires the queue suspension tests, membership histories and persistent
+SQLCipher replay. The latter checks 147,456 replica projections.
 To compare the reviewed sources and tracked
 dependencies with a prior release, run `python3 Tools/check-policy.py --compare v0.2.11`
 with the desired tag. This comparison describes source changes. It does not
@@ -237,7 +241,10 @@ assert equivalence of the resulting binaries.
 Run `Tools/release-qa.py report` to print the JSON report for this checkout. For a local
 copy after QA, use `Tools/release-qa.py report > .build/qa/verification-report.json`.
 The report lists the commit, tree, required steps still missing, recorded log hashes,
-audited theorem names and [assumptions](Verification/assumptions.json) for each model.
+audited theorem names and [obligations](Verification/assumptions.json) for each model.
+Schema 2 reports model proofs and finite comparisons in `checked_obligations`.
+The `assumptions` list identifies remaining dependencies, including the
+conditions under which the new composition and machine-code checks apply.
 A dirty checkout reports no release records, even after successful development tests.
 The `release_ready` field concerns the existing QA gate. A passing gate cannot establish
 the assumptions, refinement of Swift to Lean or verification of the complete binary.

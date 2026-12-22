@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-705 definitions
+1152 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -175,6 +175,53 @@ Attachments.Publication.S.work 1247320658 2201814070
 Attachments.Publication.step 808297939 41496703
 Attachments.Publication.step.match_1 1688932127 3012553731
 Attachments.Publication.step.match_3 3327285249 3462662822
+Group.planOf 1760101 188772927
+Identity.Res 3931117990 2139073804888358748
+Identity.Res.none 89687032 -
+Identity.Res.ok 89687032 -
+Identity.Res.stale 89687032 -
+Identity.Row 3931117990 14953826502650696778
+Identity.Row.approved 1122222354 3386506050
+Identity.Row.firstUse 1122222354 3423407350
+Identity.Row.key 1875540131 3797330197
+Identity.Row.mk 818263752 -
+Identity.Row.needsApproval 1122222354 345463560
+Identity.Row.recent 1122222354 51962726
+Identity.Row.trusted 1122222354 3192893767
+Identity.Row.verified 551590107 3293402142
+Identity.S 3931117990 10788323537029659439
+Identity.S.aci 2589180679 3344390029
+Identity.S.grant 500212550 3635817351
+Identity.S.held 745928417 236227509
+Identity.S.init 1777126481 811304363
+Identity.S.jobs 1366673973 1797992845
+Identity.S.keyChanges 1109187714 964609671
+Identity.S.last 2576436704 2255706842
+Identity.S.localNotices 1109187714 2536667396
+Identity.S.mk 2166073941 -
+Identity.S.ourKey 2589180679 1895505848
+Identity.S.pending 3618925102 653944219
+Identity.S.remoteNotices 1109187714 41976405
+Identity.S.rows 431556549 3560681205
+Identity.S.sent 1366673973 853880143
+Identity.S.shown 745928417 43313730
+Identity.Snap 3931117990 10181239963070959379
+Identity.Snap.mk 3796275405 -
+Identity.Src 3931117990 9027489280187549591
+Identity.Src.sync 1503987664 -
+Identity.Src.user 1503987664 -
+Identity.Sync 3931117990 6295517573120435602
+Identity.Sync.mk 3811522049 -
+Identity.VS 3931117990 11146556566810347132
+Identity.VS.casesOn 2833133449 1474876821
+Identity.VS.ctorIdx 4003150505 447573559
+Identity.VS.dflt 3541521056 -
+Identity.VS.rec 3179827953 -
+Identity.VS.unverified 3541521056 -
+Identity.VS.verified 3541521056 -
+Identity.instDecidableEqVS 2886275344 2685486973
+Identity.instDecidableEqVS._proof_1 993126120 -
+Identity.instDecidableEqVS._proof_2 1471816026 -
 Media.Db 3931117990 1336385436704099376
 Media.Db.mk 3427712000 -
 Media.Db.now 1938727245 149762440
@@ -223,6 +270,17 @@ Media.Row.mk 804342424 -
 Media.live 1113639291 2710105485
 Media.live.match_1 276797149 4147062414
 Media.permits 2405896160 1948053889
+Queue.Ev 3931117990 12552972854093070031
+Queue.Ev.casesOn 214408952 6259105
+Queue.Ev.enqueue 1606165538 -
+Queue.Ev.handlerReturns 1766160501 -
+Queue.Ev.rec 65587508 -
+Queue.Ev.runLoop 3590499790 -
+Queue.Ev.runReturn 1606165538 -
+Queue.Ev.runWake 3590499790 -
+Queue.Ev.start 3590499790 -
+Queue.Ev.stop 3590499790 -
+Queue.Ev.stopAndWait 3590499790 -
 Queue.Lifecycle.Draining 415135821 3701563855
 Queue.Lifecycle.Store 3931117990 4934165886975592281
 Queue.Lifecycle.Store.blocks 2559608360 1205178104
@@ -236,20 +294,78 @@ Queue.Lifecycle.clear 235385589 2848729957
 Queue.Lifecycle.relink 2018511545 1642183057
 Queue.Outcome 3931117990 10991664775586494181
 Queue.Outcome.cancelled 712290417 -
+Queue.Outcome.casesOn 2133621447 3345137195
+Queue.Outcome.ctorIdx 3432433540 2721092086
 Queue.Outcome.ok 712290417 -
 Queue.Outcome.permanent 712290417 -
+Queue.Outcome.rec 972431869 -
 Queue.Outcome.retry 712290417 -
 Queue.Phase 3931117990 17098337040662336052
 Queue.Phase.after 1643977511 -
+Queue.Phase.casesOn 2512740843 1397905841
+Queue.Phase.ctorIdx 1463002103 953213403
 Queue.Phase.executing 2067024895 -
+Queue.Phase.rec 1933095010 -
 Queue.Phase.select 3181729543 -
 Queue.Phase.waiting 3181729543 -
 Queue.S 3931117990 7348419591185749149
+Queue.S.cancelled 2524267041 970260269
+Queue.S.db 1238573164 1562670359
+Queue.S.done 1238573164 2895850432
 Queue.S.draining 1025414688 122738163
+Queue.S.init 4221805129 2396278723
 Queue.S.loop 800210530 345341398
 Queue.S.mk 2114638934 -
+Queue.S.returned 1238573164 3052720337
+Queue.S.returns 1238573164 2491194318
+Queue.S.stopNext 1025414688 3914983996
+Queue.S.stopWaiters 1238573164 3127386605
+Queue.S.wakes 1025414688 2034639512
+Queue.S.wantsRunning 2524267041 43426454
+Queue.instDecidableEqOutcome 3255642665 959354508
+Queue.instDecidableEqOutcome._proof_1 2078512485 -
+Queue.instDecidableEqOutcome._proof_2 175535714 -
+Queue.instDecidableEqPhase 1813970598 3701663608
+Queue.instDecidableEqPhase.decEq 1578902130 3923369041
+Queue.instDecidableEqPhase.decEq._proof_1 3757553027 -
+Queue.instDecidableEqPhase.decEq._proof_10 555603300 -
+Queue.instDecidableEqPhase.decEq._proof_11 3852974818 -
+Queue.instDecidableEqPhase.decEq._proof_12 4275350034 -
+Queue.instDecidableEqPhase.decEq._proof_13 2286129361 -
+Queue.instDecidableEqPhase.decEq._proof_14 3701267393 -
+Queue.instDecidableEqPhase.decEq._proof_15 3415244121 -
+Queue.instDecidableEqPhase.decEq._proof_16 783538609 -
+Queue.instDecidableEqPhase.decEq._proof_17 2919797773 -
+Queue.instDecidableEqPhase.decEq._proof_2 3151789435 -
+Queue.instDecidableEqPhase.decEq._proof_3 3503818637 -
+Queue.instDecidableEqPhase.decEq._proof_4 1008069295 -
+Queue.instDecidableEqPhase.decEq._proof_5 3444307164 -
+Queue.instDecidableEqPhase.decEq._proof_6 1500730889 -
+Queue.instDecidableEqPhase.decEq._proof_7 608003016 -
+Queue.instDecidableEqPhase.decEq._proof_8 2575273671 -
+Queue.instDecidableEqPhase.decEq._proof_9 2275180023 -
+Queue.instDecidableEqPhase.decEq.match_1 4000122491 1200502343
+Queue.instReprEv.repr.match_1 4040854520 835893468
+Queue.instReprOutcome.repr.match_1 3842636430 3506587413
+Queue.loopEnds 4225362756 3609600432
+Queue.loopStep 4225362756 3116701098
+Queue.loopStep._sparseCasesOn_3 575800676 1593377987
+Queue.loopStep._sparseCasesOn_6 2334663261 1385501301
+Queue.loopStep._sparseCasesOn_7 3429994778 1606321516
+Queue.loopStep.match_1 2549865312 3610645720
+Queue.loopStep.match_3 3002463505 2163475846
+Queue.loopStep.match_6 1704000790 75798620
+Queue.start 4225362756 2958624241
+Queue.step 2212387062 514043003
+Queue.step._sparseCasesOn_1 1301947702 104797825
+Queue.step._sparseCasesOn_4 244227839 510196902
+Queue.step.match_1 2402845900 2315260509
+Queue.step.match_4 2631393983 297482475
+Queue.stop 4225362756 3835693786
+Queue.stopAndWait 4225362756 1507412249
 Receive.Conv 3931117990 13072177415636252859
 Receive.Conv.casesOn 810688892 3390049317
+Receive.Conv.ctorIdx 2447151003 3737377455
 Receive.Conv.direct 3319395613 -
 Receive.Conv.group 3319395613 -
 Receive.Conv.rec 100138566 -
@@ -288,6 +404,7 @@ Receive.Grp.admins 59170802 2393308143
 Receive.Grp.announce 2162852002 3106201814
 Receive.Grp.members 59170802 1792789497
 Receive.Grp.mk 4020833254 -
+Receive.Grp.rev 843779277 342008847
 Receive.Grp.terminated 2162852002 1286620174
 Receive.Kind 3931117990 6523488321273951375
 Receive.Kind.call 670486221 -
@@ -305,15 +422,26 @@ Receive.Kind.typing 670486221 -
 Receive.Kind.update 670486221 -
 Receive.Msg 3931117990 2336332340435907636
 Receive.Msg.delete 1117452567 2101082730
+Receive.Msg.encrypted 1117452567 82072874
+Receive.Msg.group 2463647284 2477635328
 Receive.Msg.id 3539495594 560768595
+Receive.Msg.keyless 1117452567 605558263
 Receive.Msg.kind 1912677709 2773113805
 Receive.Msg.mk 3791695191 -
 Receive.Msg.reply 1117452567 3639806700
+Receive.Msg.sealed 1117452567 879818584
 Receive.Msg.src 3539495594 4102430238
+Receive.Msg.storyFlag 1117452567 171472840
 Receive.Perms 3931117990 18149574177069914201
 Receive.Perms.accepted 1312870479 3783283699
+Receive.Perms.blocked 1142382323 1580905753
+Receive.Perms.blockedGroups 1142382323 123761695
+Receive.Perms.blockedNumbers 1142382323 3013160355
+Receive.Perms.group 336385090 3135981900
+Receive.Perms.groups 1253508346 530175884
 Receive.Perms.mk 3625001799 -
 Receive.Perms.shares 1142382323 469692004
+Receive.Perms.storiesOff 373932856 3900302966
 Receive.Verdict 3931117990 14529084579274294379
 Receive.Verdict.accept 3539081375 -
 Receive.Verdict.accepted 40000732 900105762
@@ -338,9 +466,211 @@ Receive.instDecidableEqKind 2411565040 4269305525
 Receive.instDecidableEqKind._proof_1 3736100650 -
 Receive.instDecidableEqKind._proof_2 2323121215 -
 Receive.instReprConv.repr.match_1 2541743813 3263845096
+Receive.intoGroup 76284474 2404222508
+Receive.intoGroup.match_1 1640826906 830263820
 Receive.isAccepted 1519448141 869871453
+Receive.isBlocked 2580853883 1832108264
+Receive.judge 2255883417 2903704782
+Receive.judge.match_1 1688932127 3012553731
+Receive.judge.match_3 2570464404 3811624822
 Receive.mayPost 2626997407 1354414830
+Receive.postable 2038962291 1334733988
+Resend.Answer 3931117990 10619969996564580816
+Resend.Answer.casesOn 1831206709 1644554832
+Resend.Answer.nothing 3550570294 -
+Resend.Answer.null 3550570294 -
+Resend.Answer.rec 3826404333 -
+Resend.Answer.resend 3392002228 -
+Resend.Out 3931117990 7718688421834116928
+Resend.Out.mk 1637245601 -
+Resend.Payload 3931117990 14506503571072769520
+Resend.Payload.casesOn 2311457883 3197196906
+Resend.Payload.content 2502436155 3916737753
+Resend.Payload.id 2502436155 1184449407
+Resend.Payload.mk 3772434598 -
+Resend.Payload.rec 3944467543 -
+Resend.Payload.ts 2502436155 550518708
+Resend.Row 3931117990 12748946995443922531
+Resend.Row.casesOn 439345351 771934961
+Resend.Row.mk 1096040245 -
+Resend.Row.rec 1045892199 -
+Resend.S 3931117990 14025571272273102887
+Resend.S.init 2847624708 2116595857
+Resend.S.lists 1674803722 2624784709
+Resend.S.mk 3206199921 -
+Resend.S.now 2999542325 3859600614
+Resend.S.payloads 1408877771 3753864920
+Resend.S.rows 1947860542 3373895783
+Resend.S.stories 2210566632 2562343653
+Resend.SList 3931117990 12918893971460201473
+Resend.SList.block 4143687844 1067689324
+Resend.SList.deleted 4143687844 2797179586
+Resend.SList.id 2075527112 637661539
+Resend.SList.members 2129992154 1866927267
+Resend.SList.mk 3266499067 -
+Resend.World 3931117990 5525022603005431885
+Resend.World.mk 78965337 -
+Resend.World.story 86333398 93117928
+Resend.answer 552961396 1912276794
+Resend.answer.match_1 1824201783 1029121130
+Resend.find 3597046170 2676734470
+Resend.instDecidableEqAnswer 627206520 1505926282
+Resend.instDecidableEqAnswer.decEq 1238410710 1324197740
+Resend.instDecidableEqAnswer.decEq._proof_1 3761624307 -
+Resend.instDecidableEqAnswer.decEq._proof_2 2328511789 -
+Resend.instDecidableEqAnswer.decEq._proof_3 1010388670 -
+Resend.instDecidableEqAnswer.decEq._proof_4 2911616802 -
+Resend.instDecidableEqAnswer.decEq._proof_5 811054265 -
+Resend.instDecidableEqAnswer.decEq._proof_6 4074017093 -
+Resend.instDecidableEqAnswer.decEq._proof_7 2840511490 -
+Resend.instDecidableEqAnswer.decEq._proof_8 3618823052 -
+Resend.instDecidableEqAnswer.decEq.match_1 2565141846 730010381
+Resend.instDecidableEqPayload 2985545453 1962320883
+Resend.instDecidableEqPayload.decEq 1532089270 4158983973
+Resend.instDecidableEqPayload.decEq._proof_1 2249744057 -
+Resend.instDecidableEqPayload.decEq._proof_2 282427379 -
+Resend.instDecidableEqPayload.decEq._proof_3 4191227308 -
+Resend.instDecidableEqPayload.decEq._proof_4 1696275774 -
+Resend.instDecidableEqPayload.decEq.match_1 3994528148 51444581
+Resend.instDecidableEqRow 16909026 3061172749
+Resend.instDecidableEqRow.decEq 3678679925 3495530442
+Resend.instDecidableEqRow.decEq._proof_1 2822592203 -
+Resend.instDecidableEqRow.decEq._proof_2 2259094688 -
+Resend.instDecidableEqRow.decEq._proof_3 1834436141 -
+Resend.instDecidableEqRow.decEq._proof_4 3809278685 -
+Resend.instDecidableEqRow.decEq.match_1 30388606 1348138070
+Resend.listed 2013559545 4027372015
+Resend.listed.match_1 1595908424 1073585262
+Resend.maxAge 421340980 39555484
+Resend.retryLimit 421340980 4112022521
+Send.Content 3931117990 9613469592649286579
+Send.Content.casesOn 623659442 336016141
+Send.Content.content 1722556030 -
+Send.Content.ctorIdx 459821099 102801540
+Send.Content.data 2483905733 -
+Send.Content.onlyRetracts 1325114353 179844261
+Send.Content.onlyRetracts._sparseCasesOn_1 4205489760 1771527936
+Send.Content.onlyRetracts.match_1 3574032285 1675194622
+Send.Content.other 1722556030 -
+Send.Content.rec 499598163 -
+Send.Content.sent 1741326432 -
+Send.Data 3931117990 16154268380666378442
+Send.Data.extra 2907706906 3509328606
+Send.Data.mk 3364751336 -
+Send.Data.onlyDeletes 2907706906 3849840172
+Send.Data.retract 2907706906 2816984002
+Send.Msg 3931117990 9111423830839244214
+Send.Msg.casesOn 1712389357 1159665968
+Send.Msg.ctorIdx 3223627492 2883919229
+Send.Msg.erased 444290964 -
+Send.Msg.gone 444290964 -
+Send.Msg.live 444290964 -
+Send.Msg.rec 230759488 -
+Send.S 3931117990 6674096122001475202
+Send.S.blocked 1402226951 931917066
+Send.S.blockedGroups 1568371564 1951039261
+Send.S.blockedIds 1568371564 3431782118
+Send.S.blockedNums 1568371564 1492959791
+Send.S.members 170382723 3408183269
+Send.S.mk 1821369060 -
+Send.S.msgs 3641890927 4151270359
+Send.Submission.Body 3931117990 14056959586175454250
+Send.Submission.Body.content 1621496746 1609466891
+Send.Submission.Body.group 4070487455 3519501388
+Send.Submission.Body.ids 2635638989 1282419350
+Send.Submission.Body.mk 3746544507 -
+Send.Submission.Body.target 2519710143 2468342523
+Send.Submission.Body.target.match_1 3175174048 749409309
+Send.Submission.Context 3931117990 15631036053800867712
+Send.Submission.Context.decode 2178050579 1015191503
+Send.Submission.Context.mk 1295601951 -
+Send.Submission.Context.stories 3487168904 4021563196
+Send.Submission.Eligible 1050631408 2263237295
+Send.Submission.Held 3931117990 8504395834680196501
+Send.Submission.Held.body 398425953 4177032801
+Send.Submission.Held.body.match_1 901530556 3706389499
+Send.Submission.Held.key 1731649716 1750258676
+Send.Submission.Held.mk 3489840411 -
+Send.Submission.Held.peer 1731649716 1273109302
+Send.Submission.Held.source 2790304971 580145011
+Send.Submission.Source 3931117990 2430195589659465124
+Send.Submission.Source.casesOn 2702073705 3429032637
+Send.Submission.Source.fresh 2965922584 -
+Send.Submission.Source.rec 1473708668 -
+Send.Submission.Source.retry 1893862064 -
+Send.Submission.View 3931117990 2908149390732278574
+Send.Submission.View.identity 3352434284 1737501243
+Send.Submission.View.log 3547145835 1069580831
+Send.Submission.View.mk 2478498991 -
+Send.Submission.View.send 3500248045 1696270549
+Send.Submission.member 253611406 4097305530
+Send.Submission.permits 3614911063 3990782833
+Send.Submission.retryValid 3614911063 670292316
+Send.Submission.sameIdentity 2908120118 1873688779
+Send.Submission.sameIdentity.match_1 3487359276 4044455144
+Send.Target 3931117990 14217059233788652635
+Send.Target.casesOn 1731170125 1691096475
+Send.Target.direct 2564676928 -
+Send.Target.group 2564676928 -
+Send.Target.rec 1465581685 -
+Send.Target.self 3815530580 -
+Send.authorized 3209774170 1527459900
+Send.instDecidableEqMsg 3794711478 2299798332
+Send.instDecidableEqMsg._proof_1 234877471 -
+Send.instDecidableEqMsg._proof_2 716259446 -
+Send.instReprTarget.repr.match_1 1825975017 4098646864
 SereinSystem.Account 3931117990 3744442406
+SereinSystem.Composition.Event 3931117990 11983558812471638727
+SereinSystem.Composition.Event.authorize 368493414 -
+SereinSystem.Composition.Event.cancel 368493414 -
+SereinSystem.Composition.Event.casesOn 3933737921 3610379368
+SereinSystem.Composition.Event.rec 2957264578 -
+SereinSystem.Composition.Event.resume 368493414 -
+SereinSystem.Composition.Event.writer 2998368322 -
+SereinSystem.Composition.Job 3931117990 14080777232865599179
+SereinSystem.Composition.Job.atReceive 2238893152 1260415266
+SereinSystem.Composition.Job.hold 51223305 1199407256
+SereinSystem.Composition.Job.inbound 3249044724 3131903120
+SereinSystem.Composition.Job.mk 1174448472 -
+SereinSystem.Composition.Job.refreshed 2477433974 3522821062
+SereinSystem.Composition.Phase 3931117990 9394361792505051301
+SereinSystem.Composition.Phase.casesOn 1463452187 900402385
+SereinSystem.Composition.Phase.checked 3065979952 -
+SereinSystem.Composition.Phase.closed 3065979952 -
+SereinSystem.Composition.Phase.ctorIdx 506824344 407415010
+SereinSystem.Composition.Phase.rec 2727560116 -
+SereinSystem.Composition.Phase.submitted 1920479309 -
+SereinSystem.Composition.Phase.suspended 3065979952 -
+SereinSystem.Composition.Safe 3765794306 844196992
+SereinSystem.Composition.Safe.match_1 3305534601 322915270
+SereinSystem.Composition.State 3931117990 12238175331926949855
+SereinSystem.Composition.State.db 3788069613 4110665418
+SereinSystem.Composition.State.mk 1494669185 -
+SereinSystem.Composition.State.phase 2380967122 3011954690
+SereinSystem.Composition.State.queue 451050900 3944055118
+SereinSystem.Composition.admitted 2477433974 1478226575
+SereinSystem.Composition.admitted._sparseCasesOn_1 3431246755 1112299410
+SereinSystem.Composition.admitted._sparseCasesOn_2 1705687763 3816589819
+SereinSystem.Composition.admitted.match_1 2661214149 1950458447
+SereinSystem.Composition.good 3775187932 3682060611
+SereinSystem.Composition.group 2669140694 3275536465
+SereinSystem.Composition.job 1040433079 1650680930
+SereinSystem.Composition.owner 2448961857 1643676611
+SereinSystem.Composition.peer 589810919 3720508863
+SereinSystem.Composition.result 454481631 1523657059
+SereinSystem.Composition.result._sparseCasesOn_1 2570820261 604996991
+SereinSystem.Composition.result.match_1 2477658912 78156221
+SereinSystem.Composition.schedule 2848840167 2905407546
+SereinSystem.Composition.schedule.match_1 3235364648 247572475
+SereinSystem.Composition.start 3392015752 355664592
+SereinSystem.Composition.step 3306777722 1206361763
+SereinSystem.Composition.step._sparseCasesOn_1 1366507982 3068155957
+SereinSystem.Composition.step._sparseCasesOn_4 1950394714 4168343745
+SereinSystem.Composition.step.match_1 1323560171 2441763782
+SereinSystem.Composition.step.match_4 3083666858 4023817410
+SereinSystem.Composition.step.match_7 3491806115 1066207566
+SereinSystem.Composition.variant 124419582 952315849
+SereinSystem.Composition.variant.match_1 3851699842 1428601762
 SereinSystem.Continuity.Event 3931117990 1018375318093708444
 SereinSystem.Continuity.Event.batch 1026455451 -
 SereinSystem.Continuity.Event.casesOn 1821394894 1547765530
@@ -580,6 +910,27 @@ SereinSystem.Lifecycle.instReprEvent.repr.match_1 1590649443 2571423093
 SereinSystem.Lifecycle.revoked 1669280124 222781974
 SereinSystem.Lifecycle.start 2521286991 1082407997
 SereinSystem.Lifecycle.step 1599072278 2181706951
+SereinSystem.Membership.State 3931117990 8800230763657140581
+SereinSystem.Membership.State.announce 2194376944 1982907980
+SereinSystem.Membership.State.banned 2194376944 3481433978
+SereinSystem.Membership.State.invitation 2211260658 1649234146
+SereinSystem.Membership.State.mk 1819208939 -
+SereinSystem.Membership.State.pniInvite 2211260658 2066515000
+SereinSystem.Membership.State.request 2194376944 2372134035
+SereinSystem.Membership.State.rev 2211260658 3733259800
+SereinSystem.Membership.State.role 2211260658 2177761924
+SereinSystem.Membership.State.terminated 2194376944 724806267
+SereinSystem.Membership.Update 3931117990 8587447554613165303
+SereinSystem.Membership.Update.casesOn 1851239300 400418388
+SereinSystem.Membership.Update.delta 2763009024 -
+SereinSystem.Membership.Update.rec 334175910 -
+SereinSystem.Membership.Update.snapshot 1512726785 -
+SereinSystem.Membership.actions 202823771 4142253202
+SereinSystem.Membership.advance 3075161746 2931674393
+SereinSystem.Membership.canPost 2194376944 2604312886
+SereinSystem.Membership.role 1578865853 2483015908
+SereinSystem.Membership.step 3314947369 1008214807
+SereinSystem.Membership.step.match_1 2398750870 29133076
 SereinSystem.Message 3931117990 1223280093
 SereinSystem.Migration.Change 3931117990 10423275569476063908
 SereinSystem.Migration.Change.committed 1809012601 1883143057
@@ -668,6 +1019,74 @@ SereinSystem.Result.crashBefore 1119195736 -
 SereinSystem.Result.rec 3824230334 -
 SereinSystem.Result.rollback 1119195736 -
 SereinSystem.Retired 3660572535 1017641087
+SereinSystem.Rows.Allowed 118989532 4033758642
+SereinSystem.Rows.Hold 3931117990 7695603130323755390
+SereinSystem.Rows.Hold.group 3821403231 2328310135
+SereinSystem.Rows.Hold.key 3821403231 2944311614
+SereinSystem.Rows.Hold.message 3821403231 3360370028
+SereinSystem.Rows.Hold.mk 3481359576 -
+SereinSystem.Rows.Hold.owner 2009498129 396132701
+SereinSystem.Rows.Hold.peer 3821403231 3278919750
+SereinSystem.Rows.Hold.profile 3821403231 4267304092
+SereinSystem.Rows.Link 3931117990 12579588685743176432
+SereinSystem.Rows.Link.aci 3386918273 2634108110
+SereinSystem.Rows.Link.casesOn 3058455980 3292553810
+SereinSystem.Rows.Link.credential 3386918273 4208537857
+SereinSystem.Rows.Link.device 3386918273 2239101105
+SereinSystem.Rows.Link.localKey 3386918273 4186976081
+SereinSystem.Rows.Link.mk 1603956727 -
+SereinSystem.Rows.Link.rec 708684214 -
+SereinSystem.Rows.Link.registration 3386918273 3527872260
+SereinSystem.Rows.Store 3931117990 14165107529695619232
+SereinSystem.Rows.Store.account 3978960389 1060071935
+SereinSystem.Rows.Store.blocked 4180563438 3922242788
+SereinSystem.Rows.Store.group 2826249542 2295155387
+SereinSystem.Rows.Store.identity 1720618793 1503298637
+SereinSystem.Rows.Store.left 2355797752 2360636071
+SereinSystem.Rows.Store.message 2893487291 2424228717
+SereinSystem.Rows.Store.mk 3271517300 -
+SereinSystem.Rows.Store.now 31626707 1243553030
+SereinSystem.Rows.Store.ownMember 4180563438 1570481465
+SereinSystem.Rows.Store.profile 1665421113 2240226465
+SereinSystem.Rows.Store.shared 2355797752 4146812578
+SereinSystem.Rows.Transaction 3931117990 506794032477055641
+SereinSystem.Rows.Transaction.live 4284356273 712947331
+SereinSystem.Rows.Transaction.mk 312715447 -
+SereinSystem.Rows.Transaction.staged 4170731800 3971798954
+SereinSystem.Rows.Trust 3931117990 14120218552716746101
+SereinSystem.Rows.Trust.approved 1477252903 3126005725
+SereinSystem.Rows.Trust.first 1477252903 519737504
+SereinSystem.Rows.Trust.key 2133318956 3550344512
+SereinSystem.Rows.Trust.mk 3836923246 -
+SereinSystem.Rows.Trust.timestamp 1792175095 3409995265
+SereinSystem.Rows.Trust.verified 1271448092 821353633
+SereinSystem.Rows.Write 3931117990 13695346136434992504
+SereinSystem.Rows.Write.casesOn 2289454988 3804498152
+SereinSystem.Rows.Write.commit 2563126303 -
+SereinSystem.Rows.Write.rec 724877632 -
+SereinSystem.Rows.Write.rollback 2563126303 -
+SereinSystem.Rows.Write.stage 1008739443 -
+SereinSystem.Rows.allows 703091417 369978819
+SereinSystem.Rows.change 1249273966 2763432818
+SereinSystem.Rows.change.match_1 3485098110 602376388
+SereinSystem.Rows.ctx 816043773 611871601
+SereinSystem.Rows.decode 2841724634 3107717776
+SereinSystem.Rows.decode._sparseCasesOn_1 2334663261 1385501301
+SereinSystem.Rows.decode._sparseCasesOn_2 3152508567 4088141724
+SereinSystem.Rows.decode.match_1 3673820829 3221881442
+SereinSystem.Rows.held 3229625110 2668849445
+SereinSystem.Rows.instDecidableEqLink 2773245446 1263189096
+SereinSystem.Rows.instDecidableEqLink.decEq 2798460782 1094821459
+SereinSystem.Rows.instDecidableEqLink.decEq._proof_1 2474321686 -
+SereinSystem.Rows.instDecidableEqLink.decEq._proof_2 340334299 -
+SereinSystem.Rows.instDecidableEqLink.decEq._proof_3 4018241905 -
+SereinSystem.Rows.instDecidableEqLink.decEq._proof_4 3308654098 -
+SereinSystem.Rows.instDecidableEqLink.decEq._proof_5 2111816082 -
+SereinSystem.Rows.instDecidableEqLink.decEq._proof_6 3299547967 -
+SereinSystem.Rows.instDecidableEqLink.decEq.match_1 4064978091 3759540728
+SereinSystem.Rows.profileOK 703091417 677629373
+SereinSystem.Rows.trust 4239133371 210061724
+SereinSystem.Rows.view 3910508238 2977358202
 SereinSystem.Safe 3237812542 2784162469
 SereinSystem.Stage 3931117990 16590556022147877840
 SereinSystem.Stage.casesOn 1041098384 3553121458
@@ -815,6 +1234,34 @@ SereinSystem.Transitions.selectTerm._sparseCasesOn_1 2773887368 1223233293
 SereinSystem.Transitions.selectTerm.match_1 2177720325 530793460
 SereinSystem.Transitions.sharing 4189942778 3216132997
 SereinSystem.Transitions.version 2328064164 3390656838
+SereinSystem.TypedArm64.Result 3931117990 1341783582
+SereinSystem.TypedArm64.Words 3931117990 403126073
+SereinSystem.TypedArm64.byte 1791894005 2023911347
+SereinSystem.TypedArm64.identityWords 2446012202 3286150357
+SereinSystem.TypedArm64.identityWrapper 2446012202 2916436607
+SereinSystem.TypedArm64.localWords 2446012202 3029959067
+SereinSystem.TypedArm64.pack 4012808288 4139320515
+SereinSystem.TypedArm64.prior 2338303834 2895121403
+SereinSystem.TypedArm64.programs 1969841984 1682041124
+SereinSystem.TypedArm64.remoteWords 2446012202 1462855456
+SereinSystem.TypedArm64.requestTag 4273947597 3744148043
+SereinSystem.TypedArm64.requestTag.match_1 1378811001 514220260
+SereinSystem.TypedArm64.responseWords 2446012202 4198264993
+SereinSystem.TypedArm64.responseWrapper 2446012202 1998791535
+SereinSystem.TypedArm64.runIdentity 3174489603 478311179
+SereinSystem.TypedArm64.runIdentity._sparseCasesOn_1 232071730 1208867370
+SereinSystem.TypedArm64.runIdentity._sparseCasesOn_2 2511927106 3287480023
+SereinSystem.TypedArm64.runIdentity.match_1 4235899630 3135709623
+SereinSystem.TypedArm64.runLocal 1982662906 707214733
+SereinSystem.TypedArm64.runLocal.match_1 2758514943 1516063311
+SereinSystem.TypedArm64.runRemote 968356192 1616779231
+SereinSystem.TypedArm64.runRemote.match_1 1036942308 36667877
+SereinSystem.TypedArm64.runResponse 1202195059 2783266578
+SereinSystem.TypedArm64.runResponse.match_1 655790242 2516598357
+SereinSystem.TypedArm64.runResponse.match_3 51870293 3186056798
+SereinSystem.TypedArm64.tag 1119645999 4034651033
+SereinSystem.TypedArm64.tag.match_1 3491663593 1392708089
+SereinSystem.TypedArm64.timerWrapper 2446012202 553269099
 SereinSystem.acceptsNotice 2057634881 4216748682
 SereinSystem.canHandoff 2359828491 1836509900
 SereinSystem.checkpoint 3512939730 2415346374
@@ -873,6 +1320,104 @@ Migration.access : ∀ (s : Migration.Store) (cs : List Migration.Change) (a d k
 Migration.retry : ∀ (s : Migration.Store) (c : Migration.Change),
   Migration.migrate (Migration.migrate s c) c = Migration.migrate s c ∧
     (c.committed = false → Migration.migrate s c = s)
+TypedArm64.identity_correct : ∀ (i : Transitions.Inputs),
+  TypedArm64.runIdentity i TypedArm64.identityWrapper TypedArm64.identityWords =
+    some (TypedArm64.tag (Transitions.eval i Transitions.identity))
+TypedArm64.catalog : TypedArm64.programs =
+  [("identity", TypedArm64.identityWrapper), ("identity.body", TypedArm64.identityWords),
+    ("response", TypedArm64.responseWrapper), ("response.body", TypedArm64.responseWords),
+    ("localTimer", TypedArm64.timerWrapper), ("localTimer.body", TypedArm64.localWords),
+    ("remoteTimer", TypedArm64.timerWrapper), ("remoteTimer.body", TypedArm64.remoteWords)]
+TypedArm64.response_correct : ∀ (i : Transitions.Inputs),
+  TypedArm64.runResponse (TypedArm64.requestTag i.request) TypedArm64.responseWrapper TypedArm64.responseWords =
+    some
+      (TypedArm64.byte (Transitions.eval i Transitions.blocked) +
+            256 * TypedArm64.byte (Transitions.eval i Transitions.sharing) +
+          65536 * (Transitions.eval i Transitions.removes).toNat +
+        16777216 * (Transitions.eval i Transitions.reports).toNat)
+TypedArm64.local_correct : ∀ (i : Transitions.Inputs) (p : UInt32) (t : Bool),
+  i.seconds = TypedArm64.prior p t →
+    TypedArm64.runLocal i.version p i.duration t TypedArm64.timerWrapper TypedArm64.localWords =
+      some
+        (Transitions.eval i Transitions.localVersion, Transitions.eval i Transitions.normalized,
+          Transitions.eval i Transitions.changed)
+TypedArm64.remote_correct : ∀ (i : Transitions.Inputs) (p : UInt32) (t : Bool),
+  i.seconds = TypedArm64.prior p t →
+    TypedArm64.runRemote i.version p i.incoming i.duration t i.explicitUpdate TypedArm64.timerWrapper
+        TypedArm64.remoteWords =
+      some
+        (Transitions.eval i Transitions.remoteVersion, Transitions.eval i Transitions.remoteSeconds,
+          Transitions.eval i Transitions.notice)
+Membership.monotone : ∀ (s : Membership.State) (u : Membership.Update), s.rev ≤ (Membership.advance s u).rev
+Membership.history : ∀ (s : Membership.State) (us : List Membership.Update),
+  s.rev ≤ (List.foldl Membership.advance s us).rev
+Membership.gap : ∀ (s : Membership.State) (v m : Nat),
+  s.rev + 1 < v → Membership.step s (Membership.Update.delta v m) = (s, true)
+Membership.equal_revision : ∀ (s u : Membership.State) (mask : Nat),
+  u.rev = s.rev →
+    Membership.advance s (Membership.Update.snapshot u) = u ∧
+      Membership.advance s (Membership.Update.delta u.rev mask) = s
+Membership.no_post : ∀ (s : Membership.State),
+  s.terminated = true ∨ s.role = 0 ∨ s.announce = true ∧ s.role ≠ 2 → Membership.canPost s = false
+Membership.termination : ∀ (s : Membership.State) (v m : Nat),
+  s.terminated = true → (Membership.advance s (Membership.Update.delta v m)).terminated = true
+Membership.invite : ∀ (s : Membership.State),
+  s.role = 0 → (Membership.actions s 16).role = 0 ∧ (Membership.actions (Membership.actions s 16) 64).role ≠ 0
+Rows.live_iff : ∀ (m : Option (Option Bool)), Rows.decode m = Send.Msg.live ↔ ∃ b, m = some b ∧ b ≠ some true
+Rows.trusted_iff : ∀ (s : Rows.Store) (h : Rows.Hold),
+  Send.Submission.sameIdentity (Rows.view s h).identity (Rows.held h) = true ↔
+    ∃ r,
+      s.identity = some r ∧
+        r.key = h.key ∧
+          r.verified ≠ Identity.VS.unverified ∧ (r.first = true ∨ r.approved = true ∨ r.timestamp ≤ s.now - 5000)
+Rows.member_iff : ∀ (s : Rows.Store) (h : Rows.Hold),
+  Send.Submission.member (Rows.view s h).send h.peer (some h.group) = true ↔ ∃ g, s.group = some g ∧ g.role ≠ 0
+Rows.refine : ∀ (s : Rows.Store) (h : Rows.Hold), Rows.allows s h = true ↔ Rows.Allowed s h
+Rows.isolation : ∀ (t : Rows.Transaction) (s : Rows.Store) (h : Rows.Hold),
+  Rows.allows (Rows.change t (Rows.Write.stage s)).live h = Rows.allows t.live h ∧
+    Rows.allows (Rows.change (Rows.change t (Rows.Write.stage s)) Rows.Write.rollback).live h = Rows.allows t.live h ∧
+      (Rows.allows (Rows.change (Rows.change t (Rows.Write.stage s)) Rows.Write.commit).live h = true ↔
+        Rows.Allowed s h)
+Composition.origin : ∀ (j : Composition.Job),
+  Composition.admitted j = true →
+    j.inbound.src = j.hold.peer ∧ Receive.postable j.atReceive j.hold.group j.hold.peer = true
+Composition.initial : ∀ (j : Composition.Job) (s : Rows.Store), Composition.Safe j (Composition.start j s)
+Composition.preserve : ∀ (j : Composition.Job) (s : Composition.State) (e : Composition.Event),
+  Composition.Safe j s → Composition.Safe j (Composition.step j s e)
+Composition.history : ∀ (j : Composition.Job) (s : Rows.Store) (events : List Composition.Event),
+  Composition.Safe j (List.foldl (Composition.step j) (Composition.start j s) events)
+Composition.submitted : ∀ (j : Composition.Job) (s w : Rows.Store) (events : List Composition.Event),
+  (List.foldl (Composition.step j) (Composition.start j s) events).phase = Composition.Phase.submitted w →
+    Receive.postable j.atReceive j.hold.group j.hold.peer = true ∧
+      w.account = some j.hold.owner ∧
+        Send.Submission.Eligible Rows.ctx (Rows.view w j.hold) (Rows.held j.hold) ∧
+          ¬(Group.planOf ((Rows.view w j.hold).send.members j.hold.group) [j.hold.peer] false).fst.isEmpty = true
+Composition.cancelled : ∀ (j : Composition.Job) (db : Rows.Transaction) (q : Queue.S),
+  (Composition.step j
+        (Composition.step j { db := db, queue := q, phase := Composition.Phase.suspended } Composition.Event.cancel)
+        Composition.Event.resume).phase =
+    Composition.Phase.closed
+Composition.commit_cut : ∀ (j : Composition.Job) (db : Rows.Transaction) (q : Queue.S) (w : Rows.Store),
+  have staged :=
+    Composition.step j { db := db, queue := q, phase := Composition.Phase.checked }
+      (Composition.Event.writer (Rows.Write.stage w));
+  have committed := Composition.step j staged (Composition.Event.writer Rows.Write.commit);
+  (Composition.step j (Composition.step j committed Composition.Event.cancel) Composition.Event.authorize).phase =
+      Composition.Phase.submitted w ↔
+    Rows.Allowed w j.hold
+Composition.rollback_cut : ∀ (j : Composition.Job) (db : Rows.Transaction) (q : Queue.S) (w : Rows.Store),
+  have staged :=
+    Composition.step j { db := db, queue := q, phase := Composition.Phase.checked }
+      (Composition.Event.writer (Rows.Write.stage w));
+  have rolled := Composition.step j staged (Composition.Event.writer Rows.Write.rollback);
+  (Composition.step j rolled Composition.Event.authorize).phase = Composition.Phase.submitted db.live ↔
+    Rows.Allowed db.live j.hold
+Composition.witnesses : Composition.result 0 0 = true ∧
+  ¬Composition.result 6 0 = true ∧
+    Composition.result 6 1 = true ∧
+      ¬Composition.result 0 2 = true ∧
+        Composition.result 0 3 = true ∧
+          ¬Composition.result 8 3 = true ∧ Composition.result 8 4 = true ∧ Composition.result 8 5 = true
 @Transitions.render_correct : ∀ {α : Type} (i : Transitions.Inputs) (t : Transitions.Term α),
   Transitions.SwiftValue i (Transitions.render t) (Transitions.eval i t)
 @Transitions.generated_correct : ∀ {α : Type} (i : Transitions.Inputs) (t : Transitions.Term α),
@@ -1226,3 +1771,29 @@ SereinSystem.RequestRecovery.idempotent depends on axioms: [propext]
 SereinSystem.RequestRecovery.retries depends on axioms: [propext]
 SereinSystem.RequestRecovery.authority depends on axioms: [Quot.sound, propext]
 SereinSystem.RequestRecovery.revoked depends on axioms: [propext]
+SereinSystem.TypedArm64.identity_correct depends on axioms: [propext]
+SereinSystem.TypedArm64.response_correct depends on axioms: [propext]
+SereinSystem.TypedArm64.local_correct depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.TypedArm64.remote_correct depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Membership.monotone depends on axioms: [Quot.sound, propext]
+SereinSystem.Membership.history depends on axioms: [Quot.sound, propext]
+SereinSystem.Membership.gap depends on axioms: [Quot.sound, propext]
+SereinSystem.Membership.equal_revision depends on axioms: [Quot.sound, propext]
+SereinSystem.Membership.no_post depends on axioms: [Quot.sound, propext]
+SereinSystem.Membership.termination depends on axioms: [propext]
+SereinSystem.Membership.invite depends on axioms: [propext]
+SereinSystem.Rows.live_iff depends on axioms: [Quot.sound, propext]
+SereinSystem.Rows.trusted_iff depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Rows.member_iff depends on axioms: [Quot.sound, propext]
+SereinSystem.Rows.refine depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Rows.isolation depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.origin depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.initial depends on axioms: [Quot.sound, propext]
+SereinSystem.Composition.preserve depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.history depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.submitted depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.cancelled depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.commit_cut depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.rollback_cut depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.witnesses depends on axioms: [propext]
+SereinSystem.TypedArm64.catalog depends on axioms: []
