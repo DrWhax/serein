@@ -78,6 +78,45 @@ compares the decisions with Swift and SQLCipher.
   version write. StorageWriteTests covers edits during a real upload to the
   mock service.
 
+## Transport, cleanup and reconnects
+
+[Dispatch.lean](System/Dispatch.lean) models the decoded request and its
+authorization point. [DispatchTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/DispatchTests.swift)
+parses the JSON from the same request value used by the socket. The 128
+cases check the path, authenticated or anonymous route, access header,
+timestamp, flags, payload bytes, device order, types and registration IDs.
+The group comparison checks 512 address lists and delivery-log projections.
+The correspondence theorem assumes the request was built from the authorized
+device and ciphertext sequence. It preserves that sequence through the
+modeled encoding. JSON, base64, libsignal's group envelope and delivery by the
+transport remain implementation assumptions.
+
+One authorization closure is retained with each request. The model considers
+the final read to be the handoff. A subsequent block can stop a new attempt,
+including a retry, but cannot retract a request that already passed the read.
+Sixteen permission histories and a suspended task exercise that boundary.
+
+The typed Content inventory includes data, edit and story keys, plus their
+three counterparts in a linked-device sent transcript. Transcript slots can
+coexist. The tests round-trip all eight combinations on local, remote and
+group routes. Only the local account can receive a key-bearing transcript.
+This inventory covers named fields in the current generated message types.
+Unknown fields and opaque blobs lie outside the projection.
+
+The cleanup tests compare all 256 combinations of attachment, thumbnail,
+screenshot, download, sticker, avatar, profile avatar and pending-job ownership.
+Two SQLCipher writers race through 32 ownership transfers and queue sweeps.
+Separate processes exit before and after the attachment deletion commit,
+after unlink with an uncommitted queue update, and after the update commits.
+Each case reopens the database three times and checks both rows and actual
+file contents. The proof assumes atomic transactions, unique paths and a
+functioning filesystem. It does not model power loss or physical erasure.
+
+For calls, 32 schedules exercise reconnects, identical roster reports,
+device and era changes, confirmation invalidation and the 15-second expiry
+boundary. A retired membership epoch cannot be restored by a later identical
+roster. The application must still bind the room and authenticate the witness.
+
 ## Interleavings and generated Swift
 
 [Interleaving.lean](System/Interleaving.lean) models decisions that cross
@@ -278,6 +317,18 @@ exercises these boundaries with the production writers.
   records still lack authorization.
 
 ### Source generation
+
+After generating Swift, run `sh Tools/extract-decisions.sh --write` to
+regenerate [Extracted.lean](System/Extracted.lean) and review the diff.
+The [SwiftSyntax extractor](../../Tools/ExtractDecisions.swift) independently
+checks the signatures of the thirteen Boolean methods in the Transitions
+extension. It folds standard operators and translates parameter references,
+parentheses, negation, conjunction, disjunction and ternaries. Each theorem
+compares the extracted body with its Lean decision for all inputs.
+`lean:system` repeats extraction and checks that unsupported expressions,
+new profile-key paths and a changed decision are detected. The proof starts
+at the translated expression. SwiftSyntax, overload resolution and the
+translation remain trusted. The generated code ships as ordinary Swift.
 
 [Swift.lean](System/Swift.lean) specializes small finite functions by evaluating
 both choices of each Boolean input. It emits the resulting decisions as ordinary

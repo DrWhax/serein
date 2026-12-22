@@ -324,5 +324,33 @@
   "System.upload-order": [
     "Packages/SignalCore/Sources/SignalCore/StorageService/StorageService.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
+  ],
+  "System.serialized-targets": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift"
+  ],
+  "System.transcript": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalProtos/SignalService.pb.swift"
+  ],
+  "System.transport-cut": [
+    "Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift"
+  ],
+  "System.attachment-ownership": [
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Attachments/PendingFileDeleter.swift",
+    "Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift"
+  ],
+  "System.reconnect": [
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallLinkRoster.swift",
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallingService+Group.swift",
+    "Packages/SignalRingRTC/Sources/SignalRingRTC/GroupCall.swift"
+  ],
+  "System.swift-extraction": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
   ]
 }

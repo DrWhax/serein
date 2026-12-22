@@ -62,6 +62,10 @@ private final class AdmissionEndpoint: RingRTCEndpoint {
 
 @Suite(.enabled(if: SystemOracle.available, "build the oracle: Tools/verify-system.sh"))
 struct CallEvidenceInterleavingTests {
+    @MainActor @Test func reconnectScopes() async throws {
+        try await SFUAdmissionConformanceTests().compareReconnects()
+    }
+
     @MainActor @Test func independentCallEvidence() async throws {
         try await SFUAdmissionConformanceTests().compareCallEvidence()
     }
@@ -287,6 +291,60 @@ struct SFUAdmissionConformanceTests {
         call.handlePeekChanged(peek)
         #expect(await verifier.confirm(call, recipients: [guest]) == nil)
         #expect(throws: CallingError.noRecipient) { try scope() }
+    }
+
+    @MainActor fileprivate func compareReconnects() async throws {
+        let expected = try SystemOracle.replay((0..<32).map { "6 \($0)" }, mode: "dispatch")
+        let rtc = try RingRTC(endpoint: { _ in AdmissionEndpoint() })
+        let observer = AdmissionObserver()
+        let local = Data(repeating: 1, count: 16), guest = Data(repeating: 2, count: 16)
+        let snapshot = try Self.response(0)
+        for n in 0..<32 {
+            let call = room(rtc, observer)
+            let base = ContinuousClock.now
+            let clock = Mutex(base)
+            let verifier = CallLinkRoster(local: local) { snapshot }
+            let membership = try #require(call.callLinkAuthorization(for: [guest]))
+            let issued = await verifier.confirm(call, recipients: [guest], now: { clock.withLock { $0 } })
+            let confirmation = try #require(issued)
+            let held = CallLinkRoster.profileGrant(confirmation: confirmation, witness: membership)
+            try held()
+            let version = call.linkRosterVersion
+            switch n % 8 {
+            case 0: break
+            case 1: call.handleRemoteDevicesChanged([])
+            case 2: call.handleRemoteDevicesChanged([device(48)])
+            case 3:
+                call.handleConnectionStateChanged(.notConnected)
+                call.handleConnectionStateChanged(.connected)
+            case 4:
+                call.handleJoinStateChanged(.notJoined, demuxId: nil)
+                call.handleJoinStateChanged(.joined, demuxId: 16)
+            case 5:
+                call.handleJoinStateChanged(.joined, demuxId: 64)
+                call.handleJoinStateChanged(.joined, demuxId: 16)
+            case 6:
+                var peek = PeekInfo()
+                peek.eraId = "next"
+                call.handlePeekChanged(peek)
+                peek.eraId = "current"
+                call.handlePeekChanged(peek)
+            default:
+                call.handleRemoteDevicesChanged([device(32), device(48)])
+            }
+            call.handleRemoteDevicesChanged([device(32)])
+            #expect((version == call.linkRosterVersion) == (n % 8 == 0))
+            if n & 8 != 0 { verifier.invalidate() }
+            clock.withLock { $0 = base + .seconds(n & 16 == 0 ? 14 : 15) }
+            let allowed = (try? held()) != nil
+            #expect(String(allowed) == expected[n], "reconnect \(n)")
+            let next = await verifier.confirm(call, recipients: [guest], now: { clock.withLock { $0 } })
+            let fresh = try #require(next)
+            try fresh()
+            let renewedMembership = try #require(call.callLinkAuthorization(for: [guest]))
+            try renewedMembership()
+            #expect(throws: (any Error).self) { try held() }
+        }
     }
 
     @MainActor @Test func rosterRetirement() async throws {

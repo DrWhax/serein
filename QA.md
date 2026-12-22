@@ -189,7 +189,7 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 |---|---|---|---|
 | `lean:attachments` | 27 | 16 tests | |
 | `lean:broker` | 19 | 5 tests | |
-| `lean:callboundary` | 52 | 14 tests including 200 endpoint runs, 66 SFU admission schedules, 1,024 roster cases and 2,048 media transitions | |
+| `lean:callboundary` | 52 | 16 tests including 200 endpoint runs, 66 SFU admission schedules, 1,024 roster cases, 32 reconnect schedules and 2,048 media transitions | |
 | `lean:calls` | 15 | rig: 16 tests | |
 | `lean:codecs` | 19 | 6 tests plus two Darwin arm64 object comparisons | |
 | `lean:crypto` | 32 | rig: 9 tests | |
@@ -201,10 +201,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 27 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 192 | 78 tests in 2 runs with the Desktop checkout | |
+| `lean:system` | 222 | 86 tests in 2 runs with the Desktop checkout | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 591 tests including the SFU fixture and generated histories | 2.5 min |
+| `test:core` | | 599 tests including the SFU fixture and generated histories | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -351,7 +351,24 @@ Harness failures are reported separately from semantic changes. The candidate ou
 into a temporary directory. Changed decisions, a missing extraction point or
 a failed comparison stop the job. Review the report before changing a pin.
 
-For a libsignal bump, prepare the patched FFI and mock server, then run
+The upstream workflow also checks new stable releases of the
+`@signalapp/libsignal-client` Node binding against the pinned Desktop vector
+fixture. The daily and manual runs compare every newer stable version.
+Changes to pins, fixtures or comparison scripts on main and lean-experiment
+also run the comparisons. Only scheduled and manual runs can open issues.
+Each comparison installs dependencies in a temporary directory on a hosted
+runner. It reports changed categories separately from setup and execution
+failures. Any difference or failure stops that job. To compare an explicit
+version using the local npm cache, run
+
+```sh
+python3 -I Tools/libsignal-drift.py --offline --client 0.108.8 --report .build/qa/client.json
+```
+
+The baseline requires the Desktop checkout at the vector revision. Omit
+`--offline` to allow npm downloads. Run candidates on an isolated runner.
+The Node comparison covers the Desktop binding. For a native libsignal
+bump, prepare the patched FFI and mock server, then run
 `sh Tools/check-libsignal-upgrade.sh` with Signal-Desktop at the commit in
 the vector file. [Dependency contracts](.github/workflows/libsignal-contracts.yml)
 runs on relevant pushes to main or manual dispatch using the release runner

@@ -52,6 +52,14 @@ public struct OutgoingPayload: Sendable {
     public var groupId = Data()
     var resendAuthorization: SendLog.Authorization? = nil
 
+    // Sent transcripts copy the original payload to linked devices. They
+    // can carry several keys and must never use a remote or group route.
+    var hasTranscriptProfileKey: Bool {
+        guard case .syncMessage(let sync)? = content.content,
+              case .sent(let sent)? = sync.content else { return false }
+        return sent.message.hasProfileKey || sent.editMessage.dataMessage.hasProfileKey || sent.storyMessage.hasProfileKey
+    }
+
     var attachedProfileKey: Data? {
         switch content.content {
         case .dataMessage(let m): return m.hasProfileKey ? m.profileKey : nil
@@ -196,6 +204,9 @@ public final class MessageSender: Sendable {
     /// Redact an optional key before serialization. A dedicated key update
     /// and a replay must instead be refused if their grant has expired.
     func preparingProfile(_ payload: OutgoingPayload, to peer: String?) async throws -> OutgoingPayload {
+        guard !payload.hasTranscriptProfileKey || peer == account.aci else {
+            throw JobError.permanent("profile transcript requires a linked device")
+        }
         guard let key = payload.attachedProfileKey, peer != account.aci else { return payload }
         let permitted = try await database.pool.read { db in
             if !payload.groupId.isEmpty {
@@ -456,15 +467,27 @@ public final class MessageSender: Sendable {
             return { try check(); try scope?() }
         }
 
+        struct Request: Sendable {
+            let path: String
+            let body: Data
+            // nil selects the authenticated socket. An empty header set is a story.
+            let anonymousHeaders: [String: String]?
+            let authorize: @Sendable () throws -> Void
+        }
+
+        func request(_ sender: MessageSender) throws -> Request {
+            let headers = story ? [:] : accessKey.map { ["unidentified-access-key": $0.base64EncodedString()] }
+            return try Request(path: path, body: body(local: sender.account.aci),
+                               anonymousHeaders: headers, authorize: authorization(sender))
+        }
+
         func submit(_ sender: MessageSender) async throws {
-            let json = try body(local: sender.account.aci)
-            let check = authorization(sender)
+            let wire = try request(sender)
             await sender.beforeSubmission?()
-            if story || accessKey != nil {
-                let headers = story ? [:] : accessKey.map { ["unidentified-access-key": $0.base64EncodedString()] } ?? [:]
-                _ = try await sender.socket.unauthenticatedRequest("PUT", path, json: json, headers: headers, authorize: check)
+            if let headers = wire.anonymousHeaders {
+                _ = try await sender.socket.unauthenticatedRequest("PUT", wire.path, json: wire.body, headers: headers, authorize: wire.authorize)
             } else {
-                _ = try await sender.socket.authenticatedRequest("PUT", path, json: json, authorize: check)
+                _ = try await sender.socket.authenticatedRequest("PUT", wire.path, json: wire.body, authorize: wire.authorize)
             }
         }
     }

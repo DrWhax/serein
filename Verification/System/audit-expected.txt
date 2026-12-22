@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1617 definitions
+1703 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -946,6 +946,79 @@ SereinSystem.Disk 3931117990 1902064297958014174
 SereinSystem.Disk.account 2708328892 3267632149
 SereinSystem.Disk.message 1157996425 3377187443
 SereinSystem.Disk.mk 237986304 -
+SereinSystem.Dispatch.Audience 3931117990 3806725098
+SereinSystem.Dispatch.Device 3931117990 2929193226169042734
+SereinSystem.Dispatch.Device.bytes 2703466654 1473576795
+SereinSystem.Dispatch.Device.index 2703466654 392917528
+SereinSystem.Dispatch.Device.kind 2703466654 3149605303
+SereinSystem.Dispatch.Device.mk 3234857935 -
+SereinSystem.Dispatch.Device.registration 2703466654 2296982149
+SereinSystem.Dispatch.Event 3931117990 2637208846627779829
+SereinSystem.Dispatch.Event.attempt 158469142 -
+SereinSystem.Dispatch.Event.casesOn 582409278 29243608
+SereinSystem.Dispatch.Event.rec 918250121 -
+SereinSystem.Dispatch.Event.update 3372509128 -
+SereinSystem.Dispatch.File 3931117990 4477385681192303298
+SereinSystem.Dispatch.File.existsOnDisk 1022573570 4117769557
+SereinSystem.Dispatch.File.mk 917948386 -
+SereinSystem.Dispatch.File.owners 561519043 4246004497
+SereinSystem.Dispatch.File.queued 1022573570 2169870596
+SereinSystem.Dispatch.Request 3931117990 17254057724888286315
+SereinSystem.Dispatch.Request.access 734847092 2609600092
+SereinSystem.Dispatch.Request.devices 4163130573 3220572430
+SereinSystem.Dispatch.Request.mk 1968850524 -
+SereinSystem.Dispatch.Request.online 2736715623 2005647799
+SereinSystem.Dispatch.Request.peer 18425141 2465647969
+SereinSystem.Dispatch.Request.story 2736715623 2431245051
+SereinSystem.Dispatch.Request.timestamp 18425141 233968566
+SereinSystem.Dispatch.Request.urgent 2736715623 3761913374
+SereinSystem.Dispatch.Route 3931117990 8339534772563299605
+SereinSystem.Dispatch.Route.authenticated 3694286106 -
+SereinSystem.Dispatch.Route.sealed 136866239 -
+SereinSystem.Dispatch.Route.story 3694286106 -
+SereinSystem.Dispatch.Session 3931117990 15321704684966376628
+SereinSystem.Dispatch.Session.casesOn 4014084001 3460587554
+SereinSystem.Dispatch.Session.epoch 1064208317 3576066791
+SereinSystem.Dispatch.Session.era 1064208317 572687616
+SereinSystem.Dispatch.Session.flight 1064208317 1067331481
+SereinSystem.Dispatch.Session.mk 826975731 -
+SereinSystem.Dispatch.Session.participant 1064208317 4175203664
+SereinSystem.Dispatch.Session.rec 1765814436 -
+SereinSystem.Dispatch.Session.room 1064208317 3195445010
+SereinSystem.Dispatch.Socket 3931117990 15297362532191306922
+SereinSystem.Dispatch.Socket.allowed 1991680074 464708874
+SereinSystem.Dispatch.Socket.mk 1056934193 -
+SereinSystem.Dispatch.Socket.sent 328964527 2093368416
+SereinSystem.Dispatch.Wire 3931117990 14366644349930282288
+SereinSystem.Dispatch.Wire.body 4292893764 695289413
+SereinSystem.Dispatch.Wire.mk 1895541200 -
+SereinSystem.Dispatch.Wire.path 925970353 2679806523
+SereinSystem.Dispatch.Wire.route 442208388 3934326324
+SereinSystem.Dispatch.accepted 3095865318 2397580682
+SereinSystem.Dispatch.addresses 1911603399 3809523281
+SereinSystem.Dispatch.addresses.match_1 497114619 2458269878
+SereinSystem.Dispatch.corresponds 2945564902 621755066
+SereinSystem.Dispatch.encode 3698563458 3933059268
+SereinSystem.Dispatch.instDecidableEqSession 1882115645 4066446233
+SereinSystem.Dispatch.instDecidableEqSession.decEq 181196075 3976934205
+SereinSystem.Dispatch.instDecidableEqSession.decEq._proof_1 1219069618 -
+SereinSystem.Dispatch.instDecidableEqSession.decEq._proof_2 1751672343 -
+SereinSystem.Dispatch.instDecidableEqSession.decEq._proof_3 560670006 -
+SereinSystem.Dispatch.instDecidableEqSession.decEq._proof_4 3380072631 -
+SereinSystem.Dispatch.instDecidableEqSession.decEq._proof_5 2737301989 -
+SereinSystem.Dispatch.instDecidableEqSession.decEq._proof_6 3671123275 -
+SereinSystem.Dispatch.instDecidableEqSession.decEq.match_1 1813026411 1982039201
+SereinSystem.Dispatch.profile 3031191962 3936930842
+SereinSystem.Dispatch.rotate 3088107439 1453971071
+SereinSystem.Dispatch.scope 3623697834 2103112971
+SereinSystem.Dispatch.step 3673566870 4241207443
+SereinSystem.Dispatch.step.match_1 2533735251 1474902716
+SereinSystem.Dispatch.sweep 725084994 1144382049
+SereinSystem.Dispatch.transcript 4140271309 3394856533
+SereinSystem.Dispatch.transfer 4166691459 3887516859
+SereinSystem.Dispatch.unlink 725084994 3771873007
+SereinSystem.Dispatch.unpack 3223032377 3691572306
+SereinSystem.Dispatch.unpack.match_1 2635807405 4006376271
 SereinSystem.Event 3931117990 10107198096173405762
 SereinSystem.Event.advance 300018916 -
 SereinSystem.Event.begin 3067269105 -
@@ -960,6 +1033,19 @@ SereinSystem.Event.restart 3067269105 -
 SereinSystem.Event.syncOpen 3067269105 -
 SereinSystem.Event.unlink 3067269105 -
 SereinSystem.Event.write 916678096 -
+SereinSystem.Extracted.acceptsLinkedSync 603921427 1468125903
+SereinSystem.Extracted.deletion 2028179184 3322797931
+SereinSystem.Extracted.edit 3225090005 2215041867
+SereinSystem.Extracted.manifestBase 1590092559 2227253571
+SereinSystem.Extracted.mayRequest 1590092559 607087480
+SereinSystem.Extracted.profileKey 603921427 756934057
+SereinSystem.Extracted.promote 603921427 1468125903
+SereinSystem.Extracted.reaction 1108503965 2728990474
+SereinSystem.Extracted.receipt 603921427 1468125903
+SereinSystem.Extracted.reviewIdentity 4235785499 2586232317
+SereinSystem.Extracted.senderGeneration 1590092559 3507094500
+SereinSystem.Extracted.storyAudience 1108503965 886864289
+SereinSystem.Extracted.submitIdentity 1590092559 1528014565
 SereinSystem.Interleaving.Arm64.Input 3931117990 370874285930575935
 SereinSystem.Interleaving.Arm64.Input.a 1516158605 2431168961
 SereinSystem.Interleaving.Arm64.Input.b 1516158605 450262765
@@ -2099,6 +2185,89 @@ Recipients.reviewed_wire : ∀ (disk : Queue.Lifecycle.Store) (localKey : Nat) (
           d ∈ (Authority.prepare produce payload generation rows targets key).targets →
             (∃ r, s.rows d.account = some r ∧ r.key = d.identity) ∧
               g.key d.account = some d.identity ∧ d.bytes = produce payload d.account d.device d.identity
+Dispatch.transfer_order : ∀ (s : Dispatch.File) (old next : Nat),
+  old ∈ s.owners →
+    Dispatch.transfer (Dispatch.sweep s) next = Dispatch.sweep (Dispatch.transfer s next) ∧
+      (Dispatch.sweep (Dispatch.transfer s next)).existsOnDisk = s.existsOnDisk
+Dispatch.authorized_wire : ∀ (owner : Nat) (r : Dispatch.Request) (a sent : Authority.Attempt) (live : Authority.Live),
+  Dispatch.corresponds r a →
+    Authority.submit live a = some sent →
+      have w := Dispatch.encode owner r;
+      List.map (fun d => (w.path.fst, d.index, d.bytes)) (Dispatch.unpack w) =
+          List.map (fun d => (d.account, d.device, d.bytes)) sent.targets ∧
+        ∀ (d : Dispatch.Device),
+          d ∈ Dispatch.unpack w →
+            live.member w.path.fst = true ∧
+              ∃ t,
+                t ∈ sent.targets ∧
+                  t.account = w.path.fst ∧
+                    t.device = d.index ∧ t.bytes = d.bytes ∧ live.key w.path.fst = some t.identity
+Extracted.reviewIdentity_eq : ∀ (b0 b1 b2 b3 b4 : Bool),
+  Extracted.reviewIdentity b0 b1 b2 b3 b4 = Decisions.reviewIdentity b0 b1 b2 b3 b4
+Extracted.submitIdentity_eq : ∀ (b0 b1 b2 : Bool), Extracted.submitIdentity b0 b1 b2 = Decisions.submitIdentity b0 b1 b2
+Extracted.senderGeneration_eq : ∀ (b0 b1 b2 : Bool),
+  Extracted.senderGeneration b0 b1 b2 = Decisions.senderGeneration b0 b1 b2
+Extracted.storyAudience_eq : ∀ (b0 b1 b2 b3 b4 b5 : Bool),
+  Extracted.storyAudience b0 b1 b2 b3 b4 b5 = Decisions.storyAudience b0 b1 b2 b3 b4 b5
+Extracted.manifestBase_eq : ∀ (b0 b1 b2 : Bool), Extracted.manifestBase b0 b1 b2 = Decisions.manifestBase b0 b1 b2
+Extracted.acceptsLinkedSync_eq : ∀ (b0 b1 : Bool), Extracted.acceptsLinkedSync b0 b1 = Decisions.acceptsLinkedSync b0 b1
+Extracted.mayRequest_eq : ∀ (b0 b1 b2 : Bool), Extracted.mayRequest b0 b1 b2 = Decisions.mayRequest b0 b1 b2
+Extracted.promote_eq : ∀ (b0 b1 : Bool), Extracted.promote b0 b1 = Decisions.promote b0 b1
+Extracted.profileKey_eq : ∀ (b0 b1 : Bool), Extracted.profileKey b0 b1 = Decisions.profileKey b0 b1
+Extracted.edit_eq : ∀ (b0 b1 b2 b3 b4 b5 b6 : Bool),
+  Extracted.edit b0 b1 b2 b3 b4 b5 b6 = Decisions.edit b0 b1 b2 b3 b4 b5 b6
+Extracted.deletion_eq : ∀ (b0 b1 b2 b3 : Bool), Extracted.deletion b0 b1 b2 b3 = Decisions.deletion b0 b1 b2 b3
+Extracted.reaction_eq : ∀ (b0 b1 b2 b3 b4 b5 : Bool),
+  Extracted.reaction b0 b1 b2 b3 b4 b5 = Decisions.reaction b0 b1 b2 b3 b4 b5
+Extracted.receipt_eq : ∀ (b0 b1 : Bool), Extracted.receipt b0 b1 = Decisions.receipt b0 b1
+Dispatch.ordered : ∀ (owner : Nat) (r : Dispatch.Request),
+  (Dispatch.encode owner r).path.fst = r.peer ∧
+    (Dispatch.encode owner r).body.fst = r.timestamp ∧
+      (Dispatch.encode owner r).body.snd.snd.fst = r.urgent ∧ Dispatch.unpack (Dispatch.encode owner r) = r.devices
+Dispatch.route : ∀ (owner : Nat) (r : Dispatch.Request),
+  ((Dispatch.encode owner r).route = Dispatch.Route.story ↔ r.story = true ∧ r.peer ≠ owner) ∧
+    ((Dispatch.encode owner r).body.snd.fst = true ↔ r.online = true ∧ r.peer ≠ owner)
+Dispatch.members : ∀ (groups : Dispatch.Audience) (p d : Nat),
+  (p, d) ∈ Dispatch.addresses groups ↔ ∃ ds, (p, ds) ∈ groups ∧ d ∈ ds
+Dispatch.logged : ∀ (groups : Dispatch.Audience) (gone : List Nat) (p d : Nat),
+  (p, d) ∈ Dispatch.addresses (Dispatch.accepted groups gone) ↔ (p, d) ∈ Dispatch.addresses groups ∧ ¬p ∈ gone
+Dispatch.self_only : ∀ (owner : Nat) (recipient : Option Nat) (keys : List Nat),
+  Dispatch.transcript owner recipient keys = true → ∀ (key : Nat), key ∈ keys → recipient = some owner
+Dispatch.remote_key : ∀ (k : Workflows.Carrier) (r : Workflows.Route) (a b : Workflows.Grant) (key sent : Nat),
+  r ≠ Workflows.Route.noteToSelf →
+    Dispatch.profile k r a b key = some sent →
+      sent = key ∧
+        b.owns = true ∧
+          b.current = true ∧
+            b.sharing = true ∧
+              ¬b.blocked = true ∧
+                (r = Workflows.Route.direct ∧ ¬b.hidden = true ∨
+                  r = Workflows.Route.group ∧ b.joined = true ∧ b.recipient = true)
+Dispatch.cut : ∀ (owner : Nat) (s : Dispatch.Socket) (r : Dispatch.Request) (cancelled : Bool),
+  (Dispatch.step owner s (Dispatch.Event.attempt r cancelled)).sent ≠ s.sent ↔ ¬cancelled = true ∧ s.allowed = true
+Dispatch.late : ∀ (owner : Nat) (s : Dispatch.Socket) (r : Dispatch.Request),
+  s.allowed = true →
+    have t :=
+      Dispatch.step owner (Dispatch.step owner s (Dispatch.Event.attempt r false)) (Dispatch.Event.update false);
+    t.sent = s.sent ++ [Dispatch.encode owner r] ∧ Dispatch.step owner t (Dispatch.Event.attempt r false) = t
+Dispatch.history : ∀ (owner : Nat) (s : Dispatch.Socket) (es : List Dispatch.Event),
+  ∃ more,
+    (List.foldl (Dispatch.step owner) s es).sent = s.sent ++ more ∧
+      ∀ (w : Dispatch.Wire), w ∈ more → ∃ r, Dispatch.Event.attempt r false ∈ es ∧ w = Dispatch.encode owner r
+Dispatch.protected_path : ∀ (s : Dispatch.File) (p : Nat),
+  p ∈ s.owners → (Dispatch.sweep s).existsOnDisk = s.existsOnDisk
+Dispatch.recovery : ∀ (s : Dispatch.File),
+  Dispatch.sweep (Dispatch.unlink s) = Dispatch.sweep s ∧ Dispatch.sweep (Dispatch.sweep s) = Dispatch.sweep s
+Dispatch.last_owner : ∀ (s : Dispatch.File),
+  s.owners = [] → s.queued = true → ¬(Dispatch.sweep s).existsOnDisk = true ∧ ¬(Dispatch.sweep s).queued = true
+Dispatch.scope_bound : ∀ (a b : Dispatch.Session) (start now : Nat),
+  Dispatch.scope a b start now = true →
+    a.room = b.room ∧
+      a.era = b.era ∧ a.participant = b.participant ∧ a.epoch = b.epoch ∧ a.flight = b.flight ∧ now < start + 15
+Dispatch.retirement : ∀ (s : Dispatch.Session) (xs : List Bool),
+  (List.foldl Dispatch.rotate s xs).epoch = s.epoch + (List.filter id xs).length
+Dispatch.reconnect : ∀ (s : Dispatch.Session) (xs : List Bool),
+  true ∈ xs → ∀ (start now : Nat), Dispatch.scope s (List.foldl Dispatch.rotate s xs) start now = false
 Authority.wire_projection : ∀ (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat)
   (target : List (Nat × Nat)) (key : Nat → Nat) (now : Authority.Live) (wire : Authority.Attempt),
   Authority.submit now (Authority.prepare produce payload generation rows target key) = some wire →
@@ -2649,3 +2818,33 @@ SereinSystem.Recipients.late_story depends on axioms: [Classical.choice, Quot.so
 SereinSystem.Recipients.retry_list depends on axioms: [propext]
 SereinSystem.Recipients.untouched depends on axioms: [Quot.sound, propext]
 SereinSystem.Recipients.reviewed_wire depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Dispatch.transfer_order depends on axioms: [propext]
+SereinSystem.Dispatch.authorized_wire depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Extracted.reviewIdentity_eq depends on axioms: []
+SereinSystem.Extracted.submitIdentity_eq depends on axioms: []
+SereinSystem.Extracted.senderGeneration_eq depends on axioms: []
+SereinSystem.Extracted.storyAudience_eq depends on axioms: []
+SereinSystem.Extracted.manifestBase_eq depends on axioms: []
+SereinSystem.Extracted.acceptsLinkedSync_eq depends on axioms: []
+SereinSystem.Extracted.mayRequest_eq depends on axioms: []
+SereinSystem.Extracted.promote_eq depends on axioms: []
+SereinSystem.Extracted.profileKey_eq depends on axioms: []
+SereinSystem.Extracted.edit_eq depends on axioms: []
+SereinSystem.Extracted.deletion_eq depends on axioms: []
+SereinSystem.Extracted.reaction_eq depends on axioms: []
+SereinSystem.Extracted.receipt_eq depends on axioms: []
+SereinSystem.Dispatch.ordered depends on axioms: [Quot.sound, propext]
+SereinSystem.Dispatch.route depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Dispatch.members depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Dispatch.logged depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Dispatch.self_only depends on axioms: [Quot.sound, propext]
+SereinSystem.Dispatch.remote_key depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Dispatch.cut depends on axioms: [propext]
+SereinSystem.Dispatch.late depends on axioms: [propext]
+SereinSystem.Dispatch.history depends on axioms: [Quot.sound, propext]
+SereinSystem.Dispatch.protected_path depends on axioms: [propext]
+SereinSystem.Dispatch.recovery depends on axioms: [propext]
+SereinSystem.Dispatch.last_owner depends on axioms: [propext]
+SereinSystem.Dispatch.scope_bound depends on axioms: [propext]
+SereinSystem.Dispatch.retirement depends on axioms: [Quot.sound, propext]
+SereinSystem.Dispatch.reconnect depends on axioms: [Quot.sound, propext]

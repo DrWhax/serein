@@ -347,6 +347,137 @@ struct SystemStoreConformanceTests {
         }
     }
 
+    // Terminate a child while its SQLCipher pool is open. The file unlink
+    // survives even when the surrounding queue transaction is rolled back.
+    private static func stopSweep(_ url: URL, _ key: Data, _ cut: Int) throws {
+        let database = try SignalDatabase(url: url, key: key)
+        let files = try AttachmentStore(root: url.deletingLastPathComponent().appendingPathComponent("files"))
+        try database.pool.write { db in
+            try db.execute(sql: "DELETE FROM message_attachments")
+            if cut == 0 { _exit(80) }
+        }
+        if cut == 1 { _exit(81) }
+        try database.pool.write { db in
+            guard try files.deletePendingFiles(db) == 1 else { throw SystemFixture.Failure.unexpectedState }
+            if cut == 2 { _exit(82) }
+        }
+        withExtendedLifetime(database) { _exit(83) }
+    }
+
+    @Test func interruptedSweep() async throws {
+        let oracle = try SystemOracle.replay((0..<4).map { "5 \($0)" }, mode: "dispatch")
+        for cut in 0..<4 {
+            let f = SystemFixture()
+            defer { try? FileManager.default.removeItem(at: f.dir) }
+            try f.seed()
+            let url = f.url, key = f.key
+            let files = try AttachmentStore(root: f.dir.appendingPathComponent("files"))
+            let path = try files.write(Data([7,8,9]))
+            let initial = try SignalDatabase(url: url, key: key)
+            try await initial.pool.write { db in
+                try db.execute(sql: "UPDATE message_attachments SET path = ?", arguments: [path])
+            }
+            try initial.pool.close()
+            await #expect(processExitsWith: .exitCode(CInt(80 + cut))) { [url = url as URL, key = key as Data, cut = cut as Int] in
+                try SystemStoreConformanceTests.stopSweep(url, key, cut)
+            }
+            var observations = [String]()
+            for round in 0..<3 {
+                let db = try SignalDatabase(url: url, key: key)
+                defer { try? db.pool.close() }
+                let state = try await db.pool.write { db in
+                    if round > 0 { try files.deletePendingFiles(db) }
+                    let owner = try AttachmentStore.isReferenced(db, path)
+                    let queued = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM serein_pendingFileDeletes WHERE path=?", arguments: [path]) == 1
+                    let present = try FileManager.default.fileExists(atPath: files.url(path).path)
+                    if present { try #require(try files.read(path) == Data([7,8,9])) }
+                    return "\(owner) \(queued) \(present)"
+                }
+                observations.append(state)
+            }
+            #expect(observations.joined(separator: "/") == oracle[cut])
+        }
+    }
+
+    @Test func concurrentFileTransfer() async throws {
+        let f = SystemFixture()
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        try f.seed()
+        let files = try AttachmentStore(root: f.dir.appendingPathComponent("files"))
+        let store = try SignalDatabase(url: f.url, key: f.key)
+        defer { try? store.pool.close() }
+        for i in 0..<32 {
+            let bytes = Data([UInt8(i)])
+            let path = try files.write(bytes)
+            try await store.pool.write { db in
+                try db.execute(sql: """
+                    INSERT INTO attachment_downloads(messageId,attachmentType,attachmentSignature,receivedAt,
+                        sentAt,contentType,size,attachmentJson,active,attempts)
+                    SELECT id,'attachment','sig',100,100,'image/png',1,json_object('path',?),1,0 FROM messages
+                    """, arguments: [path])
+                try db.execute(sql: "INSERT INTO serein_pendingFileDeletes(path) VALUES (?)", arguments: [path])
+            }
+            // Race two independent writers. Either ordering must preserve the
+            // continuously referenced blob and the queue must be drained.
+            async let sweeping = store.pool.write { db in
+                try files.deletePendingFiles(db)
+            }
+            async let publishing: Void = store.pool.write { db in
+                try db.execute(sql: "UPDATE message_attachments SET path=?", arguments: [path])
+                try db.execute(sql: "DELETE FROM attachment_downloads")
+            }
+            let (removed, _) = try await (sweeping, publishing)
+            #expect(removed == 0)
+            #expect(try files.read(path) == bytes)
+            let pending = try await store.pool.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM serein_pendingFileDeletes") }
+            #expect(pending == 0)
+        }
+        let orphans = try await store.pool.write { try files.deleteOrphans($0) }
+        #expect(orphans == 31)
+    }
+
+    @Test func sharedPathOwnership() throws {
+        let oracle = try SystemOracle.replay((0..<256).map { "4 \($0)" }, mode: "dispatch")
+        let f = SystemFixture()
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        try f.seed()
+        let files = try AttachmentStore(root: f.dir.appendingPathComponent("files"))
+        let store = try SignalDatabase(url: f.url, key: f.key)
+        defer { try? store.pool.close() }
+        try store.pool.write { db in
+            let id = try #require(try String.fetchOne(db, sql: "SELECT id FROM messages"))
+            try db.execute(sql: "INSERT INTO sticker_packs(id,key) VALUES ('p','k')")
+            for mask in 0..<256 {
+                try db.inSavepoint {
+                    let bytes = Data([UInt8(mask)])
+                    let path = try files.write(bytes)
+                    func ref(_ i: Int) -> String? { mask & (1 << i) == 0 ? nil : path }
+                    try db.execute(sql: "INSERT INTO serein_pendingFileDeletes(path) VALUES (?)", arguments: [path])
+                    try db.execute(sql: """
+                        UPDATE message_attachments SET path=?, thumbnailPath=?, screenshotPath=?, downloadPath=?
+                        """, arguments: [ref(0), ref(1), ref(2), ref(3)])
+                    try db.execute(sql: "INSERT INTO stickers(id,packId,path) VALUES (1,'p',?)", arguments: [ref(4)])
+                    try db.execute(sql: """
+                        UPDATE conversations SET json=json_set(json,'$.avatar.path',?,'$.profileAvatar.path',?)
+                        """, arguments: [ref(5),ref(6)])
+                    try db.execute(sql: """
+                        INSERT INTO attachment_downloads(messageId,attachmentType,attachmentSignature,receivedAt,
+                            sentAt,contentType,size,attachmentJson,active,attempts)
+                        VALUES (?,'attachment','sig',100,100,'image/png',1,json_object('path',?),1,0)
+                        """, arguments: [id,ref(7)])
+                    let removed = try files.deletePendingFiles(db)
+                    let owner = try AttachmentStore.isReferenced(db, path)
+                    let queued = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM serein_pendingFileDeletes") != 0
+                    let present = try FileManager.default.fileExists(atPath: files.url(path).path)
+                    try #require("\(owner) \(queued) \(present)" == oracle[mask], "file mask \(mask)")
+                    try #require(removed == (mask == 0 ? 1 : 0))
+                    if present { try #require(try files.read(path) == bytes) }
+                    return .rollback
+                }
+            }
+        }
+    }
+
     @Test func abruptRecovery() async throws {
         let traces = ["begin decode.1 before.1 restart", "begin decode.1 after.1 restart"]
         let expected = try SystemOracle.replay(traces)

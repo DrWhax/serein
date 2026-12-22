@@ -10,7 +10,7 @@ Messaging/GroupSender.swift / send / sender . authorization
 
 Messaging/GroupSender.swift / sendViaSenderKey / GroupAttempt
     bytes = bytes
-    devices = devices
+    audience = audience
     groupId = keys . groupId
     token = token
     authorization = authorization
@@ -26,7 +26,7 @@ Messaging/GroupSender.swift / submit / sender . authorization
     groupId = groupId
     messageIds = ids
     retracting = payload . onlyRetracts
-    recipients = devices . map ( \ . 0 )
+    recipients = audience . peers
     senderKey = authorization
     profileKey = payload . attachedProfileKey
 
@@ -60,6 +60,15 @@ Messaging/MessageSender.swift / authorization / sender . authorization
     resendTargets = devices
     profileKey = payload . attachedProfileKey
 
+Messaging/MessageSender.swift / request / Request
+    path = path
+    body = body ( local : sender . account . aci )
+    anonymousHeaders = headers
+    authorize = authorization ( sender )
+
+Messaging/MessageSender.swift / request / authorization
+    _ = sender
+
 Messaging/MessageSender.swift / send / DirectAttempt
     peer = serviceId
     payload = payload
@@ -82,21 +91,18 @@ Messaging/MessageSender.swift / send / authorization
     resend = payload . resendAuthorization
     profileKey = keyUpdate
 
-Messaging/MessageSender.swift / submit / authorization
-    _ = sender
-
 Messaging/MessageSender.swift / submit / sender . socket . authenticatedRequest
     _ = " PUT "
-    _ = path
-    json = json
-    authorize = check
+    _ = wire . path
+    json = wire . body
+    authorize = wire . authorize
 
 Messaging/MessageSender.swift / submit / sender . socket . unauthenticatedRequest
     _ = " PUT "
-    _ = path
-    json = json
+    _ = wire . path
+    json = wire . body
     headers = headers
-    authorize = check
+    authorize = wire . authorize
 
 Net/SocketManager.swift / authenticatedRequest / Self . authorizeSubmission
     _ = authorize

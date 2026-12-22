@@ -246,6 +246,15 @@ class ReleaseQATests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(bad, actual)
 
+    def test_client_interoperability(self):
+        script = runpy.run_path(str(TOOLS/"libsignal-drift.py"))
+        self.assertEqual(script["pending"](["0.9.1","0.10.0","0.10.0","0.11.0-beta.1","0.10.2"],"0.9.1"),
+                         ["0.10.0","0.10.2"])
+        self.assertEqual(script["changed"]({"a":[1,2],"b":True,"c":None},{"a":[2,1],"b":1,"d":None}),
+                         ["a","b","c","d"])
+        with self.assertRaises(ValueError):
+            script["version"]("latest")
+
     def test_drift_reports_reordered_or_missing_cases(self):
         drift = runpy.run_path(str(TOOLS/"desktop-drift.py"))
         self.assertEqual(drift["pending"](["v8.39.1","v8.40.0-beta.1","v8.41.0","v8.39.2","v8.40.0"],"v8.39.1"),
@@ -294,6 +303,8 @@ class ReleaseQATests(unittest.TestCase):
             log.write_text(log.read_text() + gate.HISTORIES + "\n" + gate.BINDINGS + "\n")
             self.assertIn("retirement", gate.evidence("lean:system", log))
             log.write_text(log.read_text() + gate.HANDOFFS + "\n")
+            self.assertIn("SwiftSyntax", gate.evidence("lean:system", log))
+            log.write_text(log.read_text() + gate.EXTRACTION + "\n")
             self.assertIsNone(gate.evidence("lean:system", log))
 
     def test_linked_and_native_evidence(self):

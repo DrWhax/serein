@@ -20,30 +20,35 @@
     "model": "System",
     "owner": "MessageSender",
     "claim": "A direct optional profile key is removed without a current grant. A standalone update or logged replay is refused instead.",
-    "enforcement": "Exercise ordinary, reaction, edit and story payloads and compare the final database authorization after permission, visibility and identity changes.",
+    "enforcement": "Inventory six typed fields reachable from Content. Compare serialized direct carriers, replay and all eight combinations of transcript fields across three routes.",
     "test": "InterleavingTests",
     "disposition": "assumption",
     "basis": [
       "SereinSystem.Interleaving.current_only",
-      "SereinSystem.Workflows.disclosure"
+      "SereinSystem.Workflows.disclosure",
+      "SereinSystem.Dispatch.self_only",
+      "SereinSystem.Dispatch.remote_key"
     ],
-    "residual": "Swift must identify every payload carrying a profile key and retain the correct target through serialization."
+    "residual": "Protobuf accessors, field names, unknown fields, linked-device routing and the producer of encrypted bytes remain external to the model."
   },
   {
     "id": "System.revocation",
     "model": "System",
     "owner": "GroupSender",
     "claim": "Final submission uses current permission and membership. A removed member can receive a membership notice without a profile key.",
-    "enforcement": "Compare the last authorization read for a profile-bearing group reply across 28 row variants and six writer and cancellation schedules. InterleavingTests separately exercises membership notices.",
+    "enforcement": "Compare the authorization closure bound to the request across writer schedules, membership notices, cancellation and sixteen permission histories.",
     "test": "ComposedSubmissionTests",
     "disposition": "assumption",
     "basis": [
       "SereinSystem.Interleaving.revoked",
       "SereinSystem.Composition.submitted",
       "SereinSystem.Composition.commit_cut",
-      "SereinSystem.Composition.rollback_cut"
+      "SereinSystem.Composition.rollback_cut",
+      "SereinSystem.Dispatch.authorized_wire",
+      "SereinSystem.Dispatch.cut",
+      "SereinSystem.Dispatch.late"
     ],
-    "residual": "An attempt binds the transport inputs at submission. A committed change after the final read can still race network delivery."
+    "residual": "Wire correspondence assumes the JSON and protobuf encoders, library and socket use the prepared fields. Later revocation cannot retract an in-flight submission."
   },
   {
     "id": "System.erasure",
@@ -102,11 +107,13 @@
     "model": "System",
     "owner": "CallLinkRoster",
     "claim": "Both SFU observations and a live authenticated Signal witness are required for call-link profile disclosure.",
-    "enforcement": "Compare 64 combinations of device agreement, witness, epoch, freshness and current sharing using the real scopes.",
+    "enforcement": "Check 64 evidence combinations plus 32 schedules for reconnects, device set changes, confirmation retirement and expiry.",
     "test": "SFUAdmissionConformanceTests",
     "disposition": "assumption",
     "basis": [
-      "SereinSystem.Interleaving.disagreement"
+      "SereinSystem.Interleaving.disagreement",
+      "SereinSystem.Dispatch.scope_bound",
+      "SereinSystem.Dispatch.reconnect"
     ],
     "residual": "Roster and witness observations must refer to the same room, generation and device."
   },
@@ -193,12 +200,14 @@
     "model": "System",
     "owner": "SignalDatabase",
     "claim": "An interrupted erasure recovers either the complete old row or the complete consumed row.",
-    "enforcement": "GRDB writes use SQLCipher transactions. Tests reopen a temporary database after process exit on either side of commit.",
+    "enforcement": "Reopen SQLCipher after process termination at view-once claim boundaries and four deletion queue boundaries. Compare durable rows and file presence on two more opens.",
     "test": "SystemStoreConformanceTests",
     "disposition": "assumption",
     "basis": [
       "SereinSystem.write_atomic",
-      "SereinSystem.crash_boundaries"
+      "SereinSystem.crash_boundaries",
+      "SereinSystem.Dispatch.recovery",
+      "SereinSystem.Dispatch.transfer_order"
     ],
     "residual": "Recovery assumes SQLite durability and atomic transactions on functioning storage."
   },
@@ -1217,6 +1226,108 @@
       "SereinSystem.Recipients.current_iff",
       "SereinSystem.Recipients.delayed",
       "SereinSystem.Recipients.overlapping"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.serialized-targets",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "For corresponding requests, the decoded projection preserves the exact authorized device and ciphertext sequence. Group logging projects only submitted devices whose account was not excluded.",
+    "enforcement": "Decode all JSON keys, headers, path, timestamp, flags and device fields for 128 requests. Check address expansion and log filtering for 512 group plans.",
+    "test": "DispatchTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Dispatch.ordered",
+      "SereinSystem.Dispatch.route",
+      "SereinSystem.Dispatch.authorized_wire",
+      "SereinSystem.Dispatch.members",
+      "SereinSystem.Dispatch.logged"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.transcript",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "In the model any sent transcript carrying at least one profile key must be routed to the local account. A remote key disclosure requires current permission.",
+    "enforcement": "Round-trip all three transcript slots independently and together. Compare self, remote and group preparation with Lean.",
+    "test": "DispatchTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Dispatch.self_only",
+      "SereinSystem.Dispatch.remote_key"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.transport-cut",
+    "model": "System",
+    "owner": "SocketManager",
+    "claim": "Only permitted uncancelled attempts append requests at the modeled handoff. Later revocation preserves submitted requests and stops the next attempt.",
+    "enforcement": "Hold the production request while changing the block state for four consecutive submissions and test cancellation before the read.",
+    "test": "DispatchTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Dispatch.cut",
+      "SereinSystem.Dispatch.late",
+      "SereinSystem.Dispatch.history"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.attachment-ownership",
+    "model": "System",
+    "owner": "AttachmentStore",
+    "claim": "An atomic transfer between nonempty owner sets commutes with cleanup. With successful file operations, replay after unlink or completed cleanup is idempotent.",
+    "enforcement": "Test eight reference classes in 256 combinations, race 32 pending downloads against cleanup and exit at four persistence boundaries.",
+    "test": "SystemStoreConformanceTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Dispatch.protected_path",
+      "SereinSystem.Dispatch.transfer_order",
+      "SereinSystem.Dispatch.recovery",
+      "SereinSystem.Dispatch.last_owner"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.reconnect",
+    "model": "System",
+    "owner": "CallLinkRoster",
+    "claim": "A modeled grant matches the room, era, participant, membership epoch and confirmation generation and has not expired. A history with an epoch change cannot restore it.",
+    "enforcement": "Reuse the original device identifiers after local and remote changes and compare held and renewed scopes.",
+    "test": "SFUAdmissionConformanceTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Dispatch.scope_bound",
+      "SereinSystem.Dispatch.retirement",
+      "SereinSystem.Dispatch.reconnect"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.swift-extraction",
+    "model": "System",
+    "owner": "Transitions",
+    "claim": "All thirteen extracted Boolean expressions are extensionally equal to the named Lean decisions over their declared inputs.",
+    "enforcement": "Regenerate the SwiftSyntax translation, validate its signatures and compare its proofs in the kernel. The parser and Swift operator semantics remain in the implementation boundary.",
+    "test": "DispatchTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Extracted.reviewIdentity_eq",
+      "SereinSystem.Extracted.submitIdentity_eq",
+      "SereinSystem.Extracted.senderGeneration_eq",
+      "SereinSystem.Extracted.storyAudience_eq",
+      "SereinSystem.Extracted.manifestBase_eq",
+      "SereinSystem.Extracted.acceptsLinkedSync_eq",
+      "SereinSystem.Extracted.mayRequest_eq",
+      "SereinSystem.Extracted.promote_eq",
+      "SereinSystem.Extracted.profileKey_eq",
+      "SereinSystem.Extracted.edit_eq",
+      "SereinSystem.Extracted.deletion_eq",
+      "SereinSystem.Extracted.reaction_eq",
+      "SereinSystem.Extracted.receipt_eq"
     ],
     "residual": null
   }

@@ -280,12 +280,13 @@ public struct GroupSender: Sendable {
             }
         }
 
-        let recipients = Set(devices.map(\.0))
+        let audience = Audience(devices: devices)
+        let recipients = Set(audience.peers)
         let token = try endorsements.token(for: recipients, ourAci: account.aci, keys: keys)
         let certificate = try await sender.certificates.current()
         let proto = try payload.content.serializedBytes() as Data
         let padded = MessageSender.pad(proto)
-        let addresses = try devices.flatMap { id, ds in try ds.map { try ProtocolAddress(name: id, deviceId: $0) } }
+        let addresses = try audience.addresses()
         let attempt = try await database.pool.write { db in
             try Self.authorizeSenderKey(db, conversationId: conversationId, generation: generation, groupId: keys.groupId)
             let capture = OutboundIdentities()
@@ -298,11 +299,11 @@ public struct GroupSender: Sendable {
             for peer in recipients { identities[peer] = try capture.checked(db, peer: peer) }
             let authorization = MessageSender.SenderKeyAuthorization(conversationId: conversationId,
                 generation: generation, endorsements: endorsements, identities: identities)
-            return GroupAttempt(bytes: bytes, devices: devices, groupId: keys.groupId, token: token,
+            return GroupAttempt(bytes: bytes, audience: audience, groupId: keys.groupId, token: token,
                                 authorization: authorization, payload: payload, ids: messageIds)
         }
         let gone = try await attempt.submit(sender: sender, socket: socket)
-        let delivered = SendLog.accepted(attempt.devices, excluding: gone)
+        let delivered = SendLog.accepted(attempt.audience.devices, excluding: gone)
         try await database.pool.write { db in
             for (id, ds) in delivered {
                 try SendLog.record(db, timestamp: payload.timestamp, contentHint: payload.contentHint.rawValue, proto: proto, urgent: payload.urgent,
@@ -313,9 +314,18 @@ public struct GroupSender: Sendable {
     }
 
     /// Captured in the same writer as the identity lookup and ciphertext.
+    // Token issuance, encryption, authorization and logging use one ordered plan.
+    struct Audience: Sendable {
+        let devices: [(String, [UInt32])]
+        var peers: [String] { devices.map(\.0) }
+        func addresses() throws -> [ProtocolAddress] {
+            try devices.flatMap { id, ds in try ds.map { try ProtocolAddress(name: id, deviceId: $0) } }
+        }
+    }
+
     private struct GroupAttempt: Sendable {
         let bytes: Data
-        let devices: [(String, [UInt32])]
+        let audience: Audience
         let groupId: Data
         let token: Data
         let authorization: MessageSender.SenderKeyAuthorization
@@ -324,7 +334,7 @@ public struct GroupSender: Sendable {
 
         func submit(sender: MessageSender, socket: SocketManager) async throws -> [String] {
             let check = sender.authorization(to: nil, groupId: groupId, messageIds: ids,
-                retracting: payload.onlyRetracts, recipients: devices.map(\.0), senderKey: authorization,
+                retracting: payload.onlyRetracts, recipients: audience.peers, senderKey: authorization,
                 profileKey: payload.attachedProfileKey)
             return try await socket.sendMultiRecipient(bytes, timestamp: payload.timestamp, token: token,
                 online: payload.online, urgent: payload.urgent, authorize: check).map { $0.serviceIdString.lowercased() }

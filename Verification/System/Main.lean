@@ -15,6 +15,7 @@ import System.Queries
 import System.Workflows
 import System.Authority
 import System.Recipients
+import System.Dispatch
 import System.SQL
 
 open SereinSystem
@@ -88,7 +89,7 @@ def main (args : List String) : IO UInt32 := do
     explore seed.toNat! n.toNat! len.toNat!
     return 0
   | [mode] =>
-    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity", "interleaving", "policy", "membership", "queries", "workflows", "authority", "recipients", "sendlog", "composition"].contains mode then return 2
+    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity", "interleaving", "policy", "membership", "queries", "workflows", "authority", "recipients", "dispatch", "sendlog", "composition"].contains mode then return 2
     let stdin ← IO.getStdin
     repeat
       let raw ← stdin.getLine
@@ -100,6 +101,7 @@ def main (args : List String) : IO UInt32 := do
         | "workflows" => Workflows.scenario
         | "authority" => Authority.scenario
         | "recipients" => Recipients.scenario
+        | "dispatch" => Dispatch.scenario
         | "sendlog" => SQL.scenario
         | "composition" => Composition.scenario
         | "policy" => Interleaving.policyCase
@@ -114,4 +116,4 @@ def main (args : List String) : IO UInt32 := do
         | IO.eprintln s!"invalid event in {line}"; return 1
       IO.println result
     return 0
-  | _ => IO.eprintln "usage: oracle replay | viewer | inspect | clock | lifecycle | continuity | interleaving | policy | membership | queries | workflows | authority | recipients | sendlog | composition | swift-policy | arm64-policy | swift-transitions | arm64-transitions | native-cases | explore <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle replay | viewer | inspect | clock | lifecycle | continuity | interleaving | policy | membership | queries | workflows | authority | recipients | dispatch | sendlog | composition | swift-policy | arm64-policy | swift-transitions | arm64-transitions | native-cases | explore <seed> <traces> <length>"; return 2

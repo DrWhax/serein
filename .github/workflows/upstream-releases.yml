@@ -13,12 +13,55 @@ on:
   schedule:
     - cron: "17 6 * * *"   # daily, 06:17 UTC
   workflow_dispatch:
+  push:
+    branches: [main, lean-experiment]
+    paths:
+      - vendor/libsignal
+      - Tools/upstream-desktop.txt
+      - Tools/upstream-*.mjs
+      - Tools/crypto-vectors/**
+      - Tools/desktop-drift.py
+      - Tools/libsignal-drift.py
+      - Packages/SignalCore/Tests/SignalCoreTests/Resources/Crypto/upstream-vectors.json
+      - .github/workflows/upstream-releases.yml
 
 permissions:
   contents: read
   issues: write
 
 jobs:
+  libsignal-interop:
+    # Run candidate packages on a disposable hosted runner without write access.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: pin
+        run: |
+          python3 -I -c 'import json,re
+          sha=json.load(open("Packages/SignalCore/Tests/SignalCoreTests/Resources/Crypto/upstream-vectors.json"))["desktopCommit"]
+          if not re.fullmatch("[0-9a-f]{40}",sha): raise ValueError("invalid Desktop revision")
+          print("sha="+sha)' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: signalapp/Signal-Desktop
+          ref: ${{ steps.pin.outputs.sha }}
+          path: Signal-Desktop
+          persist-credentials: false
+      - run: python3 -I Tools/libsignal-drift.py --report libsignal-drift.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libsignal-interop
+          path: libsignal-drift.json
+          if-no-files-found: error
   desktop-decisions:
     # Run the candidate's extracted methods on an isolated, read-only hosted runner.
     runs-on: ubuntu-latest
@@ -40,6 +83,7 @@ jobs:
           path: desktop-drift.json
           if-no-files-found: error
   check:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
