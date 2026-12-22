@@ -37,6 +37,13 @@ final class UnauthenticatedInterruptionListener: ConnectionEventsListener, Senda
 }
 
 public actor SocketManager {
+    // The transport checks cancellation once, immediately before the synchronous
+    // authorization read. A later cancellation cannot retract an in-flight send.
+    static func authorizeSubmission(_ authorize: @Sendable () throws -> Void) throws {
+        try Task.checkCancellation()
+        try authorize()
+    }
+
     let net: Net
     var credentials: ChatCredentials?
     var unauthenticated: UnauthenticatedChatConnection?
@@ -127,8 +134,7 @@ public actor SocketManager {
         if json != nil { headers["content-type"] = "application/json" }
         if let (u, p) = basicAuth { headers["authorization"] = "Basic " + Data("\(u):\(p)".utf8).base64EncodedString() }
         let response = try await withUnauthenticated { chat in
-            try Task.checkCancellation()
-            try authorize()
+            try Self.authorizeSubmission(authorize)
             return try await chat.send(ChatRequest(method: method, pathAndQuery: path, headers: headers, body: json, timeout: 30))
         }
         return try Self.check(response)
@@ -275,8 +281,7 @@ public actor SocketManager {
 
     public func authenticatedRequest(_ method: String, _ path: String, json: Data? = nil, authorize: @Sendable () throws -> Void = {}) async throws -> Data {
         let response = try await withAuthenticated { chat in
-            try Task.checkCancellation()
-            try authorize()
+            try Self.authorizeSubmission(authorize)
             return try await chat.send(ChatRequest(method: method, pathAndQuery: path,
                                                    headers: json == nil ? [:] : ["content-type": "application/json"],
                                                    body: json, timeout: 30))
@@ -294,8 +299,7 @@ public actor SocketManager {
     public func sendMultiRecipient(_ payload: Data, timestamp: UInt64, token: Data, online: Bool, urgent: Bool,
                                    authorize: @Sendable () throws -> Void = {}) async throws -> [ServiceId] {
         let response = try await withUnauthenticated { chat in
-            try Task.checkCancellation()
-            try authorize()
+            try Self.authorizeSubmission(authorize)
             return try await chat.sendMultiRecipientMessage(
                 payload, timestamp: timestamp, auth: .groupSend(try GroupSendFullToken(contents: token)), onlineOnly: online, urgent: urgent)
         }

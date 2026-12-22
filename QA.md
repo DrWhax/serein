@@ -201,10 +201,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 27 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 125 | 60 tests in 2 runs with the Desktop checkout | |
+| `lean:system` | 138 | 61 tests in 2 runs with the Desktop checkout | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 573 tests including the SFU fixture and generated histories | 2.5 min |
+| `test:core` | | 574 tests including the SFU fixture and generated histories | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -258,6 +258,10 @@ The dashboard compares the inventory
 with the previous reachable version tag when available. It includes the generated
 functions, pinned reference cases, selected linked functions, executable digest,
 assumptions, test references and missing steps. Only the DMG and its checksum are uploaded.
+The decision inventory joins the reviewed SwiftSyntax bindings, generated
+entry names, audited theorem names and linked proofs. A listed test is a
+coverage reference. Its run status comes from the separate QA records.
+Unmodelled files and exclusions are enumerated from Verification/coverage.txt.
 The [independent ARM64 check](Verification/System/README.md#independent-execution-of-the-signed-code)
 runs at signed-app and installer staging time. The first run fetches pinned
 Lean sources via Git. To warm the cache before offline work, run
@@ -324,7 +328,11 @@ signatures or bitwise reproducibility across machines.
 
 The daily upstream job runs the Desktop comparison on a separate read-only
 hosted runner. For a locally fetched stable tag, use
-`python3 -I Tools/desktop-drift.py --tag v8.39.2`. The candidate outputs go
+`python3 -I Tools/desktop-drift.py --tag v8.39.2`. The daily job compares
+every stable release newer than the pin. Use repeated `--tag` options and
+`--report path.json` for a local batch. The CI artifact records each release,
+changed sources, difference counts and the first changed case in each category.
+Harness failures are reported separately from semantic changes. The candidate outputs go
 into a temporary directory. Changed decisions, a missing extraction point or
 a failed comparison stop the job. Review the report before changing a pin.
 

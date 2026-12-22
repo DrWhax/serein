@@ -21,8 +21,15 @@ transaction isolation. It does not formalize SQLite, SQLCipher or all schemas.
 [ComposedSubmissionTests](../../Packages/SignalCore/Tests/SignalCoreTests/ComposedSubmissionTests.swift)
 runs the real JobQueue, GRDB and MessageSender authorization closure. The
 [oracle cases](System/CompositionCases.lean) vary 28 row configurations and
-six schedules. A test barrier permits a commit, rollback, cancellation before
+eight schedules. A test barrier permits a commit, rollback, cancellation before
 or after the cancellation poll, a later write or a read during a staged write.
+Two schedules write synchronously between the poll and snapshot acquisition.
+[Submission.lean](System/Submission.lean) projects preparation suspensions,
+cancellation, writes and authorization into the existing queue model. It proves
+which committed snapshot controls submission after an arbitrary writer trace.
+The authenticated, unauthenticated and multi-recipient paths use the same
+`SocketManager.authorizeSubmission` guard. The test splits its two steps
+when it needs to deliver a cancellation between them.
 The worker stops before network I/O. The receive side of this fixture starts
 at the stored group posting check. It does not decrypt a wire envelope.
 Cancellation is cooperative. A committed change after the authorization read
@@ -109,8 +116,8 @@ satisfy the result checks.
 | Register and stack effects | A conservative frame certificate over 43 entry ranges, arithmetic write refinement, stack-store and reload lemmas and 2,752 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 40 entry proofs, 20 symbolic timer statements, eight frame results and
-three field and return results
+The 40 entry proofs, 20 symbolic timer statements, twelve frame results and
+five stack, field and return results
 are audited separately
 from the static System model. The runner accepts only the standard axioms
 `propext`, `Classical.choice` and `Quot.sound`.
@@ -131,9 +138,11 @@ remote frame instructions. For either timer, `complete` reaches the original
 return address and restores SP, X19–X30 and the vector registers. Memory
 outside the 80-byte window is unchanged. Decoding X0 and X1 yields the
 Lean version, optional seconds and notice. Inputs have canonical upper
-bits and optional tags. The proof uses SP 0x4000 with the reference memory
-permissions and a separate instruction image. It assumes no intervening
-OS or concurrent changes.
+bits and optional tags. The stack is translated from reference coordinates.
+`aligned_stack` supplies a translation for every 16-byte-aligned SP.
+The translation preserves permissions, loads, stores and metadata. The
+model assumes a separate instruction image and no intervening OS or
+concurrent changes.
 
 [Frames.lean](Frames.lean) tracks register provenance, flags, stack slots and
 return addresses through both outcomes of conditional branches. It rejects
@@ -142,13 +151,18 @@ return, X18 through X29, the return target and SP must be restored. The
 overflow trap in the edit caller is a separate non-returning outcome. The
 memory lemmas reconstruct saved 64-bit values and show that spilling them
 leaves bytes outside the 80-byte stack unchanged. These checks assume a
-separate read-only instruction image and a fixed aligned stack.
+separate read-only instruction image. The abstract interpreter uses SP
+0x4000 as its origin. The joined timer proof permits any aligned stack.
 `arithmetic_refines` proves from the reference evaluator that accepted
 arithmetic steps preserve all registers still marked original or link,
-advance PC by four and preserve SP, memory and status. General flag and
-input dependency tracking, abstract branches and stack transfers still
-require review. The joined timer proof checks its own concrete instructions
-directly, independently of those abstract rules.
+advance PC by four and preserve SP, memory and status. The flag proofs
+connect abstract initialization to actual NZCV writes. Branch choices
+cover conditional, compare-and-branch and test-bit instructions. A linked
+call writes PC+4 to X30 and RET reads the selected register.
+`stack_refines` checks both timer frame shapes against the abstract push
+and pop operations and the concrete saved values. A general simulation of
+the full abstract interpreter, including input dependency tracking for
+arbitrary programs, remains outside these statements.
 
 The full-entry interpreter also compares 15,390 distinct results directly
 with a native optimized Swift executable on Apple Silicon. Its transition
@@ -247,6 +261,17 @@ counts, repeated writes and committed state using the production SQLCipher
 methods. This relies on SQLite, GRDB and JSON decoding and assumes the
 projected sender and status fields. It does not establish SQL engine semantics.
 
+[SQL.lean](System/SQL.lean) covers the SendLog.find inner and left joins,
+WHERE under three-valued equality, the oldest matching payload and missing
+authorization defaults. The 432 SQLCipher examples include conflicting
+timestamps, peer/device mismatches, the exact age cutoff, a nullable urgency
+flag and legacy rows. The model assumes the schema keys and typed bindings.
+
+[Representation.lean](System/Representation.lean) proves little-endian
+reconstruction, discriminator uniqueness and timer field round trips for
+arbitrary padding and nil payloads. The joined timer theorem uses the same
+register field decoder. The compiler layout itself remains an observed fact.
+
 The standalone Swift probe checks optional and enum tags, tuple offsets
 and return values under `-O` and `-Osize` with the selected Swift compiler
 and a distinct Command Line Tools compiler when installed. A separate test
@@ -254,7 +279,9 @@ checks the stored ConversationState.Timer struct. Nil payload and padding
 bytes are ignored. The signed build must still match the optimized catalog.
 The size probe has different code. [CompilerProbe.lean](CompilerProbe.lean)
 checks all identity and response inputs plus four local timer cases directly
-against its words. Size-optimized remote timers have finite native coverage.
+against its words. Both size-optimized timer cores also run through the
+symbolic proof with a freshly decoded path and the tail-merged helper.
+The signed application's entry-through-return proof applies to its own code.
 Replay rechecks the supplied probe words. Repeating the original Swift runs
 requires the corresponding toolchains.
 

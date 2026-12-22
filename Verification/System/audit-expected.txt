@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1175 definitions
+1270 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -648,6 +648,16 @@ SereinSystem.Composition.State.db 3788069613 4110665418
 SereinSystem.Composition.State.mk 1494669185 -
 SereinSystem.Composition.State.phase 2380967122 3011954690
 SereinSystem.Composition.State.queue 451050900 3944055118
+SereinSystem.Composition.WorkerEvent 3931117990 8348554285985049524
+SereinSystem.Composition.WorkerEvent.casesOn 3310759760 2087109553
+SereinSystem.Composition.WorkerEvent.ctorIdx 2475447930 1855190178
+SereinSystem.Composition.WorkerEvent.poll 1220154982 -
+SereinSystem.Composition.WorkerEvent.read 1220154982 -
+SereinSystem.Composition.WorkerEvent.rec 2328958617 -
+SereinSystem.Composition.WorkerEvent.resumePreparation 1220154982 -
+SereinSystem.Composition.WorkerEvent.stop 1220154982 -
+SereinSystem.Composition.WorkerEvent.suspend 1220154982 -
+SereinSystem.Composition.WorkerEvent.write 3592520413 -
 SereinSystem.Composition.admitted 2477433974 1478226575
 SereinSystem.Composition.admitted._sparseCasesOn_1 3431246755 1112299410
 SereinSystem.Composition.admitted._sparseCasesOn_2 1705687763 3816589819
@@ -657,11 +667,13 @@ SereinSystem.Composition.group 2669140694 3275536465
 SereinSystem.Composition.job 1040433079 1650680930
 SereinSystem.Composition.owner 2448961857 1643676611
 SereinSystem.Composition.peer 589810919 3720508863
+SereinSystem.Composition.project 428992536 2688378670
+SereinSystem.Composition.project.match_1 3353217995 838163432
 SereinSystem.Composition.result 454481631 1523657059
 SereinSystem.Composition.result._sparseCasesOn_1 2570820261 604996991
 SereinSystem.Composition.result.match_1 2477658912 78156221
-SereinSystem.Composition.schedule 2848840167 2905407546
-SereinSystem.Composition.schedule.match_1 3235364648 247572475
+SereinSystem.Composition.schedule 2848840167 2121233861
+SereinSystem.Composition.schedule.match_1 4138925305 3836525393
 SereinSystem.Composition.start 3392015752 355664592
 SereinSystem.Composition.step 3306777722 1206361763
 SereinSystem.Composition.step._sparseCasesOn_1 1366507982 3068155957
@@ -671,6 +683,9 @@ SereinSystem.Composition.step.match_4 3083666858 4023817410
 SereinSystem.Composition.step.match_7 3491806115 1066207566
 SereinSystem.Composition.variant 124419582 952315849
 SereinSystem.Composition.variant.match_1 3851699842 1428601762
+SereinSystem.Composition.worker 3005142629 773982252
+SereinSystem.Composition.worker._sparseCasesOn_1 4075189304 1764630530
+SereinSystem.Composition.worker.match_1 358427183 766456065
 SereinSystem.Continuity.Event 3931117990 1018375318093708444
 SereinSystem.Continuity.Event.batch 1026455451 -
 SereinSystem.Continuity.Event.casesOn 1821394894 1547765530
@@ -1013,6 +1028,39 @@ SereinSystem.Recovery.deliver 2835564865 2680891961
 SereinSystem.Recovery.reconcile 1142016275 2915294552
 SereinSystem.Recovery.restore 3016869625 1435814394
 SereinSystem.Recovery.storageSharing 603921427 1468125903
+SereinSystem.Representation.Byte 3931117990 1467947856
+SereinSystem.Representation.Bytes 3931117990 12068980721308488830
+SereinSystem.Representation.Bytes.b0 4032491044 4119829301
+SereinSystem.Representation.Bytes.b1 4032491044 3078098568
+SereinSystem.Representation.Bytes.b2 4032491044 2131647140
+SereinSystem.Representation.Bytes.b3 4032491044 2616408661
+SereinSystem.Representation.Bytes.mk 1995535317 -
+SereinSystem.Representation.Returned 3931117990 15460530523785651416
+SereinSystem.Representation.Returned.flag 938059510 112635394
+SereinSystem.Representation.Returned.mk 3619739819 -
+SereinSystem.Representation.Returned.notice 938059510 3732735933
+SereinSystem.Representation.Returned.seconds 3233788261 1242853739
+SereinSystem.Representation.Returned.version 3233788261 1550142164
+SereinSystem.Representation.Stored 3931117990 13357457470005570925
+SereinSystem.Representation.Stored.flag 145199153 3610861734
+SereinSystem.Representation.Stored.mk 1919896133 -
+SereinSystem.Representation.Stored.seconds 2789613536 4171188654
+SereinSystem.Representation.Stored.version 2789613536 2552878069
+SereinSystem.Representation.Word 3931117990 1720491714
+SereinSystem.Representation.decisionCode 1370274997 470121417
+SereinSystem.Representation.decisionCode.match_1 3491663593 1392708089
+SereinSystem.Representation.decode 182314074 1258824880
+SereinSystem.Representation.emit 3397743570 2914693545
+SereinSystem.Representation.fields 2632665786 2806609753
+SereinSystem.Representation.layout.match_1 2153074180 2413917051
+SereinSystem.Representation.load 1862298478 3326624188
+SereinSystem.Representation.optBool 2782582036 683923214
+SereinSystem.Representation.optBool.match_1 1193135088 1350164962
+SereinSystem.Representation.registers 4018743534 3978194858
+SereinSystem.Representation.requestCode 4200772228 1455752788
+SereinSystem.Representation.requestCode.match_1 1378811001 514220260
+SereinSystem.Representation.stored 2323331070 2906015062
+SereinSystem.Representation.tag 1931592521 3600740640
 SereinSystem.RequestRecovery.Cut 3931117990 814185604884540671
 SereinSystem.RequestRecovery.Cut.before 142154984 -
 SereinSystem.RequestRecovery.Cut.casesOn 1555116695 1439394776
@@ -1110,6 +1158,53 @@ SereinSystem.Rows.instDecidableEqLink.decEq.match_1 4064978091 3759540728
 SereinSystem.Rows.profileOK 703091417 677629373
 SereinSystem.Rows.trust 4239133371 210061724
 SereinSystem.Rows.view 3910508238 2977358202
+SereinSystem.SQL.Context 3931117990 13253106715888917196
+SereinSystem.SQL.Context.group 4166564889 1689949855
+SereinSystem.SQL.Context.id 4166564889 883650869
+SereinSystem.SQL.Context.mk 1584432026 -
+SereinSystem.SQL.Context.story 1466375079 3163968213
+SereinSystem.SQL.Payload 3931117990 11988974708254024397
+SereinSystem.SQL.Payload.id 2969254678 253168712
+SereinSystem.SQL.Payload.mk 3442180384 -
+SereinSystem.SQL.Payload.time 2969254678 1331355384
+SereinSystem.SQL.Payload.urgent 2074619429 2427125278
+SereinSystem.SQL.Request 3931117990 15269456450220419687
+SereinSystem.SQL.Request.cutoff 2610385326 4219697300
+SereinSystem.SQL.Request.device 2610385326 3083800330
+SereinSystem.SQL.Request.mk 3367197153 -
+SereinSystem.SQL.Request.peer 2610385326 1500366646
+SereinSystem.SQL.Request.time 2610385326 2593483809
+SereinSystem.SQL.Target 3931117990 13006077392341206705
+SereinSystem.SQL.Target.device 1876186217 3321053932
+SereinSystem.SQL.Target.id 1876186217 2179138002
+SereinSystem.SQL.Target.mk 3837286607 -
+SereinSystem.SQL.Target.peer 1876186217 3847857433
+SereinSystem.SQL.Truth 3931117990 5222557925317630051
+SereinSystem.SQL.Truth.casesOn 1963945776 1613888097
+SereinSystem.SQL.Truth.ctorIdx 1802747324 530974067
+SereinSystem.SQL.Truth.no 3810242422 -
+SereinSystem.SQL.Truth.rec 2994294038 -
+SereinSystem.SQL.Truth.unknown 3810242422 -
+SereinSystem.SQL.Truth.yes 3810242422 -
+SereinSystem.SQL.both 846993070 1600628642
+SereinSystem.SQL.both._sparseCasesOn_1 2843236717 3535965393
+SereinSystem.SQL.both._sparseCasesOn_2 2561638178 2398792073
+SereinSystem.SQL.both.match_1 172952722 2436975734
+SereinSystem.SQL.candidates 4102168866 3890239277
+SereinSystem.SQL.eqv 3581406217 1699096795
+SereinSystem.SQL.eqv._sparseCasesOn_1 2334663261 1385501301
+SereinSystem.SQL.eqv.match_1 2693345108 3015582639
+SereinSystem.SQL.find 176964367 1369213614
+SereinSystem.SQL.first 1575500635 2762043261
+SereinSystem.SQL.first._f 2186335557 477041898
+SereinSystem.SQL.first.match_1 3893644895 1525747355
+SereinSystem.SQL.first.match_3 3997962477 1399251725
+SereinSystem.SQL.instDecidableEqTruth 2853458449 2468159505
+SereinSystem.SQL.instDecidableEqTruth._proof_1 213872927 -
+SereinSystem.SQL.instDecidableEqTruth._proof_2 4169727032 -
+SereinSystem.SQL.joinOn 2414311712 2995947625
+SereinSystem.SQL.keep 1802977403 1516211114
+SereinSystem.SQL.project 11971866 4016823055
 SereinSystem.Safe 3237812542 2784162469
 SereinSystem.Stage 3931117990 16590556022147877840
 SereinSystem.Stage.casesOn 1041098384 3553121458
@@ -1440,7 +1535,9 @@ Composition.witnesses : Composition.result 0 0 = true ∧
     Composition.result 6 1 = true ∧
       ¬Composition.result 0 2 = true ∧
         Composition.result 0 3 = true ∧
-          ¬Composition.result 8 3 = true ∧ Composition.result 8 4 = true ∧ Composition.result 8 5 = true
+          ¬Composition.result 8 3 = true ∧
+            Composition.result 8 4 = true ∧
+              Composition.result 8 5 = true ∧ ¬Composition.result 8 6 = true ∧ Composition.result 8 7 = true
 @Transitions.render_correct : ∀ {α : Type} (i : Transitions.Inputs) (t : Transitions.Term α),
   Transitions.SwiftValue i (Transitions.render t) (Transitions.eval i t)
 @Transitions.generated_correct : ∀ {α : Type} (i : Transitions.Inputs) (t : Transitions.Term α),
@@ -1469,6 +1566,54 @@ Queries.update_iff : ∀ (q : Queries.Query) (r : Queries.Message),
 Queries.duplicate : ∀ (q : Queries.Query) (rows : List Queries.Message),
   Queries.transaction q (Queries.transaction q rows true).snd true = (0, (Queries.transaction q rows true).snd)
 Queries.rollback : ∀ (q : Queries.Query) (rows : List Queries.Message), (Queries.transaction q rows false).snd = rows
+SQL.where_eq : ∀ (a b : Option Nat), SQL.keep (SQL.eqv a b) = true ↔ ∃ x, a = some x ∧ b = some x
+SQL.where_and : ∀ (a b : SQL.Truth), SQL.keep (SQL.both a b) = true ↔ SQL.keep a = true ∧ SQL.keep b = true
+SQL.inner : ∀ (ps : List SQL.Payload) (rs : List SQL.Target) (q : SQL.Request) (p : SQL.Payload),
+  p ∈ SQL.candidates ps rs q ↔
+    p ∈ ps ∧ p.time = q.time ∧ q.cutoff ≤ p.time ∧ ∃ r, r ∈ rs ∧ p.id = r.id ∧ q.peer = r.peer ∧ q.device = r.device
+SQL.ordered : ∀ (ps : List SQL.Payload),
+  match SQL.first ps with
+  | none => ps = []
+  | some x => x ∈ ps ∧ ∀ (y : SQL.Payload), y ∈ ps → x.id ≤ y.id
+SQL.legacy : ∀ (cs : List SQL.Context) (p : SQL.Payload),
+  (∀ (c : SQL.Context), c ∈ cs → p.id ≠ c.id) → SQL.project cs p = (p.id, p.urgent.getD true, none, false)
+SQL.visibility : ∀ (ps : List SQL.Payload) (rs : List SQL.Target) (cs : List SQL.Context) (q : SQL.Request),
+  (SQL.find ps rs cs q).isSome = true ↔
+    ∃ p,
+      p ∈ ps ∧ p.time = q.time ∧ q.cutoff ≤ p.time ∧ ∃ r, r ∈ rs ∧ p.id = r.id ∧ q.peer = r.peer ∧ q.device = r.device
+Composition.projection : ∀ (j : Composition.Job) (events : List Composition.WorkerEvent) (s : Composition.State),
+  List.foldl (Composition.worker j) s events =
+    List.foldl (Composition.step j) s (List.flatMap Composition.project events)
+Composition.cancellation : ∀ (j : Composition.Job) (s : Composition.State),
+  s.phase = Composition.Phase.suspended →
+    (Composition.worker j (Composition.worker j s Composition.WorkerEvent.stop) Composition.WorkerEvent.poll).phase =
+      Composition.Phase.closed
+Composition.snapshot : ∀ (j : Composition.Job) (s : Composition.State),
+  s.phase = Composition.Phase.checked →
+    ∀ (edits : List Rows.Write),
+      have db := List.foldl Rows.change s.db edits;
+      have after := List.foldl (Composition.worker j) s (List.map Composition.WorkerEvent.write edits);
+      (Composition.worker j after Composition.WorkerEvent.read).phase = Composition.Phase.submitted db.live ↔
+        Rows.Allowed db.live j.hold
+Composition.late_stop : ∀ (j : Composition.Job) (s : Composition.State),
+  s.phase = Composition.Phase.checked →
+    (Composition.worker j (Composition.worker j s Composition.WorkerEvent.stop) Composition.WorkerEvent.read).phase =
+      (Composition.worker j s Composition.WorkerEvent.read).phase
+Representation.little_endian : ∀ (w : Representation.Word), Representation.load (Representation.emit w) = w
+Representation.discriminators : ∀ (b c : Option Bool) (r s : Transitions.Request) (i j : Transitions.Decision),
+  (Representation.optBool b = Representation.optBool c ↔ b = c) ∧
+    (Representation.requestCode r = Representation.requestCode s ↔ r = s) ∧
+      (Representation.decisionCode i = Representation.decisionCode j ↔ i = j)
+Representation.layout : ∀ (v : Representation.Word) (s : Option Representation.Word) (notice : Bool)
+  (junk : Representation.Word) (pad : BitVec 24) (tailPad : BitVec 16),
+  have x := Representation.stored v s junk pad;
+  have t :=
+    { version := x.version, seconds := x.seconds, flag := x.flag, notice := Representation.optBool (some notice),
+      padding := tailPad };
+  match Representation.registers t with
+  | (lo, hi) =>
+    (Representation.load x.version, Representation.decode x.seconds x.flag) = (v, s) ∧
+      Representation.fields lo hi = (v, s, notice)
 RequestRecovery.atomic : ∀ (r : Transitions.Request) (s : RequestRecovery.Row) (cut : RequestRecovery.Cut),
   RequestRecovery.reopen r s cut = s ∨ RequestRecovery.reopen r s cut = RequestRecovery.write s r
 RequestRecovery.idempotent : ∀ (r : Transitions.Request) (s : RequestRecovery.Row),
@@ -1837,3 +1982,16 @@ SereinSystem.Queries.grant_row depends on axioms: [Classical.choice, Quot.sound,
 SereinSystem.Queries.update_iff depends on axioms: [Quot.sound, propext]
 SereinSystem.Queries.duplicate depends on axioms: [Quot.sound, propext]
 SereinSystem.Queries.rollback depends on axioms: []
+SereinSystem.SQL.where_eq depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SQL.where_and depends on axioms: [propext]
+SereinSystem.SQL.inner depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SQL.ordered depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SQL.legacy depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SQL.visibility depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.projection depends on axioms: [Quot.sound, propext]
+SereinSystem.Composition.cancellation depends on axioms: [propext]
+SereinSystem.Composition.snapshot depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Composition.late_stop depends on axioms: [propext]
+SereinSystem.Representation.little_endian depends on axioms: [Quot.sound, propext]
+SereinSystem.Representation.discriminators depends on axioms: []
+SereinSystem.Representation.layout depends on axioms: [Classical.choice, Quot.sound, propext]

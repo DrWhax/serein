@@ -35,6 +35,90 @@ def changes(data, ref):
             "revised obligations": sorted(k for k in old.keys() & new.keys() if old[k] != new[k])}
 
 
+# The named theorem is evidence about the decision. A binding only records
+# syntax. Even a proved callee says nothing about unreviewed caller inputs.
+DECISIONS = {
+    "acceptsTimer": ("Interleaving.Arm64.leaves","desktopTimers"),
+    "storageSharing": ("Interleaving.Arm64.leaves","desktopStorageMerge"),
+    "profile": ("Disclosure.permission","profileQueryRows"),
+    "mayPost": ("Interleaving.group_projection","desktopGroupAndSync"),
+    "resend": ("Interleaving.resend_exact","generatedDecisions"),
+    "viewOnce": ("Interleaving.view_once_exact","claimUsesCurrentRow"),
+    "attachment": ("Interleaving.queue_exact","combinedBudget"),
+    "mayRequest": ("Decisions.member_rules","lifecycleReconciliation"),
+    "promote": ("Decisions.member_rules","lifecycleReconciliation"),
+    "profileKey": ("Decisions.member_rules","lifecycleReconciliation"),
+    "edit": ("Decisions.edit_rule","desktopEdits"),
+    "deletion": ("Decisions.delete_rule","desktopDeletes"),
+    "reaction": ("Decisions.reaction_rule","desktopReactionsAndReceipts"),
+    "receipt": ("Decisions.receipt_rule","receiptTransactions"),
+    "localTimer": ("TypedArm64.local_correct","desktopTimers"),
+    "remoteTimer": ("TypedArm64.remote_correct","desktopTimers"),
+    "identity": ("Transitions.install_iff","desktopIdentity"),
+    "response": ("Transitions.responses","desktopRequests"),
+}
+
+
+def decision_coverage(d):
+    bindings = [line.split(" / ") for line in (ROOT/"Verification/System/bindings.txt").read_text().splitlines()
+                if line and not line[0].isspace()]
+    generated = {name for names in d["generated"].values() for name in names}
+    statements = set(d["models"]["System"]["audited_statements"])
+    isa = d.get("linked_binary",{}).get("independent_isa",{})
+    roots = set(isa.get("theorems",{})) | set(isa.get("complete",{}).get("theorems",{}))
+    tests = ROOT/"Packages/SignalCore/Tests/SignalCoreTests"
+    tests = set(re.findall(r"\bfunc (\w+)\(", "\n".join(p.read_text() for p in tests.glob("*.swift"))))
+    rows = []
+    for name in sorted(generated | {call.split(".")[-1] for _,_,call in bindings}):
+        model, test = DECISIONS.get(name,(None,"desktopGroupAndSync" if name == "acceptsLinkedSync" else None))
+        theorem = "SereinSystem."+model if model else None
+        if theorem and theorem not in statements:
+            raise ValueError(f"stale decision theorem {theorem}")
+        if test and test not in tests:
+            raise ValueError(f"stale decision test {test}")
+        entry = "complete" if name in ("remoteTimer","localTimer") else name+"_ok"
+        caller = "caller_ok" if name == "edit" else name+"Caller_ok"
+        sites = [f"{file} / {fn} / {call}" for file,fn,call in bindings if call.endswith("."+name)]
+        if name == "acceptsTimer":
+            sites.append("Transitions.generated.swift / remoteTimer / VerifiedPolicy.acceptsTimer")
+        rows.append(dict(decision=name, sites=sites, model=theorem, test=test,
+                         status="proved model" if theorem else "test only" if test else "uncovered",
+                         machine=[r for r in (entry,caller) if r in roots],
+                         assumed="Production inputs and runtime representation"))
+    _, _, files, errors = QA["coverage"]()
+    if errors:
+        raise ValueError(errors)
+    excluded = dict(line[7:].split("  ",1) for line in (ROOT/"Verification/coverage.txt").read_text().splitlines()
+                    if line.startswith("except "))
+    return dict(decisions=rows,bindings=len(bindings),excluded=excluded,
+                test_only={p:x for p,(k,x) in files.items() if k == "-"},
+                uncovered={p:x for p,(k,x) in files.items() if k == "!"})
+
+
+def coverage_section(c):
+    rows = c["decisions"]
+    result = ['<section><h3>Decision coverage</h3>',
+              f'<p>{len(rows)} named decisions · {c["bindings"]} reviewed bindings. '
+              'The model column names a checked statement. Machine results identify the linked routines only. '
+              'Production inputs and runtime representations remain assumptions. Test names link decisions to '
+              'their suites. See the QA status for runs in this report.</p>']
+    for row in rows:
+        result.append(f'<details><summary>{h(row["decision"])} · {h(row["status"])} · '
+                      f'{len(row["machine"])} linked results</summary>')
+        for label, value in [("Model",row["model"]), ("Test",row["test"]),
+                             ("Linked",", ".join(row["machine"]))]:
+            result.append(f'<p>{label} <code>{h(value or "No evidence here")}</code></p>')
+        result.extend(f'<p>{h(site)}</p>' for site in row["sites"])
+        result.append('</details>')
+    for key, label in [("test_only","Files with tests only"), ("uncovered","Files without a named model or test"),
+                       ("excluded","Excluded directories")]:
+        result.append(f'<details><summary>{label} · {len(c[key])}</summary>')
+        result.extend(f'<p><code>{h(p)}</code> {h(reason)}</p>' for p,reason in sorted(c[key].items()))
+        result.append('</details>')
+    result.append('</section>')
+    return "".join(result)
+
+
 def dashboard(d):
     status = "Release QA complete" if d["release_ready"] else (
         "Development build · uncommitted changes" if not d["clean"] else "Release QA incomplete")
@@ -81,10 +165,12 @@ def dashboard(d):
                    'Expand a model below to see its supporting statements and limitations.</p>'
                    + tags([row["id"] for row in checked]) + '</section>')
         out.append(f'<section>{badge("lean:system")}<h3>Authorization across suspension</h3>'
-                   '<p>168 queue and database schedules cover a profile-bearing group reply. The proof ends '
+                   '<p>224 queue and database schedules cover a profile-bearing group reply. The proof ends '
                    'at the last authorization read. Changes after that read can still race network delivery.</p>'
                    '<p>12,301 group transitions cover invitations, approvals, roles, removals, bans, termination '
                    'and revision changes.</p></section>')
+    if "decision_coverage" in d:
+        out.append(coverage_section(d["decision_coverage"]))
     if desktop:
         out.append(f'<section>{badge("lean:system")}<h3>Generated Swift</h3>')
         for path, names in d["generated"].items():
@@ -115,8 +201,8 @@ def dashboard(d):
                    f'Full timer entry points have {sum(isa["timer_runs"].values()):,} reference executions, '
                    'including 15,390 results compared with native Swift on Apple Silicon.</p>'
                    '<p>The decoded frame analysis tracks initial register dependencies, return addresses, '
-                   'stack slots and saved registers across all branches. Arithmetic register write effects '
-                   'are checked against the independent evaluator. The stack is fixed and aligned. '
+                   'stack slots and saved registers across all branches. Register writes, flags and control '
+                   'transfers are checked against the independent evaluator. Both timer proofs allow any aligned SP. '
                    f'{isa["frame"]["runs"]:,} additional CPU executions vary scratch registers and stack data.</p>'
                    '<details><summary>Independent theorem audit</summary>' + tags(roots) +
                    f'<p>Linked word module · SHA-256 <code>{h(isa["image_module_sha256"])}</code></p></details>')
@@ -144,7 +230,7 @@ def dashboard(d):
             outcome = "Matched audited instructions" if row["catalog_match"] else (
                 "Different code. " + row["difference"])
             if row["mode"] == "-Osize":
-                outcome += ". Lean checked identity, response and four local timer cases"
+                outcome += ". Lean checked identity, response and both symbolic timer cores"
             out.append(f'<p>{h(row["compiler"].splitlines()[0])} {h(row["mode"])} · {row["cases"]:,} cases · {h(outcome)}</p>')
         inputs = linked["inputs"]
         out.append('<details><summary>Build inputs and artifact digests</summary>')
@@ -275,6 +361,8 @@ def main():
             path = args.bundle or args.installer.with_suffix(".arm64.zip")
             export = runpy.run_path(str(ROOT / "Tools/arm64-bundle.py"))["export"]
             d["bundle"] = dict(name=path.name, sha256=export(path,linked))
+    if d.get("generated"):
+        d["decision_coverage"] = decision_coverage(d)
     d["changes"] = changes(d, args.baseline)
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output + ".json").write_text(json.dumps(d, indent=2, sort_keys=True) + "\n")

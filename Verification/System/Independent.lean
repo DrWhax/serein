@@ -6,6 +6,7 @@ import Arm64.Trusted.ISA.Eval
 import System.Swift
 import System.Transitions
 import System.Decisions
+import System.Representation
 
 namespace SereinISA
 open Arm64 SereinSystem LinkedImage
@@ -56,19 +57,16 @@ def good (s : S) : Prop :=
 
 def returned (s : S) (expected : X) : Prop := good s ∧ out s = expected
 
-def tag : Transitions.Decision → X
-  | .keep => 0 | .install => 1 | .refresh => 2
+def tag (d : Transitions.Decision) : X := (Representation.decisionCode d).zeroExtend 64
 
-def opt (v : Option Bool) := (v.map Bool.toNat).getD 2
+def opt (v : Option Bool) := (Representation.optBool v).toNat
 def responseSpec (r : Transitions.Request) : X :=
   let i : Transitions.Inputs := {request := r}
   open Transitions in
     BitVec.ofNat 64 (opt (eval i blocked) + 256 * opt (eval i sharing) +
       65536 * (eval i removes).toNat + 16777216 * (eval i reports).toNat)
 
-def requestTag : Transitions.Request → X
-  | .accept => 0 | .delete => 1 | .block => 2 | .blockAndDelete => 3
-  | .spam => 4 | .blockAndSpam => 5
+def requestTag (r : Transitions.Request) : X := (Representation.requestCode r).zeroExtend 64
 
 def enc (v : UInt32) : X := BitVec.ofNat 64 v.toNat
 def old (s : Option UInt32) (junk : UInt32) : X :=
@@ -348,9 +346,7 @@ theorem receiptBody_ok (a b : Bool) :
 
 -- Swift encodes nil in the spare Bool tag. All three cases pass through
 -- the actual adapter and its linked tail call.
-def optionalBit : Option Bool → X
-  | none => 2
-  | some v => bit v
+def optionalBit (v : Option Bool) : X := (Representation.optBool v).zeroExtend 64
 
 theorem deletionCaller_ok (a c : Option Bool) (b d : Bool) :
     returned (run [deletionCaller, deletion, deletionBody] 64

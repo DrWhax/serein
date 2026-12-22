@@ -1,4 +1,4 @@
-"""Compare two stable Desktop tags without changing any Serein pins or fixtures."""
+"""Compare stable Desktop releases without changing any Serein pins or fixtures."""
 import argparse
 import itertools
 import json
@@ -20,14 +20,19 @@ def git(*args):
     return subprocess.check_output(["git", "-C", DESKTOP, *args], text=True).strip()
 
 
-def diff(left, right):
+def diff(left, right, *, examples=False):
     if left.keys() != right.keys():
         raise ValueError("Desktop result categories changed")
     changed = {}
     for name in left:
-        differences = [i for i,(a,b) in enumerate(itertools.zip_longest(left[name],right[name])) if a != b]
+        missing = object()
+        differences = [i for i,(a,b) in enumerate(itertools.zip_longest(left[name],right[name],fillvalue=missing)) if a != b]
         if differences:
             changed[name] = {"count":len(differences), "first_index":differences[0]}
+            if examples:
+                i = differences[0]
+                for key, rows in (("pinned",left[name]), ("candidate",right[name])):
+                    changed[name][key] = rows[i] if i < len(rows) else {"missing":True}
     return changed
 
 
@@ -50,37 +55,55 @@ def compare(tag):
                            env=dict(os.environ, SEREIN_DESKTOP_HISTORIES=str(work/name)), timeout=180)
         a, b = read(SYSTEM), read(output)
         a["histories"], b["histories"] = [json.loads((work/name).read_text()) for name in ("base", "candidate")]
-        return diff(a,b)
+        return diff(a,b,examples=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag", help="Stable tag already fetched in Signal-Desktop")
-    args = parser.parse_args()
-    tag = args.tag or max(UP["stable_tags"](), key=UP["version"])
-    if not UP["STABLE"].fullmatch(tag) or not UP["STABLE"].fullmatch(PIN):
-        parser.error("expected stable release tags")
-    if not args.tag:
-        if UP["version"](tag) <= UP["version"](PIN):
-            print(f"No newer stable tag than {PIN}")
-            return 0
-        if not (DESKTOP / ".git").exists():
-            subprocess.run(["git","init","-q", DESKTOP], check=True)
-        git("fetch", "--no-tags", "--depth=1", UP["UPSTREAM"]+".git",
-            *[f"refs/tags/{x}:refs/tags/{x}" for x in (PIN, tag)])
-    print(f"Desktop decision comparison {PIN} → {tag} ({git('rev-parse',tag+'^{commit}')})", flush=True)
+def pending(tags, pin):
+    return sorted({t for t in tags if UP["STABLE"].fullmatch(t) and UP["version"](t) > UP["version"](pin)},
+                  key=UP["version"])
+
+
+def inspect_tag(tag):
+    commit = git("rev-parse",tag+"^{commit}")
+    print(f"Desktop decision comparison {PIN} → {tag} ({commit})", flush=True)
     sources = set()
     for path in (ROOT/"Tools").glob("upstream-*.mjs"):
         sources.update("ts/"+p for p in re.findall(r"source\('([^']+\.ts)'\)",path.read_text()))
     sources.update(["ts/models/conversations.preload.ts","ts/services/storageRecordOps.preload.ts"])
     changed = git("diff", "--name-only", PIN, tag, "--", *sorted(sources)).splitlines()
-    print("Changed decision sources", json.dumps(changed), flush=True)
     changes = compare(tag)
+    print("Changed decision sources", json.dumps(changed))
     print("Changed decisions", json.dumps(changes,sort_keys=True))
-    if changes:
-        print("Review the differing decisions before updating the pin.")
-        return 1
-    return 0
+    return dict(tag=tag,commit=commit,sources=changed,changes=changes,
+                status="different" if changes else "matched")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tag",action="append",help="Compare a locally fetched stable tag (repeatable)")
+    parser.add_argument("--report",type=Path,help="Write structured results for all releases checked")
+    args = parser.parse_args()
+    if not UP["STABLE"].fullmatch(PIN) or any(not UP["STABLE"].fullmatch(t) for t in args.tag or []):
+        parser.error("expected stable release tags")
+    tags = sorted(set(args.tag),key=UP["version"]) if args.tag else pending(UP["stable_tags"](),PIN)
+    if tags and not args.tag:
+        if not (DESKTOP / ".git").exists():
+            subprocess.run(["git","init","-q", DESKTOP], check=True)
+        git("fetch","--no-tags","--depth=1", UP["UPSTREAM"]+".git",
+            *[f"refs/tags/{x}:refs/tags/{x}" for x in [PIN,*tags]])
+    if not tags:
+        print(f"No newer stable tag than {PIN}")
+    results = []
+    for tag in tags:
+        try:
+            results.append(inspect_tag(tag))
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            print(f"Cannot compare {tag}: {exc}")
+            results.append(dict(tag=tag,status="error",reason=str(exc)))
+    if args.report:
+        args.report.parent.mkdir(parents=True,exist_ok=True)
+        args.report.write_text(json.dumps(dict(pin=PIN, releases=results),indent=2,sort_keys=True)+"\n")
+    return int(any(r["status"] != "matched" for r in results))
 
 
 if __name__ == "__main__":

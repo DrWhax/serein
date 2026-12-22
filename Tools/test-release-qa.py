@@ -52,6 +52,23 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_decision_inventory_requires_evidence(self):
+        dashboard = runpy.run_path(str(TOOLS/"verification-dashboard.py"))
+        build = dashboard["decision_coverage"]
+        statements = ["SereinSystem."+model for model,_ in dashboard["DECISIONS"].values()]
+        report = dict(generated={"test":["unknownDecision","acceptsTimer"]},
+                      models={"System":{"audited_statements":statements}})
+        rows = {r["decision"]:r for r in build(report)["decisions"]}
+        self.assertEqual(rows["unknownDecision"]["status"],"uncovered")
+        self.assertEqual(rows["acceptsLinkedSync"]["status"],"test only")
+        self.assertEqual(rows["remoteTimer"]["machine"],[])
+        report["linked_binary"] = {"independent_isa":{"complete":{"theorems":{"complete":[]}}}}
+        self.assertEqual(next(r for r in build(report)["decisions"] if r["decision"]=="remoteTimer")["machine"],
+                         ["complete"])
+        statements.clear()
+        with self.assertRaises(ValueError):
+            build(report)
+
     def test_standalone_verifier_checks_archive_before_extraction(self):
         import io, zipfile, hashlib
         unpack = runpy.run_path(str(TOOLS/"verify-release.py"))["unpack"]
@@ -178,6 +195,11 @@ class ReleaseQATests(unittest.TestCase):
                 check(bad, actual)
 
     def test_drift_reports_reordered_or_missing_cases(self):
+        drift = runpy.run_path(str(TOOLS/"desktop-drift.py"))
+        self.assertEqual(drift["pending"](["v8.39.1","v8.40.0-beta.1","v8.41.0","v8.39.2","v8.40.0"],"v8.39.1"),
+                         ["v8.39.2","v8.40.0","v8.41.0"])
+        detail = drift["diff"]({"a":[None]}, {"a":[]}, examples=True)
+        self.assertEqual(detail["a"],dict(count=1,first_index=0,pinned=None,candidate={"missing":True}))
         compare = runpy.run_path(str(TOOLS / "desktop-drift.py"))["diff"]
         wanted = {"timer": [[1], [2]], "identity": [[3]]}
         self.assertEqual(compare(wanted, wanted), {})

@@ -37,7 +37,7 @@ CONTRACT_PINS = ("libsignal", "ringrtc")
 CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisioningEnvelopes",
                   "endpointLifecycle", "agreesWithNativeEntropyCoderAndDecoder", "nativeRecoversMissingSwiftVideoFragmentWithULPFEC")
 SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
-SCENARIO_TESTS = ("receiptTransactions", "profileQueryRows", "swiftFieldLayout",
+SCENARIO_TESTS = ("sendLogJoin", "receiptTransactions", "profileQueryRows", "swiftFieldLayout",
                   "desktopGroupAndSync", "desktopAttachmentsAndStories", "desktopReactionsAndReceipts",
                   "threeDeviceReplay", "migrationPrivacy", "interruptedRevocation", "randomizedDesktopHistories",
                   "persistentDesktopHistories", "composedAuthorization", "lifecycleReconciliation",
@@ -47,9 +47,9 @@ TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
 ISA_EVIDENCE = "Independent ARM64: 40 kernel proofs, 33858 timer executions"
 ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
 ISA_OBLIGATIONS = ("Reconstructed timer paths: 20 audited symbolic theorems",
-                   "Timer entry through return: 3 kernel results",
-                   "Swift -Osize: identity, response and local timer edges checked by Lean",
-                   "Register and stack audit: 43 ranges, 8 kernel results, 2752 ABI executions",
+                   "Timer entry through return: 5 kernel results",
+                   "Swift -Osize: identity, response and both symbolic timer cores checked by Lean",
+                   "Register and stack audit: 43 ranges, 12 kernel results, 2752 ABI executions",
                    "Apple Silicon: 15390 native timer results matched the reference CPU")
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
 BINDINGS = "Checked 23 Swift policy call sites"

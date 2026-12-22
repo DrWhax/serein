@@ -400,6 +400,6 @@ for target in "$app" $(for n in $services; do echo "$app/Contents/XPCServices/$n
 done
 python3 "$root/Tools/check-shipping-calling.py" "$app" --link-map "$callmap"
 if [ "${1:-}" = --policy-check ]; then
-  python3 "$root/Tools/check-linked-policies.py" "$app" --output "$root/.build/qa/linked-policies.json"
+  python3 "$root/Tools/check-linked-policies.py" "$app" --self-test --output "$root/.build/qa/linked-policies.json"
 fi
 echo "$app"

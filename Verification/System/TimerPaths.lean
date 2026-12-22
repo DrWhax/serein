@@ -115,6 +115,18 @@ theorem maskHi (p : X) : (p >>> 32 &&& 255#64) = (p &&& 0xff00000000#64) >>> 32 
   rw [BitVec.ushiftRight_and_distrib]
   rfl
 
+
+theorem narrowMask (p : X) (k : Nat) :
+    (BitVec.setWidth k (BitVec.setWidth 32 (p >>> 32)) &&& BitVec.ofNat k 255) =
+    BitVec.setWidth k ((p &&& 0xff00000000#64) >>> 32) := by
+  rw [← maskHi]
+  have w : (p >>> 32).setWidth k = ((p >>> 32).setWidth 32).setWidth k := by
+    simp [← BitVec.toNat_inj, Nat.shiftRight_eq_div_pow]
+    have hx : p.toNat / 4294967296 < 4294967296 := by omega
+    rw [Nat.mod_eq_of_lt hx]
+  rw [BitVec.setWidth_and,w]
+  simp [← BitVec.toNat_inj]
+
 abbrev Step := X × Arm64.Instr
 
 def fetch (pc : Nat) : List (Nat × List W) → Option W
@@ -127,7 +139,8 @@ def fetch (pc : Nat) : List (Nat × List W) → Option W
 def image := [localTimerBody, remoteTimerBody, acceptsTimer, acceptsTimerBody]
 def localStart := BitVec.ofNat 64 localTimerBody.1
 def remoteStart := BitVec.ofNat 64 (remoteTimerBody.1 + 20)
-def remoteExit := BitVec.ofNat 64 (remoteTimerBody.1 + 176)
+def remoteOffset := 4 * (remoteTimerBody.2.length - 5)
+def remoteExit := BitVec.ofNat 64 (remoteTimerBody.1 + remoteOffset)
 
 -- Decoded instruction lists are generated afresh from the executable.
 -- GENERATED PATHS
@@ -218,11 +231,15 @@ theorem remote1S (seed : S) (v n d : W) (p : X) (h : ¬(n ≠ 0 ∧ v ≤ n)) (h
   projectRegs
   simp +ground only
   simp at hp
-  simp [BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
+  have hh32 := narrowMask p 32
+  have hh33 := narrowMask p 33
+  have hh64 := narrowMask p 64
+  simp [hp,-BitVec.setWidth_and] at hh32 hh33 hh64
+  simp [hh32,hh33,hh64,BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
   by_cases hn : n = 0
-  · simp [hn,maskHi,hp]
+  · simp [hn,maskHi,hp,hh32,hh64]
   · have hv : n < v := by have hh : ¬ v ≤ n := fun hle => h ⟨hn,hle⟩; simpa using hh
-    simp [carry,hv,maskHi,hp]
+    simp [carry,hv,maskHi,hp,hh32,hh64]
 #print axioms remote1S
 
 theorem remote1N (seed : S) (v n d : W) (p : X) (h : ¬(n ≠ 0 ∧ v ≤ n)) (hp : p &&& 0xff00000000 = 0x100000000)  :
@@ -234,11 +251,15 @@ theorem remote1N (seed : S) (v n d : W) (p : X) (h : ¬(n ≠ 0 ∧ v ≤ n)) (h
   projectRegs
   simp +ground only
   simp at hp
-  simp [BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
+  have hh32 := narrowMask p 32
+  have hh33 := narrowMask p 33
+  have hh64 := narrowMask p 64
+  simp [hp,-BitVec.setWidth_and] at hh32 hh33 hh64
+  simp [hh32,hh33,hh64,BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
   by_cases hn : n = 0
-  · simp [hn,maskHi,hp]
+  · simp [hn,maskHi,hp,hh32,hh64]
   · have hv : n < v := by have hh : ¬ v ≤ n := fun hle => h ⟨hn,hle⟩; simpa using hh
-    simp [carry,hv,maskHi,hp]
+    simp [carry,hv,maskHi,hp,hh32,hh64]
 #print axioms remote1N
 
 theorem remote2S (seed : S) (v n d : W) (p : X) (h : n ≠ 0 ∧ v ≤ n) (hp : p &&& 0xff00000000 = 0) (hd : p.setWidth 32 ≠ d) :
@@ -250,7 +271,11 @@ theorem remote2S (seed : S) (v n d : W) (p : X) (h : n ≠ 0 ∧ v ≤ n) (hp : 
   projectRegs
   simp +ground only
   simp at hp
-  simp [BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
+  have hh32 := narrowMask p 32
+  have hh33 := narrowMask p 33
+  have hh64 := narrowMask p 64
+  simp [hp,-BitVec.setWidth_and] at hh32 hh33 hh64
+  simp [hh32,hh33,hh64,BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
   have hn := h.1
   have hv : ¬n < v := by simpa using h.2
   by_cases hz : d = 0 <;> simp [carry,hn,hv,hp,hd,hz,-BitVec.setWidth_and] <;> simp_all
@@ -265,12 +290,15 @@ theorem remote2N (seed : S) (v n d : W) (p : X) (h : n ≠ 0 ∧ v ≤ n) (hp : 
   projectRegs
   simp +ground only
   simp at hp
-  simp [BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
+  have hh32 := narrowMask p 32
+  have hh33 := narrowMask p 33
+  have hh64 := narrowMask p 64
+  simp [hp,-BitVec.setWidth_and] at hh32 hh33 hh64
+  simp [hh32,hh33,hh64,BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
   have hn := h.1
   have hv : ¬n < v := by simpa using h.2
   by_cases hz : d = 0 <;> simp [carry,hn,hv,hp,hd,hz,-BitVec.setWidth_and] <;> simp_all
-  simp [← BitVec.toNat_inj] at *
-  omega
+  all_goals simp [← BitVec.toNat_inj] at * <;> omega
 #print axioms remote2N
 
 theorem remote3S (seed : S) (v n d : W) (p : X) (h : n ≠ 0 ∧ v ≤ n) (hp : p &&& 0xff00000000 = 0) (hd : p.setWidth 32 = d) :
@@ -282,7 +310,11 @@ theorem remote3S (seed : S) (v n d : W) (p : X) (h : n ≠ 0 ∧ v ≤ n) (hp : 
   projectRegs
   simp +ground only
   simp at hp
-  simp [BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
+  have hh32 := narrowMask p 32
+  have hh33 := narrowMask p 33
+  have hh64 := narrowMask p 64
+  simp [hp,-BitVec.setWidth_and] at hh32 hh33 hh64
+  simp [hh32,hh33,hh64,BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
   have hn := h.1
   have hv : ¬n < v := by simpa using h.2
   by_cases hz : d = 0 <;> simp [carry,hn,hv,hp,hd,hz,-BitVec.setWidth_and] <;> simp_all
@@ -297,12 +329,16 @@ theorem remote3N (seed : S) (v n d : W) (p : X) (h : n ≠ 0 ∧ v ≤ n) (hp : 
   projectRegs
   simp +ground only
   simp at hp
-  simp [BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
+  have hh32 := narrowMask p 32
+  have hh33 := narrowMask p 33
+  have hh64 := narrowMask p 64
+  simp [hp,-BitVec.setWidth_and] at hh32 hh33 hh64
+  simp [hh32,hh33,hh64,BitVec.truncate, inc, widen, sub, sub0, incVal, h, hp, -BitVec.setWidth_and]
   have hn := h.1
   have hv : ¬n < v := by simpa using h.2
   subst d
   simp at hn
-  simp [carry, hn, hv, hp, -BitVec.setWidth_and]
+  simp [carry, hn, hv, hp, maskHi, -BitVec.setWidth_and]
 #print axioms remote3N
 
 def duration (p : X) : W := if p &&& 0xff00000000 = 0 then p.setWidth 32 else 0

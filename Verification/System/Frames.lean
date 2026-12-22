@@ -17,12 +17,12 @@ theorem rejoin (x : X) :
   change x.extractLsb' 0 64 = x
   simp
 
-def stack (r : RegFile) (m : M) (lr : X) : M :=
+def stack (r : RegFile) (m : M) (lr fp : X) : M :=
   let m := (m.write64 0x3ff0 (r.read 29)).write64 0x3ff8 (r.read 30)
   let m := (m.write64 0x3fb0 (r.read 24)).write64 0x3fb8 (r.read 23)
   let m := (m.write64 0x3fc0 (r.read 22)).write64 0x3fc8 (r.read 21)
   let m := (m.write64 0x3fd0 (r.read 20)).write64 0x3fd8 (r.read 19)
-  (m.write64 0x3fe0 0x3ff0).write64 0x3fe8 lr
+  (m.write64 0x3fe0 fp).write64 0x3fe8 lr
 
 
 def Outside (a : X) := a.toNat < 0x3fb0 ∨ 0x4000 ≤ a.toNat
@@ -45,14 +45,14 @@ theorem write_window (m : M) (a k v : X) (h : Outside k)
     ite_eq_right (away 6#64 (by decide)),
     ite_eq_right (away 7#64 (by decide))]
 
-theorem confined (m : M) (r : RegFile) (lr k : X) (h : Outside k) :
-    (stack r m lr).cells k = m.cells k := by
+theorem confined (m : M) (r : RegFile) (lr fp k : X) (h : Outside k) :
+    (stack r m lr fp).cells k = m.cells k := by
   unfold stack
   dsimp only
   repeat' first | rfl | (rw [write_window _ _ k _ h (by decide) (by decide)])
 
-theorem restored (m : M) (r : RegFile) (lr : X) :
-    let f := stack r m lr
+theorem restored (m : M) (r : RegFile) (lr fp : X) :
+    let f := stack r m lr fp
     f.read64 0x3ff0 = r.read 29 ∧
     f.read64 0x3ff8 = r.read 30 ∧
     f.read64 0x3fb0 = r.read 24 ∧
@@ -61,7 +61,7 @@ theorem restored (m : M) (r : RegFile) (lr : X) :
     f.read64 0x3fc8 = r.read 21 ∧
     f.read64 0x3fd0 = r.read 20 ∧
     f.read64 0x3fd8 = r.read 19 ∧
-    f.read64 0x3fe0 = 0x3ff0 ∧
+    f.read64 0x3fe0 = fp ∧
     f.read64 0x3fe8 = lr := by
   exact ⟨rejoin (r.read 29),
          rejoin (r.read 30),
@@ -71,7 +71,7 @@ theorem restored (m : M) (r : RegFile) (lr : X) :
          rejoin (r.read 21),
          rejoin (r.read 20),
          rejoin (r.read 19),
-         rejoin 0x3ff0,
+         rejoin fp,
          rejoin lr⟩
 
 #print axioms confined
@@ -192,7 +192,7 @@ def alu (s : Machine) : Instr → Option (Reg × Bool)
   | .logicalShift _ op rd x y _ _ =>
     if known s x && known s y then some (rd, op == .ANDS || op == .BICS) else none
   | .logicalImm _ op rd x _ =>
-    if known s x then some (rd, op == .ANDS) else none
+    if known s x then some (rd, op == .ANDS || op == .BICS) else none
   | .moveWide _ op rd _ _ =>
     if op != .MOVK || known s rd then some (rd, false) else none
   | .bitfield _ .UBFM rd x _ _ => if known s x then some (rd, false) else none
@@ -398,4 +398,88 @@ def exercise (entry : Range) (arity sample seed : Nat) : IO (X × X) := do
       count := count+2
   IO.println s!"ABI executions {count}"
 
+end Frames
+
+namespace Frames
+open Arm64
+set_option maxHeartbeats 3000000
+
+-- Extract the NZCV write as an option. A non-writing operation preserves
+-- the incoming flags. Only a real producer may initialize unknown flags.
+def nzcv (s : S) : Instr → Option PState
+  | .logicalShift w op _ x y shift n =>
+    (evalLogical w op (s.readReg w x) (shiftVal w (s.readReg w y) shift n) s.pstate).2
+  | .logicalImm w op _ x imm =>
+    (evalLogical w op (s.readReg w x) imm s.pstate).2
+  | .addSubImm w op _ x imm shift =>
+    (evalAddSub w op (s.readReg w x) (if shift then imm.zeroExtend 64 <<< 12 else imm.zeroExtend 64)).2
+  | .addSubShift w op _ x y shift n =>
+    (evalAddSub w op (s.readReg w x) (shiftVal w (s.readReg w y) shift n)).2
+  | .addSubExt w op _ x y ext n =>
+    (evalAddSub w op (s.readReg w x) (extendVal w (s.readReg64 y) ext n)).2
+  | _ => none
+
+theorem logic (w : Width) (op : LogicalOp) (x y : X) (p : PState) :
+    (evalLogical w op x y p).2.isSome = (op == .ANDS || op == .BICS) := by
+  cases w <;> cases op <;> rfl
+
+theorem add (w : Width) (op : AddSubOp) (x y : X) :
+    (evalAddSub w op x y).2.isSome = (op == .ADDS || op == .SUBS) := by
+  cases w <;> cases op <;> rfl
+
+theorem flag_effect (s : Machine) (cpu : S) (op : Instr) (rd : Reg) (f : Bool)
+    (h : alu s op = some (rd,f)) :
+    (nzcv cpu op).isSome = f ∧
+    (execInstPure op cpu).pstate = (nzcv cpu op).getD cpu.pstate := by
+  unfold alu at h
+  split at h <;> try contradiction
+  all_goals
+    split at h <;> try contradiction
+    simp only [Option.some.injEq,Prod.mk.injEq] at h
+    obtain ⟨_,rfl⟩ := h
+    constructor
+    · simp only [nzcv,logic,add] <;> rfl
+    · first
+      | rfl
+      | simp only [execInstPure,nzcv,execLogicalImm,execLogicalShift,execAddSubImm,
+          execAddSubShift,execAddSubExt]
+        split <;> rename_i heq <;> rw [heq] <;> rfl
+
+theorem flag_state (s t : Machine) (cpu : S) (op : Instr)
+    (h : arithmetic s op = some t) :
+    t.flags = (s.flags || (nzcv cpu op).isSome) ∧
+    (execInstPure op cpu).pstate = (nzcv cpu op).getD cpu.pstate := by
+  unfold arithmetic at h
+  obtain ⟨⟨rd,f⟩,hd,ha⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨e,v⟩ := flag_effect s cpu op rd f hd
+  rw [e]
+  refine ⟨?_,v⟩
+  change assign s rd f = some t at ha
+  unfold assign at ha
+  simp only at ha
+  split at ha <;> try contradiction
+  all_goals try split at ha
+  all_goals cases ha <;> rfl
+
+def follows (s : S) (op : Instr) (d : X) :=
+  execInstPure op s = s.setPC (s.pc + d) ∨ execInstPure op s = s.advancePC
+
+theorem branch_choices (s : S) (d : X) (c : CondCode) (w : Width) (r : Reg) (n : Nat) (nz : Bool) :
+    follows s (.bCond c d) d ∧ follows s (.cbz w nz r d) d ∧ follows s (.tbz w nz r n d) d := by
+  unfold follows
+  simp only [execInstPure]
+  grind
+
+theorem call_return (s : S) (d : X) (r : Reg) :
+    let call := execInstPure (.bl d) s
+    call.pc = s.pc + d ∧ call.regs.read 30 = s.pc + 4 ∧
+    (execInstPure (.ret (.gpr 30)) call).pc = s.pc + 4 ∧
+    execInstPure (.ret r) s = s.setPC (s.readReg64 r) ∧
+    execInstPure (.b d) s = s.setPC (s.pc+d) := by
+  exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+
+#print axioms flag_effect
+#print axioms flag_state
+#print axioms branch_choices
+#print axioms call_return
 end Frames

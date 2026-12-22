@@ -34,9 +34,10 @@ def trace (name : String) (start stop : Nat) (values : List Nat) : IO Unit := do
   trace "lp2" l 32768 [3,90,60]
   trace "lp3" l 32768 [3,60,60]
   let r := remoteTimerBody.1
-  trace "rp0" (r+20) (r+176) [3,60,2,60,1]
-  trace "rp1" (r+20) (r+176) [3,60,2,60,0]
-  trace "rp2" (r+20) (r+176) [3,90,4,60,0]
-  trace "rp3" (r+20) (r+176) [3,60,4,60,0]
+  let exit := r + 4 * (remoteTimerBody.2.length - 5)
+  trace "rp0" (r+20) exit [3,60,2,60,1]
+  trace "rp1" (r+20) exit [3,60,2,60,0]
+  trace "rp2" (r+20) exit [3,90,4,60,0]
+  trace "rp3" (r+20) exit [3,60,4,60,0]
 
 end PathGenerator

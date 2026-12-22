@@ -918,7 +918,7 @@
       "SereinSystem.TypedArm64.response_correct",
       "SereinSystem.TypedArm64.identity_correct"
     ],
-    "residual": "The reference ISA, Mach-O extraction, Swift argument encoding and unproved abstract effects for flags, control and stack remain trusted. Timer proofs assume a fixed aligned stack and a separate code image. SQL projections and Swift layouts are tested on finite fixtures."
+    "residual": "Trust remains in the reference ISA, Mach-O extraction, Swift argument encoding and abstract input provenance. Timers assume a translated aligned stack, separate code and no concurrent machine changes. SQL and Swift field projections have proofs and finite implementation checks. Other frame shapes lack a general simulation proof."
   },
   {
     "id": "System.request-recovery",

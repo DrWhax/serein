@@ -4,6 +4,49 @@ import Testing
 @testable import SignalCore
 
 struct QueryBoundaryTests {
+    @Test(.enabled(if: SystemOracle.available)) func sendLogJoin() throws {
+        let peers = [UUID().uuidString.lowercased(), UUID().uuidString.lowercased(), UUID().uuidString.lowercased()]
+        var inputs: [String] = [], actual: [String] = []
+        try withStore { pool in
+            for legacy in 0...3 {
+                try pool.write { db in
+                    try db.execute(sql: "DELETE FROM sendLogPayloads")
+                    var ids: [Int64] = []
+                    for i in 1...3 {
+                        let id = try SendLog.record(db, timestamp: i == 3 ? 101 : 100, contentHint: 0,
+                            proto: Data([UInt8(i)]), urgent: i != 2, recipient: peers[i == 3 ? 1 : 0],
+                            devices: i == 2 ? [1,2] : [1], messageIds: [], now: 101,
+                            groupId: Data([UInt8(6+i)]), story: i != 2)
+                        ids.append(id)
+                    }
+                    try db.execute(sql: "UPDATE sendLogPayloads SET urgent=NULL WHERE id=?", arguments: [ids[0]])
+                    if legacy != 0 {
+                        try db.execute(sql: "DELETE FROM serein_sendLogAuthorization WHERE payloadId=?",
+                                       arguments: [ids[legacy-1]])
+                    }
+                    for (peerIndex,peer) in peers.enumerated() {
+                        for device: UInt32 in [1,2,3] {
+                            for time: UInt64 in [99,100,101] {
+                                for cutoff: Int64 in [99,100,101,102] {
+                                    inputs.append("\(peerIndex+1) \(device) \(time) \(cutoff) \(legacy)")
+                                    guard let row = try SendLog.find(db, recipient: peer, deviceId: device,
+                                        timestamp: time, now: SendLog.maxAge + cutoff) else {
+                                        actual.append("-")
+                                        continue
+                                    }
+                                    let index = try #require(ids.firstIndex(of: row.id))
+                                    actual.append("\(index+1) \(row.urgent ? 1 : 0) \(row.groupId?.first ?? 0) \(row.story ? 1 : 0)")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        try #require(inputs.count == 432)
+        #expect(try SystemOracle.replay(inputs, mode: "sendlog") == actual)
+    }
+
     @Test func swiftFieldLayout() throws {
         typealias Stored = ConversationState.Timer
         #expect(MemoryLayout<Stored>.size == 12)

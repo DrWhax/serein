@@ -51,7 +51,9 @@ def schedule (variantId cut : Nat) : List Event :=
   | 2 => [begin, commit, .cancel, .resume, .authorize]
   | 3 => [begin, commit, .resume, .cancel, .authorize]
   | 4 => [.resume, .authorize, begin, commit]
-  | _ => [begin, .resume, .authorize, commit]
+  | 5 => [begin, .resume, .authorize, commit]
+  | 6 => [.resume, begin, commit, .authorize]
+  | _ => [.resume, begin, .writer .rollback, .authorize]
 
 def result (variantId cut : Nat) : Bool :=
   match ((schedule variantId cut).foldl (step job) (start job good)).phase with
@@ -60,11 +62,11 @@ def result (variantId cut : Nat) : Bool :=
 
 theorem witnesses :
     result 0 0 ∧ ¬result 6 0 ∧ result 6 1 ∧ ¬result 0 2 ∧ result 0 3 ∧
-    ¬result 8 3 ∧ result 8 4 ∧ result 8 5 := by decide
+    ¬result 8 3 ∧ result 8 4 ∧ result 8 5 ∧ ¬result 8 6 ∧ result 8 7 := by decide
 
 def scenario (line : String) : Option String := do
   let [v,c] ← (line.splitOn " ").mapM String.toNat? | none
-  guard (v < 28 && c < 6)
+  guard (v < 28 && c < 8)
   return if result v c then "1" else "0"
 
 end SereinSystem.Composition

@@ -110,8 +110,24 @@ struct ComposedSubmissionTests {
                 if cut == 3 { try Task.checkCancellation() }
                 ready.yield()
                 for await _ in release { break }
-                if cut != 3 { try Task.checkCancellation() }
-                try check()
+                if cut == 3 {
+                    // This cut explicitly splits the two synchronous steps above.
+                    try check()
+                } else {
+                    try SocketManager.authorizeSubmission {
+                        if cut == 6 || cut == 7 {
+                            // Commit or abort after the cancellation poll and
+                            // before the authorization snapshot is acquired.
+                            do {
+                                try f.db.pool.write { sql in
+                                    try f.update(sql, v)
+                                    if cut == 7 { throw Abort.rollback }
+                                }
+                            } catch Abort.rollback {}
+                        }
+                        try check()
+                    }
+                }
                 finish.yield(1)
             } catch is CancellationError { finish.yield(0) }
               catch is JobError { finish.yield(0) }
@@ -135,7 +151,7 @@ struct ComposedSubmissionTests {
                 }
             }
             for await _ in staging { break }
-        } else if cut != 4 {
+        } else if cut != 4 && cut < 6 {
             do {
                 try await f.db.pool.write { sql in
                     try f.update(sql, v)
@@ -159,7 +175,7 @@ struct ComposedSubmissionTests {
         let (db,url) = try LinkedClient.temporaryDatabase()
         defer { try? db.pool.close(); try? FileManager.default.removeItem(at: url) }
         let socket = SocketManager(net: Net(env: .staging, userAgent: "SignalSafe-Tests", buildVariant: .production))
-        let cases = (0..<28).flatMap { v in (0..<6).map { (v,$0) } }
+        let cases = (0..<28).flatMap { v in (0..<8).map { (v,$0) } }
         let expected = try SystemOracle.replay(cases.map { "\($0.0) \($0.1)" }, mode: "composition")
         for (n, (v,cut)) in cases.enumerated() {
             let fixture = try await prepare(db, UInt64(1000 + n*2))

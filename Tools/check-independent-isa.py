@@ -22,11 +22,13 @@ PROOF = SYSTEM / "Independent.lean"
 PATHS = SYSTEM / "TimerPaths.lean"
 FRAMES = SYSTEM / "Frames.lean"
 FRAME_ROOTS = {"all_entries","confined","restored","wrapper_save","wrapper_restore","wrapper_words","remote_words",
-               "arithmetic_refines"}
+               "arithmetic_refines", "flag_effect", "flag_state", "branch_choices", "call_return"}
 COMPLETE = SYSTEM / "EndToEnd.lean"
-COMPLETE_ROOTS = {"fields", "decode_result", "complete"}
+COMPLETE_ROOTS = {"fields", "decode_result", "complete", "aligned_stack", "stack_refines"}
 SIZE_PROOF = SYSTEM / "CompilerProbe.lean"
 SIZE_NAMES = {"identity": "sizeIdentity", "response": "sizeResponse", "localTimer": "sizeLocalTimer"}
+SIZE_TIMERS = {"localTimer":"localTimerBody", "remoteTimer":"remoteTimerBody",
+               "acceptsTimer":"acceptsTimer", "acceptsTimerBody":"acceptsTimerBody"}
 GENERATOR = SYSTEM / "TracePaths.lean"
 PATH_NAMES = {f"{k}p{i}" for k in ("l","r") for i in range(4)}
 PATH_ROOTS = {
@@ -296,23 +298,46 @@ def validate(evidence, segments):
 
 
 def size_source(code):
-    if code.keys() != SIZE_NAMES.keys():
+    if code.keys() != SIZE_NAMES.keys() | SIZE_TIMERS.keys():
         raise ValueError("incomplete size probe")
     defs = []
     for name, (pc, *words) in sorted(code.items()):
         if (type(pc) is not int or not 0 <= pc < 2**64 or pc % 4 or not 0 < len(words) <= 128
                 or any(type(w) is not int or not 0 <= w < 2**32 for w in words)):
             raise ValueError("invalid size probe words")
-        defs.append(f"def {SIZE_NAMES[name]} : Nat × List W := ({pc}, {words})")
+        if name in SIZE_NAMES:
+            defs.append(f"def {SIZE_NAMES[name]} : Nat × List W := ({pc}, {words})")
     header = PROOF.read_text().split("def testTimers ",1)[0]
     return header + SIZE_PROOF.read_text().replace("-- GENERATED PROBE", "\n".join(defs))
+
+
+def size_paths(work, env, code):
+    # Names are a fixed allowlist. size_source checked every numeric literal.
+    defs = ["namespace LinkedImage"]
+    for name, alias in SIZE_TIMERS.items():
+        pc, *words = code[name]
+        defs.append(f"def {alias} : Nat × List (BitVec 32) := ({pc}, {words})")
+    defs.append("end LinkedImage")
+    def check(src, marker):
+        path = work/"Sized.lean"
+        src = src.replace("import LinkedImage\n","").replace(marker,"\n".join(defs)+"\n"+marker,1)
+        path.write_text(src)
+        r = subprocess.run(["lake","env","lean","-s","65536",path], cwd=SYSTEM, env=env,
+                           stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=300)
+        if r.returncode:
+            raise ValueError(f"optimized timer paths failed: {r.stdout[:1500]}")
+        return r.stdout
+    trace = check(GENERATOR.read_text(), "open LinkedImage")
+    return proof_roots(check(timer_source(trace), "namespace Symbolic"), "Symbolic", PATH_ROOTS)
 
 
 def check_sizes(work, env, compilers):
     checked = set()
     for row in compilers[1::2]:
-        src = size_source(row["size_entries"])
-        if src in checked:
+        code = row["size_entries"]
+        src = size_source(code)
+        key = sha(json.dumps(code,sort_keys=True).encode())
+        if key in checked:
             continue
         proof = work/"CompilerProbe.lean"
         proof.write_text(src)
@@ -321,9 +346,10 @@ def check_sizes(work, env, compilers):
         if r.returncode:
             raise ValueError(f"size proof failed: {r.stdout[-1200:]}")
         proof_roots(r.stdout, "SereinISA", {n+"_ok" for n in SIZE_NAMES.values()})
-        checked.add(src)
+        size_paths(work,env,code)
+        checked.add(key)
     if checked:
-        print("Swift -Osize: identity, response and local timer edges checked by Lean")
+        print("Swift -Osize: identity, response and both symbolic timer cores checked by Lean")
 
 
 # Only used by a developer run with no output artifact. Release runs and
@@ -426,7 +452,7 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
         if frame.returncode or "ABI executions 2752" not in frame.stdout.splitlines():
             raise ValueError(f"frame check failed: {frame.stdout[-1600:]}")
         frame_proofs = proof_roots(frame.stdout, "Frames", FRAME_ROOTS)
-        print("Register and stack audit: 43 ranges, 8 kernel results, 2752 ABI executions")
+        print("Register and stack audit: 43 ranges, 12 kernel results, 2752 ABI executions")
         if timers:
             returns = old["complete"]["theorems"]
         else:
@@ -435,7 +461,7 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
             if complete.returncode:
                 raise ValueError(f"timer return proof failed:\n{complete.stdout[-1800:]}")
             returns = proof_roots(complete.stdout, "EndToEnd", COMPLETE_ROOTS)
-            print("Timer entry through return: 3 kernel results")
+            print("Timer entry through return: 5 kernel results")
         check = work/"Remaining.lean" if incremental else PROOF
         if incremental:
             check.write_text(proof)

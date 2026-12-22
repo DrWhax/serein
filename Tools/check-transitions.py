@@ -60,8 +60,9 @@ def size_entries(image, layout):
     boundaries = sorted(starts)
     end = dict(zip(boundaries, boundaries[1:]))
     code = {}
-    for name in ("identity", "response", "localTimer"):
-        label = PREFIX + f"{len(name)}{name}".encode()
+    for name in ("identity", "response", "localTimer", "remoteTimer", "acceptsTimer"):
+        prefix = b"_$s10PolicyCore08VerifiedA0O" if name == "acceptsTimer" else PREFIX
+        label = prefix + f"{len(name)}{name}".encode()
         pc, = [addr for k,addr in symbols.items() if k.startswith(label)]
         if pc not in end or pc % 4 or not base <= pc < end[pc] <= base+length:
             raise ValueError(f"invalid size-optimized entry {name}")
@@ -69,6 +70,12 @@ def size_entries(image, layout):
         if n > 512 or n % 4:
             raise ValueError(f"invalid size-optimized extent {name}")
         code[name] = [pc, *struct.unpack_from(f"<{n//4}I", image, start+pc-base)]
+    # The size optimizer tail-merges the helper. Keep the original B word.
+    pc, _, branch = code["acceptsTimer"]
+    dest = pc + 4 + 4 * (((branch & 0x3ffffff) ^ 0x2000000) - 0x2000000)
+    if branch >> 26 != 5 or dest not in end or end[dest]-dest != 8 or not base <= dest < end[dest] <= base+length:
+        raise ValueError("unknown optimized timer tail")
+    code["acceptsTimerBody"] = [dest, *struct.unpack_from("<2I",image,start+dest-base)]
     return code
 
 
