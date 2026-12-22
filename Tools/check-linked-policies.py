@@ -33,7 +33,7 @@ def function_starts(raw, base):
     raise ValueError("unterminated LC_FUNCTION_STARTS")
 
 
-def layout(binary):
+def layout(binary, *, extra_symbols=None):
     magic, cpu, _, kind, ncmds = struct.unpack_from("<5I", binary)
     if (magic, cpu, kind) != (0xfeedfacf, 0x100000c, 2):
         raise ValueError("expected thin Darwin arm64 MH_EXECUTE")
@@ -67,6 +67,8 @@ def layout(binary):
             continue
         if key < sz and binary.startswith((ARM["PREFIX"], TYPED["PREFIX"]), strings+key):
             label = bytes(binary[strings+key:binary.index(b"\0", strings+key, strings+sz)])
+            if extra_symbols is not None and label.startswith(TYPED["PREFIX"]):
+                extra_symbols.add((label,value))
             if label.startswith(TYPED["PREFIX"]) and not any(
                     label.startswith(TYPED["PREFIX"] + f"{len(n)}{n}".encode()) for n in TYPED["TYPED"]):
                 continue
@@ -175,6 +177,12 @@ def main():
         print(f"Rejected all {len(entries)+len(matched)} altered entry points in memory")
     evidence = dict(sha256=hashlib.sha256(image).hexdigest(), architecture="arm64", functions=entries,
                     transitions=matched, native_cases=TYPED["COUNTS"], typed_programs=audited)
+    independent = runpy.run_path(str(ROOT / "Tools/check-independent-isa.py"))
+    segments = independent["extract"](image, layout, entries, matched)
+    isa = independent["verify"](segments, args.self_test)
+    independent["validate"](isa, segments)
+    evidence["independent_isa"] = isa
+    print(f"Independent ARM64: {len(isa['theorems'])} kernel proofs, {sum(isa['timer_runs'].values())} timer executions")
     build = runpy.run_path(str(ROOT / "Tools/build-evidence.py"))
     evidence["inputs"] = build["provenance"]()
     evidence["link_map_sha256"] = build["sha"](args.map)

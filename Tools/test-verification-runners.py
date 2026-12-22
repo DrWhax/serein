@@ -55,6 +55,7 @@ class VerificationRunnerTests(unittest.TestCase):
                 expected = "sentinel OK\n"
             (folder / "explore-expected.txt").write_text(expected)
             if name == "System":
+                (folder / "Independent.lean").touch()
                 shutil.copy(ROOT / "Tools/generate-policy.sh", root / "Tools")
                 (root / "Tools/check-policy.py").write_text(
                     "import os\nif os.environ['FAILURE'] == 'pins': raise SystemExit('stale pins')\n")

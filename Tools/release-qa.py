@@ -43,6 +43,8 @@ SCENARIO_TESTS = ("desktopGroupAndSync", "desktopAttachmentsAndStories", "deskto
                   "desktopTimers", "desktopRequests", "desktopEdits", "desktopEditOrder", "desktopDeletes",
                   "desktopIdentity", "desktopStorageMerge", "sameGroupConflictUsesPhoneRecord")
 TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
+ISA_EVIDENCE = "Independent ARM64: 35 kernel proofs, 33858 timer executions"
+ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
 BINDINGS = "Checked 19 Swift policy call sites"
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
@@ -376,6 +378,8 @@ def evidence(step, log):
     if step == "app:sandbox" and not {TYPED_EVIDENCE, "Optimized transitions matched 15656 Lean cases",
                                        "Linked transitions: 4 decisions, 8 matched entry points"} <= set(text.splitlines()):
         return "missing linked transition comparison"
+    if step == "app:sandbox" and not {ISA_EVIDENCE, ISA_CONTROL} <= set(text.splitlines()):
+        return "missing independent ARM64 proof or control"
     if step.startswith(("test:", "lean:")) and step != "lean:runners" and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
         return "no test ran"
     if step == "lean:system":

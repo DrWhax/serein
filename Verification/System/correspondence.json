@@ -59,7 +59,8 @@
     "Tools/build-app.sh": "ed4b23c41ebe0de4ba9303156b7ee03ab045337aa00d491916faa5866d13e128",
     "Tools/build-evidence.py": "aae76047a468282263be79fb2a98947eb1b3f22f135cdbb9adaac749ea3e601e",
     "Tools/check-bindings.sh": "4111cda8b5fbce28ad7bab4ca26f9bb15c8df60c29f14222cb69f47da810f11a",
-    "Tools/check-linked-policies.py": "cbb3bcc942f27936098ad3acc7b3cd383e5932be9bb182cf4f29b1a2e0607473",
+    "Tools/check-independent-isa.py": "ef09a727d8b2cc15d7159b7888d58e8ddb047fbb1fbe5a59faf2b524c1cd8dfc",
+    "Tools/check-linked-policies.py": "b4640ed0cf740d97ecb7849385e550e68fc74536ea00ad037804042e2ae5abdd",
     "Tools/check-policy-arm64.py": "412f457f67062480fdb982b7c3315fc9e4cebe0c9dd8fc1abd860b6602814edf",
     "Tools/check-transitions.py": "db30cda7d1362a581aedf7e72950668737034898ac3e428afffafb3388746e53",
     "Tools/desktop-drift.py": "47d3e2bd270ffe67160353378c89dcbb48d8d60508b5ce7e245a3a4a137b9f7d",
@@ -75,6 +76,7 @@
     "Verification/Queue/Queue/Model.lean": "a7d038c6a4bc9dc3958f93d7446c6734f33bd5dd82e3857f036fb9703e356f7a",
     "Verification/Receive/Receive/Model.lean": "df9d1d58382dd99e90ae74b770e8d81a890d453014c1cfb077e5fe62bbf94b5d",
     "Verification/Send/Send/Submission.lean": "966398c1b8cb3d08ba51387debb00f1bf9c6493dd8ff78daa5197ff8ef7c6f85",
+    "Verification/System/Independent.lean": "b863a603861efd38aa378097e552eb6209432af7925014f554c2b168c1eb1540",
     "Verification/System/Main.lean": "9e862be9b8cc3c8392eafcff0af2fb037eb432040dd6d458df1e7da790d798bd",
     "Verification/System/System/Composition.lean": "341abdb69194fb4fc81abfeb09c7f1f7adfbdb0d4b0f1062ca53855fe0fb27f5",
     "Verification/System/System/CompositionCases.lean": "0313225c5856eb8963742ab8a06d68674a869a60b42be78f9b3d84f63f1e3db6",
@@ -93,10 +95,11 @@
     "Verification/System/System/Swift.lean": "e4515ac209f3a4cc1ee6dc7d820ba6727234c77a56bc1d13824eb8f7e93ff414",
     "Verification/System/System/Transitions.lean": "9b222c7a2372257d97a1d0828a00c138b162340e6192ce7b0d52f0877ed7425b",
     "Verification/System/System/TypedArm64.lean": "89d83b6ebb5f9b77cf1923ffdebe031c3cd14b01b9b4f4ec661b937eabf71ac7",
+    "Verification/System/arm64-reference.json": "72e7499dcc85666b92839f548a3e35285aeffd35b33ef81bb7d8601dc9bb4d79",
     "Verification/System/bindings.txt": "c05d6053cee1a44be8b40e9dc8d7068a22f4ca03a44e9f130995bb412408c6ac",
     "Verification/System/desktop-decisions.json": "7adc24de7395b3f57731cfd29544c6722e47e32a91ea5e1d4fc856e218d7fe39",
     "Verification/System/desktop-scenarios.json": "5c596c0e4c0ad4d265242c70920691fe3cb33640d233baba9c9917624ad9b238",
     "Verification/System/storage-merge.json": "4864219c2b2f9ed3e30a0d9b6648868f873db7d15abcd255cce0c96920e05275"
   },
-  "review": "Reviewed the five-model group reply, authorization snapshots and cancellation, SQLCipher histories and lifecycle bindings, and the normalized ARM64 wrapper and specialization programs."
+  "review": "Reviewed the pinned upstream ISA decoder and evaluator, extraction of original linked words, independent return-value proofs and timer execution boundaries."
 }

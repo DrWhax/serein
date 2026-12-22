@@ -52,6 +52,36 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_independent_isa_requires_complete_proofs_and_timer_runs(self):
+        isa = runpy.run_path(str(TOOLS / "check-independent-isa.py"))
+        lines = [f"'SereinISA.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
+                 for name in sorted(isa["ROOTS"])]
+        lines += ["timer false 1782", "timer true 32076"]
+        self.assertEqual(len(isa["audit"]("\n".join(lines))), 35)
+        for bad in [lines[1:], lines[:-1], lines + lines[:1],
+                    [lines[0].replace("propext","sorryAx"), *lines[1:]],
+                    [lines[0].replace("propext","nativeResult"), *lines[1:]]]:
+            with self.assertRaises(ValueError):
+                isa["audit"]("\n".join(bad))
+
+    def test_independent_isa_binds_actual_words(self):
+        isa = runpy.run_path(str(TOOLS / "check-independent-isa.py"))
+        code = {k: [0x10000+n*4, 0xd65f03c0] for n,k in enumerate(sorted(isa["ENTRIES"]))}
+        evidence = dict(commit=isa["PIN"]["commit"], segments=code,
+                        manifest_sha256=isa["sha"](isa["LOCK"].read_bytes()),
+                        proof_sha256=isa["sha"](isa["PROOF"].read_bytes()),
+                        image_module_sha256=isa["sha"](isa["source"](code).encode()),
+                        theorems={k:["propext"] for k in isa["ROOTS"]}, timer_runs=isa["COUNTS"])
+        isa["validate"](evidence, code)
+        for changed in [dict(evidence,commit="old"), dict(evidence, timer_runs={}),
+                        dict(evidence, theorems={}), dict(evidence, proof_sha256="old")]:
+            with self.assertRaises(ValueError):
+                isa["validate"](changed,code)
+        with self.assertRaises(ValueError):
+            isa["validate"](evidence, dict(code, shared=[0x10000, 0]))
+        with self.assertRaises(ValueError):
+            isa["source"](dict(code, response=[0, "untrusted text"]))
+
     def test_reviewed_obligations_require_evidence(self):
         row = dict(disposition="proof", basis=["t"], residual=None, test=None)
         self.assertIsNone(gate.validate_basis(row, {"t"}))
@@ -120,6 +150,10 @@ class ReleaseQATests(unittest.TestCase):
                            "Linked transitions: 4 decisions, 8 matched entry points\n")
             self.assertIsNotNone(gate.evidence("app:sandbox", log))
             log.write_text(log.read_text() + gate.TYPED_EVIDENCE + "\n")
+            self.assertIsNotNone(gate.evidence("app:sandbox", log))
+            log.write_text(log.read_text() + gate.ISA_EVIDENCE + "\n")
+            self.assertIsNotNone(gate.evidence("app:sandbox", log))
+            log.write_text(log.read_text() + gate.ISA_CONTROL + "\n")
             self.assertEqual(gate.evidence("app:sandbox", log) is None, count >= 7)
         with patch.object(gate, "git", return_value="a" * 40):
             log.write_text("libsignal " + "a"*40 + "\nringrtc " + "c"*40 + "\n")

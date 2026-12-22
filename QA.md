@@ -257,6 +257,14 @@ The release build writes local `.verification.html`, `.verification.json` and
 with the previous reachable version tag when available. It includes the generated
 functions, pinned reference cases, selected linked functions, executable digest,
 assumptions, test references and missing steps. Only the DMG and its checksum are uploaded.
+The [independent ARM64 check](Verification/System/README.md#independent-execution-of-the-signed-code)
+runs at signed-app and installer staging time. The first run fetches pinned
+Lean sources via Git. To warm the cache before offline work, run
+`python3 Tools/check-independent-isa.py --prepare`. Use `--self-test` with
+`Tools/check-linked-policies.py` to additionally check rejection of an altered
+shared predicate by the independent evaluator. The linked JSON retains raw
+instructions and per-image proof results. These are separate from the
+static proof count and the existing 15,656-case Swift probe.
 To preview it locally, run the following from the repository root.
 
 ```sh

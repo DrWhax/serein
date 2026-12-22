@@ -38,6 +38,7 @@ def fingerprint():
     paths += [GENERATED, CORE.parent.parent / "Package.swift", ROOT / "Tools/check-policy-arm64.py"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity", "PolicyArm64")]
     paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]
+    paths += [SYSTEM / "Independent.lean", SYSTEM / "arm64-reference.json", ROOT / "Tools/check-independent-isa.py"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in
               ("TypedArm64", "Membership", "Rows", "Composition", "CompositionCases")]
     paths += [TESTS / (name + ".swift") for name in

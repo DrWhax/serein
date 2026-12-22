@@ -1,0 +1,373 @@
+-- Checked separately by Tools/check-independent-isa.py with an image generated
+-- from the signed Mach-O. Only LinkedImage contains build-specific words.
+import LinkedImage
+import Arm64.Trusted.ISA.Decode
+import Arm64.Trusted.ISA.Eval
+import System.Swift
+import System.Transitions
+import System.Decisions
+
+namespace SereinISA
+open Arm64 SereinSystem LinkedImage
+
+set_option maxHeartbeats 10000000
+set_option maxRecDepth 12000
+
+abbrev S := Arm64.CpuState Unit Unit
+abbrev X := BitVec 64
+abbrev W := BitVec 32
+
+def boot (pc a b c d e : X) (f g : X := 0) : S :=
+  { os := (), pc := pc, sp := 0x4000#64, regs := ⟨fun i =>
+      match i.toNat with
+      | 0 => a | 1 => b | 2 => c | 3 => d | 4 => e | 5 => f | 6 => g | 30 => 0x8000 | _ => 0⟩,
+    mem := AsmCore.Mem.ofFn (fun _ => 0) (fun addr =>
+      if 0x3fb0 ≤ addr.toNat && addr.toNat < 0x4000 then some AsmCore.Perm.rw else none) }
+
+def inst (s : S) (word : W) : S :=
+  match Arm64.decode word with
+  | some op => Arm64.execInstPure op s
+  | none => s.setStatus (.Exception "decode")
+
+def out (s : S) := s.regs.read 0
+def bit (a : Bool) : X := if a then 1 else 0
+
+-- Code and stack are separate. The runner supplies actual linked byte addresses
+-- and little-endian words. Failed fetch/decode cannot yield a successful return.
+abbrev Code := List (Nat × List W)
+
+def fetch (pc : Nat) : Code → Option W
+  | [] => none
+  | (base, ws) :: rest =>
+    if base ≤ pc && pc < base + 4 * ws.length then
+      if (pc - base) % 4 = 0 then ws[(pc-base)/4]? else none
+    else fetch pc rest
+
+def run (code : Code) : Nat → S → S
+  | 0, s => s
+  | n+1, s =>
+    if s.pc = 0x8000 ∨ s.status ≠ .Running then s else
+      match fetch s.pc.toNat code with
+      | none => s.setStatus (.Exception "outside code")
+      | some w => run code n (inst s w)
+
+def good (s : S) : Prop :=
+  s.status = .Running ∧ s.pc = 0x8000 ∧ s.sp = 0x4000
+
+def returned (s : S) (expected : X) : Prop := good s ∧ out s = expected
+
+def tag : Transitions.Decision → X
+  | .keep => 0 | .install => 1 | .refresh => 2
+
+def opt (v : Option Bool) := (v.map Bool.toNat).getD 2
+def responseSpec (r : Transitions.Request) : X :=
+  let i : Transitions.Inputs := {request := r}
+  open Transitions in
+    BitVec.ofNat 64 (opt (eval i blocked) + 256 * opt (eval i sharing) +
+      65536 * (eval i removes).toNat + 16777216 * (eval i reports).toNat)
+
+def requestTag : Transitions.Request → X
+  | .accept => 0 | .delete => 1 | .block => 2 | .blockAndDelete => 3
+  | .spam => 4 | .blockAndSpam => 5
+
+def enc (v : UInt32) : X := BitVec.ofNat 64 v.toNat
+def old (s : Option UInt32) (junk : UInt32) : X :=
+  match s with
+  | none => 0x100000000 ||| enc junk
+  | some n => enc n
+
+def timer (image : Code) (pc : Nat) (remote : Bool) (i : Transitions.Inputs) (junk : UInt32) : S :=
+  let args := if remote then boot (BitVec.ofNat 64 pc) (enc i.version) (old i.seconds junk)
+                (enc i.incoming) (enc i.duration) (bit i.explicitUpdate)
+              else boot (BitVec.ofNat 64 pc) (enc i.version) (old i.seconds junk) (enc i.duration) 0 0
+  run image 64 args
+
+def agrees (s : S) (i : Transitions.Inputs) (remote : Bool) : Bool :=
+  open Transitions in
+    let v := eval i (if remote then remoteVersion else localVersion)
+    let optSeconds := eval i (if remote then remoteSeconds else normalized)
+    let notify := eval i (if remote then notice else changed)
+    let x1 := s.regs.read 1
+    s.status == .Running && s.pc == 0x8000 && s.sp == 0x4000 &&
+      (out s).truncate 32 == v.toBitVec &&
+      x1.truncate 8 == (if optSeconds.isNone then 1 else 0) &&
+      (optSeconds.all fun n => (out s >>> 32) == enc n) &&
+      x1.getLsbD 8 == notify
+
+def testTimers (image : Code) (entry body : Nat) (remote : Bool) : IO Unit := do
+  let words : List UInt32 := [0,1,2,60,65535,2147483647,2147483648,4294967294,4294967295]
+  let mut tested := 0
+  for pc in [entry,body] do
+    for version in words do
+      for seconds in none :: words.map some do
+        for duration in words do
+          for incoming in (if remote then words else [0]) do
+            for explicitUpdate in (if remote then [true,false] else [false]) do
+              for junk in (if seconds.isNone then [0,4294967295] else [0]) do
+                let i : Transitions.Inputs := { version, seconds, duration, incoming, explicitUpdate }
+                unless agrees (timer image pc remote i junk) i remote do
+                  throw (IO.userError s!"Mismatch at {pc}: {version} {seconds} {duration} {incoming} {explicitUpdate} {junk}")
+                tested := tested + 1
+  IO.println s!"timer {remote} {tested}"
+
+theorem acceptsTimer_ok (a b : Bool) :
+    returned (run [acceptsTimer, acceptsTimerBody] 64 (boot (BitVec.ofNat 64 acceptsTimer.1) (bit a) (bit b) 0 0 0))
+      (bit (Interleaving.acceptsTimer a b)) := by
+  cases a <;> cases b <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms acceptsTimer_ok
+
+theorem acceptsTimerBody_ok (a b : Bool) :
+    returned (run [acceptsTimer, acceptsTimerBody] 64 (boot (BitVec.ofNat 64 acceptsTimerBody.1) (bit a) (bit b) 0 0 0))
+      (bit (Interleaving.acceptsTimer a b)) := by
+  cases a <;> cases b <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms acceptsTimerBody_ok
+
+theorem storageSharing_ok (a b : Bool) :
+    returned (run [storageSharing, storageSharingBody] 64 (boot (BitVec.ofNat 64 storageSharing.1) (bit a) (bit b) 0 0 0))
+      (bit (Recovery.storageSharing a b)) := by
+  cases a <;> cases b <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms storageSharing_ok
+
+theorem storageSharingBody_ok (a b : Bool) :
+    returned (run [storageSharing, storageSharingBody] 64 (boot (BitVec.ofNat 64 storageSharingBody.1) (bit a) (bit b) 0 0 0))
+      (bit (Recovery.storageSharing a b)) := by
+  cases a <;> cases b <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms storageSharingBody_ok
+
+theorem profile_ok (a b c d e : Bool) :
+    returned (run [profile, profileBody] 64 (boot (BitVec.ofNat 64 profile.1) (bit a) (bit b) (bit c) (bit d) (bit e)))
+      (bit (Disclosure.profile a b c d e)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms profile_ok
+
+theorem profileBody_ok (a b c d e : Bool) :
+    returned (run [profile, profileBody] 64 (boot (BitVec.ofNat 64 profileBody.1) (bit a) (bit b) (bit c) (bit d) (bit e)))
+      (bit (Disclosure.profile a b c d e)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms profileBody_ok
+
+theorem mayPost_ok (a b c d e : Bool) :
+    returned (run [mayPost, mayPostBody] 64 (boot (BitVec.ofNat 64 mayPost.1) (bit a) (bit b) (bit c) (bit d) (bit e)))
+      (bit (Interleaving.mayPost a b c d e)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms mayPost_ok
+
+theorem mayPostBody_ok (a b c d e : Bool) :
+    returned (run [mayPost, mayPostBody] 64 (boot (BitVec.ofNat 64 mayPostBody.1) (bit a) (bit b) (bit c) (bit d) (bit e)))
+      (bit (Interleaving.mayPost a b c d e)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms mayPostBody_ok
+
+theorem resend_ok (a b c d : Bool) :
+    returned (run [resend, resendBody] 64 (boot (BitVec.ofNat 64 resend.1) (bit a) (bit b) (bit c) (bit d) 0))
+      (bit (Interleaving.resend a b c d)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms resend_ok
+
+theorem resendBody_ok (a b c d : Bool) :
+    returned (run [resend, resendBody] 64 (boot (BitVec.ofNat 64 resendBody.1) (bit a) (bit b) (bit c) (bit d) 0))
+      (bit (Interleaving.resend a b c d)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms resendBody_ok
+
+theorem viewOnce_ok (a b c d : Bool) :
+    returned (run [viewOnce, viewOnceBody] 64 (boot (BitVec.ofNat 64 viewOnce.1) (bit a) (bit b) (bit c) (bit d) 0))
+      (bit (Interleaving.viewOnce a b c d)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms viewOnce_ok
+
+theorem viewOnceBody_ok (a b c d : Bool) :
+    returned (run [viewOnce, viewOnceBody] 64 (boot (BitVec.ofNat 64 viewOnceBody.1) (bit a) (bit b) (bit c) (bit d) 0))
+      (bit (Interleaving.viewOnce a b c d)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms viewOnceBody_ok
+
+theorem attachment_ok (a b c d : Bool) :
+    returned (run [attachment, attachmentBody] 64 (boot (BitVec.ofNat 64 attachment.1) (bit a) (bit b) (bit c) (bit d) 0))
+      (bit (Interleaving.attachment a b c d)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms attachment_ok
+
+theorem attachmentBody_ok (a b c d : Bool) :
+    returned (run [attachment, attachmentBody] 64 (boot (BitVec.ofNat 64 attachmentBody.1) (bit a) (bit b) (bit c) (bit d) 0))
+      (bit (Interleaving.attachment a b c d)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms attachmentBody_ok
+
+theorem identity_ok (a b c d e : Bool) :
+    returned (run [identity, identityBody] 64 (boot (BitVec.ofNat 64 identity.1) (bit a) (bit b) (bit c) (bit d) (bit e)))
+      (tag (Transitions.eval { first:=a, known:=b, supplied:=c, same:=d, aci:=e } Transitions.identity)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms identity_ok
+
+theorem identityBody_ok (a b c d e : Bool) :
+    returned (run [identity, identityBody] 64 (boot (BitVec.ofNat 64 identityBody.1) (bit a) (bit b) (bit c) (bit d) (bit e)))
+      (tag (Transitions.eval { first:=a, known:=b, supplied:=c, same:=d, aci:=e } Transitions.identity)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms identityBody_ok
+
+theorem response_ok (a : Transitions.Request) :
+    returned (run [response, responseBody] 64 (boot (BitVec.ofNat 64 response.1) (requestTag a) 0 0 0 0))
+      (responseSpec a) := by
+  cases a <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms response_ok
+
+theorem responseBody_ok (a : Transitions.Request) :
+    returned (run [response, responseBody] 64 (boot (BitVec.ofNat 64 responseBody.1) (requestTag a) 0 0 0 0))
+      (responseSpec a) := by
+  cases a <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms responseBody_ok
+
+theorem mayRequest_ok (a b c : Bool) :
+    returned (run [mayRequest, mayRequestBody] 64
+      (boot (BitVec.ofNat 64 mayRequest.1) (bit a) (bit b) (bit c) 0 0 0 0))
+      (bit (Decisions.mayRequest a b c)) := by
+  cases a <;> cases b <;> cases c <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms mayRequest_ok
+
+theorem mayRequestBody_ok (a b c : Bool) :
+    returned (run [mayRequest, mayRequestBody] 64
+      (boot (BitVec.ofNat 64 mayRequestBody.1) (bit a) (bit b) (bit c) 0 0 0 0))
+      (bit (Decisions.mayRequest a b c)) := by
+  cases a <;> cases b <;> cases c <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms mayRequestBody_ok
+
+theorem promote_ok (a b : Bool) :
+    returned (run [promote, promoteBody, receipt, receiptBody, shared] 64
+      (boot (BitVec.ofNat 64 promote.1) (bit a) (bit b) 0 0 0 0 0))
+      (bit (Decisions.promote a b)) := by
+  cases a <;> cases b <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms promote_ok
+
+theorem promoteBody_ok (a b : Bool) :
+    returned (run [promote, promoteBody, receipt, receiptBody, shared] 64
+      (boot (BitVec.ofNat 64 promoteBody.1) (bit a) (bit b) 0 0 0 0 0))
+      (bit (Decisions.promote a b)) := by
+  cases a <;> cases b <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms promoteBody_ok
+
+theorem profileKey_ok (a b : Bool) :
+    returned (run [profileKey, profileKeyBody] 64
+      (boot (BitVec.ofNat 64 profileKey.1) (bit a) (bit b) 0 0 0 0 0))
+      (bit (Decisions.profileKey a b)) := by
+  cases a <;> cases b <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms profileKey_ok
+
+theorem profileKeyBody_ok (a b : Bool) :
+    returned (run [profileKey, profileKeyBody] 64
+      (boot (BitVec.ofNat 64 profileKeyBody.1) (bit a) (bit b) 0 0 0 0 0))
+      (bit (Decisions.profileKey a b)) := by
+  cases a <;> cases b <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms profileKeyBody_ok
+
+theorem edit_ok (a b c d e f g : Bool) :
+    returned (run [edit, editBody, editCopy] 64
+      (boot (BitVec.ofNat 64 edit.1) (bit a) (bit b) (bit c) (bit d) (bit e) (bit f) (bit g)))
+      (bit (Decisions.edit a b c d e f g)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases f <;> cases g <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms edit_ok
+
+theorem editBody_ok (a b c d e f g : Bool) :
+    returned (run [edit, editBody, editCopy] 64
+      (boot (BitVec.ofNat 64 editBody.1) (bit a) (bit b) (bit c) (bit d) (bit e) (bit f) (bit g)))
+      (bit (Decisions.edit a b c d e f g)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases f <;> cases g <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms editBody_ok
+
+theorem editCopy_ok (a b c d e f g : Bool) :
+    returned (run [edit, editBody, editCopy] 64
+      (boot (BitVec.ofNat 64 editCopy.1) (bit a) (bit b) (bit c) (bit d) (bit e) (bit f) (bit g)))
+      (bit (Decisions.edit a b c d e f g)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases f <;> cases g <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms editCopy_ok
+
+theorem deletion_ok (a b c d : Bool) :
+    returned (run [deletion, deletionBody] 64
+      (boot (BitVec.ofNat 64 deletion.1) (bit a) (bit b) (bit c) (bit d) 0 0 0))
+      (bit (Decisions.deletion a b c d)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms deletion_ok
+
+theorem deletionBody_ok (a b c d : Bool) :
+    returned (run [deletion, deletionBody] 64
+      (boot (BitVec.ofNat 64 deletionBody.1) (bit a) (bit b) (bit c) (bit d) 0 0 0))
+      (bit (Decisions.deletion a b c d)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms deletionBody_ok
+
+theorem reaction_ok (a b c d e f : Bool) :
+    returned (run [reaction, reactionBody] 64
+      (boot (BitVec.ofNat 64 reaction.1) (bit a) (bit b) (bit c) (bit d) (bit e) (bit f) 0))
+      (bit (Decisions.reaction a b c d e f)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases f <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms reaction_ok
+
+theorem reactionBody_ok (a b c d e f : Bool) :
+    returned (run [reaction, reactionBody] 64
+      (boot (BitVec.ofNat 64 reactionBody.1) (bit a) (bit b) (bit c) (bit d) (bit e) (bit f) 0))
+      (bit (Decisions.reaction a b c d e f)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases f <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms reactionBody_ok
+
+theorem receipt_ok (a b : Bool) :
+    returned (run [promote, promoteBody, receipt, receiptBody, shared] 64
+      (boot (BitVec.ofNat 64 receipt.1) (bit a) (bit b) 0 0 0 0 0))
+      (bit (Decisions.receipt a b)) := by
+  cases a <;> cases b <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms receipt_ok
+
+theorem receiptBody_ok (a b : Bool) :
+    returned (run [promote, promoteBody, receipt, receiptBody, shared] 64
+      (boot (BitVec.ofNat 64 receiptBody.1) (bit a) (bit b) 0 0 0 0 0))
+      (bit (Decisions.receipt a b)) := by
+  cases a <;> cases b <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms receiptBody_ok
+
+
+def localCase (pc : Nat) (v : UInt32) (s : Option UInt32) (d junk : UInt32) : Bool :=
+  let i : Transitions.Inputs := {version := v, seconds := s, duration := d}
+  agrees (timer [localTimer, localTimerBody] pc false i junk) i false
+
+def remoteCase (pc : Nat) (v : UInt32) (s : Option UInt32) (n d : UInt32) (e : Bool) : Bool :=
+  let i : Transitions.Inputs := {version := v, seconds := s, incoming := n, duration := d, explicitUpdate := e}
+  agrees (timer [remoteTimer, remoteTimerBody, acceptsTimer, acceptsTimerBody] pc true i 0xffffffff) i true
+
+-- Kernel reductions for individual boundary witnesses, separate from the
+-- larger executable matrix. In particular, zero is distinct from missing.
+theorem local_edges (body : Bool) :
+    let pc := if body then localTimerBody.1 else localTimer.1
+    localCase pc 0 none 0 0xffffffff ∧
+    localCase pc 1 none 60 0xffffffff ∧
+    localCase pc 9 (some 60) 60 0 ∧
+    localCase pc 0xffffffff (some 60) 0 0 := by
+  cases body <;> exact ⟨rfl,rfl,rfl,rfl⟩
+#print axioms local_edges
+
+theorem remote_edges (body : Bool) :
+    let pc := if body then remoteTimerBody.1 else remoteTimer.1
+    remoteCase pc 7 (some 90) 4 0 true ∧
+    remoteCase pc 7 (some 90) 4 0 false ∧
+    remoteCase pc 7 none 7 90 false ∧
+    remoteCase pc 7 (some 60) 0xffffffff 60 false := by
+  cases body <;> exact ⟨rfl,rfl,rfl,rfl⟩
+#print axioms remote_edges
+
+#eval testTimers [localTimer,localTimerBody] localTimer.1 localTimerBody.1 false
+#eval testTimers [remoteTimer,remoteTimerBody,acceptsTimer,acceptsTimerBody] remoteTimer.1 remoteTimerBody.1 true
+
+end SereinISA

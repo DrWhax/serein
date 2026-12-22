@@ -76,6 +76,47 @@ subsystems. Run `Tools/qa.sh models lean:system test:core` from the project root
   with two agreeing SFU observations, a replaced roster and expiration at
   exactly 15 seconds. This does not establish physical presence at the SFU.
 
+### Independent execution of the signed code
+
+[Independent.lean](Independent.lean) imports the decoder and CPU evaluator from
+[Google DeepMind code-verification](https://github.com/google-deepmind/code-verification/tree/af5086ea93b3b41e989462d01991333ff78d5553/arm64-semantics/Arm64/Trusted/ISA).
+The upstream model is a trusted Lean specification. Its
+[testing documentation](https://github.com/google-deepmind/code-verification/blob/af5086ea93b3b41e989462d01991333ff78d5553/arm64-semantics/Arm64/TESTING.md)
+describes comparisons against Sail and other implementations. Serein does
+not rerun that upstream validation suite or derive a proof of the ISA from ASL.
+
+The [runner](../../Tools/check-independent-isa.py) checks the source hashes of
+19 upstream Lean modules and the Apache 2.0 license against the
+[manifest](arm64-reference.json). It builds fresh oleans with Serein's
+Lean toolchain in a temporary Lake project. No reference code is linked into
+Serein. The first invocation needs GitHub access unless the cache is populated.
+Run `python3 Tools/check-independent-isa.py --prepare` to populate it in advance.
+
+The runner generates a temporary `LinkedImage` module from actual addresses
+and unmodified little-endian words in the signed executable. Each execution
+starts at the selected entry and fetches by program counter. This includes
+the original call displacements, the shared promotion and receipt body and
+both optimized edit copies. The runner rejects unknown layouts. A bad fetch,
+unrecognized word, fault or failure to return within 64 instructions cannot
+satisfy the result checks.
+
+| Scope | Evidence |
+| --- | --- |
+| 14 Boolean functions, identity and request response | 33 kernel-checked return-value theorems across public entries and optimized copies, by exhaustive argument cases |
+| Local and remote timers | Two kernel-checked theorems for selected boundary inputs at both entry points, plus 1,782 local and 32,076 remote executions against the original Lean terms |
+| Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
+
+The 35 proofs depend on the particular linked image and are audited separately
+from the static System model. The runner accepts only the standard axioms
+`propext`, `Classical.choice` and `Quot.sound`. The larger timer matrix is
+executable evidence. The general UInt32 timer proofs below still use the local
+block semantics. The independent checks assume canonical argument encodings,
+zeroed scratch registers, an aligned 80-byte writable stack, a synthetic return
+address and a separate immutable instruction image. They check the modeled
+result, return PC, stack pointer and running status. ABI correctness for other
+register contents, caller behavior, all memory effects and whole-program
+execution remain outside the claim.
+
 ### Source generation
 
 [Swift.lean](System/Swift.lean) specializes small finite functions by evaluating

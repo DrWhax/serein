@@ -44,8 +44,9 @@ def dashboard(d):
     entries = d.get("linked_binary", {}).get("functions", [])
     typed = d.get("linked_binary", {}).get("transitions", [])
     cases = dict(desktop.get("cases", {}), storage=desktop.get("merge_cases", 0))
-    totals = [(statements, "Audited statements"), (len(d["assumptions"]), "Assumptions"),
-              (sum(cases.values()), "Desktop cases"), (len(entries)+len(typed), "Linked entries checked")]
+    isa = d.get("linked_binary", {}).get("independent_isa", {})
+    totals = [(statements, "Audited model statements"), (len(d["assumptions"]), "Assumptions"),
+              (sum(cases.values()), "Desktop cases"), (len(isa.get("segments", {})), "Linked code ranges")]
     def badge(step):
         if step in d["records"]:
             return '<b class="pass">Recorded</b>'
@@ -103,6 +104,19 @@ def dashboard(d):
     out.append(f'<section>{badge("app:sandbox")}<h3>Machine code</h3>')
     if entries:
         out.append(f'<p>Signed arm64 executable · SHA-256 <code>{h(d["linked_binary"]["sha256"])}</code></p>')
+        out.append(f'<h3>Independent instruction semantics</h3><p>Google DeepMind code-verification '
+                   f'<code>{h(isa["commit"][:12])}</code> · {len(isa["theorems"])} kernel-checked statements</p>'
+                   '<p>All Boolean and enum inputs are covered for 16 functions with canonical register arguments. '
+                   f'The two timers have kernel-checked boundary examples and {sum(isa["timer_runs"].values()):,} '
+                   'reference executions. Their general proofs still use the local instruction model.</p>'
+                   '<p>These checks use a synthetic stack and a fixed calling context. They cover return values, '
+                   'return addresses and stack pointer restoration.</p>'
+                   '<details><summary>Independent theorem audit</summary>' + tags(sorted(isa["theorems"])) +
+                   f'<p>Linked word module · SHA-256 <code>{h(isa["image_module_sha256"])}</code></p></details>')
+        out.append('<details><summary>Code addresses and lengths</summary>')
+        for name, (pc,*words) in sorted(isa["segments"].items()):
+            out.append(f'<div class="row">{h(name)} <span>{tags([hex(pc), str(len(words))+" words"])}</span></div>')
+        out.append('</details><h3>Boolean instruction checks</h3>')
         for name in sorted(set(e["name"] for e in entries)):
             addresses = [e["address"] + (" ↗" if e["forwarded"] else "") for e in entries if e["name"] == name]
             out.append(f'<div class="row">{h(name)} <span>{tags(addresses)}</span></div>')
@@ -214,6 +228,14 @@ def main():
             raise SystemExit("Linked evidence differs from the current inputs or executable")
         linked["evidence_sha256"] = expected
         check = runpy.run_path(str(ROOT / "Tools/check-transitions.py"))
+        architecture = runpy.run_path(str(ROOT / "Tools/check-independent-isa.py"))
+        layout = runpy.run_path(str(ROOT / "Tools/check-linked-policies.py"))["layout"]
+        code = (args.app / "Contents/MacOS/Serein").read_bytes()
+        try:
+            segments = architecture["extract"](code, layout, linked["functions"], linked["transitions"])
+            architecture["validate"](linked.get("independent_isa"), segments)
+        except (KeyError, ValueError, TypeError) as error:
+            raise SystemExit(f"Invalid independent ARM64 evidence: {error}") from error
         oracle = ROOT / "Verification/System/.lake/build/bin/oracle"
         if not oracle.is_file() or linked.get("typed_programs") != check["audited_programs"](oracle):
             raise SystemExit("Missing or stale typed ARM64 evidence")
