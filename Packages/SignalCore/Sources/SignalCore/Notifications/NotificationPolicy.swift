@@ -16,17 +16,18 @@ public struct NotificationAuthorization: Sendable, Equatable {
     private let device: UInt32
     private let identity: Data
 
-    public static func load(_ db: Database, messageId: String, aci: String) throws -> Self? {
+    public static func load(_ db: Database, messageId: String, aci: String,
+                            now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) throws -> Self? {
         guard let account = try Account.load(db), account.aci == aci,
-              let pending = try NotificationPolicy.pending(db, messageId: messageId, ourAci: aci) else { return nil }
+              let pending = try NotificationPolicy.pending(db, messageId: messageId, ourAci: aci, now: now) else { return nil }
         let settings = try NotificationSettings.load(db)
         guard settings.setting != .off else { return nil }
         return Self(pending: pending, settings: settings, aci: aci, device: account.deviceId,
                     identity: account.aciIdentity.publicKey.serialize())
     }
 
-    public func current(_ db: Database) throws -> Bool {
-        try Self.load(db, messageId: pending.messageId, aci: aci) == self
+    public func current(_ db: Database, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) throws -> Bool {
+        try Self.load(db, messageId: pending.messageId, aci: aci, now: now) == self
     }
 }
 

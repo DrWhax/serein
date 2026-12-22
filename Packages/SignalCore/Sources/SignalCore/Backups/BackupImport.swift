@@ -599,9 +599,15 @@ struct BackupImporter {
             if s.hasData { built.attachments.append((MessageAttachments.Location(messageId: "", type: .sticker, order: 0), attachment(s.data))) }
             built.reactions = reactions(m.reactions)
         case .remoteDeletedMessage:
+            built.json["isErased"] = true
             built.json["deletedForEveryone"] = true
-        case .adminDeletedMessage:
+        case .adminDeletedMessage(let deletion):
+            guard let admin = recipients[deletion.adminID]?.serviceId, UUID(uuidString: admin) != nil else {
+                throw Failure(description: "admin deletion without an ACI")
+            }
+            built.json["isErased"] = true
             built.json["deletedForEveryone"] = true
+            built.json["deletedForEveryoneByAdminAci"] = admin
         case .viewOnceMessage(let m):
             built.json["isViewOnce"] = true
             if m.hasAttachment {

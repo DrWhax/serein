@@ -117,7 +117,8 @@ satisfy the result checks.
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
 The 42 entry proofs, 20 symbolic timer statements, twelve frame results,
-four simulation results and five stack, field and return results are audited separately
+four simulation results, twelve execution results and five stack, field
+and return results are audited separately
 from the static System model. The runner accepts only the standard axioms
 `propext`, `Classical.choice` and `Quot.sound`.
 
@@ -168,8 +169,17 @@ preserve the other occupied slots. The relation leaves data registers
 unconstrained. The linked theorem applies to each entry at canonical SP.
 It distinguishes faults, the explicit overflow trap and normal returns.
 A normal return restores SP and X18–X29 and targets the original X30.
-This result alone does not prove fault freedom or independence of data
-values from arbitrary machine inputs.
+
+[Execution.lean](Execution.lean) strengthens the simulation with two
+simultaneous executions. Both start running at the entry PC with SP 0x4000
+and read/write permission for the five 16-byte slots. The entry's argument
+registers agree. All other registers, flags and stack bytes may differ.
+The edit caller takes a nonnegative millisecond clock in X7. Its signed
+subtraction is proved safe under that precondition. The other entries
+cannot reach the edit trap. All 45 ranges return within 64 steps and agree
+on X0 and, for timer results, X1. Each restores its own return target.
+These results concern modeled execution. Timing, speculative execution,
+and host OS or hardware failures are outside the theorem.
 
 The full-entry interpreter also compares 15,390 distinct results directly
 with a native optimized Swift executable on Apple Silicon. Its transition
@@ -180,6 +190,35 @@ cases, is distinct from the symbolic path proofs. No claim is made about
 other callers, unmodeled OS behavior, inlined code or the whole program.
 
 ### Application workflows
+
+[Authority.lean](System/Authority.lean) and
+[AuthorityTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/AuthorityTests.swift)
+cover six additional boundaries.
+
+* Direct and group submission attempts hold the recipients, payload and
+  identity snapshot together. The proof treats the byte producer as an
+  opaque function. The Swift test decodes the outgoing device JSON.
+* The receive writer consumes the cached envelope alongside dispatch,
+  membership checks and message insertion. A test forces rollback and
+  then schedules a competing membership write before dispatch.
+* Pending notification snapshots include account, device, identity,
+  content and settings. The 192 SQLCipher comparisons include the exact
+  deadline. Session generation is checked in the app. The OS controls
+  delivery after submission.
+* The [Desktop adapter](../../Tools/upstream-authority.mjs) checks 144
+  linked/local/linked response sequences and nine import projections.
+  Committed responses apply in delivery order, so a delivered accept
+  following a block can grant sharing again. An expired item is skipped
+  when the deadline is strictly earlier than import time. Remote and
+  admin deletion markers carry both deletion and erasure flags. An older
+  snapshot containing only the original text can still restore it.
+* Session retirement closes callback admission and awaits active tickets,
+  the receiver queue and refresh, and the other session workers. Completion
+  requires those workers to return. The [handoff inventory](handoffs.txt)
+  records the selected SwiftSyntax call arguments and requires the session's
+  worker properties to match the drain calls. Inspect it with
+  `sh Tools/check-bindings.sh --handoffs`. The inventory covers the named
+  worker types and source paths. It cannot identify arbitrary future workers.
 
 [Workflows.lean](System/Workflows.lean) joins the lifecycle, profile,
 resend, storage and migration models. [WorkflowTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/WorkflowTests.swift)

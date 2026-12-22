@@ -1,0 +1,183 @@
+Attachments/PendingFileDeleter.swift / databaseDidCommit / work . start
+
+Attachments/PendingFileDeleter.swift / install / SessionWork
+
+Messaging/GroupSender.swift / send / sender . authorization
+    to = nil
+    groupId = keys . groupId
+    messageIds = messageIds
+    retracting = payload . onlyRetracts
+
+Messaging/GroupSender.swift / sendViaSenderKey / GroupAttempt
+    bytes = bytes
+    devices = devices
+    groupId = keys . groupId
+    token = token
+    authorization = authorization
+    payload = payload
+    ids = messageIds
+
+Messaging/GroupSender.swift / sendViaSenderKey / attempt . submit
+    sender = sender
+    socket = socket
+
+Messaging/GroupSender.swift / submit / sender . authorization
+    to = nil
+    groupId = groupId
+    messageIds = ids
+    retracting = payload . onlyRetracts
+    recipients = devices . map ( \ . 0 )
+    senderKey = authorization
+    profileKey = payload . attachedProfileKey
+
+Messaging/GroupSender.swift / submit / socket . sendMultiRecipient
+    _ = bytes
+    timestamp = payload . timestamp
+    token = token
+    online = payload . online
+    urgent = payload . urgent
+    authorize = check
+
+Messaging/MessageReceiver.swift / process / Self . consume
+    _ = database . pool
+    id = id
+
+Messaging/MessageReceiver.swift / process / self . decryptAndDispatch
+    _ = envelope
+    _ = db
+    groupRefreshed = groupRefreshed || attempts > Self . groupRefreshAttempts
+
+Messaging/MessageReceiver.swift / refreshGroup / Task
+
+Messaging/MessageSender.swift / authorization / sender . authorization
+    to = peer
+    groupId = payload . groupId
+    messageIds = ids
+    retracting = payload . onlyRetracts
+    groupUpdate = payload . isGroupUpdateOnly
+    encryptedIdentity = identity
+    resend = payload . resendAuthorization
+    resendTargets = devices
+    profileKey = payload . attachedProfileKey
+
+Messaging/MessageSender.swift / send / DirectAttempt
+    peer = serviceId
+    payload = payload
+    ids = messageIds
+    messages = messages
+    identity = identity
+    accessKey = currentAccess
+    story = storySend
+    scope = scope
+
+Messaging/MessageSender.swift / send / attempt . submit
+    _ = self
+
+Messaging/MessageSender.swift / send / authorization
+    to = serviceId
+    groupId = payload . groupId
+    messageIds = messageIds
+    retracting = payload . onlyRetracts
+    groupUpdate = payload . isGroupUpdateOnly
+    resend = payload . resendAuthorization
+    profileKey = keyUpdate
+
+Messaging/MessageSender.swift / submit / authorization
+    _ = sender
+
+Messaging/MessageSender.swift / submit / sender . socket . authenticatedRequest
+    _ = " PUT "
+    _ = path
+    json = json
+    authorize = check
+
+Messaging/MessageSender.swift / submit / sender . socket . unauthenticatedRequest
+    _ = " PUT "
+    _ = path
+    json = json
+    headers = headers
+    authorize = check
+
+Net/SocketManager.swift / authenticatedRequest / Self . authorizeSubmission
+    _ = authorize
+
+Net/SocketManager.swift / changePassword / Task
+
+Net/SocketManager.swift / connectionInterrupted / Task
+
+Net/SocketManager.swift / reconnectNow / Task
+
+Net/SocketManager.swift / reconnectNow / Task
+
+Net/SocketManager.swift / scheduleReconnect / Task
+
+Net/SocketManager.swift / sendMultiRecipient / Self . authorizeSubmission
+    _ = authorize
+
+Net/SocketManager.swift / unauthenticatedInterrupted / Task
+
+Net/SocketManager.swift / unauthenticatedRequest / Self . authorizeSubmission
+    _ = authorize
+
+SignalClient.swift / deviceWasRefused / Task
+
+SignalClient.swift / events / session . followUps . start
+
+SignalClient.swift / events / session . followUps . start
+
+SignalClient.swift / registerCapabilities / Task . detached
+    priority = . utility
+
+SignalClient.swift / shutdown / stopWorkers
+
+SignalClient.swift / start / Task . detached
+    priority = priority
+
+SignalClient.swift / startRemoteConfig / Task . detached
+    priority = . utility
+
+SignalClient.swift / startSession / JobQueue
+    database = database
+
+SignalClient.swift / startSession / JobQueue
+    database = database
+    onPoke = { Task { await stickerJobs . wake ( ) } }
+
+SignalClient.swift / startSession / MessageReceiver
+    account = account
+    database = database
+    trustRoots = trustRoots
+    parser = parser
+    jobs = jobs
+    groupRefresher = { await groups . refreshForMessage ( masterKey : $0 , revision : $1 , groupChange : $2 , timestamp : $3 , deleteData : $4 ) }
+
+SignalClient.swift / startSession / SessionWork
+
+SignalClient.swift / startSession / Task
+
+SignalClient.swift / startSession / Task . detached
+    priority = . utility
+
+SignalClient.swift / startSession / followUps . start
+    priority = . utility
+
+SignalClient.swift / startSession / followUps . start
+    priority = . utility
+
+SignalClient.swift / startSession / stopWorkers
+
+SignalClient.swift / stopWorkers / session . downloads . stopAndWait
+
+SignalClient.swift / stopWorkers / session . followUps . stopAndWait
+
+SignalClient.swift / stopWorkers / session . jobs . stopAndWait
+
+SignalClient.swift / stopWorkers / session . maintenance . stopAndWait
+
+SignalClient.swift / stopWorkers / session . receiver . stopAndWait
+
+SignalClient.swift / stopWorkers / session . stickerJobs . stopAndWait
+
+SignalClient.swift / unlinkAndDisconnect / stopWorkers
+
+SignalClient.swift / watchForUnlink / Task

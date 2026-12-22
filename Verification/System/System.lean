@@ -14,6 +14,7 @@ import System.Decisions
 import System.Native
 import System.Queries
 import System.Workflows
+import System.Authority
 import System.SQL
 import System.Submission
 import System.Representation

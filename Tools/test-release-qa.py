@@ -157,6 +157,8 @@ class ReleaseQATests(unittest.TestCase):
         code = {k: [0x10000+n*4, 0xd65f03c0] for n,k in enumerate(sorted(isa["ENTRIES"]))}
         evidence = dict(commit=isa["PIN"]["commit"], segments=code,
                         hardware_sha256="1"*64,
+                        execution=dict(theorems={k:["propext"] for k in isa["EXEC_ROOTS"]},
+                                       source_sha256=isa["sha"](isa["EXECUTION"].read_bytes())),
                         simulation=dict(theorems={k:["propext"] for k in isa["SIM_ROOTS"]},
                                         source_sha256=isa["sha"](isa["SIMULATION"].read_bytes())),
                         complete=dict(theorems={k:["propext"] for k in isa["COMPLETE_ROOTS"]},
@@ -180,6 +182,7 @@ class ReleaseQATests(unittest.TestCase):
             self.assertEqual(isa["load_cache"](path,"one"),{})
         for changed in [dict(evidence,commit="old"), dict(evidence, timer_runs={}), dict(evidence, frame={}),
                         dict(evidence, paths={}), dict(evidence, complete={}), dict(evidence, simulation={}),
+                        dict(evidence, execution={}),
                         dict(evidence, hardware_sha256=""),
                         dict(evidence, theorems={}), dict(evidence, proof_sha256="old")]:
             with self.assertRaises(ValueError):
@@ -243,6 +246,8 @@ class ReleaseQATests(unittest.TestCase):
                 log.write_text(log.read_text() + f"{name} matched 3 audited arm64 instructions in SwiftPM release object\n")
             self.assertIn("Desktop scenarios", gate.evidence("lean:system", log))
             log.write_text(log.read_text() + gate.SCENARIOS + "\n")
+            self.assertIn("authority histories", gate.evidence("lean:system", log))
+            log.write_text(log.read_text() + gate.AUTHORITY + "\n")
             self.assertIn("storage merge", gate.evidence("lean:system", log))
             log.write_text(log.read_text() + "Desktop merge matched 512 group and 512 contact cases across 16 incoming records\n")
             for name in gate.SCENARIO_TESTS:
@@ -250,6 +255,8 @@ class ReleaseQATests(unittest.TestCase):
                 log.write_text(log.read_text() + name + "() passed\n")
             self.assertIn("binding", gate.evidence("lean:system", log))
             log.write_text(log.read_text() + gate.HISTORIES + "\n" + gate.BINDINGS + "\n")
+            self.assertIn("retirement", gate.evidence("lean:system", log))
+            log.write_text(log.read_text() + gate.HANDOFFS + "\n")
             self.assertIsNone(gate.evidence("lean:system", log))
 
     def test_linked_and_native_evidence(self):

@@ -10,17 +10,19 @@ import GRDB
 final class PendingFileDeleter: TransactionObserver {
     let pool: DatabasePool
     let store: AttachmentStore
+    let work: SessionWork
     /// Set while a transaction queues paths; read on commit (both on the writer's queue).
     private var queued = false
 
-    init(pool: DatabasePool, store: AttachmentStore) {
+    init(pool: DatabasePool, store: AttachmentStore, work: SessionWork) {
+        self.work = work
         self.pool = pool
         self.store = store
     }
 
     /// Starts deleting queued files after each commit that queues some.
-    static func install(pool: DatabasePool, store: AttachmentStore) {
-        pool.add(transactionObserver: PendingFileDeleter(pool: pool, store: store), extent: .databaseLifetime)
+    static func install(pool: DatabasePool, store: AttachmentStore, work: SessionWork = SessionWork()) {
+        pool.add(transactionObserver: PendingFileDeleter(pool: pool, store: store, work: work), extent: .databaseLifetime)
     }
 
     func observes(eventsOfKind eventKind: DatabaseEventKind) -> Bool {
@@ -37,7 +39,7 @@ final class PendingFileDeleter: TransactionObserver {
         guard queued else { return }
         queued = false
         let pool = pool, store = store
-        Task.detached { _ = try? await pool.write { try store.deletePendingFiles($0) } }
+        work.start { _ = try? await pool.write { try store.deletePendingFiles($0) } }
     }
 
     func databaseDidRollback(_ db: Database) { queued = false }

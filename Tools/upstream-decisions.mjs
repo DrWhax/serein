@@ -70,6 +70,8 @@ export async function compareDecisions({ api, context: env, git, extract, tag, c
     cases.request.push(bits([mask,response,c.isBlocked(),c.get('profileSharing'),!!c.get('destroyed'),
                              !!c.get('isReported'),c.get('messageRequestResponseType')]));
   }
+  const { authority } = await import('./upstream-authority.mjs');
+  await authority({ source, extract, chat, env, tag, commit, root, now });
   const { scenarios } = await import('./upstream-scenarios.mjs');
   await scenarios({ source, extract, api, env, receive, tag, commit, root });
   if (process.env.SEREIN_DESKTOP_HISTORIES) {

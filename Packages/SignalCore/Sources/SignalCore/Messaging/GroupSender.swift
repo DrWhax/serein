@@ -282,7 +282,7 @@ public struct GroupSender: Sendable {
         let proto = try payload.content.serializedBytes() as Data
         let padded = MessageSender.pad(proto)
         let addresses = try devices.flatMap { id, ds in try ds.map { try ProtocolAddress(name: id, deviceId: $0) } }
-        let (multi, identities) = try await database.pool.write { db in
+        let attempt = try await database.pool.write { db in
             try Self.authorizeSenderKey(db, conversationId: conversationId, generation: generation, groupId: keys.groupId)
             var identities = [String: Data]()
             for peer in recipients {
@@ -294,16 +294,15 @@ public struct GroupSender: Sendable {
             let ctx = DatabaseStoreContext(db)
             let message = try groupEncrypt(padded, from: local, distributionId: distributionId, store: sender.store, context: ctx)
             let usmc = try UnidentifiedSenderMessageContent(message, from: certificate, contentHint: payload.contentHint, groupId: keys.groupId)
-            return (try sealedSenderMultiRecipientEncrypt(usmc, for: addresses, identityStore: sender.store, sessionStore: sender.store, context: ctx), identities)
+            let bytes = try sealedSenderMultiRecipientEncrypt(usmc, for: addresses, identityStore: sender.store,
+                                                            sessionStore: sender.store, context: ctx)
+            let authorization = MessageSender.SenderKeyAuthorization(conversationId: conversationId,
+                generation: generation, endorsements: endorsements, identities: identities)
+            return GroupAttempt(bytes: bytes, devices: devices, groupId: keys.groupId, token: token,
+                                authorization: authorization, payload: payload, ids: messageIds)
         }
-        let authorize = sender.authorization(to: nil, groupId: keys.groupId, messageIds: messageIds,
-                                             retracting: payload.onlyRetracts, recipients: devices.map(\.0),
-                                             senderKey: .init(conversationId: conversationId, generation: generation, endorsements: endorsements,
-                                                              identities: identities), profileKey: payload.attachedProfileKey)
-        let gone = try await socket.sendMultiRecipient(multi, timestamp: payload.timestamp, token: token, online: payload.online, urgent: payload.urgent,
-                                                       authorize: authorize)
-            .map { $0.serviceIdString.lowercased() }
-        let delivered = SendLog.accepted(devices, excluding: gone)
+        let gone = try await attempt.submit(sender: sender, socket: socket)
+        let delivered = SendLog.accepted(attempt.devices, excluding: gone)
         try await database.pool.write { db in
             for (id, ds) in delivered {
                 try SendLog.record(db, timestamp: payload.timestamp, contentHint: payload.contentHint.rawValue, proto: proto, urgent: payload.urgent,
@@ -311,5 +310,24 @@ public struct GroupSender: Sendable {
             }
         }
         return (delivered.map(\.0), gone)
+    }
+
+    /// Captured in the same writer as the identity lookup and ciphertext.
+    private struct GroupAttempt: Sendable {
+        let bytes: Data
+        let devices: [(String, [UInt32])]
+        let groupId: Data
+        let token: Data
+        let authorization: MessageSender.SenderKeyAuthorization
+        let payload: OutgoingPayload
+        let ids: [String]
+
+        func submit(sender: MessageSender, socket: SocketManager) async throws -> [String] {
+            let check = sender.authorization(to: nil, groupId: groupId, messageIds: ids,
+                retracting: payload.onlyRetracts, recipients: devices.map(\.0), senderKey: authorization,
+                profileKey: payload.attachedProfileKey)
+            return try await socket.sendMultiRecipient(bytes, timestamp: payload.timestamp, token: token,
+                online: payload.online, urgent: payload.urgent, authorize: check).map { $0.serviceIdString.lowercased() }
+        }
     }
 }

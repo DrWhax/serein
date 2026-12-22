@@ -9,6 +9,21 @@ func text(_ node: some SyntaxProtocol) -> String {
 }
 
 final class Bindings: SyntaxVisitor {
+    let handoffs = CommandLine.arguments.contains("--handoffs")
+    var workers = Set<String>()
+    var joins = Set<String>()
+    override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
+        if handoffs && path == "SignalClient.swift" && functions.isEmpty {
+            for b in node.bindings {
+                guard let type = b.typeAnnotation?.type else { continue }
+                let value = text(type)
+                if ["JobQueue","Maintenance","AttachmentDownloadManager","MessageReceiver","SessionWork"].contains(value) {
+                    workers.insert(text(b.pattern))
+                }
+            }
+        }
+        return .visitChildren
+    }
     var functions = [String]()
     var calls = [String]()
     var path = ""
@@ -19,6 +34,28 @@ final class Bindings: SyntaxVisitor {
     override func visitPost(_ node: FunctionDeclSyntax) { functions.removeLast() }
 
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if handoffs {
+            let call = text(node.calledExpression)
+            let member = node.calledExpression.as(MemberAccessExprSyntax.self)
+            let name = member?.declName.baseName.text ?? call
+            if path == "SignalClient.swift" && functions.last == "stopWorkers" && name == "stopAndWait",
+               let receiver = member?.base.map(text), receiver.hasPrefix("session . ") {
+                joins.insert(String(receiver.dropFirst("session . ".count)))
+            }
+            let tracked: Set<String> = [
+                "DirectAttempt", "GroupAttempt", "authorization", "authorizeSubmission",
+                "submit", "sendMultiRecipient", "consume", "decryptAndDispatch", "stopAndWait",
+                "stopWorkers", "JobQueue", "SessionWork", "MessageReceiver", "Task.detached"
+            ]
+            if tracked.contains(name) || call == "Task . detached" || call == "Task" ||
+                call.hasSuffix("followUps . start") || call == "work . start" ||
+                node.arguments.contains(where: { $0.label?.text == "authorize" }) {
+                let inputs = node.arguments.map { ($0.label?.text ?? "_") + " = " + text($0.expression) }
+                let heading = path + " / " + functions.joined(separator: ".") + " / " + call
+                calls.append(([heading] + inputs).joined(separator: "\n    "))
+            }
+            return .visitChildren
+        }
         guard let access = node.calledExpression.as(MemberAccessExprSyntax.self) else { return .visitChildren }
         let base = access.base.map(text) ?? ""
         let name = access.declName.baseName.text
@@ -55,11 +92,22 @@ let root = URL(fileURLWithPath: "Packages/SignalCore/Sources/SignalCore", isDire
 let paths = FileManager.default.enumerator(atPath: root.path)!
 for case let file as String in paths where file.hasSuffix(".swift") && !file.hasSuffix(".generated.swift") {
     let raw = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
-    guard raw.contains("VerifiedPolicy") || raw.contains("Transitions") || raw.contains("Self.mayPost") || raw.contains("PolicyAdapter")
-            || raw.contains("acceptsLinkedSync") else { continue }
+    if visitor.handoffs {
+        guard ["SignalClient.swift", "Messaging/MessageReceiver.swift", "Messaging/MessageSender.swift",
+               "Messaging/GroupSender.swift", "Net/SocketManager.swift", "Attachments/PendingFileDeleter.swift"].contains(file)
+        else { continue }
+    } else {
+        guard raw.contains("VerifiedPolicy") || raw.contains("Transitions") || raw.contains("Self.mayPost") || raw.contains("PolicyAdapter")
+                || raw.contains("acceptsLinkedSync") else { continue }
+    }
     let syntax = Parser.parse(source: raw)
     if syntax.hasError { fatalError("Swift parse error in \(file)") }
     visitor.path = file
     visitor.walk(syntax)
+}
+if visitor.handoffs {
+    guard !visitor.workers.isEmpty, visitor.workers == visitor.joins else {
+        fatalError("Session worker/drain mismatch: \(visitor.workers.symmetricDifference(visitor.joins).sorted())")
+    }
 }
 print(visitor.calls.sorted().joined(separator: "\n\n"))

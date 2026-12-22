@@ -177,7 +177,8 @@ def dashboard(d):
         for path, names in d["generated"].items():
             out.append(f'<p>{h(path)}</p>{tags(names)}')
         out.append('<p>Lean checks the decision trees and the typed expression renderer. SwiftSyntax compares '
-                   '24 call sites and their local inputs with the reviewed bindings. Database effects are tested.</p></section>')
+                   '24 policy call sites and 50 transport and retirement calls with the reviewed bindings. '
+                   'The session worker inventory must match the explicit drains. Database effects are tested.</p></section>')
         out.append(f'<section>{badge("lean:system")}<h3>Signal Desktop {h(desktop["tag"])}</h3>'
                    + tags([f"{k} · {n}" for k,n in cases.items()])
                    + f'<p>{desktop["schedules"]} SQLCipher schedules · {desktop["replica_checks"]} replica comparisons. '
@@ -191,7 +192,7 @@ def dashboard(d):
     out.append(f'<section>{badge("app:sandbox")}<h3>Machine code</h3>')
     if entries:
         out.append(f'<p>Signed arm64 executable · SHA-256 <code>{h(d["linked_binary"]["sha256"])}</code></p>')
-        roots = sorted(isa["theorems"]) + [n for group in ("paths","frame","simulation","complete")
+        roots = sorted(isa["theorems"]) + [n for group in ("paths","frame","simulation","execution","complete")
                                           for n in sorted(isa[group]["theorems"])]
         out.append(f'<h3>Independent instruction semantics</h3><p>Google DeepMind code-verification '
                    f'<code>{h(isa["commit"][:12])}</code> · {len(roots)} kernel-checked statements</p>'
@@ -203,8 +204,9 @@ def dashboard(d):
                    'including 15,390 results compared with native Swift on Apple Silicon.</p>'
                    '<p>The decoded frame analysis tracks initial register dependencies, return addresses, '
                    'stack slots and saved registers across all branches. Register writes, flags and control '
-                   'transfers are checked against the independent evaluator. The simulation covers normal '
-                   'returns at canonical SP and distinguishes faults and traps. Both timer proofs allow any aligned SP. '
+                   'transfers are checked against the independent evaluator. All 45 entries return without faults '
+                   'and agree on results for equal arguments at canonical SP with a readable and writable stack. '
+                   'The edit caller requires a nonnegative clock. Both timer proofs allow any aligned SP. '
                    f'{isa["frame"]["runs"]:,} additional CPU executions vary scratch registers and stack data.</p>'
                    '<details><summary>Independent theorem audit</summary>' + tags(roots) +
                    f'<p>Linked word module · SHA-256 <code>{h(isa["image_module_sha256"])}</code></p></details>')

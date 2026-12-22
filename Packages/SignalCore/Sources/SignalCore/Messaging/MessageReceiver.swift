@@ -40,6 +40,25 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     let aciStore: ProtocolStore
     let pniStore: ProtocolStore?
     let queue = DispatchQueue(label: "org.signalsafe.MessageReceiver")
+    // One receiver belongs to one link. Serial callbacks admitted before
+    // retirement drain before the account partition can be reused.
+    private let lifetime = Mutex<(closed: Bool, refresh: Task<Void, Never>?)>((false, nil))
+    var isRetired: Bool { lifetime.withLock { $0.closed } }
+
+    func stopAndWait() async {
+        let refresh = lifetime.withLock { state in
+            state.closed = true
+            return state.refresh
+        }
+        refresh?.cancel()
+        await refresh?.value
+        await withCheckedContinuation { done in
+            queue.async {
+                self.continuation.finish()
+                done.resume()
+            }
+        }
+    }
     /// Follow-up jobs are inserted in the receive transaction; the queue is woken after commit.
     let jobs: JobQueue?
 
@@ -86,7 +105,9 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         (events, continuation) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
     }
 
-    func emit(_ e: ReceiveEvent) { continuation.yield(e) }
+    func emit(_ e: ReceiveEvent) {
+        if !isRetired { continuation.yield(e) }
+    }
 
     // MARK: ChatConnectionListener
 
@@ -105,7 +126,10 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     /// The server's alerts on connecting (`onReceivedAlerts` → `handleServerAlerts`).
     public func chatConnection(_ chat: AuthenticatedChatConnection, didReceiveAlerts alerts: [String]) {
         let parsed = ServerAlerts.parse(alerts)
-        queue.async { try? self.database.pool.write { try ServerAlerts.received($0, parsed, now: MessageStore.now()) } }
+        queue.async {
+            guard !self.isRetired else { return }
+            try? self.database.pool.write { try ServerAlerts.received($0, parsed, now: MessageStore.now()) }
+        }
     }
 
     /// Processes envelopes cached by a previous run: one that ended between ack and commit, or while
@@ -117,6 +141,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     /// On `queue`: the cached envelopes in arrival order, until one waits for its group's
     /// refresh. `refreshed` is the envelope whose group was just refreshed.
     func processCachedNow(refreshed: String? = nil) {
+        guard !isRetired else { return }
         guard !groupPause.withLock({ $0 }) else { return }
         let waiting = deferred.withLock { $0 }
         let rows = (try? database.pool.read { db in
@@ -166,6 +191,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
 
     /// On `queue`: one more try, for the envelope with the fewest so far (the oldest of those).
     func retryTimedOut() {
+        guard !isRetired else { return }
         timeoutRetry.withLock { $0.scheduled = false }
         let next = "SELECT * FROM unprocessed WHERE parserTimeouts > 0 AND unfinished < \(Self.unfinishedLimit) ORDER BY parserTimeouts, receivedAtCounter LIMIT 1"
         func fetch(_ sql: String, _ arguments: StatementArguments = []) -> Row? {
@@ -184,6 +210,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     // MARK: pipeline
 
     func handleIncoming(_ bytes: Data, serverDeliveryTimestamp: UInt64, sendAck: @escaping () throws -> Void) {
+        guard !isRetired else { return }
         let envelope: Signalservice_Envelope
         do {
             guard bytes.count <= MessageParserLimits.maxInputBytes else { throw ReceiveError.invalidEnvelope("envelope too large") }
@@ -211,13 +238,10 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     /// Returns true when the envelope waits for its group's refresh (processing pauses).
     @discardableResult
     func process(id: String, envelope: Signalservice_Envelope, groupRefreshed: Bool = false) -> Bool {
+        guard !isRetired else { return false }
         do {
-            let events = try database.pool.write { db -> [ReceiveEvent]? in
-                // Gone already: processed by another pass while it waited for its group.
-                guard let attempts = try Int.fetchOne(db, sql: "SELECT attempts FROM unprocessed WHERE id = ?", arguments: [id]) else { return nil }
-                let events = try self.decryptAndDispatch(envelope, db, groupRefreshed: groupRefreshed || attempts > Self.groupRefreshAttempts)
-                try db.execute(sql: "DELETE FROM unprocessed WHERE id = ?", arguments: [id])
-                return events
+            let events = try Self.consume(database.pool, id: id) { db, attempts in
+                try self.decryptAndDispatch(envelope, db, groupRefreshed: groupRefreshed || attempts > Self.groupRefreshAttempts)
             }
             guard let events else { return false }
             jobs?.poke()
@@ -254,6 +278,18 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
         return false
     }
 
+    /// Membership, the message, its jobs and consumption of the envelope
+    /// share one writer. There is no suspension point in the closure.
+    static func consume(_ pool: DatabasePool, id: String,
+                        dispatch: (Database, Int) throws -> [ReceiveEvent]) throws -> [ReceiveEvent]? {
+        try pool.write { db in
+            guard let attempts = try Int.fetchOne(db, sql: "SELECT attempts FROM unprocessed WHERE id = ?", arguments: [id]) else { return nil }
+            let events = try dispatch(db, attempts)
+            try db.execute(sql: "DELETE FROM unprocessed WHERE id = ?", arguments: [id])
+            return events
+        }
+    }
+
     /// How often an envelope's group refresh may fail (the group server unreachable) before the
     /// envelope is judged on the stored group state instead.
     static let groupRefreshAttempts = 4
@@ -263,33 +299,39 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     /// asked, everything else goes on and the held envelope is tried again after a wait.
     func refreshGroup(_ needed: GroupRefreshNeeded, heldId: String) {
         guard let groupRefresher else { return }
-        groupPause.withLock { $0 = true }
-        Task {
-            let outcome = await groupRefresher(needed.masterKey, needed.revision, needed.groupChange, needed.timestamp, needed.deleteData)
-            self.queue.async {
-                if outcome == .retry {
-                    try? self.database.pool.write { db in
-                        try db.execute(sql: "UPDATE unprocessed SET attempts = attempts + 1 WHERE id = ?", arguments: [heldId])
-                    }
-                    let wait = self.groupRetry.withLock { w -> Double in
-                        w = min(60, max(1, w * 2))
-                        return w
-                    }
-                    self.deferred.withLock { _ = $0.insert(heldId) }
-                    let again: @Sendable () -> Void = {
-                        self.deferred.withLock { _ = $0.remove(heldId) }
-                        self.processCachedNow()
-                    }
-                    if let afterWait = self.afterWait { afterWait(heldId, wait, again) } else {
-                        self.queue.asyncAfter(deadline: .now() + wait, execute: again)
-                    }
-                } else {
-                    self.groupRetry.withLock { $0 = 0 }
-                }
-                self.groupPause.withLock { $0 = false }
-                self.processCachedNow(refreshed: outcome == .done ? heldId : nil)
+        lifetime.withLock { state in
+            guard !state.closed else { return }
+            groupPause.withLock { $0 = true }
+            state.refresh = Task {
+                let outcome = await groupRefresher(needed.masterKey, needed.revision, needed.groupChange, needed.timestamp, needed.deleteData)
+                self.queue.async { self.finishRefresh(outcome, heldId: heldId) }
             }
         }
+    }
+
+    private func finishRefresh(_ outcome: GroupRefreshOutcome, heldId: String) {
+        guard !isRetired else { return }
+        if outcome == .retry {
+            try? self.database.pool.write { db in
+                try db.execute(sql: "UPDATE unprocessed SET attempts = attempts + 1 WHERE id = ?", arguments: [heldId])
+            }
+            let wait = self.groupRetry.withLock { w -> Double in
+                w = min(60, max(1, w * 2))
+                return w
+            }
+            self.deferred.withLock { _ = $0.insert(heldId) }
+            let again: @Sendable () -> Void = {
+                self.deferred.withLock { _ = $0.remove(heldId) }
+                self.processCachedNow()
+            }
+            if let afterWait = self.afterWait { afterWait(heldId, wait, again) } else {
+                self.queue.asyncAfter(deadline: .now() + wait, execute: again)
+            }
+        } else {
+            self.groupRetry.withLock { $0 = 0 }
+        }
+        self.groupPause.withLock { $0 = false }
+        self.processCachedNow(refreshed: outcome == .done ? heldId : nil)
     }
 
     /// `MessageReceiver.#decrypt`'s catch and `handleRetry.onDecryptionError`: ask the sender

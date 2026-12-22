@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1398 definitions
+1526 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -272,8 +272,12 @@ Media.live.match_1 276797149 4147062414
 Media.permits 2405896160 1948053889
 Queue.Ev 3931117990 12552972854093070031
 Queue.Ev.casesOn 214408952 6259105
+Queue.Ev.ctorIdx 3471252156 3175347168
 Queue.Ev.enqueue 1606165538 -
 Queue.Ev.handlerReturns 1766160501 -
+Queue.Ev.isDrain 639293207 99408714
+Queue.Ev.isDrain._sparseCasesOn_1 3860733278 1707419038
+Queue.Ev.isDrain.match_1 2883766538 1277189351
 Queue.Ev.rec 65587508 -
 Queue.Ev.runLoop 3590499790 -
 Queue.Ev.runReturn 1606165538 -
@@ -291,6 +295,7 @@ Queue.Lifecycle.Store.jobs 2559608360 3847249041
 Queue.Lifecycle.Store.mk 622404807 -
 Queue.Lifecycle.Store.owner 821322562 2647908023
 Queue.Lifecycle.clear 235385589 2848729957
+Queue.Lifecycle.finish 1778420203 697799858
 Queue.Lifecycle.relink 2018511545 1642183057
 Queue.Outcome 3931117990 10991664775586494181
 Queue.Outcome.cancelled 712290417 -
@@ -308,6 +313,9 @@ Queue.Phase.executing 2067024895 -
 Queue.Phase.rec 1933095010 -
 Queue.Phase.select 3181729543 -
 Queue.Phase.waiting 3181729543 -
+Queue.Reach 415135821 11383632260047905903
+Queue.Reach.init 3424867650 -
+Queue.Reach.step 2835446029 -
 Queue.S 3931117990 7348419591185749149
 Queue.S.cancelled 2524267041 970260269
 Queue.S.db 1238573164 1562670359
@@ -355,6 +363,9 @@ Queue.loopStep._sparseCasesOn_7 3429994778 1606321516
 Queue.loopStep.match_1 2549865312 3610645720
 Queue.loopStep.match_3 3002463505 2163475846
 Queue.loopStep.match_6 1704000790 75798620
+Queue.run 583985998 2329778178
+Queue.run._f 1588397976 3280628535
+Queue.run.match_1 3675801073 1988495994
 Queue.start 4225362756 2958624241
 Queue.step 2212387062 514043003
 Queue.step._sparseCasesOn_1 1301947702 104797825
@@ -668,6 +679,123 @@ Send.instDecidableEqMsg._proof_1 234877471 -
 Send.instDecidableEqMsg._proof_2 716259446 -
 Send.instReprTarget.repr.match_1 1825975017 4098646864
 SereinSystem.Account 3931117990 3744442406
+SereinSystem.Authority.Attempt 3931117990 13120992701109859554
+SereinSystem.Authority.Attempt.generation 1636680703 669951880
+SereinSystem.Authority.Attempt.mk 3673828044 -
+SereinSystem.Authority.Attempt.payload 1636680703 1212790880
+SereinSystem.Authority.Attempt.rows 763110245 1426532261
+SereinSystem.Authority.Attempt.targets 1033864059 4200010998
+SereinSystem.Authority.Callback 3931117990 6149082354053451615
+SereinSystem.Authority.Callback.click 569096164 -
+SereinSystem.Authority.Callback.completion 569096164 -
+SereinSystem.Authority.Callback.enqueue 569096164 -
+SereinSystem.Authority.Callback.flush 569096164 -
+SereinSystem.Authority.Callback.post 569096164 -
+SereinSystem.Authority.Device 3931117990 4298636292078477413
+SereinSystem.Authority.Device.account 1316129129 3566810961
+SereinSystem.Authority.Device.bytes 1316129129 602507139
+SereinSystem.Authority.Device.device 1316129129 3007928049
+SereinSystem.Authority.Device.identity 1316129129 3373204666
+SereinSystem.Authority.Device.mk 1864298670 -
+SereinSystem.Authority.Event 3931117990 14094210711052417164
+SereinSystem.Authority.Event.beginWork 135282878 -
+SereinSystem.Authority.Event.cancel 4113461749 -
+SereinSystem.Authority.Event.casesOn 1939642796 2317360451
+SereinSystem.Authority.Event.cutover 4113461749 -
+SereinSystem.Authority.Event.finish 135282878 -
+SereinSystem.Authority.Event.rec 4196421464 -
+SereinSystem.Authority.Imported 3931117990 3739927086526231926
+SereinSystem.Authority.Imported.absent 3015978604 -
+SereinSystem.Authority.Imported.erased 3015978604 -
+SereinSystem.Authority.Imported.text 3015978604 -
+SereinSystem.Authority.Inbox 3931117990 15478518339700777348
+SereinSystem.Authority.Inbox.mk 3365280225 -
+SereinSystem.Authority.Inbox.pending 3467689586 3608412047
+SereinSystem.Authority.Inbox.permissions 2123325347 3816757518
+SereinSystem.Authority.Inbox.stored 3467689586 836388775
+SereinSystem.Authority.Item 3931117990 149033457733760121
+SereinSystem.Authority.Item.admin 714374166 -
+SereinSystem.Authority.Item.body 714374166 -
+SereinSystem.Authority.Item.casesOn 1041697933 573196375
+SereinSystem.Authority.Item.ctorIdx 301115436 1046321111
+SereinSystem.Authority.Item.rec 3325295972 -
+SereinSystem.Authority.Item.remote 714374166 -
+SereinSystem.Authority.Live 3931117990 6089346604465236876
+SereinSystem.Authority.Live.generation 569423713 1473577805
+SereinSystem.Authority.Live.key 823707713 4003514751
+SereinSystem.Authority.Live.member 3925369664 820669373
+SereinSystem.Authority.Live.mk 782526898 -
+SereinSystem.Authority.Live.readable 3925369664 3229723718
+SereinSystem.Authority.Notice 3931117990 4367239834725993413
+SereinSystem.Authority.Notice.casesOn 2145038598 3305461856
+SereinSystem.Authority.Notice.mk 1399499214 -
+SereinSystem.Authority.Notice.rec 2820324826 -
+SereinSystem.Authority.Notice.settings 3674327431 1518988286
+SereinSystem.Authority.Response 3931117990 9550056050657702561
+SereinSystem.Authority.Response.action 3842638384 3182140253
+SereinSystem.Authority.Response.authenticated 3076169701 3582417193
+SereinSystem.Authority.Response.mk 4261636123 -
+SereinSystem.Authority.Response.owner 2041908144 66053142
+SereinSystem.Authority.Response.peer 2041908144 1646993759
+SereinSystem.Authority.Retirement 3931117990 1872167439195957555
+SereinSystem.Authority.Retirement.active 2908768789 3862203590
+SereinSystem.Authority.Retirement.closed 1145715418 1753058175
+SereinSystem.Authority.Retirement.generation 758804235 3731049578
+SereinSystem.Authority.Retirement.mk 2392753797 -
+SereinSystem.Authority.Snapshot 3931117990 3910598149681902567
+SereinSystem.Authority.Snapshot.deadline 560703905 1724309102
+SereinSystem.Authority.Snapshot.eligible 3744740485 1477338252
+SereinSystem.Authority.Snapshot.mk 3322483699 -
+SereinSystem.Authority.Snapshot.now 1313964499 1030666601
+SereinSystem.Authority.Snapshot.row 1128370798 4205067965
+SereinSystem.Authority.Worker 3931117990 7527375031634993041
+SereinSystem.Authority.Worker.avatars 1032656857 -
+SereinSystem.Authority.Worker.capabilities 1032656857 -
+SereinSystem.Authority.Worker.casesOn 2379791738 138364635
+SereinSystem.Authority.Worker.config 1032656857 -
+SereinSystem.Authority.Worker.ctorIdx 1169762155 1230466406
+SereinSystem.Authority.Worker.downloads 1032656857 -
+SereinSystem.Authority.Worker.events 1032656857 -
+SereinSystem.Authority.Worker.fileCleanup 1032656857 -
+SereinSystem.Authority.Worker.jobs 1032656857 -
+SereinSystem.Authority.Worker.maintenance 1032656857 -
+SereinSystem.Authority.Worker.preKeys 1032656857 -
+SereinSystem.Authority.Worker.rec 4181917851 -
+SereinSystem.Authority.Worker.receiver 1032656857 -
+SereinSystem.Authority.Worker.refresh 1032656857 -
+SereinSystem.Authority.Worker.stickers 1032656857 -
+SereinSystem.Authority.Worker.storage 1032656857 -
+SereinSystem.Authority.authorize 597577694 2028412473
+SereinSystem.Authority.available 3744740485 752668558
+SereinSystem.Authority.consume 2640098364 1791114749
+SereinSystem.Authority.current 406186526 4108934892
+SereinSystem.Authority.deliver 78755205 1434418411
+SereinSystem.Authority.durable 1317381916 3323195418
+SereinSystem.Authority.instDecidableEqItem 2354604578 2509565610
+SereinSystem.Authority.instDecidableEqItem._proof_1 1143736075 -
+SereinSystem.Authority.instDecidableEqItem._proof_2 2256296831 -
+SereinSystem.Authority.instDecidableEqNotice 3035729630 1968454645
+SereinSystem.Authority.instDecidableEqNotice.decEq 2035400798 1332646069
+SereinSystem.Authority.instDecidableEqNotice.decEq._proof_1 621207899 -
+SereinSystem.Authority.instDecidableEqNotice.decEq._proof_2 4287857772 -
+SereinSystem.Authority.instDecidableEqNotice.decEq._proof_3 2253202615 -
+SereinSystem.Authority.instDecidableEqNotice.decEq._proof_4 1461873547 -
+SereinSystem.Authority.instDecidableEqNotice.decEq._proof_5 574312001 -
+SereinSystem.Authority.instDecidableEqNotice.decEq._proof_6 374520804 -
+SereinSystem.Authority.instDecidableEqNotice.decEq._proof_7 3105221473 -
+SereinSystem.Authority.instDecidableEqNotice.decEq._proof_8 2542637313 -
+SereinSystem.Authority.instDecidableEqNotice.decEq.match_1 1608896 3468462428
+SereinSystem.Authority.instDecidableEqWorker 1636962098 3424343285
+SereinSystem.Authority.instDecidableEqWorker._proof_1 966314895 -
+SereinSystem.Authority.instDecidableEqWorker._proof_2 1415653946 -
+SereinSystem.Authority.prepare 1123051637 3188169301
+SereinSystem.Authority.prepare.match_1 1595908424 1073585262
+SereinSystem.Authority.receive 580315548 3199341991
+SereinSystem.Authority.replay 1458794800 517163300
+SereinSystem.Authority.restore 1443101315 2661308654
+SereinSystem.Authority.step 1373317502 3474602742
+SereinSystem.Authority.step.match_1 313614734 2590467000
+SereinSystem.Authority.submit 3518598583 2337207795
 SereinSystem.Composition.Event 3931117990 11983558812471638727
 SereinSystem.Composition.Event.authorize 368493414 -
 SereinSystem.Composition.Event.cancel 368493414 -
@@ -1760,6 +1888,79 @@ Workflows.protected_rows : ∀ (xs : List Migration.Change) (rows : List Migrati
 Workflows.restart_at_cut : ∀ (s : Migration.Store) (xs ys : List Migration.Change) (c : Migration.Change),
   List.foldl Migration.migrate s (xs ++ c :: c :: ys) = List.foldl Migration.migrate s (xs ++ c :: ys) ∧
     (List.foldl Migration.migrate s (xs ++ c :: ys)).row = s.row
+Authority.bound : ∀ (s : Authority.Live) (held wire : Authority.Attempt),
+  Authority.submit s held = some wire →
+    wire = held ∧
+      wire.generation = s.generation ∧
+        (∀ (id : Nat), id ∈ wire.rows → s.readable id = true) ∧
+          ∀ (d : Authority.Device), d ∈ wire.targets → s.member d.account = true ∧ s.key d.account = some d.identity
+Authority.wire_projection : ∀ (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat)
+  (target : List (Nat × Nat)) (key : Nat → Nat) (now : Authority.Live) (wire : Authority.Attempt),
+  Authority.submit now (Authority.prepare produce payload generation rows target key) = some wire →
+    wire.payload = payload ∧
+      wire.rows = rows ∧
+        wire.generation = generation ∧
+          List.map (fun d => (d.account, d.device)) wire.targets = target ∧
+            ∀ (d : Authority.Device),
+              d ∈ wire.targets →
+                now.key d.account = some d.identity ∧ d.bytes = produce payload d.account d.device d.identity
+Authority.recovery : ∀ (s : RequestRecovery.Row) (events : List (Authority.Response × RequestRecovery.Cut)),
+  List.foldl Authority.replay s events = List.foldl Authority.receive s (Authority.durable events)
+Authority.replay_grant : ∀ (s : RequestRecovery.Row) (events : List (Authority.Response × RequestRecovery.Cut)),
+  RequestRecovery.grant s s.owner s.peer = false →
+    RequestRecovery.grant (List.foldl Authority.replay s events) s.owner s.peer = true →
+      ∃ e,
+        e ∈ events ∧
+          e.snd = RequestRecovery.Cut.durable ∧
+            e.fst.authenticated = true ∧
+              e.fst.owner = s.owner ∧ e.fst.peer = s.peer ∧ e.fst.action = Transitions.Request.accept
+Authority.changed_identity : ∀ (s : Authority.Live) (a : Authority.Attempt) (d : Authority.Device),
+  d ∈ a.targets → s.key d.account ≠ some d.identity → Authority.submit s a = none
+Authority.same_snapshot : ∀ (s : Authority.Inbox) (j : Composition.Job) (commit : Bool),
+  (Authority.consume s j commit).snd = true →
+    commit = true ∧
+      s.pending = true ∧
+        (Authority.consume s j commit).fst.stored = true ∧
+          (Authority.consume s j commit).fst.permissions = s.permissions ∧
+            Receive.postable s.permissions j.hold.group j.hold.peer = true
+Authority.once : ∀ (s : Authority.Inbox) (j j' : Composition.Job),
+  Authority.consume s j false = (s, false) ∧
+    Authority.consume (Authority.consume s j true).fst j' true = ((Authority.consume s j true).fst, false)
+Authority.exact_notice : ∀ (held n : Authority.Notice) (s : Authority.Snapshot) (e : Authority.Callback),
+  Authority.deliver held s e = some n →
+    n = held ∧ s.row = some n ∧ s.eligible = true ∧ n.settings ≠ 0 ∧ ∀ (t : Nat), s.deadline = some t → s.now < t
+Authority.invalidated : ∀ (h : Authority.Notice) (s : Authority.Snapshot) (e : Authority.Callback),
+  (s.row ≠ some h ∨ s.eligible = false ∨ ∃ t, s.deadline = some t ∧ t ≤ s.now) → Authority.deliver h s e = none
+Authority.erased : ∀ (item : Authority.Item) (now : Nat) (expiry : Option Nat),
+  item ≠ Authority.Item.body → Authority.restore item now expiry ≠ Authority.Imported.text
+Authority.historical : ∀ (now : Nat),
+  Authority.restore Authority.Item.body now none = Authority.Imported.text ∧
+    Authority.restore Authority.Item.body now (some now) = Authority.Imported.text ∧
+      Authority.restore Authority.Item.body (now + 1) (some now) = Authority.Imported.absent
+Authority.history : ∀ (s : RequestRecovery.Row) (events : List Authority.Response),
+  have t := List.foldl Authority.receive s events;
+  t.owner = s.owner ∧
+    t.peer = s.peer ∧
+      (t.message = true → s.message = true) ∧
+        (RequestRecovery.grant t s.owner s.peer = true →
+          RequestRecovery.grant s s.owner s.peer = true ∨
+            ∃ e,
+              e ∈ events ∧
+                e.authenticated = true ∧ e.owner = s.owner ∧ e.peer = s.peer ∧ e.action = Transitions.Request.accept)
+Authority.arrival_order : ∀ (s : RequestRecovery.Row),
+  have accepted := RequestRecovery.write s Transitions.Request.accept;
+  have blocked := RequestRecovery.write accepted Transitions.Request.block;
+  ¬RequestRecovery.grant blocked s.owner s.peer = true ∧
+    RequestRecovery.grant (RequestRecovery.write blocked Transitions.Request.accept) s.owner s.peer = true
+Authority.cutover : ∀ (s : Authority.Retirement) (e : Authority.Event),
+  (Authority.step s e).generation ≠ s.generation → e = Authority.Event.cutover ∧ s.closed = true ∧ s.active = []
+Authority.blocked_until_finish : ∀ (s : Authority.Retirement) (w : Authority.Worker) (id : Nat),
+  (w, id) ∈ s.active →
+    ∀ (events : List Authority.Event),
+      ¬Authority.Event.finish w id ∈ events → (List.foldl Authority.step s events).generation = s.generation
+Authority.queue_quiet : ∀ (s t : Queue.S),
+  Queue.Reach s →
+    ∀ (es : List Queue.Ev), Queue.Lifecycle.finish s es = some t → t.loop = none ∧ t.stopWaiters = [] ∧ t.returns = []
 SQL.where_eq : ∀ (a b : Option Nat), SQL.keep (SQL.eqv a b) = true ↔ ∃ x, a = some x ∧ b = some x
 SQL.where_and : ∀ (a b : SQL.Truth), SQL.keep (SQL.both a b) = true ↔ SQL.keep a = true ∧ SQL.keep b = true
 SQL.inner : ∀ (ps : List SQL.Payload) (rs : List SQL.Target) (q : SQL.Request) (p : SQL.Payload),
@@ -2204,3 +2405,19 @@ SereinSystem.Workflows.conflict depends on axioms: [Quot.sound, propext]
 SereinSystem.Workflows.group_convergence depends on axioms: [propext]
 SereinSystem.Workflows.protected_rows depends on axioms: [Quot.sound, propext]
 SereinSystem.Workflows.restart_at_cut depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Authority.bound depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Authority.changed_identity depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Authority.same_snapshot depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Authority.once depends on axioms: [propext]
+SereinSystem.Authority.exact_notice depends on axioms: [Quot.sound, propext]
+SereinSystem.Authority.invalidated depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Authority.erased depends on axioms: [propext]
+SereinSystem.Authority.historical depends on axioms: [propext]
+SereinSystem.Authority.history depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Authority.arrival_order depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Authority.cutover depends on axioms: [propext]
+SereinSystem.Authority.blocked_until_finish depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Authority.queue_quiet depends on axioms: [Quot.sound, propext]
+SereinSystem.Authority.wire_projection depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Authority.recovery depends on axioms: [propext]
+SereinSystem.Authority.replay_grant depends on axioms: [Classical.choice, Quot.sound, propext]

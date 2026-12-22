@@ -321,7 +321,8 @@ public final class MessageSender: Sendable {
 
             let cert = certificate
             let targets = devices
-            let encrypted: ([DeviceMessage], Data?)? = try await database.pool.write { db in
+            let currentAccess = accessKey
+            let encrypted: DirectAttempt? = try await database.pool.write { db in
                 if let retry = payload.resendAuthorization {
                     try SendLog.authorize(db, retry, ourAci: self.account.aci, targets: targets)
                 }
@@ -330,32 +331,18 @@ public final class MessageSender: Sendable {
                                                     plaintextContent: payload.plaintextContent, groupId: payload.groupId)
                     let identity = payload.plaintextContent == nil && serviceId != self.account.aci
                         ? try ProtocolStore.identityRow(db, serviceId: serviceId)?.key : nil
-                    return (messages, identity)
+                    return DirectAttempt(peer: serviceId, payload: payload, ids: messageIds, messages: messages,
+                                         identity: identity, accessKey: currentAccess, story: storySend, scope: scope)
                 } catch SignalError.untrustedIdentity {
                     // Upstream OutgoingMessage: close every session with them, fail the send.
                     try ProtocolStore.archiveSessions(db, serviceId: serviceId)
                     return nil
                 }
             }
-            guard let (messages, identity) = encrypted else { throw SendError.untrustedIdentities([serviceId]) }
-            let json = try JSONEncoder().encode(MessageList(messages: messages, timestamp: payload.timestamp,
-                                                            online: payload.online && !isSelf, urgent: payload.urgent))
-            let destinations = messages.map(\.destinationDeviceId)
-            let authorizeRecipient = authorization(to: serviceId, groupId: payload.groupId, messageIds: messageIds, retracting: payload.onlyRetracts,
-                                          groupUpdate: payload.isGroupUpdateOnly, encryptedIdentity: identity, resend: payload.resendAuthorization,
-                                          resendTargets: destinations, profileKey: keyUpdate)
-            let authorize: @Sendable () throws -> Void = { try authorizeRecipient(); try scope?() }
-            await beforeSubmission?()
-            let path = "/v1/messages/\(serviceId)" + (storySend ? "?story=true" : "")
+            guard let attempt = encrypted else { throw SendError.untrustedIdentities([serviceId]) }
+            let destinations = attempt.devices
             do {
-                if storySend {
-                    _ = try await socket.unauthenticatedRequest("PUT", path, json: json, headers: [:], authorize: authorize)
-                } else if let accessKey {
-                    _ = try await socket.unauthenticatedRequest("PUT", path, json: json,
-                                                                headers: ["unidentified-access-key": accessKey.base64EncodedString()], authorize: authorize)
-                } else {
-                    _ = try await socket.authenticatedRequest("PUT", path, json: json, authorize: authorize)
-                }
+                try await attempt.submit(self)
                 if logged {
                     _ = try await database.pool.write { db in
                         try SendLog.record(db, timestamp: payload.timestamp, contentHint: payload.contentHint.rawValue, proto: proto, urgent: payload.urgent,
@@ -436,6 +423,46 @@ public final class MessageSender: Sendable {
                     : Signalservice_Envelope.TypeEnum.doubleRatchet.rawValue
             }
             return DeviceMessage(type: type, destinationDeviceId: device, destinationRegistrationId: registrationId, content: content.base64EncodedString())
+        }
+    }
+
+    /// A single send attempt owns the wire request and its authorization.
+    /// A retry builds a new attempt from the newly encrypted device list.
+    struct DirectAttempt: Sendable {
+        let peer: String
+        let payload: OutgoingPayload
+        let ids: [String]
+        let messages: [DeviceMessage]
+        let identity: Data?
+        let accessKey: Data?
+        let story: Bool
+        let scope: (@Sendable () throws -> Void)?
+
+        var devices: [UInt32] { messages.map(\.destinationDeviceId) }
+        var path: String { "/v1/messages/\(peer)" + (story ? "?story=true" : "") }
+
+        func body(local: String) throws -> Data {
+            try JSONEncoder().encode(MessageList(messages: messages, timestamp: payload.timestamp,
+                                                online: payload.online && peer != local, urgent: payload.urgent))
+        }
+
+        func authorization(_ sender: MessageSender) -> @Sendable () throws -> Void {
+            let check = sender.authorization(to: peer, groupId: payload.groupId, messageIds: ids,
+                retracting: payload.onlyRetracts, groupUpdate: payload.isGroupUpdateOnly, encryptedIdentity: identity,
+                resend: payload.resendAuthorization, resendTargets: devices, profileKey: payload.attachedProfileKey)
+            return { try check(); try scope?() }
+        }
+
+        func submit(_ sender: MessageSender) async throws {
+            let json = try body(local: sender.account.aci)
+            let check = authorization(sender)
+            await sender.beforeSubmission?()
+            if story || accessKey != nil {
+                let headers = story ? [:] : accessKey.map { ["unidentified-access-key": $0.base64EncodedString()] } ?? [:]
+                _ = try await sender.socket.unauthenticatedRequest("PUT", path, json: json, headers: headers, authorize: check)
+            } else {
+                _ = try await sender.socket.authenticatedRequest("PUT", path, json: json, authorize: check)
+            }
         }
     }
 

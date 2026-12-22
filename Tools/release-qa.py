@@ -37,7 +37,9 @@ CONTRACT_PINS = ("libsignal", "ringrtc")
 CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisioningEnvelopes",
                   "endpointLifecycle", "agreesWithNativeEntropyCoderAndDecoder", "nativeRecoversMissingSwiftVideoFragmentWithULPFEC")
 SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
+AUTHORITY = "Desktop authority requests=144 restores=9"
 SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "durableRetry", "terminalHistory",
+                  "writerIsolation", "delayedDisclosure", "boundAttempt", "responseHistories", "restoredMarkers", "retirementFence",
                   "sendLogJoin", "receiptTransactions", "profileQueryRows", "swiftFieldLayout",
                   "desktopGroupAndSync", "desktopAttachmentsAndStories", "desktopReactionsAndReceipts",
                   "threeDeviceReplay", "migrationPrivacy", "interruptedRevocation", "randomizedDesktopHistories",
@@ -49,12 +51,14 @@ ISA_EVIDENCE = "Independent ARM64: 42 kernel proofs, 33858 timer executions"
 ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
 ISA_OBLIGATIONS = ("Reconstructed timer paths: 20 audited symbolic theorems",
                    "Frame simulation: 4 kernel results across 45 linked ranges",
+                   "Fault freedom and data independence: 12 kernel results across 45 linked ranges",
                    "Timer entry through return: 5 kernel results",
                    "Swift -Osize: identity, response and both symbolic timer cores checked by Lean",
                    "Register and stack audit: 45 ranges, 12 kernel results, 2880 ABI executions",
                    "Apple Silicon: 15390 native timer results matched the reference CPU")
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
 BINDINGS = "Checked 24 Swift policy call sites"
+HANDOFFS = "Checked 50 Swift handoff call sites"
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
 # With any of these set a step checks less, or accepts what it should compare.
 WEAKENING = re.compile(r"^(SKIP_\w+|UPDATE_EXPECTED|SEREIN_\w+_(CASES|TRACES|ORACLE)|SEREIN_TEST_CALLING_APP)$")
@@ -430,6 +434,8 @@ def evidence(step, log):
                 return f"missing arm64 {leaf} object comparison"
         if SCENARIOS not in text.splitlines():
             return "missing Desktop scenarios"
+        if AUTHORITY not in text.splitlines():
+            return "missing Desktop authority histories"
         if "Desktop merge matched 512 group and 512 contact cases across 16 incoming records" not in text.splitlines():
             return "missing Desktop storage merge"
         for name in SCENARIO_TESTS:
@@ -437,6 +443,8 @@ def evidence(step, log):
                 return f"missing {name}"
         if HISTORIES not in text.splitlines() or BINDINGS not in text.splitlines():
             return "missing binding or randomized history evidence"
+        if HANDOFFS not in text.splitlines():
+            return "missing transport and retirement binding evidence"
     if step == "lean:codecs":
         for leaf in ("frameCapacity", "fitsCount"):
             if not re.search(rf"^{leaf} matched [1-9]\d* audited arm64 instructions in SwiftPM release object$", text, re.M):
@@ -521,8 +529,8 @@ def report():
         for path in ["PolicyCore/VerifiedPolicy.generated.swift", "SignalCore/Messaging/Transitions.generated.swift"]:
             generated[path] = re.findall(r"public static func (\w+)\(", (base / path).read_text())
         docs = [json.loads((ROOT / f"Verification/System/{name}.json").read_text())
-                for name in ("desktop-decisions", "desktop-scenarios", "storage-merge")]
-        cases = {k: len(v) for doc in docs[:2] for k, v in doc.items() if isinstance(v, list) and k != "schedules"}
+                for name in ("desktop-decisions", "desktop-scenarios", "desktop-authority", "storage-merge")]
+        cases = {k: len(v) for doc in docs[:3] for k, v in doc.items() if isinstance(v, list) and k != "schedules"}
         schedules = docs[1]["schedules"]
         details = {
             "generated": generated,

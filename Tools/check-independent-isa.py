@@ -23,6 +23,9 @@ PATHS = SYSTEM / "TimerPaths.lean"
 FRAMES = SYSTEM / "Frames.lean"
 SIMULATION = SYSTEM / "Simulation.lean"
 SIM_ROOTS = {"paired", "next_step", "simulate", "all_linked"}
+EXECUTION = SYSTEM / "Execution.lean"
+EXEC_ROOTS = {"safe_pair", "valid_step", "computed", "same_step", "entries", "lockstep",
+              "all_entries_safe", "time_safe", "edit_normal", "independent", "fault_free", "arbitrary_bytes"}
 FRAME_ROOTS = {"all_entries","confined","restored","wrapper_save","wrapper_restore","wrapper_words","remote_words",
                "arithmetic_refines", "flag_effect", "flag_state", "branch_choices", "call_return"}
 COMPLETE = SYSTEM / "EndToEnd.lean"
@@ -285,6 +288,11 @@ def validate(evidence, segments):
             or simulation.get("theorems", {}).keys() != SIM_ROOTS
             or any(not a or not set(a) <= AXIOMS for a in simulation["theorems"].values())):
         raise ValueError("missing simulation evidence")
+    execution = evidence.get("execution", {})
+    if (execution.get("source_sha256") != sha(EXECUTION.read_bytes())
+            or execution.get("theorems", {}).keys() != EXEC_ROOTS
+            or any(not a or not set(a) <= AXIOMS for a in execution["theorems"].values())):
+        raise ValueError("missing fault freedom or data independence evidence")
     complete = evidence.get("complete", {})
     if (complete.get("source_sha256") != sha(COMPLETE.read_bytes())
             or complete.get("theorems", {}).keys() != COMPLETE_ROOTS
@@ -460,12 +468,19 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
         if frame.returncode or "ABI executions 2880" not in frame.stdout.splitlines():
             raise ValueError(f"frame check failed: {frame.stdout[-1600:]}")
         frame_proofs = proof_roots(frame.stdout, "Frames", FRAME_ROOTS)
-        sim = subprocess.run(["lake","env","lean","-s","65536",SIMULATION.name],cwd=SYSTEM,env=env,
+        sim = subprocess.run(["lake","env","lean","-s","65536","-o",Path(env["LEAN_PATH"])/"Simulation.olean",
+                              SIMULATION.name],cwd=SYSTEM,env=env,
                              stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
         if sim.returncode:
             raise ValueError(f"simulation proof failed: {sim.stdout[-1800:]}")
         sim_proofs = proof_roots(sim.stdout, "Simulation", SIM_ROOTS)
         print("Frame simulation: 4 kernel results across 45 linked ranges")
+        execution = subprocess.run(["lake","env","lean","-s","65536",EXECUTION.name],cwd=SYSTEM,env=env,
+                                   stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=300)
+        if execution.returncode:
+            raise ValueError(f"execution proof failed: {execution.stdout[-1800:]}")
+        exec_proofs = proof_roots(execution.stdout,"Execution",EXEC_ROOTS)
+        print("Fault freedom and data independence: 12 kernel results across 45 linked ranges")
         print("Register and stack audit: 45 ranges, 12 kernel results, 2880 ABI executions")
         if timers:
             returns = old["complete"]["theorems"]
@@ -511,6 +526,7 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
     report = {"commit": PIN["commit"], "manifest_sha256": sha(LOCK.read_bytes()), "proof_sha256": sha(PROOF.read_bytes()),
             "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=2880, theorems=frame_proofs),
             "simulation":dict(source_sha256=sha(SIMULATION.read_bytes()), theorems=sim_proofs),
+            "execution":dict(source_sha256=sha(EXECUTION.read_bytes()), theorems=exec_proofs),
             "complete":dict(source_sha256=sha(COMPLETE.read_bytes()), theorems=returns),
             "paths": paths, "hardware_sha256": hardware_digest,
             "image_module_sha256": sha(data.encode()), "segments": segments, "theorems": theorems, "timer_runs": COUNTS}

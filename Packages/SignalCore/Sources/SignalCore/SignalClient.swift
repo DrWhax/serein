@@ -9,6 +9,40 @@ import Synchronization
 import GRDB
 import LibSignalClient
 import MediaXPCInterface
+
+/// Follow-up work belongs to a single account session. Register the task
+/// before releasing the lock so retirement cannot miss an admitted task.
+final class SessionWork: Sendable {
+    private struct State: Sendable {
+        var closed = false
+        var tasks: [UUID: Task<Void, Never>] = [:]
+    }
+    private let state = Mutex(State())
+
+    @discardableResult
+    func start(priority: TaskPriority? = nil, _ operation: @escaping @Sendable () async -> Void) -> Bool {
+        state.withLock { state in
+            guard !state.closed else { return false }
+            let id = UUID()
+            state.tasks[id] = Task.detached(priority: priority) { [self] in
+                defer { self.state.withLock { $0.tasks[id] = nil } }
+                await operation()
+            }
+            return true
+        }
+    }
+
+    var closed: Bool { state.withLock { $0.closed } }
+
+    func stopAndWait() async {
+        let pending = state.withLock { state in
+            state.closed = true
+            return Array(state.tasks.values)
+        }
+        for task in pending { task.cancel() }
+        for task in pending { await task.value }
+    }
+}
 public import SignalRingRTC
 
 public actor SignalClient {
@@ -77,6 +111,7 @@ public actor SignalClient {
         public let maintenance: Maintenance
         /// Key transparency checks of a contact (the safety-number screen's "verify automatically").
         public let keyTransparency: KeyTransparencyService
+        let followUps: SessionWork
     }
 
     /// The Signal-Desktop version this port presents (its user agent; version-gated remote config).
@@ -246,7 +281,9 @@ public actor SignalClient {
             async let jobs: Void = session.jobs.stopAndWait()
             async let stickers: Void = session.stickerJobs.stopAndWait()
             async let downloads: Void = session.downloads.stopAndWait()
-            _ = await (maintenance, jobs, stickers, downloads)
+            async let receiver: Void = session.receiver.stopAndWait()
+            async let callbacks: Void = session.followUps.stopAndWait()
+            _ = await (maintenance, jobs, stickers, downloads, receiver, callbacks)
         }
         await preKeys?.value
         await capabilities?.value
@@ -332,8 +369,9 @@ public actor SignalClient {
                                sender: messenger.groupSender)
         // Storage-sync follow-ups run in the background (upstream queues them), four at a time,
         // so a large account's first sync does not wait for every profile and group fetch.
+        let followUps = SessionWork()
         storage.setHooks(profileFetch: { ids in
-            Task.detached(priority: .utility) {
+            followUps.start(priority: .utility) {
                 let failed = Mutex(0)
                 await Self.forEach(ids, concurrency: 4) { id in
                     do { _ = try await profiles.fetch(id) } catch { failed.withLock { $0 += 1 } }
@@ -341,7 +379,7 @@ public actor SignalClient {
                 Self.diagnose("profiles fetched: \(ids.count), failed \(failed.withLock { $0 })")
             }
         }, groupUpdate: { keys in
-            Task.detached(priority: .utility) {
+            followUps.start(priority: .utility) {
                 let failed = Mutex<[String]>([])
                 await Self.forEach(keys, concurrency: 4) { mk in
                     do { _ = try await groups.update(try GroupKeys(masterKey: mk)) } catch { failed.withLock { $0.append(String(describing: error).prefix(80).description) } }
@@ -353,14 +391,14 @@ public actor SignalClient {
         let keyTransparency = KeyTransparencyService(account: account, database: database, socket: socket)
         let maintenance = Maintenance(database: database, store: store, keyTransparency: keyTransparency)
         // A deleted message's attachment files go as soon as its rows do.
-        PendingFileDeleter.install(pool: database.pool, store: store)
+        PendingFileDeleter.install(pool: database.pool, store: store, work: followUps)
         session = Session(account: account, jobs: jobs, stickerJobs: stickerJobs, messenger: messenger, receiver: receiver, profiles: profiles, storage: storage,
                           groups: groups, stickers: stickers, downloads: downloads, attachmentStore: store, http: http,
                           discovery: ContactDiscovery(net: net, database: database, socket: socket),
                           usernames: UsernameService(account: account, database: database, socket: socket),
                           profileWriter: ProfileWriter(account: account, database: database, socket: socket, profiles: profiles),
                           preKeys: PreKeyMaintenance(account: account, database: database, socket: socket), maintenance: maintenance,
-                          keyTransparency: keyTransparency)
+                          keyTransparency: keyTransparency, followUps: followUps)
         // Files nothing refers to any more, while nothing is writing new ones yet.
         if let removed = try? await maintenance.cleanOrphans(), removed > 0 { Self.diagnose("orphaned attachment files removed: \(removed)") }
         // What an earlier run was still holding comes before what the server has now.
@@ -535,7 +573,7 @@ public actor SignalClient {
                 next += 1
                 group.addTask { await body(item) }
             }
-            while await group.next() != nil, next < items.count {
+            while await group.next() != nil, next < items.count, !Task.isCancelled {
                 let item = items[next]
                 next += 1
                 group.addTask { await body(item) }
@@ -547,18 +585,22 @@ public actor SignalClient {
     public func events() -> AsyncStream<ReceiveEvent> {
         guard let session else { return AsyncStream { $0.finish() } }
         let (stream, sink) = AsyncStream<ReceiveEvent>.makeStream()
-        Task {
+        let admitted = session.followUps.start {
             for await e in session.receiver.events {
+                guard !Task.isCancelled else { break }
                 if case .message = e { await session.downloads.tick() }
                 // Accepted or blocked on another device.
-                if case .sync("messageRequestResponse", _) = e { Task { await session.groups.downloadDeferredAvatars() } }
+                if case .sync("messageRequestResponse", _) = e {
+                    session.followUps.start { await session.groups.downloadDeferredAvatars() }
+                }
                 if case .groupContext(let masterKey, let revision, let change, let deleteData, _, let timestamp) = e, let keys = try? GroupKeys(masterKey: masterKey) {
                     _ = try? await session.groups.update(keys, newRevision: revision, groupChange: change, timestamp: timestamp, deleteData: deleteData)
                 }
-                sink.yield(e)
+                if !Task.isCancelled { sink.yield(e) }
             }
             sink.finish()
         }
+        if !admitted { sink.finish() }
         return stream
     }
 }

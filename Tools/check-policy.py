@@ -46,6 +46,11 @@ def fingerprint():
               TESTS / "QueryBoundaryTests.swift"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("SQL", "Representation", "Submission")]
     paths += [SYSTEM/"Simulation.lean", SYSTEM/"System/Workflows.lean", TESTS/"WorkflowTests.swift"]
+    paths += [SYSTEM/"Execution.lean", SYSTEM/"System/Authority.lean", TESTS/"AuthorityTests.swift", SYSTEM/"handoffs.txt",
+              SYSTEM/"desktop-authority.json", ROOT/"Tools/upstream-authority.mjs",
+              CORE/"SignalClient.swift", CORE/"Attachments/PendingFileDeleter.swift",
+              ROOT/"App/SignalSafe/Sources/SignalSafe/AppDelegate.swift",
+              ROOT/"App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in
               ("TypedArm64", "Membership", "Rows", "Composition", "CompositionCases")]
     paths += [TESTS / (name + ".swift") for name in

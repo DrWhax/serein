@@ -43,7 +43,7 @@
       "SereinSystem.Composition.commit_cut",
       "SereinSystem.Composition.rollback_cut"
     ],
-    "residual": "The authorization closure must be called on the actual payload at the transport boundary. A write after its read can still race delivery."
+    "residual": "An attempt binds the transport inputs at submission. A committed change after the final read can still race network delivery."
   },
   {
     "id": "System.erasure",
@@ -247,14 +247,14 @@
     "model": "Queue",
     "owner": "SignalClient",
     "claim": "A retiring queue stops accepting work before another queue takes ownership of that partition.",
-    "enforcement": "The handoff fixture waits for stopAndWait before replacing a queue.",
+    "enforcement": "Check the parsed worker and drain sets and exercise actual job queues and callback retirement.",
     "test": "AccountLifecycleConformanceTests",
     "disposition": "assumption",
     "basis": [
       "Queue.Lifecycle.finish_quiet",
       "Queue.Lifecycle.unlink_cuts_over"
     ],
-    "residual": "Every queue using a retiring partition must participate in its drain."
+    "residual": "The reviewed inventory covers session-owned workers. Future worker types and outside clients sharing a partition need their own enrollment and cancellation checks."
   },
   {
     "id": "Queue.returns",
@@ -911,7 +911,7 @@
     "model": "System",
     "owner": "SignalSafe",
     "claim": "The checked entry points and calling convention identify the intended Boolean decisions and typed state transitions.",
-    "enforcement": "Check both timer entries through return, arithmetic register writes, the frame certificate, four compiled row adapters and the edit cutoff. Compare SQLCipher projections with Lean and run Swift layout and compiler probes. The replay archive includes the pinned reference sources.",
+    "enforcement": "Check all linked entry proofs, the frame simulation and two-run execution certificates. Replay the original words independently.",
     "test": null,
     "disposition": "assumption",
     "basis": [
@@ -922,21 +922,25 @@
       "SereinSystem.TypedArm64.response_correct",
       "SereinSystem.TypedArm64.identity_correct"
     ],
-    "residual": "The reference ISA, Mach-O extraction and Swift input encoding are trusted. Frame simulation establishes normal-return ABI preservation at canonical SP. It does not imply fault freedom or value independence of all data registers."
+    "residual": "The ISA, decoding, extraction and Swift argument encodings remain trusted. Fault freedom and equal results assume valid entry PCs, running state, canonical SP, stack permissions and a nonnegative edit clock."
   },
   {
     "id": "System.request-recovery",
     "model": "System",
     "owner": "SignalCore",
-    "claim": "Rollback discards all uncommitted request changes. A replay uses the same authenticated request without an intervening decision.",
-    "enforcement": "Exit during a block-and-delete transaction and immediately after it. Check ownership, profile permission and message visibility on reopen and after repeated retries.",
-    "test": "AsyncBoundaryMigrationTests",
-    "disposition": "assumption",
+    "claim": "Modeled request histories apply only durable authenticated changes in delivery order. A newly enabled grant requires a committed accept for this account and peer.",
+    "enforcement": "Compare each intermediate state in 144 pinned linked/local/linked histories. Exercise process exit on both sides of commit.",
+    "test": "AuthorityTests",
+    "disposition": "proof",
     "basis": [
+      "SereinSystem.Authority.history",
+      "SereinSystem.Authority.arrival_order",
+      "SereinSystem.Authority.recovery",
+      "SereinSystem.Authority.replay_grant",
       "SereinSystem.RequestRecovery.authority",
       "SereinSystem.RequestRecovery.revoked"
     ],
-    "residual": "The same authenticated request is retried without a newer intervening decision."
+    "residual": null
   },
   {
     "id": "System.binding-review",
@@ -953,7 +957,7 @@
       "SereinSystem.Composition.cancelled",
       "SereinSystem.Decisions.linked_sync"
     ],
-    "residual": "Decoded rows, identifiers and cancellation points must represent the actual request. SQLite isolation and the Swift scheduler are assumed."
+    "residual": "SQLite isolation, scheduling and external authentication remain assumptions. The request proof follows commits in observed order, without imposing an unverified freshness rule."
   },
   {
     "id": "System.linked-sync",
@@ -1039,6 +1043,78 @@
       "SereinSystem.Workflows.protected_rows",
       "SereinSystem.Workflows.restart_at_cut",
       "SereinSystem.Migration.access"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.wire-binding",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "Every modeled submitted device retains the prepared payload, target and identity, including the order of repeated recipients.",
+    "enforcement": "Check wire JSON, the final identity read and linked direct and group submission arguments. Opaque byte production is external.",
+    "test": "AuthorityTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Authority.bound",
+      "SereinSystem.Authority.changed_identity",
+      "SereinSystem.Authority.wire_projection"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.receive-transaction",
+    "model": "System",
+    "owner": "MessageReceiver",
+    "claim": "The modeled membership decision and committed row share one snapshot. Rollback preserves the pending envelope and duplicate consumption produces no event.",
+    "enforcement": "Run production dispatch inside the envelope writer during a competing membership update. Force rollback and retry before checking removal.",
+    "test": "AuthorityTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Authority.same_snapshot",
+      "SereinSystem.Authority.once"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.notification-callback",
+    "model": "System",
+    "owner": "NotificationAuthorization",
+    "claim": "Delayed delivery requires the original account, device, identity, generation, message, content and settings at an eligible instant.",
+    "enforcement": "Compare 192 combinations of deadline and snapshot changes in SQLCipher with the model. Presentation by the operating system is external.",
+    "test": "AuthorityTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Authority.exact_notice",
+      "SereinSystem.Authority.invalidated"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.historical-restore",
+    "model": "System",
+    "owner": "BackupImporter",
+    "claim": "An imported deletion marker contributes no body. An older unexpired snapshot without the marker can contribute text.",
+    "enforcement": "Compare three message forms on both sides of and exactly at the import deadline with pinned Desktop logic.",
+    "test": "AuthorityTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Authority.erased",
+      "SereinSystem.Authority.historical"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.retirement",
+    "model": "System",
+    "owner": "SignalClient",
+    "claim": "Every active ticket in the retirement model blocks cutover until completion. A finished queue has no loop, waiting stops or pending returns.",
+    "enforcement": "Compare session workers with the drains in stopWorkers. Hold callbacks and a refresh across cancellation and reject late admissions.",
+    "test": "AuthorityTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Authority.cutover",
+      "SereinSystem.Authority.blocked_until_finish",
+      "SereinSystem.Authority.queue_quiet"
     ],
     "residual": null
   }

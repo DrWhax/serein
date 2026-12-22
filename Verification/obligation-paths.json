@@ -61,7 +61,12 @@
     "Packages/SignalCore/Sources/SignalCore/Attachments/MediaAvailability.swift"
   ],
   "Queue.handoff": [
-    "Packages/SignalCore/Sources/SignalCore/SignalClient.swift"
+    "Packages/SignalCore/Sources/SignalCore/SignalClient.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift",
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift",
+    "Packages/SignalCore/Sources/SignalCore/Attachments/PendingFileDeleter.swift",
+    "Packages/SignalCore/Sources/SignalCore/Jobs/Maintenance.swift"
   ],
   "Queue.returns": [
     "Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift"
@@ -70,7 +75,8 @@
     "Packages/SignalCore/Sources/SignalCore/SignalClient.swift"
   ],
   "Receive.writer": [
-    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift"
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupMessageGate.swift"
   ],
   "Receive.localization": [
     "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift"
@@ -82,7 +88,9 @@
     "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift"
   ],
   "Receive.snapshot": [
-    "Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift"
+    "Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift",
+    "App/SignalSafe/Sources/SignalSafe/AppDelegate.swift",
+    "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift"
   ],
   "Attachments.fresh-lease": [
     "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift"
@@ -100,7 +108,9 @@
     "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift"
   ],
   "Send.captured-key": [
-    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift"
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift"
   ],
   "Send.generation": [
     "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift"
@@ -225,7 +235,8 @@
     "Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift"
   ],
   "System.request-recovery": [
-    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift"
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift"
   ],
   "System.binding-review": [
     "Packages/SignalCore/Sources/PolicyCore/VerifiedPolicy.generated.swift",
@@ -254,5 +265,30 @@
   ],
   "System.schema-retry": [
     "Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift"
+  ],
+  "System.wire-binding": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift"
+  ],
+  "System.receive-transaction": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupMessageGate.swift"
+  ],
+  "System.notification-callback": [
+    "Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift",
+    "App/SignalSafe/Sources/SignalSafe/AppDelegate.swift",
+    "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift"
+  ],
+  "System.historical-restore": [
+    "Packages/SignalCore/Sources/SignalCore/Backups/BackupImport.swift"
+  ],
+  "System.retirement": [
+    "Packages/SignalCore/Sources/SignalCore/SignalClient.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift",
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift",
+    "Packages/SignalCore/Sources/SignalCore/Attachments/PendingFileDeleter.swift",
+    "Packages/SignalCore/Sources/SignalCore/Jobs/Maintenance.swift"
   ]
 }
