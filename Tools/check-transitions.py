@@ -1,5 +1,6 @@
 """Compile and execute the generated decisions separately, then compare linked arm64 code."""
 import hashlib
+import platform
 from pathlib import Path
 import re
 import struct
@@ -46,7 +47,11 @@ def probe(oracle):
             if result != expected[n]:
                 raise ValueError(f"{inputs[n]} expected {expected[n]}, got {result}")
         print(f"Optimized transitions matched {len(cases)} Lean cases")
-        return (out/"probe").read_bytes(), (out/"map").read_bytes().splitlines()
+        if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
+            raise ValueError("hardware comparison requires native Apple Silicon")
+        timers = {args:result for args,result in zip(inputs,actual)
+                  if args.startswith(("localTimer ", "remoteTimer "))}
+        return (out/"probe").read_bytes(), (out/"map").read_bytes().splitlines(), timers
 
 
 def functions(image, lines, layout, timer, timer_bytes):

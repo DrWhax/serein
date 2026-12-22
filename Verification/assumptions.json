@@ -907,7 +907,7 @@
     "model": "System",
     "owner": "SignalSafe",
     "claim": "The checked entry points and calling convention identify the intended Boolean decisions and typed state transitions.",
-    "enforcement": "Check linked words and the transition probe. Independently execute the original words of all 18 functions using the pinned Google DeepMind Lean decoder and evaluator. Audit the finite proofs and run both timer matrices.",
+    "enforcement": "Run the independent decoder, recompute symbolic timer paths, check the frame certificate, compare native timer outputs, and check the edit caller at the 24-hour boundary. The replay archive includes the pinned reference sources.",
     "test": null,
     "disposition": "assumption",
     "basis": [
@@ -918,7 +918,7 @@
       "SereinSystem.TypedArm64.response_correct",
       "SereinSystem.TypedArm64.identity_correct"
     ],
-    "residual": "The reference ISA definitions, Mach-O extraction and choice of canonical ABI inputs are trusted. The independent timer checks cover selected inputs. General timer proofs use the local instruction model."
+    "residual": "The reference ISA, Mach-O extraction, Swift argument encoding and the abstract instruction effects used in the frame analysis are trusted. The symbolic remote timer core excludes the stack prologue and epilogue. Complete-entry checks use concrete ABI contexts."
   },
   {
     "id": "System.request-recovery",

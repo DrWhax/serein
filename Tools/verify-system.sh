@@ -12,7 +12,7 @@ trap 'exit 130' INT TERM
 
 echo "== 1. check sources"
 if grep -rnE '\b(sorry|admit|native_decide|implemented_by|extern|unsafe|axiom)\b|skipKernelTC|ofReduceBool|debug\.' \
-    --include='*.lean' System Main.lean System.lean Audit.lean Independent.lean; then
+    --include='*.lean' System Main.lean System.lean Audit.lean Independent.lean Frames.lean TimerPaths.lean TracePaths.lean; then
   echo "error: forbidden construct" >&2
   exit 1
 fi

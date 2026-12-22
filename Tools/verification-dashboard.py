@@ -104,15 +104,22 @@ def dashboard(d):
     out.append(f'<section>{badge("app:sandbox")}<h3>Machine code</h3>')
     if entries:
         out.append(f'<p>Signed arm64 executable · SHA-256 <code>{h(d["linked_binary"]["sha256"])}</code></p>')
+        roots = sorted(isa["theorems"]) + sorted(isa["paths"]["theorems"]) + sorted(isa["frame"]["theorems"])
         out.append(f'<h3>Independent instruction semantics</h3><p>Google DeepMind code-verification '
-                   f'<code>{h(isa["commit"][:12])}</code> · {len(isa["theorems"])} kernel-checked statements</p>'
+                   f'<code>{h(isa["commit"][:12])}</code> · {len(roots)} kernel-checked statements</p>'
                    '<p>All Boolean and enum inputs are covered for 16 functions with canonical register arguments. '
-                   f'The two timers have kernel-checked boundary examples and {sum(isa["timer_runs"].values()):,} '
-                   'reference executions. Their general proofs still use the local instruction model.</p>'
-                   '<p>These checks use a synthetic stack and a fixed calling context. They cover return values, '
-                   'return addresses and stack pointer restoration.</p>'
-                   '<details><summary>Independent theorem audit</summary>' + tags(sorted(isa["theorems"])) +
+                   'The compiled edit caller is checked at three timestamp boundaries across all six Boolean arguments.</p>'
+                   '<p>Symbolic proofs cover the timer decision paths for every UInt32 input. The remote proof '
+                   'starts after stack setup and ends before restoration. '
+                   f'Full timer entry points have {sum(isa["timer_runs"].values()):,} reference executions, '
+                   'including 15,390 results compared with native Swift on Apple Silicon.</p>'
+                   '<p>The decoded frame analysis tracks initial register dependencies, return addresses, '
+                   'stack slots and saved registers across all branches. It uses a fixed aligned stack. '
+                   f'{isa["frame"]["runs"]:,} additional CPU executions vary scratch registers and stack data.</p>'
+                   '<details><summary>Independent theorem audit</summary>' + tags(roots) +
                    f'<p>Linked word module · SHA-256 <code>{h(isa["image_module_sha256"])}</code></p></details>')
+        if d.get("bundle"):
+            out.append(f'<p>Offline replay · {h(d["bundle"]["name"])}<br><code>{h(d["bundle"]["sha256"])}</code></p>')
         out.append('<details><summary>Code addresses and lengths</summary>')
         for name, (pc,*words) in sorted(isa["segments"].items()):
             out.append(f'<div class="row">{h(name)} <span>{tags([hex(pc), str(len(words))+" words"])}</span></div>')
@@ -203,6 +210,7 @@ def main():
     parser.add_argument("--linked", type=Path, help="Output of check-linked-policies.py for this build")
     parser.add_argument("--app", type=Path, help="Signed app corresponding to --linked")
     parser.add_argument("--installer", type=Path, help="Final release disk image")
+    parser.add_argument("--bundle", type=Path, help="Export an offline ARM64 replay archive")
     parser.add_argument("--release", action="store_true")
     args = parser.parse_args()
     d = QA["report"]()
@@ -217,7 +225,7 @@ def main():
             d.setdefault("development_runs", {})[step] = info
     if d["inventory_errors"] or (args.release and not d["release_ready"]):
         raise SystemExit(f'Incomplete verification: {d["inventory_errors"] or d["missing_steps"]}')
-    if "linked_check" in d and (args.linked or args.release):
+    if "linked_check" in d and (args.linked or args.release or args.bundle):
         if not (args.linked and args.app):
             raise SystemExit("Supply the linked report and its signed app")
         build = runpy.run_path(str(ROOT / "Tools/build-evidence.py"))
@@ -229,10 +237,10 @@ def main():
         linked["evidence_sha256"] = expected
         check = runpy.run_path(str(ROOT / "Tools/check-transitions.py"))
         architecture = runpy.run_path(str(ROOT / "Tools/check-independent-isa.py"))
-        layout = runpy.run_path(str(ROOT / "Tools/check-linked-policies.py"))["layout"]
+        checker = runpy.run_path(str(ROOT / "Tools/check-linked-policies.py"))
         code = (args.app / "Contents/MacOS/Serein").read_bytes()
         try:
-            segments = architecture["extract"](code, layout, linked["functions"], linked["transitions"])
+            segments = architecture["from_binary"](code,checker)
             architecture["validate"](linked.get("independent_isa"), segments)
         except (KeyError, ValueError, TypeError) as error:
             raise SystemExit(f"Invalid independent ARM64 evidence: {error}") from error
@@ -253,6 +261,10 @@ def main():
             d["installer_sha256"] = build["sha"](args.installer)
             if d["installer_sha256"] != Path(str(args.installer)+".sha256").read_text().split()[0]:
                 raise SystemExit("Installer checksum mismatch")
+        if args.bundle or args.release:
+            path = args.bundle or args.installer.with_suffix(".arm64.zip")
+            export = runpy.run_path(str(ROOT / "Tools/arm64-bundle.py"))["export"]
+            d["bundle"] = dict(name=path.name, sha256=export(path,linked))
     d["changes"] = changes(d, args.baseline)
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output + ".json").write_text(json.dumps(d, indent=2, sort_keys=True) + "\n")

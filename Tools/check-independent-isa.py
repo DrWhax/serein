@@ -19,13 +19,23 @@ SYSTEM = ROOT / "Verification/System"
 LOCK = SYSTEM / "arm64-reference.json"
 PIN = json.loads(LOCK.read_text())
 PROOF = SYSTEM / "Independent.lean"
+PATHS = SYSTEM / "TimerPaths.lean"
+FRAMES = SYSTEM / "Frames.lean"
+FRAME_ROOTS = {"all_entries","confined","restored","wrapper_save","wrapper_restore","wrapper_words","remote_words"}
+GENERATOR = SYSTEM / "TracePaths.lean"
+PATH_NAMES = {f"{k}p{i}" for k in ("l","r") for i in range(4)}
+PATH_ROOTS = {
+    "paths_linked","branch_eq","follows","local_all","remote_all","local_spec","remote_spec",
+    "local_frame","remote_frame","local0","local1","local2","local3","remote0",
+    "remote1N","remote1S","remote2N","remote2S","remote3N","remote3S",
+}
 CACHE = ROOT / ".build/arm64-reference" / PIN["commit"]
 EXTRA = ("mayRequest", "promote", "profileKey", "edit", "deletion", "reaction", "receipt")
 FINITE = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce",
           "attachment", "identity", "response", *EXTRA)
 TIMERS = ("localTimer", "remoteTimer")
-ENTRIES = {n + s for n in (*FINITE, *TIMERS) for s in ("", "Body")} | {"editCopy","shared"}
-ROOTS = {n + s + "_ok" for n in FINITE for s in ("", "Body")} | {"editCopy_ok","local_edges","remote_edges"}
+ENTRIES = {n + s for n in (*FINITE, *TIMERS) for s in ("", "Body")} | {"editCopy","shared","editCaller"}
+ROOTS = {n + s + "_ok" for n in FINITE for s in ("", "Body")} | {"editCopy_ok","local_edges","remote_edges","caller_ok"}
 COUNTS = {"localTimer": 1782, "remoteTimer": 32076}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
@@ -90,6 +100,11 @@ def extract(image, layout, functions, transitions):
     # seven. Function starts bound the ranges independently of symbol order.
     starts = sorted(boundaries)
     end = dict(zip(starts, starts[1:]))
+    caller, = [pc for label,pc in symbols if label ==
+               b"_$s10SignalCore17MessageEditPolicyO7allowed8outgoing7deleted3sms4poll7hasBody10noteToSelf6sentAt3nowS2b_S5bs5Int64VANtFZ"]
+    if caller not in end or not 0 < end[caller]-caller <= 256 or (end[caller]-caller) % 4:
+        raise ValueError("unknown edit caller extent")
+    add("editCaller", caller, (end[caller]-caller)//4)
     for name in EXTRA:
         prefix = f"_$s10SignalCore11TransitionsO{len(name)}{name}".encode()
         for label, pc in sorted(symbols):
@@ -128,22 +143,105 @@ def source(segments):
     return "\n".join(lines + ["end LinkedImage", ""])
 
 
-def audit(text):
+def from_binary(image, checker):
+    """Independent extraction for replay and new compiler layouts, without
+    requiring a build directory, an old disassembly or a linker map."""
+    layout = checker["layout"]
+    _, _, _, boundaries, symbols = layout(image)
+    starts = sorted(boundaries)
+    end = dict(zip(starts, starts[1:]))
+    leaves, typed = [], []
+    prefix = checker["TYPED"]["PREFIX"]
+    for label, pc in symbols.items():
+        if label.endswith(b"Ma"):
+            continue
+        if pc not in end or end[pc] - pc > 512 or (end[pc]-pc) % 4:
+            raise ValueError(f"unexpected code boundary at {pc:#x}")
+        size = (end[pc] - pc)//4
+        base, _, suffix = label.partition(b"Tf4")
+        if suffix and not re.fullmatch(b"n+d_n",suffix):
+            raise ValueError(f"unknown specialization {label!r}")
+        if base in checker["NAMES"]:
+            leaves.append(dict(name=checker["NAMES"][base], symbol=label.decode(),
+                               instructions=size,address=hex(pc)))
+        else:
+            name, = [n for n in checker["TYPED"]["TYPED"] if label.startswith(prefix+f"{len(n)}{n}".encode())]
+            typed.append(dict(name=name,specialized=bool(suffix),instructions=size,address=hex(pc)))
+    return extract(image, layout, leaves, typed)
+
+
+def proof_roots(text, namespace, required):
     seen = {}
     for line in text.splitlines():
-        m = re.fullmatch(r"'SereinISA\.(\w+)' depends on axioms: \[([^]]*)\]", line)
+        m = re.fullmatch(rf"'{namespace}\.(\w+)' depends on axioms: \[([^]]*)\]", line)
         if m:
             name, used = m.groups()
             if name in seen or not set(used.split(", ")) <= AXIOMS:
                 raise ValueError(f"unexpected axiom or duplicate theorem: {line}")
             seen[name] = used.split(", ")
-    if seen.keys() != ROOTS or "warning:" in text:
+    if seen.keys() != required or "warning:" in text:
         raise ValueError(f"reference proof audit failed: {text[-1600:]}")
+    return seen
+
+
+def audit(text):
+    seen = proof_roots(text, "SereinISA", ROOTS)
     for name, count in COUNTS.items():
         marker = f"timer {str(name == 'remoteTimer').lower()} {count}"
         if text.splitlines().count(marker) != 1:
             raise ValueError(f"missing reference execution: {marker}")
     return seen
+
+
+def timer_source(trace):
+    """The trace generator supplies data only. Lean rechecks fetch and decode."""
+    steps = {k:[] for k in PATH_NAMES}
+    for line in trace.splitlines():
+        fields = line.split(" ",3)
+        if len(fields) != 4:
+            raise ValueError("invalid timer trace")
+        prefix, path, pc, instruction = fields
+        if (prefix != "path" or path not in steps or not re.fullmatch("[0-9]+",pc) or int(pc) >= 2**64
+                or not re.fullmatch(r"Arm64\.Instr\.[A-Za-z0-9]+ [a-zA-Z0-9_.#() ]+",instruction)
+                or not all(re.fullmatch(r"(?:Arm64|AsmCore)(?:\.\w+)+|0x[0-9a-f]+#\d+|\d+|true|false", token)
+                           for token in instruction.replace("("," ").replace(")"," ").split())):
+            raise ValueError(f"unrecognized decoded step {line}")
+        steps[path].append(f"({pc}, {instruction})")
+    if not all(0 < len(v) <= 64 for v in steps.values()):
+        raise ValueError("incomplete timer paths")
+    data = "\n".join(f"def {name} : List Step := [{', '.join(steps[name])}]" for name in sorted(steps))
+    return PATHS.read_text().replace("-- GENERATED PATHS",data)
+
+
+def run_paths(work, env):
+    def lean(path):
+        r = subprocess.run(["lake","env","lean","-s","65536",path],cwd=SYSTEM,env=env,
+                           stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
+        if r.returncode:
+            raise ValueError(f"{path} failed:\n{r.stdout[-1800:]}")
+        return r.stdout
+    generated = timer_source(lean(GENERATOR))
+    proof = work/"TimerProof.lean"
+    proof.write_text(generated)
+    roots = proof_roots(lean(proof), "Symbolic", PATH_ROOTS)
+    print(f"Reconstructed timer paths: {len(roots)} audited symbolic theorems")
+    return dict(theorems=roots, source_sha256=sha(PATHS.read_bytes()), generator_sha256=sha(GENERATOR.read_bytes()),
+                regenerated_sha256=sha(generated.encode()))
+
+
+def compare_hardware(text, hardware):
+    rows = {}
+    for line in text.splitlines():
+        if line.startswith("native "):
+            query, answer = line[7:].split(" = ")
+            if query in rows:
+                raise ValueError("duplicate reference query")
+            rows[query] = answer
+    if len(rows) != 15390 or (hardware is not None and rows != hardware):
+        raise ValueError("timer results differ between native Swift and the CPU evaluator")
+    if hardware is not None:
+        print(f"Apple Silicon: {len(rows)} native timer results matched the reference CPU")
+    return sha(json.dumps(rows, sort_keys=True).encode())
 
 
 def validate(evidence, segments):
@@ -154,6 +252,19 @@ def validate(evidence, segments):
     if (not isinstance(roots, dict) or roots.keys() != ROOTS or
             any(not isinstance(a, list) or not a or not set(a) <= AXIOMS for a in roots.values())):
         raise ValueError("unexpected ISA theorem or axiom")
+    frame = evidence.get("frame", {})
+    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 2496
+            or frame.get("theorems", {}).keys() != FRAME_ROOTS
+            or any(not a or not set(a) <= AXIOMS for a in frame["theorems"].values())):
+        raise ValueError("missing register or stack evidence")
+    paths = evidence.get("paths", {})
+    if (paths.get("source_sha256") != sha(PATHS.read_bytes())
+            or paths.get("generator_sha256") != sha(GENERATOR.read_bytes())
+            or paths.get("theorems", {}).keys() != PATH_ROOTS
+            or any(not a or not set(a) <= AXIOMS for a in paths["theorems"].values())
+            or not re.fullmatch("[0-9a-f]{64}",paths.get("regenerated_sha256", ""))
+            or not re.fullmatch("[0-9a-f]{64}",evidence.get("hardware_sha256",""))):
+        raise ValueError("missing symbolic timer or hardware evidence")
     if (evidence.get("commit") != PIN["commit"] or evidence.get("manifest_sha256") != sha(LOCK.read_bytes())
             or evidence.get("proof_sha256") != sha(PROOF.read_bytes())
             or evidence.get("segments") != segments or evidence.get("timer_runs") != COUNTS
@@ -161,7 +272,7 @@ def validate(evidence, segments):
         raise ValueError("stale independent ISA evidence")
 
 
-def verify(segments, self_test=False):
+def verify(segments, self_test=False, hardware=None):
     cached = prepare()
     data = source(segments)
     env = os.environ.copy()
@@ -183,11 +294,19 @@ def verify(segments, self_test=False):
         subprocess.run(["lake","build","Arm64.Trusted.ISA.Decode","Arm64.Trusted.ISA.Eval","LinkedImage"],
                        cwd=work,env=env,timeout=240,check=True)
         env["LEAN_PATH"] = str(work/".lake/build/lib/lean")
+        paths = run_paths(work,env)
+        frame = subprocess.run(["lake","env","lean","-s","65536",FRAMES.name],cwd=SYSTEM,env=env,
+                               stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
+        if frame.returncode or "ABI executions 2496" not in frame.stdout.splitlines():
+            raise ValueError(f"frame check failed: {frame.stdout[-1600:]}")
+        frame_proofs = proof_roots(frame.stdout, "Frames", FRAME_ROOTS)
+        print("Register and stack audit: 39 ranges, 7 kernel results, 2496 ABI executions")
         result = subprocess.run(["lake","env","lean","-s","65536",PROOF.name], cwd=SYSTEM, env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=420)
         if result.returncode:
             raise ValueError(f"independent ISA proof failed:\n{result.stdout[-2500:]}")
         theorems = audit(result.stdout)
+        hardware_digest = compare_hardware(result.stdout, hardware)
         if self_test:
             # Change the destination register of the first instruction in the
             # merged predicate. Only its callers can observe this altered copy.
@@ -209,6 +328,8 @@ def verify(segments, self_test=False):
                 raise ValueError(f"unexpected result for altered helper: {test.stdout[-1000:]}")
             print("Independent ARM64: altered shared helper rejected by Lean")
     return {"commit": PIN["commit"], "manifest_sha256": sha(LOCK.read_bytes()), "proof_sha256": sha(PROOF.read_bytes()),
+            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=2496, theorems=frame_proofs),
+            "paths": paths, "hardware_sha256": hardware_digest,
             "image_module_sha256": sha(data.encode()), "segments": segments, "theorems": theorems, "timer_runs": COUNTS}
 
 

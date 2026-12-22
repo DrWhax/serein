@@ -105,8 +105,16 @@ def testTimers (image : Code) (entry body : Nat) (remote : Bool) : IO Unit := do
             for explicitUpdate in (if remote then [true,false] else [false]) do
               for junk in (if seconds.isNone then [0,4294967295] else [0]) do
                 let i : Transitions.Inputs := { version, seconds, duration, incoming, explicitUpdate }
-                unless agrees (timer image pc remote i junk) i remote do
+                let s := timer image pc remote i junk
+                unless agrees s i remote do
                   throw (IO.userError s!"Mismatch at {pc}: {version} {seconds} {duration} {incoming} {explicitUpdate} {junk}")
+                if pc == entry && junk == 0 then
+                  let oldText := (seconds.map toString).getD "-"
+                  let fields := s!"{version} {oldText} {duration}"
+                  let query := if remote then s!"remoteTimer {fields} {incoming} {explicitUpdate.toNat}" else s!"localTimer {fields}"
+                  let high := s.regs.read 1
+                  let next := if high.getLsbD 0 then "-" else toString ((out s >>> 32).toNat)
+                  IO.println s!"native {query} = {((out s).truncate 32).toNat} {next} {(high.getLsbD 8).toNat}"
                 tested := tested + 1
   IO.println s!"timer {remote} {tested}"
 
@@ -337,6 +345,26 @@ theorem receiptBody_ok (a b : Bool) :
   cases a <;> cases b <;>
     exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
 #print axioms receiptBody_ok
+
+-- MessageEditPolicy.allowed computes its seventh argument from two signed
+-- timestamps and tail calls Transitions.edit. Check all six Boolean fields
+-- immediately below, at and above the 24-hour boundary.
+inductive Age where | below | equal | above
+
+def callEdit (a b c d e f : Bool) (age : Age) : S :=
+  let sent : X := match age with
+    | .below => 1899913600001
+    | .equal => 1899913600000
+    | .above => 1899913599999
+  let s := boot (BitVec.ofNat 64 editCaller.1) (bit a) (bit b) (bit c) (bit d) (bit e) (bit f) sent
+  run [editCaller,edit,editBody,editCopy] 64 (s.writeReg64 (.gpr 7) 1900000000000)
+
+theorem caller_ok (a b c d e f : Bool) (age : Age) :
+    returned (callEdit a b c d e f age)
+      (bit (Decisions.edit a b c d e f (match age with | .below => true | _ => false))) := by
+  cases age <;> cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases f <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms caller_ok
 
 
 def localCase (pc : Nat) (v : UInt32) (s : Option UInt32) (d junk : UInt32) : Bool :=

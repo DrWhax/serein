@@ -103,19 +103,46 @@ satisfy the result checks.
 | Scope | Evidence |
 | --- | --- |
 | 14 Boolean functions, identity and request response | 33 kernel-checked return-value theorems across public entries and optimized copies, by exhaustive argument cases |
-| Local and remote timers | Two kernel-checked theorems for selected boundary inputs at both entry points, plus 1,782 local and 32,076 remote executions against the original Lean terms |
+| Local and remote timers | Symbolic core proofs over all UInt32 inputs, two complete-entry boundary theorems, 1,782 local and 32,076 remote executions |
+| Compiled edit caller | The public MessageEditPolicy.allowed entry, including the call into the generated edit routine, for every Boolean combination just below, at and above the 24-hour cutoff |
+| Register and stack effects | A conservative frame certificate over 39 entry ranges, stack-store and reload lemmas and 2,496 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 35 proofs depend on the particular linked image and are audited separately
+The 36 entry proofs, 20 symbolic timer statements and seven frame results
+are audited separately
 from the static System model. The runner accepts only the standard axioms
-`propext`, `Classical.choice` and `Quot.sound`. The larger timer matrix is
-executable evidence. The general UInt32 timer proofs below still use the local
-block semantics. The independent checks assume canonical argument encodings,
-zeroed scratch registers, an aligned 80-byte writable stack, a synthetic return
-address and a separate immutable instruction image. They check the modeled
-result, return PC, stack pointer and running status. ABI correctness for other
-register contents, caller behavior, all memory effects and whole-program
-execution remain outside the claim.
+`propext`, `Classical.choice` and `Quot.sound`.
+
+[TracePaths.lean](TracePaths.lean) generates candidate paths using the
+reference decoder and evaluator. [TimerPaths.lean](TimerPaths.lean) checks
+each fetched word and decoded instruction, every PC transition and the result
+for every UInt32 input, valid optional tag and explicit-update flag. The
+unused register file is arbitrary. In particular, nil may have any payload.
+The local decision runs through RET. The remote decision starts after the
+five frame setup instructions and stops before the four reloads and RET.
+It includes the actual helper call. The register projection tactic builds
+terms checked by Lean's kernel. The signed-image proof does not use a native
+SAT result. The hand-written block model remains a separate comparison.
+
+[Frames.lean](Frames.lean) tracks register provenance, flags, stack slots and
+return addresses through both outcomes of conditional branches. It rejects
+unknown opcodes and data reads from arbitrary initial scratch registers. On
+return, X18 through X29, the return target and SP must be restored. The
+overflow trap in the edit caller is a separate non-returning outcome. The
+memory lemmas reconstruct saved 64-bit values and show that spilling them
+leaves bytes outside the 80-byte stack unchanged. These checks assume a
+separate read-only instruction image and a fixed aligned stack. The abstract
+instruction effects are trusted. The certificate is not a proof of a full
+Darwin calling environment or an equivalence theorem between the abstract
+machine and every CPU state.
+
+The full-entry interpreter also compares 15,390 distinct results directly
+with a native optimized Swift executable on Apple Silicon. Its transition
+bodies are compared with the signed application's bodies. The reference
+execution uses canonical arguments, a synthetic return address and writable
+memory limited to the stack. Finite execution, including the caller timestamp
+cases, is distinct from the symbolic path proofs. No claim is made about
+other callers, unmodeled OS behavior, inlined code or the whole program.
 
 ### Source generation
 
@@ -165,7 +192,8 @@ sequences. Run `Tools/build-app.sh --policy-check` for an isolated ad-hoc build.
 Pass its final app path to `python3 Tools/check-linked-policies.py APP --self-test`
 to compare the unchanged image and a separate one-bit change per entry in memory.
 The release process checks the signed copy staged for the DMG. These checks
-exclude callers, inlined expressions, other architectures and other functions.
+exclude inlined expressions, other architectures and callers other than the
+explicit edit case above.
 
 [Transitions.lean](System/Transitions.lean) also emits
 [Swift state transitions](../../Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift).

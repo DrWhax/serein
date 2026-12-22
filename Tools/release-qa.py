@@ -43,8 +43,11 @@ SCENARIO_TESTS = ("desktopGroupAndSync", "desktopAttachmentsAndStories", "deskto
                   "desktopTimers", "desktopRequests", "desktopEdits", "desktopEditOrder", "desktopDeletes",
                   "desktopIdentity", "desktopStorageMerge", "sameGroupConflictUsesPhoneRecord")
 TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
-ISA_EVIDENCE = "Independent ARM64: 35 kernel proofs, 33858 timer executions"
+ISA_EVIDENCE = "Independent ARM64: 36 kernel proofs, 33858 timer executions"
 ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
+ISA_OBLIGATIONS = ("Reconstructed timer paths: 20 audited symbolic theorems",
+                   "Register and stack audit: 39 ranges, 7 kernel results, 2496 ABI executions",
+                   "Apple Silicon: 15390 native timer results matched the reference CPU")
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
 BINDINGS = "Checked 19 Swift policy call sites"
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
@@ -380,6 +383,8 @@ def evidence(step, log):
         return "missing linked transition comparison"
     if step == "app:sandbox" and not {ISA_EVIDENCE, ISA_CONTROL} <= set(text.splitlines()):
         return "missing independent ARM64 proof or control"
+    if step == "app:sandbox" and not set(ISA_OBLIGATIONS) <= set(text.splitlines()):
+        return "missing symbolic timer, frame or hardware comparison"
     if step.startswith(("test:", "lean:")) and step != "lean:runners" and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
         return "no test ran"
     if step == "lean:system":

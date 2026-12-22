@@ -13,6 +13,7 @@ BUILD = ROOT / "App/SignalSafe/.build"
 ARM = runpy.run_path(str(ROOT / "Tools/check-policy-arm64.py"))
 TYPED = runpy.run_path(str(ROOT / "Tools/check-transitions.py"))
 NAMES = {ARM["PREFIX"] + suffix: name for name, suffix in ARM["SYMBOLS"].items()}
+EDIT_CALLER = b"_$s10SignalCore17MessageEditPolicyO7allowed"
 
 
 def function_starts(raw, base):
@@ -65,8 +66,12 @@ def layout(binary, *, extra_symbols=None):
         key, kind, num, _, value = struct.unpack_from("<IBBHQ", binary, syms+16*i)
         if num != section or kind & 0xe0 or kind & 0x0e != 0x0e:
             continue
-        if key < sz and binary.startswith((ARM["PREFIX"], TYPED["PREFIX"]), strings+key):
+        if key < sz and binary.startswith((ARM["PREFIX"], TYPED["PREFIX"], EDIT_CALLER), strings+key):
             label = bytes(binary[strings+key:binary.index(b"\0", strings+key, strings+sz)])
+            if label.startswith(EDIT_CALLER):
+                if extra_symbols is not None:
+                    extra_symbols.add((label,value))
+                continue
             if extra_symbols is not None and label.startswith(TYPED["PREFIX"]):
                 extra_symbols.add((label,value))
             if label.startswith(TYPED["PREFIX"]) and not any(
@@ -149,7 +154,8 @@ def main():
     entries = compare(image, records, programs)
     def typed(data, rows):
         return TYPED["functions"](data, rows, layout, ARM["PREFIX"] + ARM["SYMBOLS"]["acceptsTimer"], programs["acceptsTimer"])
-    reference = typed(*TYPED["probe"](ARM["ORACLE"]))
+    probe, probe_map, hardware = TYPED["probe"](ARM["ORACLE"])
+    reference = typed(probe, probe_map)
     actual = typed(image, records)
     audited = TYPED["audited_programs"](ARM["ORACLE"])
     TYPED["check_audited"](audited, actual)
@@ -179,7 +185,7 @@ def main():
                     transitions=matched, native_cases=TYPED["COUNTS"], typed_programs=audited)
     independent = runpy.run_path(str(ROOT / "Tools/check-independent-isa.py"))
     segments = independent["extract"](image, layout, entries, matched)
-    isa = independent["verify"](segments, args.self_test)
+    isa = independent["verify"](segments, args.self_test, hardware)
     independent["validate"](isa, segments)
     evidence["independent_isa"] = isa
     print(f"Independent ARM64: {len(isa['theorems'])} kernel proofs, {sum(isa['timer_runs'].values())} timer executions")

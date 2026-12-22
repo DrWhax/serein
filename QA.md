@@ -252,8 +252,9 @@ The `object_checks` entries for `CodecCore.frameCapacity` and `CodecCore.fitsCou
 [Darwin arm64 leaf check](Verification/Codecs/README.md#animation-capacity).
 A release record for `lean:codecs` requires both object matches and Swift tests.
 
-The release build writes local `.verification.html`, `.verification.json` and
-`.linked.json` files alongside the installer. The dashboard compares the inventory
+The release build writes local `.verification.html`, `.verification.json`,
+`.linked.json`, `.arm64.zip` and `.arm64.zip.sha256` files alongside the installer.
+The dashboard compares the inventory
 with the previous reachable version tag when available. It includes the generated
 functions, pinned reference cases, selected linked functions, executable digest,
 assumptions, test references and missing steps. Only the DMG and its checksum are uploaded.
@@ -265,6 +266,24 @@ Lean sources via Git. To warm the cache before offline work, run
 shared predicate by the independent evaluator. The linked JSON retains raw
 instructions and per-image proof results. These are separate from the
 static proof count and the existing 15,656-case Swift probe.
+
+The ARM64 archive contains a Python 3.11+ runner, Lean model sources,
+the exact pinned reference modules and licenses, symbols, raw words and
+proof evidence. Obtain the archive and its checksum through a trusted channel.
+Verify the checksum before running its contents. With the recorded Lean
+toolchain installed, unpack the archive into a fresh writable directory and run
+`python3 -I Tools/arm64-bundle.py replay /path/to/Serein.app` from that directory.
+An extracted executable also works. The runner verifies the binary digest,
+extracts its code without a linker map and rebuilds the Lean checks. It does not
+need Swift, a repository checkout or network access. It reproduces the digest
+of the CPU evaluator results for comparison with the recorded hardware run.
+
+For a new compiler build, run `python3 -I Tools/arm64-bundle.py regenerate /path/to/Serein.app --output candidate.json`
+in the source tree. It rebuilds the reference evidence directly from the image
+without accepting any new policy digests or granting release credit. Compatible
+instruction and address changes regenerate automatically. Changes to ABI, frame
+layout, path shapes or symbol coverage may require review. The release path still
+requires the separately audited local programs to match.
 To preview it locally, run the following from the repository root.
 
 ```sh
@@ -273,6 +292,8 @@ Tools/build-app.sh --policy-check > .build/qa/isolated-build.log
 python3 Tools/verification-dashboard.py --output dist/lean-experiment.verification \
   --app "$(tail -1 .build/qa/isolated-build.log)" --linked .build/qa/linked-policies.json --baseline v0.2.11
 ```
+
+Add `--bundle dist/lean-experiment.arm64.zip` to export a development replay archive.
 
 Use the linked report produced by that build. The dashboard reads the supplied
 report and never grants a release record for it. Omit both `--linked` and `--app` for an inventory only.

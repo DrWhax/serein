@@ -52,12 +52,34 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_replay_manifest_detects_changes(self):
+        pack = runpy.run_path(str(TOOLS / "arm64-bundle.py"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            file = root / "Proof.lean"
+            file.write_text("before")
+            manifest = {"Proof.lean":pack["sha"](file.read_bytes())}
+            (root/"manifest.json").write_text(json.dumps(manifest))
+            self.assertEqual(pack["verify_tree"](root), manifest)
+            file.write_text("after")
+            with self.assertRaises(ValueError):
+                pack["verify_tree"](root)
+
+    def test_timer_coverage_and_native_comparison(self):
+        isa = runpy.run_path(str(TOOLS / "check-independent-isa.py"))
+        for text in ["", "path lp0 0 Arm64.Instr.nop other", "path lp0 0 #eval 1"]:
+            with self.assertRaises(ValueError):
+                isa["timer_source"](text)
+        for text in ["native query = 0", "native query = 0\nnative query = 1"]:
+            with self.assertRaises(ValueError):
+                isa["compare_hardware"](text, {"query":"1"})
+
     def test_independent_isa_requires_complete_proofs_and_timer_runs(self):
         isa = runpy.run_path(str(TOOLS / "check-independent-isa.py"))
         lines = [f"'SereinISA.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
                  for name in sorted(isa["ROOTS"])]
         lines += ["timer false 1782", "timer true 32076"]
-        self.assertEqual(len(isa["audit"]("\n".join(lines))), 35)
+        self.assertEqual(len(isa["audit"]("\n".join(lines))), 36)
         for bad in [lines[1:], lines[:-1], lines + lines[:1],
                     [lines[0].replace("propext","sorryAx"), *lines[1:]],
                     [lines[0].replace("propext","nativeResult"), *lines[1:]]]:
@@ -68,12 +90,19 @@ class ReleaseQATests(unittest.TestCase):
         isa = runpy.run_path(str(TOOLS / "check-independent-isa.py"))
         code = {k: [0x10000+n*4, 0xd65f03c0] for n,k in enumerate(sorted(isa["ENTRIES"]))}
         evidence = dict(commit=isa["PIN"]["commit"], segments=code,
+                        hardware_sha256="1"*64,
+                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=2496,
+                                   source_sha256=isa["sha"](isa["FRAMES"].read_bytes())),
+                        paths=dict(theorems={k:["propext"] for k in isa["PATH_ROOTS"]},
+                                   source_sha256=isa["sha"](isa["PATHS"].read_bytes()),
+                                   generator_sha256=isa["sha"](isa["GENERATOR"].read_bytes()), regenerated_sha256="2"*64),
                         manifest_sha256=isa["sha"](isa["LOCK"].read_bytes()),
                         proof_sha256=isa["sha"](isa["PROOF"].read_bytes()),
                         image_module_sha256=isa["sha"](isa["source"](code).encode()),
                         theorems={k:["propext"] for k in isa["ROOTS"]}, timer_runs=isa["COUNTS"])
         isa["validate"](evidence, code)
-        for changed in [dict(evidence,commit="old"), dict(evidence, timer_runs={}),
+        for changed in [dict(evidence,commit="old"), dict(evidence, timer_runs={}), dict(evidence, frame={}),
+                        dict(evidence, paths={}), dict(evidence, hardware_sha256=""),
                         dict(evidence, theorems={}), dict(evidence, proof_sha256="old")]:
             with self.assertRaises(ValueError):
                 isa["validate"](changed,code)
@@ -154,6 +183,9 @@ class ReleaseQATests(unittest.TestCase):
             log.write_text(log.read_text() + gate.ISA_EVIDENCE + "\n")
             self.assertIsNotNone(gate.evidence("app:sandbox", log))
             log.write_text(log.read_text() + gate.ISA_CONTROL + "\n")
+            for line in gate.ISA_OBLIGATIONS:
+                self.assertIsNotNone(gate.evidence("app:sandbox", log))
+                log.write_text(log.read_text() + line + "\n")
             self.assertEqual(gate.evidence("app:sandbox", log) is None, count >= 7)
         with patch.object(gate, "git", return_value="a" * 40):
             log.write_text("libsignal " + "a"*40 + "\nringrtc " + "c"*40 + "\n")
