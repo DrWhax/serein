@@ -19,8 +19,13 @@ INSTRUCTIONS = """Serein ARM64 evidence
 
 Obtain the archive and its digest from a trusted source. Verify the archive
 before running its contents. File checksums detect corruption, not authorship.
-Unpack into a writable directory. Install Python 3.11+ and the exact Lean
+Install Python 3.11+ and the exact Lean
 toolchain named by Verification/System/lean-toolchain (including Lake).
+With the standalone verify-release.py from a trusted release, run
+
+  python3 -I verify-release.py --sha256 DIGEST archive.zip /path/to/Serein.app
+
+Or unpack the verified archive into a writable directory and run
 
   python3 -I Tools/arm64-bundle.py replay /path/to/Serein.app
 
@@ -82,6 +87,9 @@ def export(path, linked):
             archive.writestr(zipfile.ZipInfo(name),data,compress_type=zipfile.ZIP_DEFLATED)
     digest = sha(path.read_bytes())
     path.with_suffix(".zip.sha256").write_text(f"{digest}  {path.name}\n")
+    verifier = path.parent/"verify-release.py"
+    if verifier.resolve() != (ROOT/"Tools/verify-release.py").resolve():
+        shutil.copyfile(ROOT/"Tools/verify-release.py",verifier)
     return digest
 
 
@@ -129,7 +137,10 @@ def check(path, replay):
         env["PATH"] += os.pathsep + str(Path.home()/".elan/bin")
         subprocess.run(["lake","build","System.Transitions","System.Decisions"],
                        cwd=work/"Verification/System",env=env,check=True,timeout=480)
-        result = isa["verify"](segments)
+        compilers = linked["compilers"] if replay else []
+        if replay:
+            checker["TYPED"]["validate_matrix"](compilers)
+        result = isa["verify"](segments, compilers=compilers)
         isa["validate"](result,segments)
         if replay and result != linked["independent_isa"]:
             raise ValueError("regenerated ARM64 evidence differs")

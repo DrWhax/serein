@@ -172,14 +172,14 @@ enum MessageModifiers {
     // MARK: reactions (Reactions.preload.ts handleReaction)
 
     static func applyReaction(_ db: Database, _ t: Target, _ r: Signalservice_DataMessage.Reaction, _ c: ModifierContext, ourAci: String) throws -> Bool {
-        let single = t.json["isViewOnce"] as? Bool ?? false
+        let single = t.json["isViewOnce"] as? Bool
         let local = c.sender == ourAci, same = t.conversationId == c.conversationId
         // Preserve the order and short-circuiting of the database reads.
-        let lookup = !t.deletedForEveryone && !single && !local && same
+        let lookup = !t.deletedForEveryone && single != true && !local && same
         let member = try lookup && senderBelongs(db, sender: c.sender, conversationId: t.conversationId, ourAci: ourAci)
         let blocked = try member && isBlocked(db, conversationId: t.conversationId, sender: c.sender)
-        guard Transitions.reaction(deleted: t.deletedForEveryone, single: single, local: local, same: same,
-                                   member: member, blocked: blocked) else { return false }
+        guard PolicyAdapter.reaction(deleted: t.deletedForEveryone, single: single, local: local, same: same,
+                                     member: member, blocked: blocked) else { return false }
         if !local, t.type == "outgoing", !wasSent(t, to: try conversationOf(db, sender: c.sender)) { return false }
         let fromId = try conversationOf(db, sender: c.sender)
         var reactions = t.json["reactions"] as? [[String: Any]] ?? []
@@ -222,9 +222,9 @@ enum MessageModifiers {
         if let peer = try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ?", arguments: [t.conversationId]),
            peer == ourAci || StorageLocal.isReserved(peer) { return false }
         let group = try GroupStore.load(db, conversationId: t.conversationId)
-        guard Transitions.deletion(terminated: group?.state?.terminated == true, admin: admin,
-                                   isAdmin: group?.state?.isAdmin(c.sender) == true,
-                                   author: t.json["sourceServiceId"] as? String == c.sender) else { return false }
+        guard PolicyAdapter.deletion(terminated: group?.state?.terminated, admin: admin,
+                                     isAdmin: group?.state?.isAdmin(c.sender),
+                                     author: t.json["sourceServiceId"] as? String == c.sender) else { return false }
         let age = abs(Int64(c.serverTimestamp) - (t.serverTimestamp ?? t.sentAt))
         guard age <= (try deleteMaxAge(db, admin: admin)) + deleteGracePeriod else { return false }
         try erase(db, t.id) { json in

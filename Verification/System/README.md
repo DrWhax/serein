@@ -105,10 +105,12 @@ satisfy the result checks.
 | 14 Boolean functions, identity and request response | 33 kernel-checked return-value theorems across public entries and optimized copies, by exhaustive argument cases |
 | Local and remote timers | Symbolic core proofs over all UInt32 inputs, two complete-entry boundary theorems, 1,782 local and 32,076 remote executions |
 | Compiled edit caller | The public MessageEditPolicy.allowed entry, including the call into the generated edit routine, for every Boolean combination just below, at and above the 24-hour cutoff |
-| Register and stack effects | A conservative frame certificate over 39 entry ranges, stack-store and reload lemmas and 2,496 reference executions with varied initial registers and memory |
+| Compiled row adapters | Four entry proofs cover deletion, reactions, profile sharing and receipts, including each optional Bool tag and ranks zero through three |
+| Register and stack effects | A conservative frame certificate over 43 entry ranges, arithmetic write refinement, stack-store and reload lemmas and 2,752 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 36 entry proofs, 20 symbolic timer statements and seven frame results
+The 40 entry proofs, 20 symbolic timer statements, eight frame results and
+three field and return results
 are audited separately
 from the static System model. The runner accepts only the standard axioms
 `propext`, `Classical.choice` and `Quot.sound`.
@@ -118,11 +120,20 @@ reference decoder and evaluator. [TimerPaths.lean](TimerPaths.lean) checks
 each fetched word and decoded instruction, every PC transition and the result
 for every UInt32 input, valid optional tag and explicit-update flag. The
 unused register file is arbitrary. In particular, nil may have any payload.
-The local decision runs through RET. The remote decision starts after the
+The local core runs through RET. The remote core starts after the
 five frame setup instructions and stops before the four reloads and RET.
 It includes the actual helper call. The register projection tactic builds
 terms checked by Lean's kernel. The signed-image proof does not use a native
 SAT result. The hand-written block model remains a separate comparison.
+
+[EndToEnd.lean](EndToEnd.lean) joins those core paths to the wrapper and
+remote frame instructions. For either timer, `complete` reaches the original
+return address and restores SP, X19–X30 and the vector registers. Memory
+outside the 80-byte window is unchanged. Decoding X0 and X1 yields the
+Lean version, optional seconds and notice. Inputs have canonical upper
+bits and optional tags. The proof uses SP 0x4000 with the reference memory
+permissions and a separate instruction image. It assumes no intervening
+OS or concurrent changes.
 
 [Frames.lean](Frames.lean) tracks register provenance, flags, stack slots and
 return addresses through both outcomes of conditional branches. It rejects
@@ -131,10 +142,13 @@ return, X18 through X29, the return target and SP must be restored. The
 overflow trap in the edit caller is a separate non-returning outcome. The
 memory lemmas reconstruct saved 64-bit values and show that spilling them
 leaves bytes outside the 80-byte stack unchanged. These checks assume a
-separate read-only instruction image and a fixed aligned stack. The abstract
-instruction effects are trusted. The certificate is not a proof of a full
-Darwin calling environment or an equivalence theorem between the abstract
-machine and every CPU state.
+separate read-only instruction image and a fixed aligned stack.
+`arithmetic_refines` proves from the reference evaluator that accepted
+arithmetic steps preserve all registers still marked original or link,
+advance PC by four and preserve SP, memory and status. General flag and
+input dependency tracking, abstract branches and stack transfers still
+require review. The joined timer proof checks its own concrete instructions
+directly, independently of those abstract rules.
 
 The full-entry interpreter also compares 15,390 distinct results directly
 with a native optimized Swift executable on Apple Silicon. Its transition
@@ -218,11 +232,31 @@ key parsing and delivery stay in the Swift adapters. Both generated files
 compile as ordinary Swift without embedding a Lean runtime.
 
 [The binding check](../../Tools/PolicyBindings.swift) uses Xcode's SwiftParser
-to record argument tokens, enclosing functions and local initializers at 19
+to record argument tokens, enclosing functions and local initializers at 23
 application calls. It includes the group and sync sender/device gates. Review
 `sh Tools/check-bindings.sh --print` against [bindings.txt](bindings.txt)
 when a call changes. This inventory does not resolve aliases, all mutations,
 or database contents. The file fingerprints and behavioral tests also apply.
+
+[Queries.lean](System/Queries.lean) models private contact selection and the
+receipt sender-state projection. It proves the row condition for a grant,
+the update criterion, duplicate idempotence and rollback. The Swift suite
+runs 320 profile cases (including missing rows, SQL NULL service IDs and JSON
+nulls) and 24 receipt transactions over 36 messages each. It compares update
+counts, repeated writes and committed state using the production SQLCipher
+methods. This relies on SQLite, GRDB and JSON decoding and assumes the
+projected sender and status fields. It does not establish SQL engine semantics.
+
+The standalone Swift probe checks optional and enum tags, tuple offsets
+and return values under `-O` and `-Osize` with the selected Swift compiler
+and a distinct Command Line Tools compiler when installed. A separate test
+checks the stored ConversationState.Timer struct. Nil payload and padding
+bytes are ignored. The signed build must still match the optimized catalog.
+The size probe has different code. [CompilerProbe.lean](CompilerProbe.lean)
+checks all identity and response inputs plus four local timer cases directly
+against its words. Size-optimized remote timers have finite native coverage.
+Replay rechecks the supplied probe words. Repeating the original Swift runs
+requires the corresponding toolchains.
 
 [The native probe](../../Tools/check-transitions.py) compiles the generated
 sources with whole-module optimization and compares their execution with

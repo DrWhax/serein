@@ -22,7 +22,7 @@ final class Bindings: SyntaxVisitor {
         guard let access = node.calledExpression.as(MemberAccessExprSyntax.self) else { return .visitChildren }
         let base = access.base.map(text) ?? ""
         let name = access.declName.baseName.text
-        guard ["Transitions", "VerifiedPolicy"].contains(base) ||
+        guard ["Transitions", "VerifiedPolicy", "PolicyAdapter"].contains(base) ||
                 (base == "Self" && ["acceptsLinkedSync", "mayPost"].contains(name)) else { return .visitChildren }
         if name == "Request" { return .visitChildren }
         let args = node.arguments.map { ($0.label?.text ?? "_") + " = " + text($0.expression) }
@@ -55,7 +55,7 @@ let root = URL(fileURLWithPath: "Packages/SignalCore/Sources/SignalCore", isDire
 let paths = FileManager.default.enumerator(atPath: root.path)!
 for case let file as String in paths where file.hasSuffix(".swift") && !file.hasSuffix(".generated.swift") {
     let raw = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
-    guard raw.contains("VerifiedPolicy") || raw.contains("Transitions") || raw.contains("Self.mayPost")
+    guard raw.contains("VerifiedPolicy") || raw.contains("Transitions") || raw.contains("Self.mayPost") || raw.contains("PolicyAdapter")
             || raw.contains("acceptsLinkedSync") else { continue }
     let syntax = Parser.parse(source: raw)
     if syntax.hasError { fatalError("Swift parse error in \(file)") }

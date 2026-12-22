@@ -12,6 +12,7 @@ import System.CompositionCases
 import System.Rendered
 import System.Decisions
 import System.Native
+import System.Queries
 import System.RequestRecovery
 import System.Migration
 import System.Proofs

@@ -14,6 +14,7 @@ ARM = runpy.run_path(str(ROOT / "Tools/check-policy-arm64.py"))
 TYPED = runpy.run_path(str(ROOT / "Tools/check-transitions.py"))
 NAMES = {ARM["PREFIX"] + suffix: name for name, suffix in ARM["SYMBOLS"].items()}
 EDIT_CALLER = b"_$s10SignalCore17MessageEditPolicyO7allowed"
+ADAPTER = b"_$s10SignalCore13PolicyAdapterO"
 
 
 def function_starts(raw, base):
@@ -66,9 +67,9 @@ def layout(binary, *, extra_symbols=None):
         key, kind, num, _, value = struct.unpack_from("<IBBHQ", binary, syms+16*i)
         if num != section or kind & 0xe0 or kind & 0x0e != 0x0e:
             continue
-        if key < sz and binary.startswith((ARM["PREFIX"], TYPED["PREFIX"], EDIT_CALLER), strings+key):
+        if key < sz and binary.startswith((ARM["PREFIX"], TYPED["PREFIX"], EDIT_CALLER, ADAPTER), strings+key):
             label = bytes(binary[strings+key:binary.index(b"\0", strings+key, strings+sz)])
-            if label.startswith(EDIT_CALLER):
+            if label.startswith((EDIT_CALLER, ADAPTER)):
                 if extra_symbols is not None:
                     extra_symbols.add((label,value))
                 continue
@@ -141,8 +142,11 @@ def main():
     parser.add_argument("app", type=Path)
     parser.add_argument("--map", default=BUILD/"Serein-LinkMap.txt", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--incremental", action="store_true", help="Reuse local proof results for development only")
     parser.add_argument("--self-test", action="store_true", help="Check rejection of altered copies in memory")
     args = parser.parse_args()
+    if args.incremental and (args.output or args.self_test):
+        parser.error("incremental mode cannot produce release evidence or run self-tests")
     binary = args.app / "Contents/MacOS/Serein"
     # A cached QA record can outlive .lake. Build and check the oracle for this tree.
     subprocess.run([ROOT / "Tools/generate-policy.sh", "--check"], check=True)
@@ -158,6 +162,7 @@ def main():
     reference = typed(probe, probe_map)
     actual = typed(image, records)
     audited = TYPED["audited_programs"](ARM["ORACLE"])
+    compilers = TYPED["compiler_matrix"](ARM["ORACLE"], (probe, probe_map, hardware), typed, audited, layout)
     TYPED["check_audited"](audited, actual)
     print(f"Typed ARM64: {sum(map(len, audited.values()))} audited instructions across {len(audited)} entries")
     matched = TYPED["compare"](reference, actual)
@@ -182,10 +187,10 @@ def main():
             raise ValueError("unchanged copy failed to match")
         print(f"Rejected all {len(entries)+len(matched)} altered entry points in memory")
     evidence = dict(sha256=hashlib.sha256(image).hexdigest(), architecture="arm64", functions=entries,
-                    transitions=matched, native_cases=TYPED["COUNTS"], typed_programs=audited)
+                    transitions=matched, native_cases=TYPED["COUNTS"], typed_programs=audited, compilers=compilers)
     independent = runpy.run_path(str(ROOT / "Tools/check-independent-isa.py"))
     segments = independent["extract"](image, layout, entries, matched)
-    isa = independent["verify"](segments, args.self_test, hardware)
+    isa = independent["verify"](segments, args.self_test, hardware, compilers=compilers, incremental=args.incremental)
     independent["validate"](isa, segments)
     evidence["independent_isa"] = isa
     print(f"Independent ARM64: {len(isa['theorems'])} kernel proofs, {sum(isa['timer_runs'].values())} timer executions")

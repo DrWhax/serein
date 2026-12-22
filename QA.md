@@ -201,10 +201,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 27 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 121 | 57 tests in 2 runs with the Desktop checkout | |
+| `lean:system` | 125 | 60 tests in 2 runs with the Desktop checkout | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 570 tests including the SFU fixture and generated histories | 2.5 min |
+| `test:core` | | 573 tests including the SFU fixture and generated histories | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -253,7 +253,7 @@ The `object_checks` entries for `CodecCore.frameCapacity` and `CodecCore.fitsCou
 A release record for `lean:codecs` requires both object matches and Swift tests.
 
 The release build writes local `.verification.html`, `.verification.json`,
-`.linked.json`, `.arm64.zip` and `.arm64.zip.sha256` files alongside the installer.
+`.linked.json`, `.arm64.zip`, `.arm64.zip.sha256` and `verify-release.py` files alongside the installer.
 The dashboard compares the inventory
 with the previous reachable version tag when available. It includes the generated
 functions, pinned reference cases, selected linked functions, executable digest,
@@ -270,13 +270,26 @@ static proof count and the existing 15,656-case Swift probe.
 The ARM64 archive contains a Python 3.11+ runner, Lean model sources,
 the exact pinned reference modules and licenses, symbols, raw words and
 proof evidence. Obtain the archive and its checksum through a trusted channel.
-Verify the checksum before running its contents. With the recorded Lean
-toolchain installed, unpack the archive into a fresh writable directory and run
-`python3 -I Tools/arm64-bundle.py replay /path/to/Serein.app` from that directory.
+With the archived Lean version installed, use the standalone verifier from
+a trusted source. Supply the expected SHA-256 independently. The archive
+contains executable Python and Lean code.
+
+```sh
+python3 -I verify-release.py --sha256 DIGEST Serein-VERSION.arm64.zip /path/to/Serein.app
+```
+
+The verifier checks the digest before extracting into temporary storage.
 An extracted executable also works. The runner verifies the binary digest,
 extracts its code without a linker map and rebuilds the Lean checks. It does not
 need Swift, a repository checkout or network access. It reproduces the digest
 of the CPU evaluator results for comparison with the recorded hardware run.
+
+For development, `python3 Tools/check-linked-policies.py /path/to/Serein.app --incremental`
+reuses local results for unchanged instruction ranges and their callees.
+Changes to source inputs, toolchain or the reference lock invalidate the
+cache. Changing the hardware outputs forces timer replay. The frame check
+always runs. Incremental mode cannot write evidence or run the release self-test.
+Release and archive checks start from fresh reference builds.
 
 For a new compiler build, run `python3 -I Tools/arm64-bundle.py regenerate /path/to/Serein.app --output candidate.json`
 in the source tree. It rebuilds the reference evidence directly from the image

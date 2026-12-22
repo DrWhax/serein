@@ -52,14 +52,14 @@ Messaging/GroupMessageGate.swift / mayPost / VerifiedPolicy.mayPost
     announcements = state . announcementsOnly
     admin = state . isAdmin ( sender )
 
-Messaging/MessageModifiers.swift / applyDelete / Transitions.deletion
-    terminated = group ? . state ? . terminated == true
+Messaging/MessageModifiers.swift / applyDelete / PolicyAdapter.deletion
+    terminated = group ? . state ? . terminated
     admin = admin
-    isAdmin = group ? . state ? . isAdmin ( c . sender ) == true
+    isAdmin = group ? . state ? . isAdmin ( c . sender )
     author = t . json [ " sourceServiceId " ] as ? String == c . sender
     let group = try GroupStore . load ( db , conversationId : t . conversationId )
 
-Messaging/MessageModifiers.swift / applyReaction / Transitions.reaction
+Messaging/MessageModifiers.swift / applyReaction / PolicyAdapter.reaction
     deleted = t . deletedForEveryone
     single = single
     local = local
@@ -68,10 +68,10 @@ Messaging/MessageModifiers.swift / applyReaction / Transitions.reaction
     blocked = blocked
     let blocked = try member && isBlocked ( db , conversationId : t . conversationId , sender : c . sender )
     let member = try lookup && senderBelongs ( db , sender : c . sender , conversationId : t . conversationId , ourAci : ourAci )
-    let lookup = ! t . deletedForEveryone && ! single && ! local && same
+    let lookup = ! t . deletedForEveryone && single != true && ! local && same
     let same = t . conversationId == c . conversationId
     let local = c . sender == ourAci
-    let single = t . json [ " isViewOnce " ] as ? Bool ?? false
+    let single = t . json [ " isViewOnce " ] as ? Bool
 
 Messaging/MessageReceiver.swift / dispatch / Self.acceptsLinkedSync
     sender = d . sender
@@ -79,17 +79,18 @@ Messaging/MessageReceiver.swift / dispatch / Self.acceptsLinkedSync
     ourAci = account . aci
     localDevice = account . deviceId
 
-Messaging/MessageSender.swift / mayShareProfile / VerifiedPolicy.profile
+Messaging/MessageSender.swift / mayShareProfile / PolicyAdapter.profile
     owner = owner
     key = key
-    sharing = state [ " profileSharing " ] as ? Bool == true
+    sharing = state [ " profileSharing " ] as ? Bool
     blocked = isBlocked ( db , serviceId : peer )
     hidden = state [ " removalStage " ] != nil
     let state = try MessageStore . jsonObject ( json )
 
-Messaging/MessageStore.swift / applyReceipt / Transitions.receipt
+Messaging/MessageStore.swift / applyReceipt / PolicyAdapter.receipt
     skipped = old == " Skipped "
-    later = rank [ status ] ! > ( rank [ old ] ?? 0 )
+    current = rank [ old ] ?? 0
+    incoming = rank [ status ] !
     let old = state [ " status " ] as ? String ?? "  "
     let rank = [ " Delivered " : 1 , " Read " : 2 , " Viewed " : 3 ]
     let status = [ " delivery " : " Delivered " , " read " : " Read " , " viewed " : " Viewed " ] [ kind . rawValue ] !
@@ -111,6 +112,31 @@ Messaging/Messenger+Modifiers.swift / claimViewOnce / VerifiedPolicy.viewOnce
     let target = MessageModifiers . Target ( id : id , conversationId : conversation , type : " incoming " , sentAt : sentAt , serverTimestamp : ( json [ " serverTimestamp " ] as ? NSNumber ) ? . int64Value , json : json )
     let json = try MessageStore . jsonObject ( row [ " json " ] )
     let conversation = row [ " conversationId " ]
+
+Messaging/PolicyAdapter.swift / deletion / Transitions.deletion
+    terminated = terminated == true
+    admin = admin
+    isAdmin = isAdmin == true
+    author = author
+
+Messaging/PolicyAdapter.swift / profile / VerifiedPolicy.profile
+    owner = owner
+    key = key
+    sharing = sharing == true
+    blocked = blocked
+    hidden = hidden
+
+Messaging/PolicyAdapter.swift / reaction / Transitions.reaction
+    deleted = deleted
+    single = single ?? false
+    local = local
+    same = same
+    member = member
+    blocked = blocked
+
+Messaging/PolicyAdapter.swift / receipt / Transitions.receipt
+    skipped = skipped
+    later = incoming > current
 
 Messaging/SendLog.swift / authorize / VerifiedPolicy.resend
     blocked = blocked

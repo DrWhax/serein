@@ -82,6 +82,7 @@ of the independently decoded words. Both successors of each conditional
 are checked, even for flag combinations that cannot arise at runtime. -/
 abbrev Range := Nat × List (BitVec 32)
 def roots : List (Range × Nat) := [
+  (deletionCaller,4), (reactionCaller,6), (receiptCaller,3), (profileCaller,5),
   (acceptsTimer,2),
   (acceptsTimerBody,2),
   (storageSharing,2),
@@ -187,23 +188,88 @@ def restoredRegs (s : Machine) : Bool :=
   s.sp == 0x4000 && s.slots.isEmpty && s.regs 0 == .data &&
   (List.range 12).all (fun n => s.regs (18+n) == .original (18+n))
 
-def next (s : Machine) : Instr → Option Machine
+def alu (s : Machine) : Instr → Option (Reg × Bool)
   | .logicalShift _ op rd x y _ _ =>
-    if known s x && known s y then assign s rd (op == .ANDS || op == .BICS) else none
+    if known s x && known s y then some (rd, op == .ANDS || op == .BICS) else none
   | .logicalImm _ op rd x _ =>
-    if known s x then assign s rd (op == .ANDS) else none
+    if known s x then some (rd, op == .ANDS) else none
   | .moveWide _ op rd _ _ =>
-    if op != .MOVK || known s rd then assign s rd false else none
-  | .bitfield _ .UBFM rd x _ _ => if known s x then assign s rd false else none
+    if op != .MOVK || known s rd then some (rd, false) else none
+  | .bitfield _ .UBFM rd x _ _ => if known s x then some (rd, false) else none
   | .addSubImm _ op rd x _ _ =>
-    if known s x then assign s rd (op == .ADDS || op == .SUBS) else none
-  | .addSubShift _ op rd x y _ _ =>
-    if known s x && known s y then assign s rd (op == .ADDS || op == .SUBS) else none
+    if known s x then some (rd, op == .ADDS || op == .SUBS) else none
+  | .addSubShift _ op rd x y _ _ | .addSubExt _ op rd x y _ _ =>
+    if known s x && known s y then some (rd, op == .ADDS || op == .SUBS) else none
   | .condSelect _ _ rd x y _ =>
-    if s.flags && known s x && known s y then assign s rd false else none
+    if s.flags && known s x && known s y then some (rd, false) else none
+  | _ => none
+
+def arithmetic (s : Machine) (op : Instr) : Option Machine :=
+  (alu s op).bind fun (rd, flags) => assign s rd flags
+
+section
+set_option linter.unusedSimpArgs false
+
+-- A successful abstract assignment can only clobber the declared destination.
+-- Instantiate at arbitrary registers and memory, independently of seed tests.
+def writesOnly (cpu : S) (op : Instr) (rd : Reg) : Prop :=
+  let t := execInstPure op cpu
+  t.sp = cpu.sp ∧ t.mem = cpu.mem ∧ t.pc = cpu.pc + 4 ∧ t.status = cpu.status ∧
+  ∀ i, rd ≠ .gpr i → t.regs.read i = cpu.regs.read i
+
+theorem alu_writes (s : Machine) (cpu : S) (op : Instr) (rd : Reg) (f : Bool)
+    (h : alu s op = some (rd,f)) (nsp : rd ≠ .sp) : writesOnly cpu op rd := by
+  unfold alu at h
+  split at h <;> try contradiction
+  all_goals
+    split at h <;> try contradiction
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨hr,_⟩ := h
+    unfold writesOnly
+    simp only [execInstPure, execLogicalShift, execLogicalImm, execMoveWide, execBitfield,
+      execAddSubImm, execAddSubShift, execAddSubExt, execCondSelect]
+    rw [hr]
+    cases rd <;> try contradiction
+    all_goals
+      simp only [CpuState.writeReg, CpuState.writeReg64, CpuState.advancePC, CpuState.setPState,
+        RegFile.read, RegFile.write]
+      repeat' split
+      all_goals simp [CpuState.setPState, RegFile.read, RegFile.write] <;> intros <;> grind
+
+theorem arithmetic_refines (s t : Machine) (cpu : S) (op : Instr)
+    (h : arithmetic s op = some t) :
+    let u := execInstPure op cpu
+    u.sp = cpu.sp ∧ u.mem = cpu.mem ∧ u.pc = cpu.pc + 4 ∧ u.status = cpu.status ∧
+    ∀ i : BitVec 5, t.regs i.toNat ≠ .data →
+      t.regs i.toNat = s.regs i.toNat ∧ u.regs.read i = cpu.regs.read i := by
+  unfold arithmetic at h
+  obtain ⟨⟨rd,f⟩,hd,ha⟩ := Option.bind_eq_some_iff.mp h
+  change assign s rd f = some t at ha
+  have nsp : rd ≠ .sp := by intro he; rw [he] at ha; contradiction
+  obtain ⟨sp,m,p,st,wr⟩ := alu_writes s cpu op rd f hd nsp
+  refine ⟨sp,m,p,st,?_⟩
+  intro i hi
+  cases rd with
+  | sp => contradiction
+  | xzr =>
+    simp [assign] at ha
+    subst t
+    exact ⟨rfl,wr _ (by simp)⟩
+  | gpr r =>
+    unfold assign at ha
+    simp only at ha
+    split at ha <;> try contradiction
+    cases ha
+    have ne : i.toNat ≠ r.toNat := by intro e; simp [put, e] at hi
+    exact ⟨by simp [put, ne], wr _ (by simp; grind)⟩
+
+#print axioms arithmetic_refines
+end
+
+def next (s : Machine) : Instr → Option Machine
   | .stp .W64 a b addr => pair s false a b addr
   | .ldp .W64 false a b addr => pair s true a b addr
-  | _ => none
+  | op => arithmetic s op
 
 def target (pc : Nat) (offset : X) : Nat := (BitVec.ofNat 64 pc + offset).toNat
 
@@ -231,7 +297,7 @@ def audit : Nat → Nat → Machine → Bool
 
 def checks (r : Range × Nat) := audit 64 r.1.1 (initial r.2)
 
-theorem all_entries : roots.length = 39 ∧ roots.all checks = true := by decide +kernel
+theorem all_entries : roots.length = 43 ∧ roots.all checks = true := by decide +kernel
 #print axioms all_entries
 -- Relate the wrapper to the actual stack instructions at both ends.
 set_option exponentiation.threshold 2048

@@ -52,6 +52,46 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_standalone_verifier_checks_archive_before_extraction(self):
+        import io, zipfile, hashlib
+        unpack = runpy.run_path(str(TOOLS/"verify-release.py"))["unpack"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("../escape", "Tools/check.py"):
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf,"w") as archive:
+                    archive.writestr(name,b"test")
+                data = buf.getvalue()
+                digest = hashlib.sha256(data).hexdigest()
+                with self.assertRaises(ValueError):
+                    unpack(data,"0"*64,root)
+                self.assertEqual(list(root.iterdir()),[])
+                if name.startswith(".."):
+                    with self.assertRaises(ValueError):
+                        unpack(data,digest,root)
+                else:
+                    unpack(data,digest,root)
+                    self.assertEqual((root/name).read_bytes(),b"test")
+
+    def test_incremental_dependency_selection(self):
+        isa = runpy.run_path(str(TOOLS/"check-independent-isa.py"))
+        code = {k:[i*4, 1] for i,k in enumerate(sorted(isa["ENTRIES"]))}
+        old = dict(segments=code,theorems={k:["propext"] for k in isa["ROOTS"]},
+                   hardware_sha256=isa["sha"](b"{}"))
+        prune = isa["incremental_source"]
+        text,reused,timers = prune(old,code,{})
+        self.assertEqual(reused,old["theorems"])
+        self.assertTrue(timers)
+        self.assertNotIn("#eval testTimers",text)
+        for key,missing in [("shared","receiptCaller_ok"),("editCopy","caller_ok"),
+                            ("remoteTimerBody","remote_edges"),("reactionCaller","reactionCaller_ok")]:
+            text,reused,timers = prune(old,dict(code,**{key:[4,2]}),{})
+            self.assertIn(f"theorem {missing} ",text)
+            self.assertNotIn(missing,reused)
+            self.assertIn("identity_ok",reused)
+            self.assertEqual(timers,key != "remoteTimerBody")
+        self.assertFalse(prune(old,code,{"changed":1})[2])
+
     def test_replay_manifest_detects_changes(self):
         pack = runpy.run_path(str(TOOLS / "arm64-bundle.py"))
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,7 +119,7 @@ class ReleaseQATests(unittest.TestCase):
         lines = [f"'SereinISA.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
                  for name in sorted(isa["ROOTS"])]
         lines += ["timer false 1782", "timer true 32076"]
-        self.assertEqual(len(isa["audit"]("\n".join(lines))), 36)
+        self.assertEqual(len(isa["audit"]("\n".join(lines))), 40)
         for bad in [lines[1:], lines[:-1], lines + lines[:1],
                     [lines[0].replace("propext","sorryAx"), *lines[1:]],
                     [lines[0].replace("propext","nativeResult"), *lines[1:]]]:
@@ -91,7 +131,9 @@ class ReleaseQATests(unittest.TestCase):
         code = {k: [0x10000+n*4, 0xd65f03c0] for n,k in enumerate(sorted(isa["ENTRIES"]))}
         evidence = dict(commit=isa["PIN"]["commit"], segments=code,
                         hardware_sha256="1"*64,
-                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=2496,
+                        complete=dict(theorems={k:["propext"] for k in isa["COMPLETE_ROOTS"]},
+                                      source_sha256=isa["sha"](isa["COMPLETE"].read_bytes())),
+                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=2752,
                                    source_sha256=isa["sha"](isa["FRAMES"].read_bytes())),
                         paths=dict(theorems={k:["propext"] for k in isa["PATH_ROOTS"]},
                                    source_sha256=isa["sha"](isa["PATHS"].read_bytes()),
@@ -101,8 +143,15 @@ class ReleaseQATests(unittest.TestCase):
                         image_module_sha256=isa["sha"](isa["source"](code).encode()),
                         theorems={k:["propext"] for k in isa["ROOTS"]}, timer_runs=isa["COUNTS"])
         isa["validate"](evidence, code)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"cache.json"
+            isa["save_cache"](path,"one",evidence)
+            self.assertEqual(isa["load_cache"](path,"one"),evidence)
+            self.assertEqual(isa["load_cache"](path,"two"),{})
+            path.write_text(path.read_text().replace("propext","sorryAx"))
+            self.assertEqual(isa["load_cache"](path,"one"),{})
         for changed in [dict(evidence,commit="old"), dict(evidence, timer_runs={}), dict(evidence, frame={}),
-                        dict(evidence, paths={}), dict(evidence, hardware_sha256=""),
+                        dict(evidence, paths={}), dict(evidence, complete={}), dict(evidence, hardware_sha256=""),
                         dict(evidence, theorems={}), dict(evidence, proof_sha256="old")]:
             with self.assertRaises(ValueError):
                 isa["validate"](changed,code)

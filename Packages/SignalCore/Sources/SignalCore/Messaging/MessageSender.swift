@@ -166,8 +166,8 @@ public final class MessageSender: Sendable {
         guard let json = try String.fetchOne(db, sql: "SELECT json FROM conversations WHERE type = 'private' AND serviceId = ?",
                                              arguments: [peer]) else { return false }
         let state = try MessageStore.jsonObject(json)
-        return try VerifiedPolicy.profile(owner: owner, key: key, sharing: state["profileSharing"] as? Bool == true,
-                                          blocked: isBlocked(db, serviceId: peer), hidden: state["removalStage"] != nil)
+        return try PolicyAdapter.profile(owner: owner, key: key, sharing: state["profileSharing"] as? Bool,
+                                         blocked: isBlocked(db, serviceId: peer), hidden: state["removalStage"] != nil)
     }
 
     static func authorizeProfile(_ db: Database, peer: String, account: Account, key: Data) throws {

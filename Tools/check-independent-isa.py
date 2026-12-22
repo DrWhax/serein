@@ -21,7 +21,12 @@ PIN = json.loads(LOCK.read_text())
 PROOF = SYSTEM / "Independent.lean"
 PATHS = SYSTEM / "TimerPaths.lean"
 FRAMES = SYSTEM / "Frames.lean"
-FRAME_ROOTS = {"all_entries","confined","restored","wrapper_save","wrapper_restore","wrapper_words","remote_words"}
+FRAME_ROOTS = {"all_entries","confined","restored","wrapper_save","wrapper_restore","wrapper_words","remote_words",
+               "arithmetic_refines"}
+COMPLETE = SYSTEM / "EndToEnd.lean"
+COMPLETE_ROOTS = {"fields", "decode_result", "complete"}
+SIZE_PROOF = SYSTEM / "CompilerProbe.lean"
+SIZE_NAMES = {"identity": "sizeIdentity", "response": "sizeResponse", "localTimer": "sizeLocalTimer"}
 GENERATOR = SYSTEM / "TracePaths.lean"
 PATH_NAMES = {f"{k}p{i}" for k in ("l","r") for i in range(4)}
 PATH_ROOTS = {
@@ -34,8 +39,11 @@ EXTRA = ("mayRequest", "promote", "profileKey", "edit", "deletion", "reaction", 
 FINITE = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce",
           "attachment", "identity", "response", *EXTRA)
 TIMERS = ("localTimer", "remoteTimer")
+ADAPTERS = ("deletion", "reaction", "receipt", "profile")
 ENTRIES = {n + s for n in (*FINITE, *TIMERS) for s in ("", "Body")} | {"editCopy","shared","editCaller"}
+ENTRIES.update(n + "Caller" for n in ADAPTERS)
 ROOTS = {n + s + "_ok" for n in FINITE for s in ("", "Body")} | {"editCopy_ok","local_edges","remote_edges","caller_ok"}
+ROOTS.update(n + "Caller_ok" for n in ADAPTERS)
 COUNTS = {"localTimer": 1782, "remoteTimer": 32076}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
@@ -105,6 +113,12 @@ def extract(image, layout, functions, transitions):
     if caller not in end or not 0 < end[caller]-caller <= 256 or (end[caller]-caller) % 4:
         raise ValueError("unknown edit caller extent")
     add("editCaller", caller, (end[caller]-caller)//4)
+    for name in ADAPTERS:
+        prefix = f"_$s10SignalCore13PolicyAdapterO{len(name)}{name}".encode()
+        pc, = [pc for label, pc in symbols if label.startswith(prefix)]
+        if pc not in end or not 0 < end[pc]-pc <= 256 or (end[pc]-pc) % 4:
+            raise ValueError(f"unknown adapter extent {name}")
+        add(name + "Caller", pc, (end[pc]-pc)//4)
     for name in EXTRA:
         prefix = f"_$s10SignalCore11TransitionsO{len(name)}{name}".encode()
         for label, pc in sorted(symbols):
@@ -184,8 +198,11 @@ def proof_roots(text, namespace, required):
     return seen
 
 
-def audit(text):
-    seen = proof_roots(text, "SereinISA", ROOTS)
+def audit(text, reuse=None, timers=False):
+    reuse = reuse or {}
+    seen = reuse | proof_roots(text, "SereinISA", ROOTS - reuse.keys())
+    if timers:
+        return seen
     for name, count in COUNTS.items():
         marker = f"timer {str(name == 'remoteTimer').lower()} {count}"
         if text.splitlines().count(marker) != 1:
@@ -215,7 +232,8 @@ def timer_source(trace):
 
 def run_paths(work, env):
     def lean(path):
-        r = subprocess.run(["lake","env","lean","-s","65536",path],cwd=SYSTEM,env=env,
+        emit = ["-R", work, "-o", Path(env["LEAN_PATH"])/"TimerProof.olean"] if path != GENERATOR else []
+        r = subprocess.run(["lake","env","lean","-s","65536",*emit,path],cwd=SYSTEM,env=env,
                            stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
         if r.returncode:
             raise ValueError(f"{path} failed:\n{r.stdout[-1800:]}")
@@ -253,10 +271,15 @@ def validate(evidence, segments):
             any(not isinstance(a, list) or not a or not set(a) <= AXIOMS for a in roots.values())):
         raise ValueError("unexpected ISA theorem or axiom")
     frame = evidence.get("frame", {})
-    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 2496
+    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 2752
             or frame.get("theorems", {}).keys() != FRAME_ROOTS
             or any(not a or not set(a) <= AXIOMS for a in frame["theorems"].values())):
         raise ValueError("missing register or stack evidence")
+    complete = evidence.get("complete", {})
+    if (complete.get("source_sha256") != sha(COMPLETE.read_bytes())
+            or complete.get("theorems", {}).keys() != COMPLETE_ROOTS
+            or any(not a or not set(a) <= AXIOMS for a in complete["theorems"].values())):
+        raise ValueError("missing end-to-end proof")
     paths = evidence.get("paths", {})
     if (paths.get("source_sha256") != sha(PATHS.read_bytes())
             or paths.get("generator_sha256") != sha(GENERATOR.read_bytes())
@@ -272,7 +295,108 @@ def validate(evidence, segments):
         raise ValueError("stale independent ISA evidence")
 
 
-def verify(segments, self_test=False, hardware=None):
+def size_source(code):
+    if code.keys() != SIZE_NAMES.keys():
+        raise ValueError("incomplete size probe")
+    defs = []
+    for name, (pc, *words) in sorted(code.items()):
+        if (type(pc) is not int or not 0 <= pc < 2**64 or pc % 4 or not 0 < len(words) <= 128
+                or any(type(w) is not int or not 0 <= w < 2**32 for w in words)):
+            raise ValueError("invalid size probe words")
+        defs.append(f"def {SIZE_NAMES[name]} : Nat × List W := ({pc}, {words})")
+    header = PROOF.read_text().split("def testTimers ",1)[0]
+    return header + SIZE_PROOF.read_text().replace("-- GENERATED PROBE", "\n".join(defs))
+
+
+def check_sizes(work, env, compilers):
+    checked = set()
+    for row in compilers[1::2]:
+        src = size_source(row["size_entries"])
+        if src in checked:
+            continue
+        proof = work/"CompilerProbe.lean"
+        proof.write_text(src)
+        r = subprocess.run(["lake","env","lean","-s","65536",proof], cwd=SYSTEM, env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,text=True,timeout=120)
+        if r.returncode:
+            raise ValueError(f"size proof failed: {r.stdout[-1200:]}")
+        proof_roots(r.stdout, "SereinISA", {n+"_ok" for n in SIZE_NAMES.values()})
+        checked.add(src)
+    if checked:
+        print("Swift -Osize: identity, response and local timer edges checked by Lean")
+
+
+# Only used by a developer run with no output artifact. Release runs and
+# bundle replay always start from sources. No compiled module is cached.
+TIMER_CODE = {n+s for n in (*TIMERS, "acceptsTimer") for s in ("", "Body")}
+CACHE_FILE = ROOT / ".build/qa/isa-incremental.json"
+
+
+def cache_inputs():
+    paths = [Path(__file__), LOCK]
+    for base in (ROOT/"Verification").iterdir():
+        if base.is_dir():
+            paths.extend(base.glob("*.lean"))
+            paths.extend((base/base.name).rglob("*.lean"))
+            paths.extend(p for p in (base/"lean-toolchain",base/"lakefile.toml",base/"lake-manifest.json") if p.is_file())
+    version = subprocess.check_output(["lake","env","lean","--version"],cwd=SYSTEM)
+    return sha(version + json.dumps({str(p):sha(p.read_bytes()) for p in paths},sort_keys=True).encode())
+
+
+def load_cache(path, key):
+    try:
+        cached = json.loads(path.read_text())
+        report = cached["report"]
+        if (cached["key"] == key and cached["digest"] == sha(json.dumps([key,report],sort_keys=True).encode())
+                and report["segments"].keys() == ENTRIES):
+            validate(report,report["segments"])
+            return report
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return {}
+
+
+def save_cache(path, key, report):
+    validate(report, report["segments"])
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile("w",dir=path.parent,delete=False) as tmp:
+        json.dump(dict(key=key, report=report, digest=sha(json.dumps([key,report],sort_keys=True).encode())),tmp)
+    os.replace(tmp.name,path)
+
+
+def incremental_source(old, segments, hardware):
+    changed = {k for k in segments if old.get("segments",{}).get(k) != segments[k]}
+    reuse = {}
+    def prune(match):
+        name, body = match.group(1), match.group(0)
+        # The finite proofs supply the complete fetch image to run. Keep
+        # indirect helper dependencies explicit and recheck unknown forms.
+        deps = set(re.findall(r"\b\w+\b",body)) & ENTRIES
+        if name in ("local_edges","remote_edges"):
+            deps = TIMER_CODE
+        elif name == "caller_ok":
+            deps = {"editCaller","edit","editBody","editCopy"}
+        elif "run [" not in body:
+            deps = set()
+        if deps and deps.isdisjoint(changed) and name in old.get("theorems",{}):
+            reuse[name] = old["theorems"][name]
+            return ""
+        return body
+    proof = re.sub(r"(?ms)^theorem (\w+) .*?^#print axioms \1$",prune,PROOF.read_text())
+    timers = (not changed & TIMER_CODE and hardware is not None and
+              old.get("hardware_sha256") == sha(json.dumps(hardware,sort_keys=True).encode()))
+    if timers:
+        proof = re.sub(r"(?m)^#eval testTimers .*$","",proof)
+    return proof,reuse,timers
+
+def verify(segments, self_test=False, hardware=None, compilers=(), incremental=False):
+    if incremental and self_test:
+        raise ValueError("self-test requires a fresh proof")
+    key = cache_inputs() if incremental else None
+    old = load_cache(CACHE_FILE,key) if incremental else {}
+    proof, reuse, timers = incremental_source(old,segments,hardware)
+    if incremental:
+        print(f"Local cache only. Reused {len(reuse)} of {len(ROOTS)} finite proofs, timer replay {timers}")
     cached = prepare()
     data = source(segments)
     env = os.environ.copy()
@@ -294,19 +418,36 @@ def verify(segments, self_test=False, hardware=None):
         subprocess.run(["lake","build","Arm64.Trusted.ISA.Decode","Arm64.Trusted.ISA.Eval","LinkedImage"],
                        cwd=work,env=env,timeout=240,check=True)
         env["LEAN_PATH"] = str(work/".lake/build/lib/lean")
-        paths = run_paths(work,env)
-        frame = subprocess.run(["lake","env","lean","-s","65536",FRAMES.name],cwd=SYSTEM,env=env,
+        check_sizes(work, env, compilers)
+        paths = old["paths"] if timers else run_paths(work,env)
+        frame = subprocess.run(["lake","env","lean","-s","65536","-o", Path(env["LEAN_PATH"])/"Frames.olean",
+                                FRAMES.name],cwd=SYSTEM,env=env,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
-        if frame.returncode or "ABI executions 2496" not in frame.stdout.splitlines():
+        if frame.returncode or "ABI executions 2752" not in frame.stdout.splitlines():
             raise ValueError(f"frame check failed: {frame.stdout[-1600:]}")
         frame_proofs = proof_roots(frame.stdout, "Frames", FRAME_ROOTS)
-        print("Register and stack audit: 39 ranges, 7 kernel results, 2496 ABI executions")
-        result = subprocess.run(["lake","env","lean","-s","65536",PROOF.name], cwd=SYSTEM, env=env,
+        print("Register and stack audit: 43 ranges, 8 kernel results, 2752 ABI executions")
+        if timers:
+            returns = old["complete"]["theorems"]
+        else:
+            complete = subprocess.run(["lake","env","lean","-s","65536",COMPLETE.name], cwd=SYSTEM, env=env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,text=True,timeout=240)
+            if complete.returncode:
+                raise ValueError(f"timer return proof failed:\n{complete.stdout[-1800:]}")
+            returns = proof_roots(complete.stdout, "EndToEnd", COMPLETE_ROOTS)
+            print("Timer entry through return: 3 kernel results")
+        check = work/"Remaining.lean" if incremental else PROOF
+        if incremental:
+            check.write_text(proof)
+        result = subprocess.run(["lake","env","lean","-s","65536",check], cwd=SYSTEM, env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=420)
         if result.returncode:
             raise ValueError(f"independent ISA proof failed:\n{result.stdout[-2500:]}")
-        theorems = audit(result.stdout)
-        hardware_digest = compare_hardware(result.stdout, hardware)
+        theorems = audit(result.stdout,reuse,timers)
+        if timers:
+            hardware_digest = old["hardware_sha256"]
+        else:
+            hardware_digest = compare_hardware(result.stdout, hardware)
         if self_test:
             # Change the destination register of the first instruction in the
             # merged predicate. Only its callers can observe this altered copy.
@@ -327,10 +468,14 @@ def verify(segments, self_test=False, hardware=None):
                     or "Decisions.promote false true" not in test.stdout):
                 raise ValueError(f"unexpected result for altered helper: {test.stdout[-1000:]}")
             print("Independent ARM64: altered shared helper rejected by Lean")
-    return {"commit": PIN["commit"], "manifest_sha256": sha(LOCK.read_bytes()), "proof_sha256": sha(PROOF.read_bytes()),
-            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=2496, theorems=frame_proofs),
+    report = {"commit": PIN["commit"], "manifest_sha256": sha(LOCK.read_bytes()), "proof_sha256": sha(PROOF.read_bytes()),
+            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=2752, theorems=frame_proofs),
+            "complete":dict(source_sha256=sha(COMPLETE.read_bytes()), theorems=returns),
             "paths": paths, "hardware_sha256": hardware_digest,
             "image_module_sha256": sha(data.encode()), "segments": segments, "theorems": theorems, "timer_runs": COUNTS}
+    if incremental:
+        save_cache(CACHE_FILE,key,report)
+    return report
 
 
 if __name__ == "__main__":

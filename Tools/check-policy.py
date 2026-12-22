@@ -27,7 +27,8 @@ SOURCES = [
     "Groups/GroupStore", "Groups/GroupsService+Modify", "Calling/CallingService+Group", "Calling/CallLinkRoster",
     "Database/ResourceAccounting", "Database/SignalDatabase", "Export/PlaintextExport",
     "Attachments/AttachmentDownloadManager", "Attachments/MessageAttachment", "Attachments/AttachmentCipher",
-    "Messaging/Transitions.generated", "Messaging/MessageStore", "Stickers/MessageStore+Stickers", "Groups/GroupChange",
+    "Messaging/Transitions.generated", "Messaging/PolicyAdapter", "Messaging/MessageStore",
+    "Stickers/MessageStore+Stickers", "Groups/GroupChange",
     "Jobs/JobQueue", "Net/SocketManager", "Groups/GroupModel", "Groups/GroupsService",
     "Protocol/ProtocolStore", "Messaging/MessageStore+State",
 ]
@@ -40,8 +41,9 @@ def fingerprint():
     paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]
     paths += [SYSTEM / "Independent.lean", SYSTEM / "arm64-reference.json", ROOT / "Tools/check-independent-isa.py"]
     paths += [SYSTEM / name for name in ("Frames.lean", "TimerPaths.lean", "TracePaths.lean")]
-    paths += [ROOT / "Tools/arm64-bundle.py"]
-    paths += [SYSTEM / name for name in ("Frames.lean", "TimerPaths.lean", "TracePaths.lean")]
+    paths += [ROOT / "Tools/arm64-bundle.py", ROOT / "Tools/verify-release.py"]
+    paths += [SYSTEM / "EndToEnd.lean", SYSTEM / "CompilerProbe.lean", SYSTEM / "System/Queries.lean",
+              TESTS / "QueryBoundaryTests.swift"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in
               ("TypedArm64", "Membership", "Rows", "Composition", "CompositionCases")]
     paths += [TESTS / (name + ".swift") for name in

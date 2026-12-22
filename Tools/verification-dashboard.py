@@ -90,7 +90,7 @@ def dashboard(d):
         for path, names in d["generated"].items():
             out.append(f'<p>{h(path)}</p>{tags(names)}')
         out.append('<p>Lean checks the decision trees and the typed expression renderer. SwiftSyntax compares '
-                   '19 call sites and their local inputs with the reviewed bindings. Database effects are tested.</p></section>')
+                   '23 call sites and their local inputs with the reviewed bindings. Database effects are tested.</p></section>')
         out.append(f'<section>{badge("lean:system")}<h3>Signal Desktop {h(desktop["tag"])}</h3>'
                    + tags([f"{k} · {n}" for k,n in cases.items()])
                    + f'<p>{desktop["schedules"]} SQLCipher schedules · {desktop["replica_checks"]} replica comparisons. '
@@ -104,17 +104,19 @@ def dashboard(d):
     out.append(f'<section>{badge("app:sandbox")}<h3>Machine code</h3>')
     if entries:
         out.append(f'<p>Signed arm64 executable · SHA-256 <code>{h(d["linked_binary"]["sha256"])}</code></p>')
-        roots = sorted(isa["theorems"]) + sorted(isa["paths"]["theorems"]) + sorted(isa["frame"]["theorems"])
+        roots = sorted(isa["theorems"]) + [n for group in ("paths","frame","complete")
+                                          for n in sorted(isa[group]["theorems"])]
         out.append(f'<h3>Independent instruction semantics</h3><p>Google DeepMind code-verification '
                    f'<code>{h(isa["commit"][:12])}</code> · {len(roots)} kernel-checked statements</p>'
                    '<p>All Boolean and enum inputs are covered for 16 functions with canonical register arguments. '
                    'The compiled edit caller is checked at three timestamp boundaries across all six Boolean arguments.</p>'
-                   '<p>Symbolic proofs cover the timer decision paths for every UInt32 input. The remote proof '
-                   'starts after stack setup and ends before restoration. '
+                   '<p>Deletion, reaction, receipt and profile adapters include optional tags and receipt ranks. '
+                   'Both timers are checked from entry through return for every UInt32 input and canonical optional tag. '
                    f'Full timer entry points have {sum(isa["timer_runs"].values()):,} reference executions, '
                    'including 15,390 results compared with native Swift on Apple Silicon.</p>'
                    '<p>The decoded frame analysis tracks initial register dependencies, return addresses, '
-                   'stack slots and saved registers across all branches. It uses a fixed aligned stack. '
+                   'stack slots and saved registers across all branches. Arithmetic register write effects '
+                   'are checked against the independent evaluator. The stack is fixed and aligned. '
                    f'{isa["frame"]["runs"]:,} additional CPU executions vary scratch registers and stack data.</p>'
                    '<details><summary>Independent theorem audit</summary>' + tags(roots) +
                    f'<p>Linked word module · SHA-256 <code>{h(isa["image_module_sha256"])}</code></p></details>')
@@ -137,6 +139,13 @@ def dashboard(d):
                    'The four typed routines match both the optimized Swift probe and 133 audited ARM64 instructions '
                    'under the modeled return-value semantics. The ABI and stack behavior are assumed. '
                    'This comparison excludes callers, inlining and the rest of the executable.</p>')
+        out.append('<h3>Swift compiler comparison</h3>')
+        for row in linked["compilers"]:
+            outcome = "Matched audited instructions" if row["catalog_match"] else (
+                "Different code. " + row["difference"])
+            if row["mode"] == "-Osize":
+                outcome += ". Lean checked identity, response and four local timer cases"
+            out.append(f'<p>{h(row["compiler"].splitlines()[0])} {h(row["mode"])} · {row["cases"]:,} cases · {h(outcome)}</p>')
         inputs = linked["inputs"]
         out.append('<details><summary>Build inputs and artifact digests</summary>')
         for name, value in inputs["toolchain"].items():
@@ -242,6 +251,7 @@ def main():
         try:
             segments = architecture["from_binary"](code,checker)
             architecture["validate"](linked.get("independent_isa"), segments)
+            check["validate_matrix"](linked.get("compilers"))
         except (KeyError, ValueError, TypeError) as error:
             raise SystemExit(f"Invalid independent ARM64 evidence: {error}") from error
         oracle = ROOT / "Verification/System/.lake/build/bin/oracle"

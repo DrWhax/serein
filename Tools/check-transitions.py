@@ -14,12 +14,13 @@ COUNTS = dict(remoteTimer=14580, localTimer=810, response=6, identity=32,
               mayRequest=8, promote=4, profileKey=4, edit=128, deletion=16, reaction=64, receipt=4)
 
 
-def probe(oracle):
+def probe(oracle, compiler="swiftc", optimization="-O"):
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         sources = ROOT / "Packages/SignalCore/Sources"
         def compile_swift(*args):
-            subprocess.run(["swiftc", "-O", "-I", out, *args], check=True)
+            sdk = [] if compiler == "swiftc" else ["-sdk", Path(compiler).parents[2]/"SDKs/MacOSX.sdk"]
+            subprocess.run([compiler, optimization, *sdk, "-I", out, *args], check=True)
         for name, files in [
             ("PolicyCore", [sources / "PolicyCore/VerifiedPolicy.generated.swift"]),
             ("SignalCore", [sources / "SignalCore/Messaging/Transitions.generated.swift", ROOT / "Tools/TransitionProbe.swift"]),
@@ -52,6 +53,69 @@ def probe(oracle):
         timers = {args:result for args,result in zip(inputs,actual)
                   if args.startswith(("localTimer ", "remoteTimer "))}
         return (out/"probe").read_bytes(), (out/"map").read_bytes().splitlines(), timers
+
+
+def size_entries(image, layout):
+    base, length, start, starts, symbols = layout(image)
+    boundaries = sorted(starts)
+    end = dict(zip(boundaries, boundaries[1:]))
+    code = {}
+    for name in ("identity", "response", "localTimer"):
+        label = PREFIX + f"{len(name)}{name}".encode()
+        pc, = [addr for k,addr in symbols.items() if k.startswith(label)]
+        if pc not in end or pc % 4 or not base <= pc < end[pc] <= base+length:
+            raise ValueError(f"invalid size-optimized entry {name}")
+        n = end[pc] - pc
+        if n > 512 or n % 4:
+            raise ValueError(f"invalid size-optimized extent {name}")
+        code[name] = [pc, *struct.unpack_from(f"<{n//4}I", image, start+pc-base)]
+    return code
+
+
+def compiler_matrix(oracle, primary, typed, audited, layout):
+    """Keep native conformance distinct from matching the Lean instruction catalog."""
+    matrix = []
+    versions = set()
+    clt = Path("/Library/Developer/CommandLineTools/usr/bin/swiftc")
+    for compiler in ["swiftc", *([str(clt)] if clt.is_file() else [])]:
+        version = subprocess.check_output([compiler, "--version"], text=True).strip()
+        if version in versions:
+            continue
+        versions.add(version)
+        for mode in ("-O", "-Osize"):
+            first = compiler == "swiftc" and mode == "-O"
+            image, lines, timers = primary if first else probe(oracle, compiler, mode)
+            if timers != primary[2]:
+                raise ValueError("compiler disagreement on timer results")
+            try:
+                check_audited(audited, typed(image, lines))
+            except ValueError as error:
+                if first:
+                    raise
+                reason = str(error)
+            else:
+                reason = None
+            matrix.append(dict(compiler=version, mode=mode, cases=sum(COUNTS.values()),
+                               size_entries=size_entries(image, layout) if mode == "-Osize" else None,
+                               catalog_match=reason is None, difference=reason))
+            print(f"{version.splitlines()[0]} {mode}: {reason or 'matched ARM64 catalog'}")
+    validate_matrix(matrix)
+    print(f"Swift matrix: {len(matrix)} builds, {len(versions)} toolchains")
+    return matrix
+
+
+def validate_matrix(matrix):
+    if not isinstance(matrix, list) or len(matrix) not in (2, 4):
+        raise ValueError("missing Swift compiler matrix")
+    for i, row in enumerate(matrix):
+        if (not row["compiler"] or row["mode"] != ("-Osize" if i % 2 else "-O")
+                or (i % 2 == 1) != bool(row["size_entries"])
+                or row["cases"] != sum(COUNTS.values())
+                or row["catalog_match"] is not (row["difference"] is None)
+                or i % 2 and row["compiler"] != matrix[i-1]["compiler"]):
+            raise ValueError("inconsistent Swift compiler evidence")
+    if not matrix[0]["catalog_match"] or len({r["compiler"] for r in matrix}) * 2 != len(matrix):
+        raise ValueError("missing optimized proof or duplicate compiler")
 
 
 def functions(image, lines, layout, timer, timer_bytes):

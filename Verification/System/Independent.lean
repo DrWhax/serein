@@ -346,6 +346,49 @@ theorem receiptBody_ok (a b : Bool) :
     exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
 #print axioms receiptBody_ok
 
+-- Swift encodes nil in the spare Bool tag. All three cases pass through
+-- the actual adapter and its linked tail call.
+def optionalBit : Option Bool → X
+  | none => 2
+  | some v => bit v
+
+theorem deletionCaller_ok (a c : Option Bool) (b d : Bool) :
+    returned (run [deletionCaller, deletion, deletionBody] 64
+      (boot (BitVec.ofNat 64 deletionCaller.1) (optionalBit a) (bit b) (optionalBit c) (bit d) 0))
+      (bit (Decisions.deletion (a.getD false) b (c.getD false) d)) := by
+  rcases a with _|(_|_) <;> rcases c with _|(_|_) <;> cases b <;> cases d <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms deletionCaller_ok
+
+theorem reactionCaller_ok (a c d e f : Bool) (b : Option Bool) :
+    returned (run [reactionCaller, reaction, reactionBody] 64
+      (boot (BitVec.ofNat 64 reactionCaller.1) (bit a) (optionalBit b) (bit c) (bit d) (bit e) (bit f)))
+      (bit (Decisions.reaction a (b.getD false) c d e f)) := by
+  rcases b with _|(_|_) <;> cases a <;> cases c <;> cases d <;> cases e <;> cases f <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms reactionCaller_ok
+
+theorem profileCaller_ok (a b d e : Bool) (c : Option Bool) :
+    returned (run [profileCaller, profile, profileBody] 64
+      (boot (BitVec.ofNat 64 profileCaller.1) (bit a) (bit b) (optionalBit c) (bit d) (bit e)))
+      (bit (Disclosure.profile a b (c.getD false) d e)) := by
+  rcases c with _|(_|_) <;> cases a <;> cases b <;> cases d <;> cases e <;>
+    exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms profileCaller_ok
+
+-- Ranks in MessageStore. Zero covers unrecognized and absent old states.
+inductive Rank where | other | delivered | read | viewed
+def rank : Rank → Nat
+  | .other => 0 | .delivered => 1 | .read => 2 | .viewed => 3
+
+theorem receiptCaller_ok (skip : Bool) (current incoming : Rank) :
+    returned (run [receiptCaller, promote, promoteBody, receipt, receiptBody, shared] 64
+      (boot (BitVec.ofNat 64 receiptCaller.1) (bit skip) (BitVec.ofNat 64 (rank current))
+        (BitVec.ofNat 64 (rank incoming)) 0 0))
+      (bit (Decisions.receipt skip (decide (rank current < rank incoming)))) := by
+  cases skip <;> cases current <;> cases incoming <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms receiptCaller_ok
+
 -- MessageEditPolicy.allowed computes its seventh argument from two signed
 -- timestamps and tail calls Transitions.edit. Check all six Boolean fields
 -- immediately below, at and above the 24-hour boundary.

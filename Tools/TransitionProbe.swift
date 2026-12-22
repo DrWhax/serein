@@ -5,7 +5,33 @@ func timer(_ t: (version: UInt32, seconds: UInt32?, notice: Bool)) -> [String] {
     [String(t.version), t.seconds.map(String.init) ?? "-", bit(t.notice)]
 }
 
+// Probe the actual compiler layout. Never observe padding or nil payloads.
+private func checkLayout() {
+    func tag<T>(_ x: T) -> UInt8 {
+        precondition(MemoryLayout<T>.size == 1)
+        return withUnsafeBytes(of: x) { $0[0] }
+    }
+    precondition([false, true, nil].map { tag($0 as Bool?) } == [0, 1, 2])
+    let actions: [Transitions.IdentityAction] = [.keep, .install, .refresh]
+    let requests: [Transitions.Request] = [.accept, .delete, .block, .blockAndDelete, .spam, .blockAndSpam]
+    precondition(actions.map(tag) == [0, 1, 2])
+    precondition(requests.map(tag) == [0, 1, 2, 3, 4, 5])
+    typealias Result = (version: UInt32, seconds: UInt32?, notice: Bool)
+    precondition(MemoryLayout<UInt32?>.size == 5 && MemoryLayout<UInt32?>.stride == 8)
+    precondition(MemoryLayout<Result>.size == 10 && MemoryLayout<Result>.stride == 12)
+    precondition(MemoryLayout<Result>.alignment == 4)
+    for duration: UInt32 in [0, 0x11223344] {
+        let t = Transitions.localTimer(version: 0x55667787, seconds: 1, duration: duration)
+        withUnsafeBytes(of: t) { raw in
+            precondition(Array(raw[0...3]) == [0x88,0x77,0x66,0x55])
+            if duration != 0 { precondition(Array(raw[4...7]) == [0x44,0x33,0x22,0x11]) }
+            precondition(raw[8] == (duration == 0 ? 1 : 0) && raw[9] == 1)
+        }
+    }
+}
+
 public func checkTransitions() {
+  checkLayout()
   while let line = readLine() {
     let a = line.split(separator: " ").map(String.init)
     func b(_ n: Int) -> Bool { a[n] == "1" }

@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1152 definitions
+1175 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -961,6 +961,29 @@ SereinSystem.Notice 3931117990 7696818442099610339
 SereinSystem.Notice.live 3495555132 2911979654
 SereinSystem.Notice.mk 1330962311 -
 SereinSystem.Notice.serial 1971537214 1167088919
+SereinSystem.Queries.Contact 3931117990 11082434732920359915
+SereinSystem.Queries.Contact.direct 1765742127 1749847545
+SereinSystem.Queries.Contact.hidden 1765742127 2513481995
+SereinSystem.Queries.Contact.mk 1287486907 -
+SereinSystem.Queries.Contact.peer 3331968111 4219985110
+SereinSystem.Queries.Contact.sharing 494987603 3968113875
+SereinSystem.Queries.Message 3931117990 5040150218448828581
+SereinSystem.Queries.Message.kind 2284721048 3292091151
+SereinSystem.Queries.Message.mk 1296026319 -
+SereinSystem.Queries.Message.sent 2284721048 4066115019
+SereinSystem.Queries.Message.status 2284721048 3317060572
+SereinSystem.Queries.Query 3931117990 6265404759800130518
+SereinSystem.Queries.Query.messages 2298933525 1763201476
+SereinSystem.Queries.Query.mk 4121765382 -
+SereinSystem.Queries.Query.rank 3057844113 1017301593
+SereinSystem.Queries.Query.sent 3057844113 1432270870
+SereinSystem.Queries.Query.stories 2298933525 3136978077
+SereinSystem.Queries.grant 892360841 2789840111
+SereinSystem.Queries.matchesPeer 201219297 1254674845
+SereinSystem.Queries.selected 3174536344 3825959437
+SereinSystem.Queries.transaction 4058594723 352938634
+SereinSystem.Queries.updates 3174536344 2182550184
+SereinSystem.Queries.write 1486081130 2347560181
 SereinSystem.Reach 3237812542 12622948425403839289
 SereinSystem.Reach.init 190194139 -
 SereinSystem.Reach.next 2617255378 -
@@ -1433,6 +1456,19 @@ Decisions.reaction_rule : ∀ (d v l c m b : Bool),
   Decisions.reaction d v l c m b = true ↔ ¬d = true ∧ ¬v = true ∧ (l = true ∨ c = true ∧ m = true ∧ ¬b = true)
 Decisions.receipt_rule : ∀ (s : Bool) (old next : Nat),
   Decisions.receipt s (decide (next > old)) = true ↔ ¬s = true ∧ old < next
+Queries.grant_row : ∀ (rows : List Queries.Contact) (peer : Nat) (o k b : Bool),
+  Queries.grant rows peer o k b = true →
+    ∃ c,
+      c ∈ rows ∧
+        c.direct = true ∧
+          c.peer = some peer ∧ c.sharing = some true ∧ o = true ∧ k = true ∧ ¬b = true ∧ ¬c.hidden = true
+Queries.update_iff : ∀ (q : Queries.Query) (r : Queries.Message),
+  Queries.updates q r = true ↔
+    r.sent = q.sent ∧
+      (r.kind = 0 ∧ q.messages = true ∨ r.kind = 1 ∧ q.stories = true) ∧ r.status ≠ 5 ∧ r.status ≠ 4 ∧ r.status < q.rank
+Queries.duplicate : ∀ (q : Queries.Query) (rows : List Queries.Message),
+  Queries.transaction q (Queries.transaction q rows true).snd true = (0, (Queries.transaction q rows true).snd)
+Queries.rollback : ∀ (q : Queries.Query) (rows : List Queries.Message), (Queries.transaction q rows false).snd = rows
 RequestRecovery.atomic : ∀ (r : Transitions.Request) (s : RequestRecovery.Row) (cut : RequestRecovery.Cut),
   RequestRecovery.reopen r s cut = s ∨ RequestRecovery.reopen r s cut = RequestRecovery.write s r
 RequestRecovery.idempotent : ∀ (r : Transitions.Request) (s : RequestRecovery.Row),
@@ -1797,3 +1833,7 @@ SereinSystem.Composition.commit_cut depends on axioms: [Classical.choice, Quot.s
 SereinSystem.Composition.rollback_cut depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.Composition.witnesses depends on axioms: [propext]
 SereinSystem.TypedArm64.catalog depends on axioms: []
+SereinSystem.Queries.grant_row depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Queries.update_iff depends on axioms: [Quot.sound, propext]
+SereinSystem.Queries.duplicate depends on axioms: [Quot.sound, propext]
+SereinSystem.Queries.rollback depends on axioms: []
