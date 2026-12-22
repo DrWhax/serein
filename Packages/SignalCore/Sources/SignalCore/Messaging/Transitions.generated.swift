@@ -27,6 +27,26 @@ public enum Transitions {
 }
 
 extension Transitions {
+    @inline(never) public static func reviewIdentity(activeAccount: Bool, activeKey: Bool, reviewAccount: Bool, reviewKey: Bool, peerKey: Bool) -> Bool {
+        (activeAccount && (activeKey && (reviewAccount && (reviewKey && peerKey))))
+    }
+
+    @inline(never) public static func submitIdentity(sameKey: Bool, needsApproval: Bool, blocked: Bool) -> Bool {
+        (sameKey && (!needsApproval && !blocked))
+    }
+
+    @inline(never) public static func senderGeneration(present: Bool, matchesGeneration: Bool, reset: Bool) -> Bool {
+        (present && (matchesGeneration && !reset))
+    }
+
+    @inline(never) public static func storyAudience(mine: Bool, exclusions: Bool, connection: Bool, listed: Bool, replies: Bool, canReply: Bool) -> Bool {
+        (mine ? (exclusions ? (connection && (!listed && (!replies || canReply))) : (listed && (!replies || canReply))) : (listed && (!replies || canReply)))
+    }
+
+    @inline(never) public static func manifestBase(owner: Bool, version: Bool, sameKey: Bool) -> Bool {
+        (owner && (version && sameKey))
+    }
+
     @inline(never) public static func acceptsLinkedSync(sameDevice: Bool, sameAccount: Bool) -> Bool {
         (!sameDevice && sameAccount)
     }

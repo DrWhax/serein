@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1526 definitions
+1617 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -175,11 +175,28 @@ Attachments.Publication.S.work 1247320658 2201814070
 Attachments.Publication.step 808297939 41496703
 Attachments.Publication.step.match_1 1688932127 3012553731
 Attachments.Publication.step.match_3 3327285249 3462662822
+Group.Job 3931117990 4179980298607144458
+Group.Job.mk 122028251 -
+Group.S 3931117990 7079118015451450744
+Group.S.distributed 4173324055 2072036876
+Group.S.epoch 1950203064 1492206129
+Group.S.members 1858434322 2463856320
+Group.S.mk 2591670506 -
+Group.S.stale 133286921 3612818067
 Group.planOf 1760101 188772927
 Identity.Res 3931117990 2139073804888358748
 Identity.Res.none 89687032 -
 Identity.Res.ok 89687032 -
 Identity.Res.stale 89687032 -
+Identity.Retained.Action 3931117990 5085229400412707543
+Identity.Retained.Action.approveBatch 1143168849 -
+Identity.Retained.Action.casesOn 8364006 2406644666
+Identity.Retained.Action.rec 1087438836 -
+Identity.Retained.Action.reviews 1656813762 1790095906
+Identity.Retained.Action.reviews.match_1 3878439604 3721249449
+Identity.Retained.Action.toggle 945598535 -
+Identity.Retained.commit 3690958324 3724277797
+Identity.Retained.current 407697052 2264674412
 Identity.Row 3931117990 14953826502650696778
 Identity.Row.approved 1122222354 3386506050
 Identity.Row.firstUse 1122222354 3423407350
@@ -206,7 +223,11 @@ Identity.S.rows 431556549 3560681205
 Identity.S.sent 1366673973 853880143
 Identity.S.shown 745928417 43313730
 Identity.Snap 3931117990 10181239963070959379
+Identity.Snap.aci 801247965 3697035795
+Identity.Snap.key 801247965 2969455083
 Identity.Snap.mk 3796275405 -
+Identity.Snap.ourKey 801247965 1239376573
+Identity.Snap.peer 801247965 1871244287
 Identity.Src 3931117990 9027489280187549591
 Identity.Src.sync 1503987664 -
 Identity.Src.user 1503987664 -
@@ -219,9 +240,17 @@ Identity.VS.dflt 3541521056 -
 Identity.VS.rec 3179827953 -
 Identity.VS.unverified 3541521056 -
 Identity.VS.verified 3541521056 -
+Identity.approve 3415290176 1043140763
+Identity.approveOne 2755473449 3225107980
+Identity.bump 3882896259 1571822541
 Identity.instDecidableEqVS 2886275344 2685486973
 Identity.instDecidableEqVS._proof_1 993126120 -
 Identity.instDecidableEqVS._proof_2 1471816026 -
+Identity.saveKey.match_1 2976082733 4213216182
+Identity.setVer 3260165109 2412995389
+Identity.upd 1185834565 2932600256
+Identity.valid 2291728747 2643019009
+Identity.valid.match_1 3487359276 4044455144
 Media.Db 3931117990 1336385436704099376
 Media.Db.mk 3427712000 -
 Media.Db.now 1938727245 149762440
@@ -618,6 +647,7 @@ Send.Data.extra 2907706906 3509328606
 Send.Data.mk 3364751336 -
 Send.Data.onlyDeletes 2907706906 3849840172
 Send.Data.retract 2907706906 2816984002
+Send.Fanout.keyOK 4244150407 1141146719
 Send.Msg 3931117990 9111423830839244214
 Send.Msg.casesOn 1712389357 1159665968
 Send.Msg.ctorIdx 3223627492 2883919229
@@ -880,11 +910,16 @@ SereinSystem.Continuity.bounded 2182278264 1700502408
 SereinSystem.Decisions.acceptsLinkedSync 603921427 1468125903
 SereinSystem.Decisions.deletion 2028179184 3322797931
 SereinSystem.Decisions.edit 3225090005 3538095258
+SereinSystem.Decisions.manifestBase 1590092559 586387310
 SereinSystem.Decisions.mayRequest 1590092559 895952036
 SereinSystem.Decisions.profileKey 603921427 756934057
 SereinSystem.Decisions.promote 603921427 1468125903
 SereinSystem.Decisions.reaction 1108503965 2995023935
 SereinSystem.Decisions.receipt 603921427 1468125903
+SereinSystem.Decisions.reviewIdentity 4235785499 2323204171
+SereinSystem.Decisions.senderGeneration 1590092559 2430040837
+SereinSystem.Decisions.storyAudience 1108503965 2619418169
+SereinSystem.Decisions.submitIdentity 1590092559 2590134332
 SereinSystem.Disclosure.ListGrant 3931117990 16468626003802955457
 SereinSystem.Disclosure.ListGrant.active 526767412 106118067
 SereinSystem.Disclosure.ListGrant.connected 526767412 1997743453
@@ -1179,6 +1214,62 @@ SereinSystem.Queries.write 1486081130 2347560181
 SereinSystem.Reach 3237812542 12622948425403839289
 SereinSystem.Reach.init 190194139 -
 SereinSystem.Reach.next 2617255378 -
+SereinSystem.Recipients.Audience 3931117990 7860825815972304392
+SereinSystem.Recipients.Audience.allowsReplies 639066908 1408993576
+SereinSystem.Recipients.Audience.connection 639066908 1277751753
+SereinSystem.Recipients.Audience.deadline 2327547592 361267196
+SereinSystem.Recipients.Audience.deleted 639066908 4115218884
+SereinSystem.Recipients.Audience.erased 639066908 1662090153
+SereinSystem.Recipients.Audience.exclusions 639066908 3971302188
+SereinSystem.Recipients.Audience.list 2327547592 3290819315
+SereinSystem.Recipients.Audience.listed 639066908 2431911223
+SereinSystem.Recipients.Audience.message 2327547592 1345941358
+SereinSystem.Recipients.Audience.mine 639066908 347013540
+SereinSystem.Recipients.Audience.mk 2845606410 -
+SereinSystem.Recipients.Base 3931117990 15597566396069038021
+SereinSystem.Recipients.Base.key 1212251085 164022903
+SereinSystem.Recipients.Base.mk 2797521235 -
+SereinSystem.Recipients.Base.owner 1212251085 3355232794
+SereinSystem.Recipients.Base.version 3975506200 3683003516
+SereinSystem.Recipients.Change 3931117990 4493065531949604309
+SereinSystem.Recipients.Change.casesOn 1137525537 3756552347
+SereinSystem.Recipients.Change.delta 377573008 -
+SereinSystem.Recipients.Change.rec 3724519896 -
+SereinSystem.Recipients.Change.replace 477178948 -
+SereinSystem.Recipients.Gate 3931117990 4110565696138348114
+SereinSystem.Recipients.Gate.blocked 405285317 2464810428
+SereinSystem.Recipients.Gate.epoch 3566748024 2212382242
+SereinSystem.Recipients.Gate.holders 979953198 1069168760
+SereinSystem.Recipients.Gate.key 1139673762 1117890667
+SereinSystem.Recipients.Gate.mk 3067550951 -
+SereinSystem.Recipients.Gate.pending 405285317 161716456
+SereinSystem.Recipients.Gate.reset 1708772590 3173825402
+SereinSystem.Recipients.Gate.roster 1900869541 1883943150
+SereinSystem.Recipients.Roster 3931117990 9240608530705808735
+SereinSystem.Recipients.Roster.mk 3932481425 -
+SereinSystem.Recipients.Roster.people 3099989972 3800204779
+SereinSystem.Recipients.Roster.revision 3960903392 3954675959
+SereinSystem.Recipients.Sheet 3931117990 14304330924182073144
+SereinSystem.Recipients.Sheet.dialog 893711340 3841612084
+SereinSystem.Recipients.Sheet.displayed 2097826071 3579178905
+SereinSystem.Recipients.Sheet.mk 3441113365 -
+SereinSystem.Recipients.Sheet.owner 893711340 3216683928
+SereinSystem.Recipients.Store 3931117990 3410257823698169215
+SereinSystem.Recipients.Store.base 3008689634 3318035252
+SereinSystem.Recipients.Store.dirty 3587472363 3668386392
+SereinSystem.Recipients.Store.mk 3101165189 -
+SereinSystem.Recipients.Store.value 3169424186 811357271
+SereinSystem.Recipients.ack 144649071 920280045
+SereinSystem.Recipients.agrees 2586828685 366465078
+SereinSystem.Recipients.belongs 3306252178 3765515642
+SereinSystem.Recipients.change 1612865506 2243771703
+SereinSystem.Recipients.change.match_1 2972791387 1783409496
+SereinSystem.Recipients.confirm 3584654086 1603728594
+SereinSystem.Recipients.covers 3888200848 3375298142
+SereinSystem.Recipients.current 2921005059 2112362935
+SereinSystem.Recipients.permits 2105899539 2734022735
+SereinSystem.Recipients.projected 2041968541 921948383
+SereinSystem.Recipients.share 2421353867 953584789
 SereinSystem.Recovery.Attempt 3931117990 17221193744953741781
 SereinSystem.Recovery.Attempt.authenticated 7157168 365116731
 SereinSystem.Recovery.Attempt.cancelled 7157168 762201478
@@ -1894,6 +1985,120 @@ Authority.bound : ∀ (s : Authority.Live) (held wire : Authority.Attempt),
       wire.generation = s.generation ∧
         (∀ (id : Nat), id ∈ wire.rows → s.readable id = true) ∧
           ∀ (d : Authority.Device), d ∈ wire.targets → s.member d.account = true ∧ s.key d.account = some d.identity
+Decisions.review_rule : ∀ (a b c d e : Bool),
+  Decisions.reviewIdentity a b c d e = true ↔ a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true
+Decisions.submission_rule : ∀ (a b c : Bool), Decisions.submitIdentity a b c = true ↔ a = true ∧ ¬b = true ∧ ¬c = true
+Decisions.generation_rule : ∀ (a b c : Bool), Decisions.senderGeneration a b c = true ↔ a = true ∧ b = true ∧ ¬c = true
+Decisions.audience_rule : ∀ (m e c l r p : Bool),
+  Decisions.storyAudience m e c l r p = true ↔
+    (r = true → p = true) ∧ if m = true ∧ e = true then c = true ∧ ¬l = true else l = true
+Decisions.manifest_rule : ∀ (a b c : Bool), Decisions.manifestBase a b c = true ↔ a = true ∧ b = true ∧ c = true
+Recipients.review_iff : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : Identity.S) (a : Identity.Retained.Action),
+  a.reviews.all (Recipients.agrees disk key s) = true ↔ (Identity.Retained.commit disk key s a).last = Identity.Res.ok
+Recipients.displayed_key : ∀ (v : Recipients.Sheet) (dialog owner : Nat) (disk : Queue.Lifecycle.Store) (key : Nat)
+  (s result : Identity.S) (b : Bool),
+  Recipients.confirm v dialog owner disk key s b = some result →
+    result.last = Identity.Res.ok →
+      dialog = v.dialog ∧
+        owner = v.owner ∧
+          ∃ r,
+            s.rows v.displayed.peer = some r ∧
+              r.key = v.displayed.key ∧
+                result.jobs =
+                  if (r.verified == if b = true then Identity.VS.verified else Identity.VS.dflt) = true then s.jobs
+                  else s.jobs ++ [{ peer := v.displayed.peer, key := v.displayed.key, verified := b }]
+Recipients.per_member : ∀ (s : Recipients.Roster) (e : Recipients.Change) (p : Nat),
+  (s.people p).rev = s.revision →
+    ((Recipients.change s e).people p).rev = (Recipients.change s e).revision ∧
+      (Recipients.change s e).people p = Membership.advance (s.people p) (Recipients.projected p e)
+Recipients.histories : ∀ (s : Recipients.Roster) (es : List Recipients.Change) (p : Nat),
+  (s.people p).rev = s.revision →
+    (List.foldl Recipients.change s es).people p =
+      List.foldl Membership.advance (s.people p) (List.map (Recipients.projected p) es)
+Recipients.competing : ∀ (s : Recipients.Roster) (a b : Nat → Nat) (v : Nat),
+  v = s.revision + 1 →
+    Recipients.change (Recipients.change s (Recipients.Change.delta v a)) (Recipients.Change.delta v b) =
+        Recipients.change s (Recipients.Change.delta v a) ∧
+      Recipients.change s (Recipients.Change.delta (v + 1) b) = s
+Recipients.simultaneous : ∀ (s : Recipients.Roster) (masks : Nat → Nat) (p q : Nat),
+  masks p = 4 →
+    masks q = 2 →
+      (s.people q).role = 0 →
+        have t := Recipients.change s (Recipients.Change.delta (s.revision + 1) masks);
+        (t.people p).role = 0 ∧ (t.people q).role = 1
+Recipients.final_gate : ∀ (g : Recipients.Gate) (a : Authority.Attempt),
+  Recipients.permits g a = true →
+    g.epoch = some a.generation ∧
+      ¬g.reset = true ∧
+        (∀ (p : Nat), p ∈ g.holders → Recipients.belongs g.roster p = true) ∧
+          ∀ (d : Authority.Device),
+            d ∈ a.targets →
+              Recipients.belongs g.roster d.account = true ∧
+                g.key d.account = some d.identity ∧ ¬g.pending d.account = true ∧ ¬g.blocked d.account = true
+Recipients.changed_rejected : ∀ (g : Recipients.Gate) (a : Authority.Attempt),
+  (g.epoch ≠ some a.generation ∨
+      g.reset = true ∨
+        (∃ p, p ∈ g.holders ∧ ¬Recipients.belongs g.roster p = true) ∨
+          ∃ d, d ∈ a.targets ∧ g.key d.account ≠ some d.identity) →
+    Recipients.permits g a = false
+Recipients.key_gate : ∀ (g : Group.S) (epoch : Nat),
+  (Decisions.senderGeneration true (g.epoch == epoch) g.stale && g.distributed.all fun d => g.members.contains d.fst) =
+    Send.Fanout.keyOK g epoch
+Recipients.reviewed_submission : ∀ (disk : Queue.Lifecycle.Store) (key : Nat) (s : Identity.S) (xs : List Identity.Snap)
+  (g : Recipients.Gate) (a : Authority.Attempt),
+  (Identity.Retained.commit disk key s (Identity.Retained.Action.approveBatch xs)).last = Identity.Res.ok →
+    (∀ (d : Authority.Device), d ∈ a.targets → ∃ x, x ∈ xs ∧ x.peer = d.account ∧ x.key = d.identity) →
+      Recipients.permits g a = true →
+        g.epoch = some a.generation ∧
+          ∀ (d : Authority.Device),
+            d ∈ a.targets →
+              (∃ r, s.rows d.account = some r ∧ r.key = d.identity) ∧
+                g.key d.account = some d.identity ∧
+                  Recipients.belongs g.roster d.account = true ∧
+                    ¬g.pending d.account = true ∧ ¬g.blocked d.account = true
+Recipients.witness : ∀ (now : Nat) (reply : Bool) (plan : List (Nat × Nat)) (rows : List Recipients.Audience)
+  (active retry listedAtTime : Bool),
+  Recipients.share now reply plan rows active retry listedAtTime = true →
+    active = true ∧
+      (retry = true → listedAtTime = true) ∧
+        ∃ a,
+          a ∈ rows ∧
+            (a.message, a.list) ∈ plan ∧
+              ¬a.deleted = true ∧
+                ¬a.erased = true ∧
+                  now < a.deadline ∧
+                    (reply = true → a.allowsReplies = true) ∧
+                      if a.mine = true ∧ a.exclusions = true then a.connection = true ∧ ¬a.listed = true
+                      else a.listed = true
+Recipients.current_iff : ∀ (a b : Recipients.Base), Recipients.current a b = true ↔ a = b
+Recipients.delayed : ∀ (s : Recipients.Store) (held : Recipients.Base) (value : Nat),
+  held ≠ s.base → Recipients.ack held value s = s
+Recipients.overlapping : ∀ (s : Recipients.Store) (a b : Nat),
+  Recipients.ack s.base b (Recipients.ack s.base a s) = Recipients.ack s.base a s ∧
+    (Recipients.ack s.base a s).value = s.value ∧ ((Recipients.ack s.base a s).dirty = true ↔ s.value ≠ a)
+Recipients.late_story : ∀ (now later : Nat) (reply : Bool) (plan : List (Nat × Nat)) (rows : List Recipients.Audience)
+  (active retry listed : Bool),
+  now ≤ later →
+    (∀ (a : Recipients.Audience), a ∈ rows → a.deadline ≤ now) →
+      Recipients.share later reply plan rows active retry listed = false
+Recipients.retry_list : ∀ (now : Nat) (reply : Bool) (plan : List (Nat × Nat)) (rows : List Recipients.Audience)
+  (active : Bool), Recipients.share now reply plan rows active true false = false
+Recipients.untouched : ∀ (s : Recipients.Roster) (masks : Nat → Nat) (p : Nat),
+  masks p = 0 →
+    ((Recipients.change s (Recipients.Change.delta (s.revision + 1) masks)).people p).role = (s.people p).role
+Recipients.reviewed_wire : ∀ (disk : Queue.Lifecycle.Store) (localKey : Nat) (s : Identity.S)
+  (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat) (targets : List (Nat × Nat))
+  (key : Nat → Nat) (g : Recipients.Gate),
+  (Identity.Retained.commit disk localKey s
+          (Identity.Retained.Action.approveBatch
+            (List.map (fun t => { aci := s.aci, ourKey := s.ourKey, peer := t.fst, key := key t.fst }) targets))).last =
+      Identity.Res.ok →
+    Recipients.permits g (Authority.prepare produce payload generation rows targets key) = true →
+      g.epoch = some generation ∧
+        ∀ (d : Authority.Device),
+          d ∈ (Authority.prepare produce payload generation rows targets key).targets →
+            (∃ r, s.rows d.account = some r ∧ r.key = d.identity) ∧
+              g.key d.account = some d.identity ∧ d.bytes = produce payload d.account d.device d.identity
 Authority.wire_projection : ∀ (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat)
   (target : List (Nat × Nat)) (key : Nat → Nat) (now : Authority.Live) (wire : Authority.Attempt),
   Authority.submit now (Authority.prepare produce payload generation rows target key) = some wire →
@@ -2421,3 +2626,26 @@ SereinSystem.Authority.queue_quiet depends on axioms: [Quot.sound, propext]
 SereinSystem.Authority.wire_projection depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.Authority.recovery depends on axioms: [propext]
 SereinSystem.Authority.replay_grant depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Decisions.review_rule depends on axioms: [propext]
+SereinSystem.Decisions.submission_rule depends on axioms: [propext]
+SereinSystem.Decisions.generation_rule depends on axioms: [propext]
+SereinSystem.Decisions.audience_rule depends on axioms: [propext]
+SereinSystem.Decisions.manifest_rule depends on axioms: [propext]
+SereinSystem.Recipients.review_iff depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recipients.displayed_key depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recipients.per_member depends on axioms: [Quot.sound, propext]
+SereinSystem.Recipients.histories depends on axioms: [Quot.sound, propext]
+SereinSystem.Recipients.competing depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recipients.simultaneous depends on axioms: [Quot.sound, propext]
+SereinSystem.Recipients.final_gate depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recipients.changed_rejected depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recipients.key_gate depends on axioms: [Quot.sound, propext]
+SereinSystem.Recipients.reviewed_submission depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recipients.witness depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recipients.current_iff depends on axioms: [Quot.sound, propext]
+SereinSystem.Recipients.delayed depends on axioms: [Quot.sound, propext]
+SereinSystem.Recipients.overlapping depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recipients.late_story depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Recipients.retry_list depends on axioms: [propext]
+SereinSystem.Recipients.untouched depends on axioms: [Quot.sound, propext]
+SereinSystem.Recipients.reviewed_wire depends on axioms: [Classical.choice, Quot.sound, propext]

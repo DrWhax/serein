@@ -55,8 +55,10 @@ class VerificationRunnerTests(unittest.TestCase):
                 expected = "sentinel OK\n"
             (folder / "explore-expected.txt").write_text(expected)
             if name == "System":
-                for extra in ("Independent.lean","Frames.lean","Simulation.lean","Execution.lean","EndToEnd.lean","CompilerProbe.lean","TimerPaths.lean","TracePaths.lean"):
+                for extra in ("InstructionReview.lean","Frames.lean","Simulation.lean","Execution.lean","EndToEnd.lean","CompilerProbe.lean","TimerPaths.lean","TracePaths.lean"):
                     (folder / extra).touch()
+                (folder/"Independent.lean").write_text("-- BEGIN GENERATED DECISIONS\n"
+                    "theorem reviewIdentity_ok (stub)\n-- END GENERATED DECISIONS\n")
                 shutil.copy(ROOT / "Tools/generate-policy.sh", root / "Tools")
                 (root / "Tools/check-policy.py").write_text(
                     "import os\nif os.environ['FAILURE'] == 'pins': raise SystemExit('stale pins')\n")
@@ -75,6 +77,10 @@ class VerificationRunnerTests(unittest.TestCase):
             oracle.parent.mkdir(parents=True)
             oracle.write_text('''#!/bin/sh
 case "$1" in
+    linked-cases)
+        echo 'theorem reviewIdentity_ok (stub)'
+        if [ "$FAILURE" = proofs ]; then echo 'stale'; fi
+        exit 0 ;;
     swift-policy) echo 'public enum VerifiedPolicy {'; echo '}'; exit 0 ;;
     swift-transitions)
         echo 'public enum Transitions {'
@@ -112,7 +118,8 @@ exit 0
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_system_stops_on_stale_sources(self):
-        for reason, message in (("pins", "stale pins"), ("transitions", "Regenerate and review Swift transitions")):
+        for reason, message in (("pins", "stale pins"), ("transitions", "Regenerate and review Swift transitions"),
+                                ("proofs", "Regenerate and review linked proofs")):
             with self.subTest(reason=reason):
                 result = self.run_script(ROOT / "Tools/verify-system.sh", reason)
                 self.assertNotEqual(result.returncode, 0)

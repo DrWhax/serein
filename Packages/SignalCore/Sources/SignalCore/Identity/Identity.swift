@@ -44,9 +44,9 @@ public struct SafetyNumber: Sendable, Equatable {
     /// The exact identity used to generate the displayed fingerprint.
     public let identity: ReviewedIdentity
     /// 12 blocks of 5 digits.
-    public var numberBlocks: [String]
+    public let numberBlocks: [String]
     /// The QR payload (scannable fingerprint).
-    public var qrData: Data
+    public let qrData: Data
 }
 
 public enum SafetyNumbers {
@@ -82,7 +82,20 @@ extension Messenger {
 
     /// The safety number with a contact (their stored identity key).
     public func safetyNumber(with aci: String) async throws -> SafetyNumber {
-        try SafetyNumbers.generate(ourAci: account.aci, ourKey: account.aciIdentity.publicKey, theirAci: aci, theirKey: try await theirIdentityKey(aci))
+        try await safetyNumberReview(with: aci).number
+    }
+
+    /// Capture the displayed verification status and the key together.
+    public func safetyNumberReview(with aci: String) async throws -> (number: SafetyNumber, verified: Bool) {
+        let (bytes, verified) = try await database.pool.read { db in
+            guard let row = try ProtocolStore.identityRow(db, serviceId: aci), let bytes = row.key else {
+                throw ModifierError.notFound
+            }
+            return (bytes, row.verifiedStatus == .verified)
+        }
+        let number = try SafetyNumbers.generate(ourAci: account.aci, ourKey: account.aciIdentity.publicKey,
+                                                theirAci: aci, theirKey: PublicKey(bytes))
+        return (number, verified)
     }
 
     /// Scanning their QR code (`compareSafetyNumber`).

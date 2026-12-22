@@ -12,7 +12,8 @@ PREFIX = b"_$s10SignalCore11TransitionsO"
 TYPED = ("remoteTimer", "localTimer", "response", "identity")
 COUNTS = dict(remoteTimer=14580, localTimer=810, response=6, identity=32,
               mayRequest=8, promote=4, profileKey=4, edit=128, deletion=16, reaction=64, receipt=4,
-              acceptsLinkedSync=4)
+              acceptsLinkedSync=4, reviewIdentity=32, submitIdentity=8, senderGeneration=8,
+              storyAudience=64, manifestBase=8)
 
 
 def probe(oracle, compiler="swiftc", optimization="-O"):

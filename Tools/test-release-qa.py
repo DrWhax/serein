@@ -52,6 +52,43 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_candidate_diff_and_unproved_instructions(self):
+        bundle = runpy.run_path(str(TOOLS/"arm64-bundle.py"))
+        candidate = bundle["candidate"]
+        self.assertEqual(bundle["changes"]({"a":[4,1],"b":[8,2],"c":[12,3]},
+                                           {"a":[8,1],"b":[8,3],"d":[12,4]}),
+                         {"a":"address","b":"words","c":"removed","d":"added"})
+        def fail(data,replay,review,baseline):
+            review["unsupported"] = [{"entry":"reviewIdentity","word":"0x00000000"}]
+            raise ValueError("unsupported")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)/"candidate.json"
+            with patch.dict(candidate.__globals__,check=fail):
+                result = candidate(b"image",output,reason="instruction mismatch")
+            self.assertEqual(result["status"],"review required")
+            self.assertTrue(result["review_only"])
+            self.assertEqual(result["unsupported"][0]["entry"],"reviewIdentity")
+            self.assertNotIn("reference",result)
+            self.assertEqual(result,json.loads(output.read_text()))
+
+    def test_candidate_cannot_override_signed_failure(self):
+        checker = runpy.run_path(str(TOOLS/"check-linked-policies.py"))
+        main = checker["main"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary = root/"Contents/MacOS/Serein"
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"image")
+            from unittest.mock import Mock
+            review = Mock()
+            with patch("sys.argv",["checker",str(root)]), patch.object(subprocess,"run"), \
+                    patch.object(runpy,"run_path",return_value={"candidate":review}), \
+                    patch.dict(main.__globals__,ROOT=root,verify_linked=Mock(side_effect=ValueError("mismatch"))):
+                with self.assertRaisesRegex(ValueError,"mismatch"):
+                    main()
+            review.assert_called_once()
+            self.assertEqual(review.call_args.args[0],b"image")
+
     def test_production_links_fail_closed(self):
         rows = [{"id":"case"}]
         source = "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift"
@@ -145,7 +182,7 @@ class ReleaseQATests(unittest.TestCase):
         lines = [f"'SereinISA.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
                  for name in sorted(isa["ROOTS"])]
         lines += ["timer false 1782", "timer true 32076"]
-        self.assertEqual(len(isa["audit"]("\n".join(lines))), 42)
+        self.assertEqual(len(isa["audit"]("\n".join(lines))), 52)
         for bad in [lines[1:], lines[:-1], lines + lines[:1],
                     [lines[0].replace("propext","sorryAx"), *lines[1:]],
                     [lines[0].replace("propext","nativeResult"), *lines[1:]]]:
@@ -163,7 +200,7 @@ class ReleaseQATests(unittest.TestCase):
                                         source_sha256=isa["sha"](isa["SIMULATION"].read_bytes())),
                         complete=dict(theorems={k:["propext"] for k in isa["COMPLETE_ROOTS"]},
                                       source_sha256=isa["sha"](isa["COMPLETE"].read_bytes())),
-                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=2880,
+                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=3520,
                                    source_sha256=isa["sha"](isa["FRAMES"].read_bytes())),
                         paths=dict(theorems={k:["propext"] for k in isa["PATH_ROOTS"]},
                                    source_sha256=isa["sha"](isa["PATHS"].read_bytes()),
@@ -265,7 +302,7 @@ class ReleaseQATests(unittest.TestCase):
         for count in (0, 6, 7, 14):
             log.write_text(f"Linked Serein: 7 policies, {count} verified entry points, sha256 {digest}\n")
             self.assertIsNotNone(gate.evidence("app:sandbox", log))
-            log.write_text(log.read_text() + "Optimized transitions matched 15660 Lean cases\n"
+            log.write_text(log.read_text() + "Optimized transitions matched 15780 Lean cases\n"
                            "Linked transitions: 4 decisions, 8 matched entry points\n")
             self.assertIsNotNone(gate.evidence("app:sandbox", log))
             log.write_text(log.read_text() + gate.TYPED_EVIDENCE + "\n")

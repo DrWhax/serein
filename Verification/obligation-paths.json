@@ -105,12 +105,17 @@
     "Packages/SignalCore/Sources/SignalCore/Groups/GroupStore.swift"
   ],
   "Identity.review-snapshot": [
-    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift"
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
+    "App/SignalSafe/Sources/SignalSafe/IdentityReview.swift",
+    "App/SignalSafe/Sources/SignalSafe/SignalSession.swift",
+    "Packages/SignalCore/Sources/SignalCore/Identity/Identity.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift"
   ],
   "Send.captured-key": [
     "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
-    "Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift"
+    "Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift",
+    "Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift"
   ],
   "Send.generation": [
     "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift"
@@ -290,5 +295,34 @@
     "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift",
     "Packages/SignalCore/Sources/SignalCore/Attachments/PendingFileDeleter.swift",
     "Packages/SignalCore/Sources/SignalCore/Jobs/Maintenance.swift"
+  ],
+  "System.review-binding": [
+    "App/SignalSafe/Sources/SignalSafe/IdentityReview.swift",
+    "Packages/SignalCore/Sources/SignalCore/Identity/Identity.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
+  ],
+  "System.identity-continuity": [
+    "Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
+  ],
+  "System.generation": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
+  ],
+  "System.roster-history": [
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupChange.swift"
+  ],
+  "System.story-audience": [
+    "Packages/SignalCore/Sources/SignalCore/Stories/StoryStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
+  ],
+  "System.upload-order": [
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageService.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
   ]
 }

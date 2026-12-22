@@ -46,6 +46,38 @@ equal-revision snapshot may replace state. MembershipLifecycleTests checks
 Service authentication and whether a given combination of actions will be
 issued by the server remain external to the proof.
 
+## Recipient histories and retained work
+
+[Recipients.lean](System/Recipients.lean) joins the retained identity, group
+membership and submission models. [RecipientTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/RecipientTests.swift)
+compares the decisions with Swift and SQLCipher.
+
+* The safety-number view retains an immutable review with its dialog and
+  Messenger. The writer checks the local owner and both keys. A successful
+  toggle queues the displayed peer key when the verification state changes.
+* For batches covering every target, `reviewed_wire` relates the approved
+  key to the opaque producer's input and the last database read. Swift
+  collects identity lookups and accepted sending callbacks in the encryption
+  transaction. The library must report the peer identity it actually uses.
+  Empty device probes produce no recipient ciphertext.
+* A group request retains its sender-key generation. Authorization checks
+  potential holders as well as targets. The test exercises 64 combinations,
+  then rotates and restores the original roster. Reusing a distribution ID
+  does not revive a retired generation. Fresh UUIDs must be distinct.
+* Every member projection shares one revision gate. The proof covers
+  arbitrary aligned histories. Swift replays 96 histories of 32 updates for
+  three members, including competing revisions and replacements. Authentication
+  of the actions and snapshots remains external.
+* A list story needs a live planned audience at submission. A retry also
+  requires the send log's positive list check. The fixture compares fresh and
+  retry decisions for 2,048 combinations across two overlapping lists and
+  the expiration boundary.
+* A delayed upload acknowledgement needs the same owner, optional version
+  and storage key. Two acknowledgements of one base advance it once in the
+  model. The fixture invokes the production check twice and simulates the
+  version write. StorageWriteTests covers edits during a real upload to the
+  mock service.
+
 ## Interleavings and generated Swift
 
 [Interleaving.lean](System/Interleaving.lean) models decisions that cross
@@ -109,14 +141,14 @@ satisfy the result checks.
 
 | Scope | Evidence |
 | --- | --- |
-| 15 Boolean functions, identity and request response | 35 kernel-checked return-value theorems across public entries and optimized copies, by exhaustive argument cases |
+| 20 Boolean functions, identity and request response | 45 kernel-checked return-value theorems across public entries and optimized copies, by exhaustive argument cases |
 | Local and remote timers | Symbolic core proofs over all UInt32 inputs, two complete-entry boundary theorems, 1,782 local and 32,076 remote executions |
 | Compiled edit caller | The public MessageEditPolicy.allowed entry, including the call into the generated edit routine, for every Boolean combination just below, at and above the 24-hour cutoff |
 | Compiled row adapters | Four entry proofs cover deletion, reactions, profile sharing and receipts, including each optional Bool tag and ranks zero through three |
-| Register and stack effects | A conservative frame certificate over 45 entry ranges, arithmetic write refinement, stack-store and reload lemmas and 2,880 reference executions with varied initial registers and memory |
+| Register and stack effects | A conservative frame certificate over 55 entry ranges, arithmetic write refinement, stack-store and reload lemmas and 3,520 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 42 entry proofs, 20 symbolic timer statements, twelve frame results,
+The 52 entry proofs, 20 symbolic timer statements, twelve frame results,
 four simulation results, twelve execution results and five stack, field
 and return results are audited separately
 from the static System model. The runner accepts only the standard axioms
@@ -176,7 +208,7 @@ and read/write permission for the five 16-byte slots. The entry's argument
 registers agree. All other registers, flags and stack bytes may differ.
 The edit caller takes a nonnegative millisecond clock in X7. Its signed
 subtraction is proved safe under that precondition. The other entries
-cannot reach the edit trap. All 45 ranges return within 64 steps and agree
+cannot reach the edit trap. All 55 ranges return within 64 steps and agree
 on X0 and, for timer results, X1. Each restores its own return target.
 These results concern modeled execution. Timing, speculative execution,
 and host OS or hardware failures are outside the theorem.
@@ -310,16 +342,25 @@ and call sites are correct. The timer proofs
 cover saturation, explicit duration changes and the retained maximum version.
 The other proofs characterize request effects and identity installation.
 Swift applies the results inside the existing transactions.
-[Decisions.lean](System/Decisions.lean) adds seven Boolean decisions to the
+[Decisions.lean](System/Decisions.lean) adds thirteen Boolean decisions to the
 transition file using the existing verified compiler. They cover admission to
 the pending approval list, promotion, member profile-key replacement, outgoing
 edit eligibility, sender or administrator deletion, reaction eligibility and
-receipt progression. Remaining guards such as age, sent state, group lookup,
+receipt progression, linked sync, review, submission, sender-key generation,
+story audiences and storage manifest ownership. For the five recipient
+decisions the same registry emits the public and optimized entry proof cases
+in [Independent.lean](Independent.lean). The generator checks both outputs.
+On a signed policy mismatch the checker attempts a fresh candidate and
+preserves the original failure. [InstructionReview.lean](InstructionReview.lean)
+reports unsupported instructions with entry, address, raw word and decoder
+result. This diagnostic gives no release credit.
+
+Remaining guards such as age, sent state, group lookup,
 key parsing and delivery stay in the Swift adapters. Both generated files
 compile as ordinary Swift without embedding a Lean runtime.
 
 [The binding check](../../Tools/PolicyBindings.swift) uses Xcode's SwiftParser
-to record argument tokens, enclosing functions and local initializers at 24
+to record argument tokens, enclosing functions and local initializers at 31
 application calls. It includes the group and sync sender/device gates. Review
 `sh Tools/check-bindings.sh --print` against [bindings.txt](bindings.txt)
 when a call changes. This inventory does not resolve aliases, all mutations,
@@ -360,8 +401,8 @@ requires the corresponding toolchains.
 
 [The native probe](../../Tools/check-transitions.py) compiles the generated
 sources with whole-module optimization and compares their execution with
-[15,660 Lean cases](System/Native.lean). The corpus includes all six responses,
-all identity flag combinations, all 232 Boolean inputs and 15,390 timer
+[15,780 Lean cases](System/Native.lean). The corpus includes all six responses,
+all identity flag combinations, all 352 Boolean inputs and 15,390 timer
 cases covering nil, zero, high-bit and saturation boundaries. The timer set
 is finite. For the four typed methods, compare the signed arm64 application's
 public wrappers and specializations with the probe, checking symbol names,

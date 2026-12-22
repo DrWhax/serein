@@ -15,6 +15,7 @@ import System.Native
 import System.Queries
 import System.Workflows
 import System.Authority
+import System.Recipients
 import System.SQL
 import System.Submission
 import System.Representation

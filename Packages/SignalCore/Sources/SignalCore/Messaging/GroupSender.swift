@@ -198,7 +198,9 @@ public struct GroupSender: Sendable {
     /// A completion can add only to its own generation, and merges with the latest database row.
     static func recordSenderKeyDelivery(_ db: Database, conversationId: String, generation: String,
                                         devices: Set<SenderKeyInfo.Device>) throws {
-        guard var info = try storedInfo(db, conversationId), info.generation == generation else {
+        guard var info = try storedInfo(db, conversationId),
+              Transitions.senderGeneration(present: info.generation != nil, matchesGeneration: info.generation == generation,
+                                           reset: false) else {
             throw SendError.notAMember("sender key changed")
         }
         info.deliveredDevices = SenderKeyInfo.recording(info.deliveredDevices ?? [], adding: devices)
@@ -208,7 +210,9 @@ public struct GroupSender: Sendable {
     /// Check the key actually used, not merely this send's addressed recipients. Called in the
     /// encryption transaction and again by the transport immediately before submission.
     static func authorizeSenderKey(_ db: Database, conversationId: String, generation: String, groupId: Data) throws {
-        guard let info = try storedInfo(db, conversationId), info.generation == generation, info.needsReset != true else {
+        guard let info = try storedInfo(db, conversationId),
+              Transitions.senderGeneration(present: info.generation != nil, matchesGeneration: info.generation == generation,
+                                           reset: info.needsReset == true) else {
             throw SendError.notAMember("sender key changed")
         }
         let members = try MessageSender.currentMembers(db, groupId: groupId)
@@ -284,18 +288,14 @@ public struct GroupSender: Sendable {
         let addresses = try devices.flatMap { id, ds in try ds.map { try ProtocolAddress(name: id, deviceId: $0) } }
         let attempt = try await database.pool.write { db in
             try Self.authorizeSenderKey(db, conversationId: conversationId, generation: generation, groupId: keys.groupId)
-            var identities = [String: Data]()
-            for peer in recipients {
-                guard let key = try ProtocolStore.identityRow(db, serviceId: peer)?.key else {
-                    throw SendError.untrustedIdentities([peer])
-                }
-                identities[peer] = key
-            }
-            let ctx = DatabaseStoreContext(db)
+            let capture = OutboundIdentities()
+            let ctx = DatabaseStoreContext(db, outbound: capture)
             let message = try groupEncrypt(padded, from: local, distributionId: distributionId, store: sender.store, context: ctx)
             let usmc = try UnidentifiedSenderMessageContent(message, from: certificate, contentHint: payload.contentHint, groupId: keys.groupId)
             let bytes = try sealedSenderMultiRecipientEncrypt(usmc, for: addresses, identityStore: sender.store,
                                                             sessionStore: sender.store, context: ctx)
+            var identities = [String: Data]()
+            for peer in recipients { identities[peer] = try capture.checked(db, peer: peer) }
             let authorization = MessageSender.SenderKeyAuthorization(conversationId: conversationId,
                 generation: generation, endorsements: endorsements, identities: identities)
             return GroupAttempt(bytes: bytes, devices: devices, groupId: keys.groupId, token: token,

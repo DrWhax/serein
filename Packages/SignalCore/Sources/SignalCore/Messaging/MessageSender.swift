@@ -262,16 +262,16 @@ public final class MessageSender: Sendable {
                 }
                 if let encryptedIdentity, let serviceId, serviceId != account.aci {
                     guard let current = try ProtocolStore.identityRow(db, serviceId: serviceId)?.key,
-                          SignalCrypto.constantTimeEqual(current, encryptedIdentity),
-                          try !ProtocolStore.needsApproval(db, serviceId: serviceId) else {
+                          try Transitions.submitIdentity(sameKey: SignalCrypto.constantTimeEqual(current, encryptedIdentity),
+                              needsApproval: ProtocolStore.needsApproval(db, serviceId: serviceId), blocked: false) else {
                         throw SendError.untrustedIdentities([serviceId])
                     }
                 }
                 if let senderKey {
                     for (peer, identity) in senderKey.identities {
-                        guard try ProtocolStore.identityRow(db, serviceId: peer)?.key == identity,
-                              try !ProtocolStore.needsApproval(db, serviceId: peer),
-                              try !Self.isBlocked(db, serviceId: peer) else { throw SendError.untrustedIdentities([peer]) }
+                        guard try Transitions.submitIdentity(sameKey: ProtocolStore.identityRow(db, serviceId: peer)?.key == identity,
+                            needsApproval: ProtocolStore.needsApproval(db, serviceId: peer),
+                            blocked: Self.isBlocked(db, serviceId: peer)) else { throw SendError.untrustedIdentities([peer]) }
                     }
                     try senderKey.endorsements?.authorize(db, for: Set(recipients), group: groupId, account: account)
                     try GroupSender.authorizeSenderKey(db, conversationId: senderKey.conversationId,
@@ -327,10 +327,12 @@ public final class MessageSender: Sendable {
                     try SendLog.authorize(db, retry, ourAci: self.account.aci, targets: targets)
                 }
                 do {
+                    let capture = payload.plaintextContent == nil && !isSelf ? OutboundIdentities() : nil
                     let messages = try self.encrypt(db, padded, for: serviceId, devices: targets, certificate: cert, contentHint: payload.contentHint,
-                                                    plaintextContent: payload.plaintextContent, groupId: payload.groupId)
-                    let identity = payload.plaintextContent == nil && serviceId != self.account.aci
-                        ? try ProtocolStore.identityRow(db, serviceId: serviceId)?.key : nil
+                                                    plaintextContent: payload.plaintextContent, groupId: payload.groupId, capture: capture)
+                    // An empty device probe has no encrypted recipient.
+                    let identity = messages.isEmpty && capture != nil
+                        ? try ProtocolStore.identityRow(db, serviceId: serviceId)?.key : try capture?.checked(db, peer: serviceId)
                     return DirectAttempt(peer: serviceId, payload: payload, ids: messageIds, messages: messages,
                                          identity: identity, accessKey: currentAccess, story: storySend, scope: scope)
                 } catch SignalError.untrustedIdentity {
@@ -400,8 +402,9 @@ public final class MessageSender: Sendable {
     }
 
     func encrypt(_ db: Database, _ padded: Data, for serviceId: String, devices: [UInt32], certificate: SenderCertificate?,
-                 contentHint: ContentHint, plaintextContent: Data? = nil, groupId: Data = Data()) throws -> [DeviceMessage] {
-        let ctx = DatabaseStoreContext(db)
+                 contentHint: ContentHint, plaintextContent: Data? = nil, groupId: Data = Data(),
+                 capture: OutboundIdentities? = nil) throws -> [DeviceMessage] {
+        let ctx = DatabaseStoreContext(db, outbound: capture)
         let store = self.store
         let local = try ProtocolAddress(name: account.aci, deviceId: account.deviceId)
         return try devices.map { device in

@@ -42,7 +42,8 @@ PATH_ROOTS = {
     "remote1N","remote1S","remote2N","remote2S","remote3N","remote3S",
 }
 CACHE = ROOT / ".build/arm64-reference" / PIN["commit"]
-EXTRA = ("mayRequest", "promote", "profileKey", "edit", "deletion", "reaction", "receipt", "acceptsLinkedSync")
+EXTRA = ("mayRequest", "promote", "profileKey", "edit", "deletion", "reaction", "receipt", "acceptsLinkedSync",
+         "reviewIdentity","submitIdentity","senderGeneration","storyAudience","manifestBase")
 FINITE = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce",
           "attachment", "identity", "response", *EXTRA)
 TIMERS = ("localTimer", "remoteTimer")
@@ -279,7 +280,7 @@ def validate(evidence, segments):
             any(not isinstance(a, list) or not a or not set(a) <= AXIOMS for a in roots.values())):
         raise ValueError("unexpected ISA theorem or axiom")
     frame = evidence.get("frame", {})
-    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 2880
+    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 3520
             or frame.get("theorems", {}).keys() != FRAME_ROOTS
             or any(not a or not set(a) <= AXIOMS for a in frame["theorems"].values())):
         raise ValueError("missing register or stack evidence")
@@ -431,7 +432,34 @@ def incremental_source(old, segments, hardware):
         proof = re.sub(r"(?m)^#eval testTimers .*$","",proof)
     return proof,reuse,timers
 
-def verify(segments, self_test=False, hardware=None, compilers=(), incremental=False):
+def review_instructions(work, env, segments, review):
+    prefix, marker, _ = FRAMES.read_text().partition("theorem all_entries :")
+    if not marker:
+        raise ValueError("missing frame certificate boundary")
+    probe = work/"InstructionReview.lean"
+    probe.write_text(prefix+(SYSTEM/"InstructionReview.lean").read_text())
+    result = subprocess.run(["lake","env","lean","-s","65536",probe],cwd=SYSTEM,env=env,
+                            text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=180)
+    instructions = {base+4*i:(name,word) for name,(base,*words) in segments.items() for i,word in enumerate(words)}
+    control = f"control 1 {0xd503201f} "
+    if (result.returncode or f"scanned {len(instructions)}" not in result.stdout.splitlines()
+            or not any(s.startswith(control) for s in result.stdout.splitlines())):
+        raise ValueError(f"instruction review incomplete: {result.stdout[-1000:]}")
+    failures = []
+    for line in result.stdout.splitlines():
+        if line.startswith("unsupported "):
+            _, address, value, decoded = line.split(" ",3)
+            pc = int(address)
+            name, word = instructions[pc]
+            if int(value) != word:
+                raise ValueError("decoder and extracted bytes disagree")
+            failures.append(dict(entry=name, address=hex(pc), word=f"0x{word:08x}", decoded=decoded))
+    review.update(scanned=len(instructions),unsupported=failures)
+    if failures:
+        raise ValueError(f"{len(failures)} unsupported instructions require review: {failures[0]}")
+
+
+def verify(segments, self_test=False, hardware=None, compilers=(), incremental=False, review=None):
     if incremental and self_test:
         raise ValueError("self-test requires a fresh proof")
     key = cache_inputs() if incremental else None
@@ -460,12 +488,14 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
         subprocess.run(["lake","build","Arm64.Trusted.ISA.Decode","Arm64.Trusted.ISA.Eval","LinkedImage"],
                        cwd=work,env=env,timeout=240,check=True)
         env["LEAN_PATH"] = str(work/".lake/build/lib/lean")
+        if review is not None:
+            review_instructions(work,env,segments,review)
         check_sizes(work, env, compilers)
         paths = old["paths"] if timers else run_paths(work,env)
         frame = subprocess.run(["lake","env","lean","-s","65536","-o", Path(env["LEAN_PATH"])/"Frames.olean",
                                 FRAMES.name],cwd=SYSTEM,env=env,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
-        if frame.returncode or "ABI executions 2880" not in frame.stdout.splitlines():
+        if frame.returncode or "ABI executions 3520" not in frame.stdout.splitlines():
             raise ValueError(f"frame check failed: {frame.stdout[-1600:]}")
         frame_proofs = proof_roots(frame.stdout, "Frames", FRAME_ROOTS)
         sim = subprocess.run(["lake","env","lean","-s","65536","-o",Path(env["LEAN_PATH"])/"Simulation.olean",
@@ -474,14 +504,14 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
         if sim.returncode:
             raise ValueError(f"simulation proof failed: {sim.stdout[-1800:]}")
         sim_proofs = proof_roots(sim.stdout, "Simulation", SIM_ROOTS)
-        print("Frame simulation: 4 kernel results across 45 linked ranges")
+        print("Frame simulation: 4 kernel results across 55 linked ranges")
         execution = subprocess.run(["lake","env","lean","-s","65536",EXECUTION.name],cwd=SYSTEM,env=env,
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=300)
         if execution.returncode:
             raise ValueError(f"execution proof failed: {execution.stdout[-1800:]}")
         exec_proofs = proof_roots(execution.stdout,"Execution",EXEC_ROOTS)
-        print("Fault freedom and data independence: 12 kernel results across 45 linked ranges")
-        print("Register and stack audit: 45 ranges, 12 kernel results, 2880 ABI executions")
+        print("Fault freedom and data independence: 12 kernel results across 55 linked ranges")
+        print("Register and stack audit: 55 ranges, 12 kernel results, 3520 ABI executions")
         if timers:
             returns = old["complete"]["theorems"]
         else:
@@ -524,7 +554,7 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
                 raise ValueError(f"unexpected result for altered helper: {test.stdout[-1000:]}")
             print("Independent ARM64: altered shared helper rejected by Lean")
     report = {"commit": PIN["commit"], "manifest_sha256": sha(LOCK.read_bytes()), "proof_sha256": sha(PROOF.read_bytes()),
-            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=2880, theorems=frame_proofs),
+            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=3520, theorems=frame_proofs),
             "simulation":dict(source_sha256=sha(SIMULATION.read_bytes()), theorems=sim_proofs),
             "execution":dict(source_sha256=sha(EXECUTION.read_bytes()), theorems=exec_proofs),
             "complete":dict(source_sha256=sha(COMPLETE.read_bytes()), theorems=returns),

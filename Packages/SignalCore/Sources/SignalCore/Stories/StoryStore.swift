@@ -189,10 +189,11 @@ public enum StoryDistributionLists {
               try !MessageSender.isBlocked(db, serviceId: recipient), try !everUnregistered(db, serviceId: recipient)
         else { throw JobError.permanent("story recipient unavailable") }
         for plan in plans {
-            guard let current = try list(db, id: plan.list), current.deletedAt == nil,
-                  !replies || current.allowsReplies else { continue }
-            let connections = current.isBlockList ? try signalConnections(db) : []
-            guard recipients(db, list: current, signalConnections: connections).contains(recipient) else { continue }
+            guard let current = try list(db, id: plan.list), current.deletedAt == nil else { continue }
+            let mine = current.id == StoryStore.myStoryId
+            let connection = try mine && current.isBlockList && signalConnections(db).contains(recipient)
+            guard Transitions.storyAudience(mine: mine, exclusions: current.isBlockList, connection: connection,
+                listed: current.members.contains(recipient), replies: replies, canReply: current.allowsReplies) else { continue }
             if try Int.fetchOne(db, sql: """
                 SELECT 1 FROM messages WHERE id = ? AND type = 'story' AND sourceServiceId = ?
                   AND storyDistributionListId = ? AND isErased IS NOT 1 AND json_extract(json, '$.isErased') IS NOT 1

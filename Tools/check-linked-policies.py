@@ -7,6 +7,7 @@ import re
 import runpy
 import struct
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "App/SignalSafe/.build"
@@ -152,6 +153,22 @@ def main():
     subprocess.run([ROOT / "Tools/generate-policy.sh", "--check"], check=True)
     subprocess.run(["codesign", "--verify", "--strict", args.app], check=True)
     image = binary.read_bytes()
+    try:
+        verify_linked(args,image)
+    except ValueError as mismatch:
+        # Never replace approved code or issue QA evidence for a new layout.
+        # Replay directly from this same signed image, without the linker map.
+        if not args.incremental:
+            bundle = runpy.run_path(str(ROOT/"Tools/arm64-bundle.py"))
+            parent = ROOT/".build/qa"
+            parent.mkdir(parents=True,exist_ok=True)
+            destination = Path(tempfile.mkdtemp(prefix="compiler-review-",dir=parent))/"candidate.json"
+            baseline = args.output if args.output and args.output.is_file() else None
+            bundle["candidate"](image,destination,baseline,str(mismatch))
+        raise
+
+
+def verify_linked(args, image):
     with args.map.open("rb") as lines:
         records = [line for line in lines if ARM["PREFIX"] in line or TYPED["PREFIX"] in line or line.startswith(b"# Dead Stripped Symbols")]
     programs = ARM["reference"]()

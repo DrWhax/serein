@@ -201,10 +201,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 27 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 169 | 72 tests in 2 runs with the Desktop checkout | |
+| `lean:system` | 192 | 78 tests in 2 runs with the Desktop checkout | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 585 tests including the SFU fixture and generated histories | 2.5 min |
+| `test:core` | | 591 tests including the SFU fixture and generated histories | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -226,7 +226,7 @@ The System step compares the generated policy source byte for byte, checks all
 requires the mutation result, the pinned Desktop comparisons including three-device
 replay, the migration tests and seven
 [PolicyCore ARM64 object matches](Verification/System/README.md#source-generation).
-It also checks 19 parsed application call sites, randomized Desktop histories
+It also checks 31 parsed application call sites, randomized Desktop histories
 and both crash points in a block-and-delete transaction. `app:sandbox` runs
 the native transition probe and checks all 133 modeled instructions of the
 four typed methods in addition to the seven Boolean policies. The
@@ -269,7 +269,7 @@ Lean sources via Git. To warm the cache before offline work, run
 `Tools/check-linked-policies.py` to additionally check rejection of an altered
 shared predicate by the independent evaluator. The linked JSON retains raw
 instructions and per-image proof results. These are separate from the
-static proof count and the 15,660-case Swift probe.
+static proof count and the 15,780-case Swift probe.
 
 [Production dependencies](Verification/obligation-paths.json) lists the
 reviewed Swift files for every checked or open obligation. The model gate
@@ -301,12 +301,21 @@ cache. Changing the hardware outputs forces timer replay. The frame check
 always runs. Incremental mode cannot write evidence or run the release self-test.
 Release and archive checks start from fresh reference builds.
 
-For a new compiler build, run `python3 -I Tools/arm64-bundle.py regenerate /path/to/Serein.app --output candidate.json`
-in the source tree. It rebuilds the reference evidence directly from the image
-without accepting any new policy digests or granting release credit. Compatible
-instruction and address changes regenerate automatically. Changes to ABI, frame
-layout, path shapes or symbol coverage may require review. The release path still
-requires the separately audited local programs to match.
+When the signed-image comparison reports a policy mismatch, the full checker
+also attempts a fresh proof from the same bytes. It writes a review report to
+`.build/qa/compiler-review-*/candidate.json` and still fails the original check.
+For a manual comparison with a prior successful build, run
+
+```sh
+python3 -I Tools/arm64-bundle.py regenerate /path/to/Serein.app \
+  --baseline .build/qa/linked-policies.json --output candidate.json
+```
+
+Use a new output path. Omit `--baseline` to skip the instruction and address
+diff. A candidate can prove compatible changes without updating approved
+programs or granting release credit. Review unsupported words, ABI, frame
+layout, path shapes and symbol coverage before accepting a new build.
+
 To preview it locally, run the following from the repository root.
 
 ```sh

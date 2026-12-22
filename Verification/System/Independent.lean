@@ -358,6 +358,79 @@ theorem acceptsLinkedSyncBody_ok (sameDevice sameAccount : Bool) :
   cases sameDevice <;> cases sameAccount <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
 #print axioms acceptsLinkedSyncBody_ok
 
+-- BEGIN GENERATED DECISIONS
+theorem reviewIdentity_ok (arg0 arg1 arg2 arg3 arg4 : Bool) :
+    returned (run [reviewIdentity, reviewIdentityBody] 64
+      (boot (BitVec.ofNat 64 reviewIdentity.1) (bit arg0) (bit arg1) (bit arg2) (bit arg3) (bit arg4) 0 0))
+      (bit (Decisions.reviewIdentity arg0 arg1 arg2 arg3 arg4)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> cases arg3 <;> cases arg4 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms reviewIdentity_ok
+
+theorem reviewIdentityBody_ok (arg0 arg1 arg2 arg3 arg4 : Bool) :
+    returned (run [reviewIdentity, reviewIdentityBody] 64
+      (boot (BitVec.ofNat 64 reviewIdentityBody.1) (bit arg0) (bit arg1) (bit arg2) (bit arg3) (bit arg4) 0 0))
+      (bit (Decisions.reviewIdentity arg0 arg1 arg2 arg3 arg4)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> cases arg3 <;> cases arg4 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms reviewIdentityBody_ok
+
+theorem submitIdentity_ok (arg0 arg1 arg2 : Bool) :
+    returned (run [submitIdentity, submitIdentityBody] 64
+      (boot (BitVec.ofNat 64 submitIdentity.1) (bit arg0) (bit arg1) (bit arg2) 0 0 0 0))
+      (bit (Decisions.submitIdentity arg0 arg1 arg2)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms submitIdentity_ok
+
+theorem submitIdentityBody_ok (arg0 arg1 arg2 : Bool) :
+    returned (run [submitIdentity, submitIdentityBody] 64
+      (boot (BitVec.ofNat 64 submitIdentityBody.1) (bit arg0) (bit arg1) (bit arg2) 0 0 0 0))
+      (bit (Decisions.submitIdentity arg0 arg1 arg2)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms submitIdentityBody_ok
+
+theorem senderGeneration_ok (arg0 arg1 arg2 : Bool) :
+    returned (run [senderGeneration, senderGenerationBody] 64
+      (boot (BitVec.ofNat 64 senderGeneration.1) (bit arg0) (bit arg1) (bit arg2) 0 0 0 0))
+      (bit (Decisions.senderGeneration arg0 arg1 arg2)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms senderGeneration_ok
+
+theorem senderGenerationBody_ok (arg0 arg1 arg2 : Bool) :
+    returned (run [senderGeneration, senderGenerationBody] 64
+      (boot (BitVec.ofNat 64 senderGenerationBody.1) (bit arg0) (bit arg1) (bit arg2) 0 0 0 0))
+      (bit (Decisions.senderGeneration arg0 arg1 arg2)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms senderGenerationBody_ok
+
+theorem storyAudience_ok (arg0 arg1 arg2 arg3 arg4 arg5 : Bool) :
+    returned (run [storyAudience, storyAudienceBody] 64
+      (boot (BitVec.ofNat 64 storyAudience.1) (bit arg0) (bit arg1) (bit arg2) (bit arg3) (bit arg4) (bit arg5) 0))
+      (bit (Decisions.storyAudience arg0 arg1 arg2 arg3 arg4 arg5)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> cases arg3 <;> cases arg4 <;> cases arg5 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms storyAudience_ok
+
+theorem storyAudienceBody_ok (arg0 arg1 arg2 arg3 arg4 arg5 : Bool) :
+    returned (run [storyAudience, storyAudienceBody] 64
+      (boot (BitVec.ofNat 64 storyAudienceBody.1) (bit arg0) (bit arg1) (bit arg2) (bit arg3) (bit arg4) (bit arg5) 0))
+      (bit (Decisions.storyAudience arg0 arg1 arg2 arg3 arg4 arg5)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> cases arg3 <;> cases arg4 <;> cases arg5 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms storyAudienceBody_ok
+
+theorem manifestBase_ok (arg0 arg1 arg2 : Bool) :
+    returned (run [manifestBase, manifestBaseBody] 64
+      (boot (BitVec.ofNat 64 manifestBase.1) (bit arg0) (bit arg1) (bit arg2) 0 0 0 0))
+      (bit (Decisions.manifestBase arg0 arg1 arg2)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms manifestBase_ok
+
+theorem manifestBaseBody_ok (arg0 arg1 arg2 : Bool) :
+    returned (run [manifestBase, manifestBaseBody] 64
+      (boot (BitVec.ofNat 64 manifestBaseBody.1) (bit arg0) (bit arg1) (bit arg2) 0 0 0 0))
+      (bit (Decisions.manifestBase arg0 arg1 arg2)) := by
+  cases arg0 <;> cases arg1 <;> cases arg2 <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms manifestBaseBody_ok
+
+-- END GENERATED DECISIONS
+
 -- Swift encodes nil in the spare Bool tag. All three cases pass through
 -- the actual adapter and its linked tail call.
 def optionalBit (v : Option Bool) : X := (Representation.optBool v).zeroExtend 64

@@ -102,7 +102,22 @@ def verify_tree(root):
     return expected
 
 
-def check(path, replay):
+def changes(old, new):
+    """Keep address-only relocations distinct from changes to linked words."""
+    result = {}
+    for name in sorted(old.keys() | new.keys()):
+        if name not in old:
+            result[name] = "added"
+        elif name not in new:
+            result[name] = "removed"
+        elif old[name][1:] != new[name][1:]:
+            result[name] = "words"
+        elif old[name][0] != new[name][0]:
+            result[name] = "address"
+    return result
+
+
+def check(path, replay, review=None, baseline=None):
     # Rebuild from source only. Do not reuse oleans, environment overrides
     # or artifacts left by a previous verification.
     with tempfile.TemporaryDirectory(prefix="serein-replay-") as tmp:
@@ -124,6 +139,12 @@ def check(path, replay):
         isa = runpy.run_path(str(work/"Tools/check-independent-isa.py"))
         checker = runpy.run_path(str(work/"Tools/check-linked-policies.py"))
         segments = isa["from_binary"](path,checker)
+        if review is not None:
+            review["ranges"] = len(segments)
+            if baseline:
+                previous = json.loads(baseline.read_text())
+                review["baseline_sha256"] = previous["sha256"]
+                review["changes"] = changes(previous["independent_isa"]["segments"],segments)
         if replay:
             isa["validate"](linked["independent_isa"],segments)
             cached = work/"Reference"
@@ -140,11 +161,26 @@ def check(path, replay):
         compilers = linked["compilers"] if replay else []
         if replay:
             checker["TYPED"]["validate_matrix"](compilers)
-        result = isa["verify"](segments, compilers=compilers)
+        result = isa["verify"](segments, compilers=compilers, review=review)
         isa["validate"](result,segments)
         if replay and result != linked["independent_isa"]:
             raise ValueError("regenerated ARM64 evidence differs")
         return result
+
+
+def candidate(data, output, baseline=None, reason=None):
+    result = {"review_only":True, "sha256":sha(data), "trigger":reason}
+    try:
+        result["reference"] = check(data,False,review=result,baseline=baseline)
+        result["status"] = "proved"
+    except (OSError, ValueError, TypeError, KeyError, IndexError, subprocess.SubprocessError) as error:
+        result.update(status="review required",error=str(error)[-2400:])
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with output.open("x") as f:
+        json.dump(result,f,sort_keys=True,indent=2)
+        f.write("\n")
+    print(f"Candidate {result['status']}: {output}. No release credit.")
+    return result
 
 
 def main():
@@ -154,18 +190,16 @@ def main():
     regen = sub.add_parser("regenerate",help="review a compatible new build without changing the pinned reference")
     regen.add_argument("binary",type=Path)
     regen.add_argument("--output",type=Path,required=True)
+    regen.add_argument("--baseline",type=Path,help="Previous linked report for comparison")
     args = parser.parse_args()
     data = read_binary(args.binary)
     if args.mode == "replay":
         check(data,True)
         print("Independent replay passed for",sha(data))
     else:
-        evidence = check(data,False)
-        result = {"review_only":True, "sha256":sha(data), "reference":evidence}
-        args.output.parent.mkdir(parents=True,exist_ok=True)
-        with args.output.open("x") as f:
-            json.dump(result,f,sort_keys=True,indent=2)
-        print("Reference results regenerated for review. No release credit.")
+        result = candidate(data,args.output,args.baseline)
+        if result["status"] != "proved":
+            raise SystemExit(result["error"])
 
 
 if __name__ == "__main__":

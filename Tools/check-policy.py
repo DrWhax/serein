@@ -36,6 +36,12 @@ SOURCES = [
 
 def fingerprint():
     paths = [CORE / (name + ".swift") for name in SOURCES]
+    paths += [CORE/"Messaging/Messenger+IdentityApproval.swift",
+              ROOT/"App/SignalSafe/Sources/SignalSafe/IdentityReview.swift",
+              ROOT/"App/SignalSafe/Sources/SignalSafe/SignalSession.swift",
+              TESTS/"RecipientTests.swift", SYSTEM/"System/Recipients.lean",
+              ROOT/"Verification/Identity/Identity/Retained.lean", ROOT/"Verification/Send/Send/Fanout.lean",
+              SYSTEM/"InstructionReview.lean"]
     paths += [GENERATED, CORE.parent.parent / "Package.swift", ROOT / "Tools/check-policy-arm64.py"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity", "PolicyArm64")]
     paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]

@@ -10,11 +10,41 @@
 import Foundation
 import GRDB
 import LibSignalClient
+import Synchronization
+
+/// One operation only. Compare the identity-store callbacks for all
+/// devices of a recipient, including the sealed-sender identity lookup.
+final class OutboundIdentities: Sendable {
+    private let observed = Mutex<[String: Data]>([:])
+
+    func record(_ peer: String, _ key: Data) throws {
+        try observed.withLock { keys in
+            if let previous = keys[peer], !SignalCrypto.constantTimeEqual(previous, key) {
+                throw SendError.untrustedIdentities([peer])
+            }
+            keys[peer] = key
+        }
+    }
+
+    func checked(_ db: Database, peer: String) throws -> Data {
+        guard let captured = observed.withLock({ $0[peer] }),
+              let stored = try ProtocolStore.identityRow(db, serviceId: peer)?.key,
+              SignalCrypto.constantTimeEqual(captured, stored) else {
+            throw SendError.untrustedIdentities([peer])
+        }
+        return captured
+    }
+}
 
 /// A `StoreContext` that carries the open write transaction.
 public struct DatabaseStoreContext: StoreContext {
     public let db: Database
-    public init(_ db: Database) { self.db = db }
+    let outbound: OutboundIdentities?
+    public init(_ db: Database) { self.db = db; outbound = nil }
+    init(_ db: Database, outbound: OutboundIdentities?) {
+        self.db = db
+        self.outbound = outbound
+    }
 }
 
 public enum ProtocolStoreError: Error, Equatable {
@@ -86,7 +116,9 @@ public final class ProtocolStore: IdentityKeyStore, PreKeyStore, SignedPreKeySto
     public func identity(for address: ProtocolAddress, context: StoreContext) throws -> IdentityKey? {
         guard let row = try Self.identityRow(try db(context), serviceId: address.name) else { return nil }
         guard let bytes = row.key else { throw ProtocolStoreError.missing("identity key bytes") }
-        return try IdentityKey(bytes: bytes)
+        let key = try IdentityKey(bytes: bytes)
+        try (context as? DatabaseStoreContext)?.outbound?.record(address.name, key.serialize())
+        return key
     }
 
     public func saveIdentity(_ identity: IdentityKey, for address: ProtocolAddress, context: StoreContext) throws -> IdentityChange {
@@ -137,7 +169,11 @@ public final class ProtocolStore: IdentityKeyStore, PreKeyStore, SignedPreKeySto
         if let ours = ownIdentities[address.name] { return ours == identity }
         switch direction {
         case .receiving: return true
-        case .sending: return try Self.isTrustedForSending(try db(context), serviceId: address.name, key: identity.serialize())
+        case .sending:
+            let key = identity.serialize()
+            let trusted = try Self.isTrustedForSending(try db(context), serviceId: address.name, key: key)
+            if trusted { try (context as? DatabaseStoreContext)?.outbound?.record(address.name, key) }
+            return trusted
         }
     }
 

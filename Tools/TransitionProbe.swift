@@ -63,6 +63,11 @@ public func checkTransitions() {
                                                            same: b(4), member: b(5), blocked: b(6)))]
     case "receipt": result = [bit(Transitions.receipt(skipped: b(1), later: b(2)))]
     case "acceptsLinkedSync": result = [bit(Transitions.acceptsLinkedSync(sameDevice: b(1), sameAccount: b(2)))]
+    case "reviewIdentity": result = [bit(Transitions.reviewIdentity(activeAccount: b(1), activeKey: b(2), reviewAccount: b(3), reviewKey: b(4), peerKey: b(5)))]
+    case "submitIdentity": result = [bit(Transitions.submitIdentity(sameKey: b(1), needsApproval: b(2), blocked: b(3)))]
+    case "senderGeneration": result = [bit(Transitions.senderGeneration(present: b(1), matchesGeneration: b(2), reset: b(3)))]
+    case "storyAudience": result = [bit(Transitions.storyAudience(mine: b(1), exclusions: b(2), connection: b(3), listed: b(4), replies: b(5), canReply: b(6)))]
+    case "manifestBase": result = [bit(Transitions.manifestBase(owner: b(1), version: b(2), sameKey: b(3)))]
     default: fatalError("Unexpected transition")
     }
     print(result.joined(separator: " "))

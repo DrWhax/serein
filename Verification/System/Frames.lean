@@ -121,6 +121,11 @@ def roots : List (Range × Nat) := [
   (receiptBody,2),
   (acceptsLinkedSync,2),
   (acceptsLinkedSyncBody,2),
+  (reviewIdentity,5), (reviewIdentityBody,5),
+  (submitIdentity,3), (submitIdentityBody,3),
+  (senderGeneration,3), (senderGenerationBody,3),
+  (storyAudience,6), (storyAudienceBody,6),
+  (manifestBase,3), (manifestBaseBody,3),
   (editCopy,7),
   (shared,2),
   (editCaller,8)]
@@ -329,7 +334,7 @@ def audit := auditFor (fun pc => lookup pc roots)
 
 def checks (r : Range × Nat) := audit 64 r.1.1 (initial r.2)
 
-theorem all_entries : roots.length = 45 ∧ roots.all checks = true := by decide +kernel
+theorem all_entries : roots.length = 55 ∧ roots.all checks = true := by decide +kernel
 #print axioms all_entries
 -- Relate the wrapper to the actual stack instructions at both ends.
 set_option exponentiation.threshold 2048

@@ -401,28 +401,28 @@
     "model": "Identity",
     "owner": "Messenger",
     "claim": "The identity snapshot passed to the writer represents the keys reviewed by the user.",
-    "enforcement": "Tests hold generated safety-number reviews across account and key changes.",
+    "enforcement": "Read the safety number and verification state together. Bind the immutable snapshot to the dialog and Messenger, then recheck the link and both keys in the writer.",
     "test": "RetainedIdentityConformanceTests",
     "disposition": "assumption",
     "basis": [
       "Identity.grantShown_holds",
       "Identity.Retained.authorized_iff"
     ],
-    "residual": "Displayed keys and the captured account must match the values supplied to the writer."
+    "residual": "The rendered safety number and the active UI account must represent the snapshot and owner supplied to the writer."
   },
   {
     "id": "Send.captured-key",
     "model": "Send",
     "owner": "MessageSender",
     "claim": "The key captured during encryption identifies the encrypted request at submission.",
-    "enforcement": "The rig checks authorization against matching and changed captured keys.",
+    "enforcement": "Collect identity lookups and successful sending trust checks per encryption operation. Compare each observed peer key with the row during encryption and at authorization.",
     "test": "SubmissionConformanceTests",
     "disposition": "assumption",
     "basis": [
       "Send.Submission.grant_for_encryption_key",
       "Send.Submission.submission_preserves_key"
     ],
-    "residual": "The encryption adapter must supply the identity key actually used to prepare the request."
+    "residual": "The library must report the identity used for each encrypted peer through its identity-store callbacks. The transport must send the prepared bytes."
   },
   {
     "id": "Send.generation",
@@ -436,7 +436,7 @@
       "Send.Fanout.rotation_retires",
       "Send.Fanout.stale_refused"
     ],
-    "residual": "The generation token must be unique and accompany the prepared sender-key payload."
+    "residual": "Fresh generation UUIDs must be distinct and accompany the corresponding sender-key payload."
   },
   {
     "id": "System.restore",
@@ -475,7 +475,9 @@
     "disposition": "assumption",
     "basis": [
       "SereinSystem.Recovery.stale",
-      "SereinSystem.Workflows.group_convergence"
+      "SereinSystem.Workflows.group_convergence",
+      "SereinSystem.Recipients.current_iff",
+      "SereinSystem.Recipients.delayed"
     ],
     "residual": "The manifest base and identity fields must match the remote response being reconciled."
   },
@@ -506,9 +508,11 @@
       "SereinSystem.Membership.gap",
       "SereinSystem.Membership.termination",
       "SereinSystem.Membership.invite",
-      "SereinSystem.Membership.no_post"
+      "SereinSystem.Membership.no_post",
+      "SereinSystem.Recipients.histories",
+      "SereinSystem.Recipients.competing"
     ],
-    "residual": "The service authenticates actions and snapshots. The projection tracks one ACI and its pending PNI."
+    "residual": "The service authenticates actions and snapshots. Projected changes must agree on the group revision and shared settings."
   },
   {
     "id": "System.endorsements",
@@ -546,7 +550,9 @@
     "disposition": "assumption",
     "basis": [
       "SereinSystem.Disclosure.live_grant",
-      "SereinSystem.Disclosure.excluded"
+      "SereinSystem.Disclosure.excluded",
+      "SereinSystem.Recipients.witness",
+      "SereinSystem.Recipients.retry_list"
     ],
     "residual": "List identity, recipient resolution and current story time must match the modeled values."
   },
@@ -1115,6 +1121,102 @@
       "SereinSystem.Authority.cutover",
       "SereinSystem.Authority.blocked_until_finish",
       "SereinSystem.Authority.queue_quiet"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.review-binding",
+    "model": "System",
+    "owner": "Messenger",
+    "claim": "A successful modeled toggle matches its dialog, owner and displayed peer key. Any new sync job carries that key.",
+    "enforcement": "Retain a safety number across a peer key change, try to confirm it and inspect the earlier queued sync.",
+    "test": "RecipientTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Decisions.review_rule",
+      "SereinSystem.Recipients.review_iff",
+      "SereinSystem.Recipients.displayed_key"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.identity-continuity",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "With one shared key projection covering the batch, each permitted target carries the key approved at review, supplied to the opaque producer and present at the final read.",
+    "enforcement": "Compare both identity-store callbacks, disagreement within an operation and a key change before submission.",
+    "test": "RecipientTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Decisions.submission_rule",
+      "SereinSystem.Recipients.reviewed_submission",
+      "SereinSystem.Recipients.reviewed_wire",
+      "SereinSystem.Recipients.final_gate"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.generation",
+    "model": "System",
+    "owner": "GroupSender",
+    "claim": "A modeled group submission requires the same generation without a pending reset and current membership for every potential holder.",
+    "enforcement": "Check 64 joint changes and hold a submission and delivery completion across rotation and rejoin.",
+    "test": "RecipientTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Decisions.generation_rule",
+      "SereinSystem.Recipients.key_gate",
+      "SereinSystem.Recipients.changed_rejected",
+      "SereinSystem.Recipients.final_gate"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.roster-history",
+    "model": "System",
+    "owner": "GroupChangeApply",
+    "claim": "For aligned initial revisions, projecting any roster history onto one member yields the corresponding single-member history. Only the first consecutive delta at a revision applies.",
+    "enforcement": "Compare 96 histories of 32 changes for three members with the Swift reducer.",
+    "test": "RecipientTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Recipients.per_member",
+      "SereinSystem.Recipients.histories",
+      "SereinSystem.Recipients.competing",
+      "SereinSystem.Recipients.simultaneous",
+      "SereinSystem.Recipients.untouched"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.story-audience",
+    "model": "System",
+    "owner": "StoryDistributionLists",
+    "claim": "A permitted modeled list story has a live planned audience that grants the requested reply permission. Retries also require the positive list lookup.",
+    "enforcement": "Compare fresh and retry decisions for overlapping lists at and just before expiry.",
+    "test": "RecipientTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Decisions.audience_rule",
+      "SereinSystem.Recipients.witness",
+      "SereinSystem.Recipients.retry_list",
+      "SereinSystem.Recipients.late_story"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.upload-order",
+    "model": "System",
+    "owner": "StorageService",
+    "claim": "An acknowledgement for a different base leaves the modeled store unchanged. Of two acknowledgements for one current base, the first advances it and retains any differing local value as dirty.",
+    "enforcement": "Apply the production base check twice under owner, key and optional version changes. StorageWriteTests separately exercises a local edit during upload.",
+    "test": "RecipientTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Decisions.manifest_rule",
+      "SereinSystem.Recipients.current_iff",
+      "SereinSystem.Recipients.delayed",
+      "SereinSystem.Recipients.overlapping"
     ],
     "residual": null
   }

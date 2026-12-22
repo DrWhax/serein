@@ -840,7 +840,7 @@ import SignalUI
                     try? await Task.sleep(for: .seconds(1))
                     Self.trace("identity review \(identityReview == nil ? "not shown" : "shown for \(identityReview?.contacts.count ?? 0) contact(s)")")
                     try? await Task.sleep(for: .seconds(6))
-                    confirmIdentityReview()
+                    if let review = identityReview { confirmIdentityReview(review.id) }
                     break
                 }
             }

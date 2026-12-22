@@ -52,6 +52,16 @@ Messaging/GroupMessageGate.swift / mayPost / VerifiedPolicy.mayPost
     announcements = state . announcementsOnly
     admin = state . isAdmin ( sender )
 
+Messaging/GroupSender.swift / authorizeSenderKey / Transitions.senderGeneration
+    present = info . generation != nil
+    matchesGeneration = info . generation == generation
+    reset = info . needsReset == true
+
+Messaging/GroupSender.swift / recordSenderKeyDelivery / Transitions.senderGeneration
+    present = info . generation != nil
+    matchesGeneration = info . generation == generation
+    reset = false
+
 Messaging/MessageModifiers.swift / applyDelete / PolicyAdapter.deletion
     terminated = group ? . state ? . terminated
     admin = admin
@@ -83,6 +93,16 @@ Messaging/MessageReceiver.swift / dispatch / Self.acceptsLinkedSync
     ourAci = account . aci
     localDevice = account . deviceId
 
+Messaging/MessageSender.swift / authorization / Transitions.submitIdentity
+    sameKey = ProtocolStore . identityRow ( db , serviceId : peer ) ? . key == identity
+    needsApproval = ProtocolStore . needsApproval ( db , serviceId : peer )
+    blocked = Self . isBlocked ( db , serviceId : peer )
+
+Messaging/MessageSender.swift / authorization / Transitions.submitIdentity
+    sameKey = SignalCrypto . constantTimeEqual ( current , encryptedIdentity )
+    needsApproval = ProtocolStore . needsApproval ( db , serviceId : serviceId )
+    blocked = false
+
 Messaging/MessageSender.swift / mayShareProfile / PolicyAdapter.profile
     owner = owner
     key = key
@@ -98,6 +118,14 @@ Messaging/MessageStore.swift / applyReceipt / PolicyAdapter.receipt
     let old = state [ " status " ] as ? String ?? "  "
     let rank = [ " Delivered " : 1 , " Read " : 2 , " Viewed " : 3 ]
     let status = [ " delivery " : " Delivered " , " read " : " Read " , " viewed " : " Viewed " ] [ kind . rawValue ] !
+
+Messaging/Messenger+IdentityApproval.swift / validate / Transitions.reviewIdentity
+    activeAccount = active . aci == account . aci
+    activeKey = SignalCrypto . constantTimeEqual ( active . aciIdentity . publicKey . serialize ( ) , local )
+    reviewAccount = ourServiceId == account . aci
+    reviewKey = SignalCrypto . constantTimeEqual ( ourKey , local )
+    peerKey = SignalCrypto . constantTimeEqual ( current , key )
+    let local = account . aciIdentity . publicKey . serialize ( )
 
 Messaging/Messenger+Modifiers.swift / allowed / Transitions.edit
     outgoing = outgoing
@@ -165,3 +193,21 @@ StorageService/StorageRecords+Conversations.swift / mergeContact / Transitions.i
     let localIdentity = ( identityJSON ? [ " publicKey " ] as ? String ) . flatMap { Data ( base64Encoded : $0 ) }
     let identityJSON = try String . fetchOne ( db , sql : " SELECT json FROM identityKeys WHERE id = ? " , arguments : [ serviceId ] ) . map ( MessageStore . jsonObject )
     let aci = StorageLocal . aci ( binary : c . aciBinary , string : c . aci )
+
+StorageService/StorageService.swift / checkManifestBase / Transitions.manifestBase
+    owner = owner
+    version = sameVersion
+    sameKey = sameKey
+    let sameKey = try sameVersion && SignalCrypto . constantTimeEqual ( Self . storageKey ( db ) , key )
+    let sameVersion = try owner && Items . get ( db , " manifestVersion " , as : UInt64 . self ) == version
+    let owner = try account . ownsCurrentLink ( db )
+
+Stories/StoryStore.swift / authorizeStory / Transitions.storyAudience
+    mine = mine
+    exclusions = current . isBlockList
+    connection = connection
+    listed = current . members . contains ( recipient )
+    replies = replies
+    canReply = current . allowsReplies
+    let connection = try mine && current . isBlockList && signalConnections ( db ) . contains ( recipient )
+    let mine = current . id == StoryStore . myStoryId

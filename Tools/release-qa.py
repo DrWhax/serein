@@ -39,6 +39,8 @@ CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisionin
 SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
 AUTHORITY = "Desktop authority requests=144 restores=9"
 SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "durableRetry", "terminalHistory",
+                  "reviewedCommit", "encryptionContinuity", "generationRetirement", "rosterHistories",
+                  "audienceHistories", "overlappingManifests",
                   "writerIsolation", "delayedDisclosure", "boundAttempt", "responseHistories", "restoredMarkers", "retirementFence",
                   "sendLogJoin", "receiptTransactions", "profileQueryRows", "swiftFieldLayout",
                   "desktopGroupAndSync", "desktopAttachmentsAndStories", "desktopReactionsAndReceipts",
@@ -47,17 +49,17 @@ SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "
                   "desktopTimers", "desktopRequests", "desktopEdits", "desktopEditOrder", "desktopDeletes",
                   "desktopIdentity", "desktopStorageMerge", "sameGroupConflictUsesPhoneRecord")
 TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
-ISA_EVIDENCE = "Independent ARM64: 42 kernel proofs, 33858 timer executions"
+ISA_EVIDENCE = "Independent ARM64: 52 kernel proofs, 33858 timer executions"
 ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
 ISA_OBLIGATIONS = ("Reconstructed timer paths: 20 audited symbolic theorems",
-                   "Frame simulation: 4 kernel results across 45 linked ranges",
-                   "Fault freedom and data independence: 12 kernel results across 45 linked ranges",
+                   "Frame simulation: 4 kernel results across 55 linked ranges",
+                   "Fault freedom and data independence: 12 kernel results across 55 linked ranges",
                    "Timer entry through return: 5 kernel results",
                    "Swift -Osize: identity, response and both symbolic timer cores checked by Lean",
-                   "Register and stack audit: 45 ranges, 12 kernel results, 2880 ABI executions",
+                   "Register and stack audit: 55 ranges, 12 kernel results, 3520 ABI executions",
                    "Apple Silicon: 15390 native timer results matched the reference CPU")
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
-BINDINGS = "Checked 24 Swift policy call sites"
+BINDINGS = "Checked 31 Swift policy call sites"
 HANDOFFS = "Checked 50 Swift handoff call sites"
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
 # With any of these set a step checks less, or accepts what it should compare.
@@ -415,7 +417,7 @@ def evidence(step, log):
     if step == "app:sandbox" and not re.search(
             r"^Linked Serein: 7 policies, (?:[7-9]|[1-9]\d+) verified entry points, sha256 [a-f0-9]{64}$", text, re.M):
         return "missing linked Serein policy comparison"
-    if step == "app:sandbox" and not {TYPED_EVIDENCE, "Optimized transitions matched 15660 Lean cases",
+    if step == "app:sandbox" and not {TYPED_EVIDENCE, "Optimized transitions matched 15780 Lean cases",
                                        "Linked transitions: 4 decisions, 8 matched entry points"} <= set(text.splitlines()):
         return "missing linked transition comparison"
     if step == "app:sandbox" and not {ISA_EVIDENCE, ISA_CONTROL} <= set(text.splitlines()):

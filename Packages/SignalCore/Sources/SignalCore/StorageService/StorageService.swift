@@ -160,9 +160,11 @@ public final class StorageService: Sendable {
     // MARK: keys
 
     func checkManifestBase(_ db: Database, key: Data, version: UInt64?) throws {
-        guard try account.ownsCurrentLink(db),
-              try Items.get(db, "manifestVersion", as: UInt64.self) == version,
-              try SignalCrypto.constantTimeEqual(Self.storageKey(db), key)
+        // Preserve the conflict result without accessing a replacement link's key.
+        let owner = try account.ownsCurrentLink(db)
+        let sameVersion = try owner && Items.get(db, "manifestVersion", as: UInt64.self) == version
+        let sameKey = try sameVersion && SignalCrypto.constantTimeEqual(Self.storageKey(db), key)
+        guard Transitions.manifestBase(owner: owner, version: sameVersion, sameKey: sameKey)
         else { throw StorageServiceError.conflict }
     }
 
