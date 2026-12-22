@@ -67,7 +67,7 @@ import LibSignalClient
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
         let key = SignalCrypto.randomBytes(32)
-        let queue = try Self.open(url, key)
+        var queue = try Self.open(url, key)
         let migrator = SignalDatabase.migrator
         let versions = ["upstream-1870", "serein-send-log-authorization", Self.leaseMigration,
                         "serein-pending-file-deletes", "upstream-1890-hidden-sticker-packs",
@@ -78,6 +78,10 @@ import LibSignalClient
         let group = try GroupKeys.generate()
         try queue.write { db in
             try me.save(db)
+            try db.execute(sql: "INSERT INTO sendLogPayloads (timestamp,contentHint,proto,urgent) VALUES (100,0,?,1)",
+                           arguments: [Data([1])])
+            try db.execute(sql: "INSERT INTO sendLogRecipients (payloadId,recipientServiceId,deviceId) VALUES (?,?,1)",
+                           arguments: [db.lastInsertedRowID,peer])
             let chat = try MessageStore.privateConversation(db, serviceId: peer)
             try MessageStore.setProfileSharing(db, conversationId: chat)
             try ProtocolStore.setIdentity(db, serviceId: peer, key: IdentityKeyPair.generate().identityKey.serialize(), verified: .verified)
@@ -96,13 +100,23 @@ import LibSignalClient
             }
         }
         func snapshot(_ db: Database) throws -> [[Row]] {
-            try ["items", "identityKeys", "conversations", "messages"].map { name in
+            try ["items", "identityKeys", "conversations", "messages", "sendLogPayloads"].map { name in
                 try Row.fetchAll(db, sql: "SELECT * FROM \(name) ORDER BY id")
             }
         }
         let initial = try queue.read(snapshot)
         for name in versions.dropFirst() {
             try migrator.migrate(queue, upTo: name)
+            try queue.close()
+            queue = try Self.open(url, key)
+            try migrator.migrate(queue, upTo: name)
+            try queue.read { db in
+                let legacy = try #require(try SendLog.find(db, recipient: peer, deviceId: 1, timestamp: 100, now: 100))
+                #expect(legacy.groupId == nil)
+                let result = try SendLog.answer(db, requester: peer, deviceId: 1, timestamp: 100,
+                                                answered: 0, ourAci: me.aci, now: 100)
+                #expect(result == .nothing)
+            }
             let after = try queue.read(snapshot)
             // Report the table number only. Rows contain generated credentials.
             for i in initial.indices {

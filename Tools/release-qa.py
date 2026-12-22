@@ -37,22 +37,24 @@ CONTRACT_PINS = ("libsignal", "ringrtc")
 CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisioningEnvelopes",
                   "endpointLifecycle", "agreesWithNativeEntropyCoderAndDecoder", "nativeRecoversMissingSwiftVideoFragmentWithULPFEC")
 SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
-SCENARIO_TESTS = ("sendLogJoin", "receiptTransactions", "profileQueryRows", "swiftFieldLayout",
+SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "durableRetry", "terminalHistory",
+                  "sendLogJoin", "receiptTransactions", "profileQueryRows", "swiftFieldLayout",
                   "desktopGroupAndSync", "desktopAttachmentsAndStories", "desktopReactionsAndReceipts",
                   "threeDeviceReplay", "migrationPrivacy", "interruptedRevocation", "randomizedDesktopHistories",
                   "persistentDesktopHistories", "composedAuthorization", "lifecycleReconciliation",
                   "desktopTimers", "desktopRequests", "desktopEdits", "desktopEditOrder", "desktopDeletes",
                   "desktopIdentity", "desktopStorageMerge", "sameGroupConflictUsesPhoneRecord")
 TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
-ISA_EVIDENCE = "Independent ARM64: 40 kernel proofs, 33858 timer executions"
+ISA_EVIDENCE = "Independent ARM64: 42 kernel proofs, 33858 timer executions"
 ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
 ISA_OBLIGATIONS = ("Reconstructed timer paths: 20 audited symbolic theorems",
+                   "Frame simulation: 4 kernel results across 45 linked ranges",
                    "Timer entry through return: 5 kernel results",
                    "Swift -Osize: identity, response and both symbolic timer cores checked by Lean",
-                   "Register and stack audit: 43 ranges, 12 kernel results, 2752 ABI executions",
+                   "Register and stack audit: 45 ranges, 12 kernel results, 2880 ABI executions",
                    "Apple Silicon: 15390 native timer results matched the reference CPU")
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
-BINDINGS = "Checked 23 Swift policy call sites"
+BINDINGS = "Checked 24 Swift policy call sites"
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
 # With any of these set a step checks less, or accepts what it should compare.
 WEAKENING = re.compile(r"^(SKIP_\w+|UPDATE_EXPECTED|SEREIN_\w+_(CASES|TRACES|ORACLE)|SEREIN_TEST_CALLING_APP)$")
@@ -161,6 +163,28 @@ def validate_basis(row, statements):
     return None
 
 
+def production_paths(rows, paths):
+    """Require an explicit link to shipping code, even for external assumptions."""
+    ids = {row["id"] for row in rows}
+    if not isinstance(paths,dict) or paths.keys() != ids:
+        return ["obligation-paths.json: missing or stale obligation"]
+    issues = []
+    for row in rows:
+        sources = paths[row["id"]]
+        if (not isinstance(sources,list) or not sources or not all(isinstance(s,str) for s in sources)
+                or len(set(sources)) != len(sources)):
+            issues.append(f'{row["id"]}: invalid or duplicate production paths')
+            continue
+        for name in sources:
+            path = ROOT/name
+            if (not re.fullmatch(r"(?:App|Packages)/[^/]+/Sources/[A-Za-z0-9_+./-]+\.swift", name)
+                    or ".." in Path(name).parts or not path.is_file()
+                    or not path.resolve().is_relative_to(ROOT.resolve())):
+                issues.append(f'{row["id"]}: missing production source {name}')
+        row["sources"] = sources
+    return issues
+
+
 def assumptions(slices, tests):
     """Checked-in obligations. A test reference is supporting evidence, never a proof."""
     path = ROOT / "Verification/assumptions.json"
@@ -200,6 +224,12 @@ def assumptions(slices, tests):
         covered.add(model)
     for name in sorted(set(slices) - covered):
         problems.append(f"assumptions.json: no obligations listed for {name}")
+    if reviewed and not problems:
+        try:
+            paths = json.loads((ROOT/"Verification/obligation-paths.json").read_text())
+            problems.extend(production_paths(rows,paths))
+        except (OSError,ValueError):
+            problems.append("obligation-paths.json: missing or invalid JSON")
     return rows if not problems else [], problems
 
 
@@ -381,7 +411,7 @@ def evidence(step, log):
     if step == "app:sandbox" and not re.search(
             r"^Linked Serein: 7 policies, (?:[7-9]|[1-9]\d+) verified entry points, sha256 [a-f0-9]{64}$", text, re.M):
         return "missing linked Serein policy comparison"
-    if step == "app:sandbox" and not {TYPED_EVIDENCE, "Optimized transitions matched 15656 Lean cases",
+    if step == "app:sandbox" and not {TYPED_EVIDENCE, "Optimized transitions matched 15660 Lean cases",
                                        "Linked transitions: 4 decisions, 8 matched entry points"} <= set(text.splitlines()):
         return "missing linked transition comparison"
     if step == "app:sandbox" and not {ISA_EVIDENCE, ISA_CONTROL} <= set(text.splitlines()):

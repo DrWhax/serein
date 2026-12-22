@@ -62,6 +62,7 @@ public func checkTransitions() {
     case "reaction": result = [bit(Transitions.reaction(deleted: b(1), single: b(2), local: b(3),
                                                            same: b(4), member: b(5), blocked: b(6)))]
     case "receipt": result = [bit(Transitions.receipt(skipped: b(1), later: b(2)))]
+    case "acceptsLinkedSync": result = [bit(Transitions.acceptsLinkedSync(sameDevice: b(1), sameAccount: b(2)))]
     default: fatalError("Unexpected transition")
     }
     print(result.joined(separator: " "))

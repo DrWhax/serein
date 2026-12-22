@@ -73,6 +73,10 @@ Messaging/MessageModifiers.swift / applyReaction / PolicyAdapter.reaction
     let local = c . sender == ourAci
     let single = t . json [ " isViewOnce " ] as ? Bool
 
+Messaging/MessageReceiver.swift / acceptsLinkedSync / Transitions.acceptsLinkedSync
+    sameDevice = device == localDevice
+    sameAccount = sender == ourAci
+
 Messaging/MessageReceiver.swift / dispatch / Self.acceptsLinkedSync
     sender = d . sender
     device = d . senderDevice

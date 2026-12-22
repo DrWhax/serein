@@ -27,6 +27,10 @@ public enum Transitions {
 }
 
 extension Transitions {
+    @inline(never) public static func acceptsLinkedSync(sameDevice: Bool, sameAccount: Bool) -> Bool {
+        (!sameDevice && sameAccount)
+    }
+
     @inline(never) public static func mayRequest(member: Bool, pending: Bool, approval: Bool) -> Bool {
         (!member && (!pending && !approval))
     }

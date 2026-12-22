@@ -119,6 +119,8 @@ def roots : List (Range × Nat) := [
   (reactionBody,6),
   (receipt,2),
   (receiptBody,2),
+  (acceptsLinkedSync,2),
+  (acceptsLinkedSyncBody,2),
   (editCopy,7),
   (shared,2),
   (editCaller,8)]
@@ -163,26 +165,30 @@ def assign (s : Machine) (r : Reg) (flags : Bool) : Option Machine :=
   | .xzr => some t
   | .sp => none
 
-def pair (s : Machine) (load : Bool) (a b : Reg) (addr : AddrMode) : Option Machine := do
-  let .gpr i := a | none
-  let .gpr j := b | none
-  guard (i != j && i.toNat ≥ 19 && j.toNat ≥ 19 && i.toNat ≤ 30 && j.toNat ≤ 30)
-  let (ea,sp) ← match addr with
-    | .PreIndex .sp off =>
-      let next := (BitVec.ofNat 64 s.sp + off).toNat
-      if !load && next < s.sp then some (next,next) else none
-    | .Offset .sp off => some (s.sp + off.toNat, s.sp)
-    | .PostIndex .sp off => if load then some (s.sp,s.sp+off.toNat) else none
-    | _ => none
-  guard (sp % 16 == 0 && sp ≥ 0x3fb0 && sp ≤ 0x4000 &&
-         ea % 16 == 0 && ea ≥ min s.sp sp && ea+16 ≤ 0x4000)
-  if load then
-    let (atSlot,x,y) :: rest := s.slots | none
-    guard (atSlot == ea)
-    return {put (put s i x) j y with slots := rest, sp}
-  else
-    guard (!(s.slots.any fun slot => slot.1 == ea))
-    return {s with slots := (ea, s.regs i.toNat, s.regs j.toNat) :: s.slots, sp}
+def addresses (sp : Nat) (load : Bool) : AddrMode → Option (Nat × Nat)
+  | .PreIndex .sp off =>
+    let next := (BitVec.ofNat 64 sp + off).toNat
+    if !load && next < sp then some (next,next) else none
+  | .Offset .sp off => some (sp + off.toNat, sp)
+  | .PostIndex .sp off => if load then some (sp,sp+off.toNat) else none
+  | _ => none
+
+def legalSlot (ea : Nat) := ea % 16 == 0 && decide (0x3fb0 ≤ ea) && decide (ea + 16 ≤ 0x4000)
+
+def pair (s : Machine) (load : Bool) (a b : Reg) (addr : AddrMode) : Option Machine :=
+  match a,b,addresses s.sp load addr with
+  | .gpr i,.gpr j,some (ea,sp) =>
+    if i != j && i.toNat ≥ 19 && j.toNat ≥ 19 && i.toNat ≤ 30 && j.toNat ≤ 30 &&
+       sp % 16 == 0 && sp ≥ 0x3fb0 && sp ≤ 0x4000 && legalSlot ea && ea ≥ min s.sp sp then
+      if load then
+        match s.slots with
+        | (atSlot,x,y) :: rest =>
+          if atSlot == ea then some {put (put s i x) j y with slots := rest, sp} else none
+        | [] => none
+      else if s.slots.any (fun slot => slot.1 == ea) then none
+      else some {s with slots := (ea, s.regs i.toNat, s.regs j.toNat) :: s.slots, sp}
+    else none
+  | _,_,_ => none
 
 def restoredRegs (s : Machine) : Bool :=
   s.sp == 0x4000 && s.slots.isEmpty && s.regs 0 == .data &&
@@ -273,31 +279,57 @@ def next (s : Machine) : Instr → Option Machine
 
 def target (pc : Nat) (offset : X) : Nat := (BitVec.ofNat 64 pc + offset).toNat
 
-def audit : Nat → Nat → Machine → Bool
-  | 0, _, _ => false
-  | n+1, pc, s =>
-    match lookup pc roots with
-    | some (.b delta) => audit n (target pc delta) s
-    | some (.bl delta) => audit n (target pc delta) (put s 30 (.link (some (pc+4))))
-    | some (.bCond _ delta) => s.flags && audit n (target pc delta) s && audit n (pc+4) s
-    | some (.cbz _ _ r delta) | some (.tbz _ _ r _ delta) =>
-      known s r && audit n (target pc delta) s && audit n (pc+4) s
-    | some (.ret (.gpr r)) =>
-      match s.regs r.toNat with
-      | .link none => r.toNat == 30 && restoredRegs s
-      | .link (some dest) => audit n dest s
-      | _ => false
-    -- Swift's signed overflow trap is a terminal, non-returning outcome.
-    | some (.system true 1) => pc == editCaller.1 + 64 && restoredRegs s
-    | some op =>
-      match next s op with
-      | some t => audit n (pc+4) t
-      | none => false
+-- Carry the decoded operation as an index. The executor and the audit
+-- therefore use exactly the same operands even in the fallback case.
+inductive Action : Option Instr → Type where
+  | jump (d : X) : Action (some (.b d))
+  | call (d : X) : Action (some (.bl d))
+  | branch (cc : CondCode) (d : X) : Action (some (.bCond cc d))
+  | cmp (w : Width) (nz : Bool) (r : Reg) (d : X) : Action (some (.cbz w nz r d))
+  | test (w : Width) (nz : Bool) (r : Reg) (bit : Nat) (d : X) : Action (some (.tbz w nz r bit d))
+  | ret (i : BitVec 5) : Action (some (.ret (.gpr i)))
+  | trap : Action (some (.system true 1))
+  | normal (op : Instr) : Action (some op)
+  | missing : Action none
+
+def classify : (op : Option Instr) → Action op
+  | some (.b d) => .jump d
+  | some (.bl d) => .call d
+  | some (.bCond cc d) => .branch cc d
+  | some (.cbz w nz r d) => .cmp w nz r d
+  | some (.tbz w nz r bit d) => .test w nz r bit d
+  | some (.ret (.gpr i)) => .ret i
+  | some (.system true 1) => .trap
+  | some op => .normal op
+  | none => .missing
+
+def checkAt (go : Nat → Machine → Bool) (pc : Nat) (s : Machine) {op : Option Instr} : Action op → Bool
+  | .jump delta => go (target pc delta) s
+  | .call delta => go (target pc delta) (put s 30 (.link (some (pc+4))))
+  | .branch _ delta => s.flags && go (target pc delta) s && go (pc+4) s
+  | .cmp _ _ r delta | .test _ _ r _ delta =>
+    known s r && go (target pc delta) s && go (pc+4) s
+  | .ret r =>
+    match s.regs r.toNat with
+    | .link none => r.toNat == 30 && restoredRegs s
+    | .link (some dest) => r.toNat == 30 && go dest s
+    | _ => false
+  | .trap => pc == editCaller.1 + 64 && restoredRegs s
+  | .normal op =>
+    match next s op with
+    | some t => go (pc+4) t
     | none => false
+  | .missing => false
+
+def auditFor (code : Nat → Option Instr) : Nat → Nat → Machine → Bool
+  | 0, _, _ => false
+  | n+1, pc, s => checkAt (auditFor code n) pc s (classify (code (BitVec.ofNat 64 pc).toNat))
+
+def audit := auditFor (fun pc => lookup pc roots)
 
 def checks (r : Range × Nat) := audit 64 r.1.1 (initial r.2)
 
-theorem all_entries : roots.length = 43 ∧ roots.all checks = true := by decide +kernel
+theorem all_entries : roots.length = 45 ∧ roots.all checks = true := by decide +kernel
 #print axioms all_entries
 -- Relate the wrapper to the actual stack instructions at both ends.
 set_option exponentiation.threshold 2048

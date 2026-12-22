@@ -502,7 +502,7 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
     // MARK: dispatch
 
     static func acceptsLinkedSync(sender: String, device: UInt32, ourAci: String, localDevice: UInt32) -> Bool {
-        sender == ourAci && device != localDevice
+        Transitions.acceptsLinkedSync(sameDevice: device == localDevice, sameAccount: sender == ourAci)
     }
 
     /// - Parameter groupRefreshed: the message's group was refreshed for it already (or could

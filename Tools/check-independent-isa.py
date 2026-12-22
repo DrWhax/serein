@@ -21,6 +21,8 @@ PIN = json.loads(LOCK.read_text())
 PROOF = SYSTEM / "Independent.lean"
 PATHS = SYSTEM / "TimerPaths.lean"
 FRAMES = SYSTEM / "Frames.lean"
+SIMULATION = SYSTEM / "Simulation.lean"
+SIM_ROOTS = {"paired", "next_step", "simulate", "all_linked"}
 FRAME_ROOTS = {"all_entries","confined","restored","wrapper_save","wrapper_restore","wrapper_words","remote_words",
                "arithmetic_refines", "flag_effect", "flag_state", "branch_choices", "call_return"}
 COMPLETE = SYSTEM / "EndToEnd.lean"
@@ -37,7 +39,7 @@ PATH_ROOTS = {
     "remote1N","remote1S","remote2N","remote2S","remote3N","remote3S",
 }
 CACHE = ROOT / ".build/arm64-reference" / PIN["commit"]
-EXTRA = ("mayRequest", "promote", "profileKey", "edit", "deletion", "reaction", "receipt")
+EXTRA = ("mayRequest", "promote", "profileKey", "edit", "deletion", "reaction", "receipt", "acceptsLinkedSync")
 FINITE = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce",
           "attachment", "identity", "response", *EXTRA)
 TIMERS = ("localTimer", "remoteTimer")
@@ -132,11 +134,12 @@ def extract(image, layout, functions, transitions):
             if pc not in end or not 0 < end[pc]-pc <= 256 or (end[pc]-pc) % 4:
                 raise ValueError(f"unrecognized function extent {name}")
             add(key, pc, (end[pc]-pc)//4)
-    # Swift merged two equal predicates into one unnamed leaf. Resolve only
-    # the direct tail branch. The proof executes the branch itself as well.
-    pc, word = segments["promote"]
+    # Swift merges three equal predicates. The promotion and receipt
+    # wrappers can also forward through the sync entry. Lean fetches
+    # every branch at its original address, including that extra hop.
+    pc, word = segments["acceptsLinkedSync"]
     if word >> 26 != 5:
-        raise ValueError("expected a direct promotion thunk")
+        raise ValueError("expected a direct linked-sync thunk")
     helper = pc + 4 * (((word & 0x3ffffff) ^ 0x2000000) - 0x2000000)
     if helper not in end or end[helper] - helper != 12:
         raise ValueError("unexpected shared predicate")
@@ -273,10 +276,15 @@ def validate(evidence, segments):
             any(not isinstance(a, list) or not a or not set(a) <= AXIOMS for a in roots.values())):
         raise ValueError("unexpected ISA theorem or axiom")
     frame = evidence.get("frame", {})
-    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 2752
+    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 2880
             or frame.get("theorems", {}).keys() != FRAME_ROOTS
             or any(not a or not set(a) <= AXIOMS for a in frame["theorems"].values())):
         raise ValueError("missing register or stack evidence")
+    simulation = evidence.get("simulation", {})
+    if (simulation.get("source_sha256") != sha(SIMULATION.read_bytes())
+            or simulation.get("theorems", {}).keys() != SIM_ROOTS
+            or any(not a or not set(a) <= AXIOMS for a in simulation["theorems"].values())):
+        raise ValueError("missing simulation evidence")
     complete = evidence.get("complete", {})
     if (complete.get("source_sha256") != sha(COMPLETE.read_bytes())
             or complete.get("theorems", {}).keys() != COMPLETE_ROOTS
@@ -449,10 +457,16 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
         frame = subprocess.run(["lake","env","lean","-s","65536","-o", Path(env["LEAN_PATH"])/"Frames.olean",
                                 FRAMES.name],cwd=SYSTEM,env=env,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
-        if frame.returncode or "ABI executions 2752" not in frame.stdout.splitlines():
+        if frame.returncode or "ABI executions 2880" not in frame.stdout.splitlines():
             raise ValueError(f"frame check failed: {frame.stdout[-1600:]}")
         frame_proofs = proof_roots(frame.stdout, "Frames", FRAME_ROOTS)
-        print("Register and stack audit: 43 ranges, 12 kernel results, 2752 ABI executions")
+        sim = subprocess.run(["lake","env","lean","-s","65536",SIMULATION.name],cwd=SYSTEM,env=env,
+                             stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
+        if sim.returncode:
+            raise ValueError(f"simulation proof failed: {sim.stdout[-1800:]}")
+        sim_proofs = proof_roots(sim.stdout, "Simulation", SIM_ROOTS)
+        print("Frame simulation: 4 kernel results across 45 linked ranges")
+        print("Register and stack audit: 45 ranges, 12 kernel results, 2880 ABI executions")
         if timers:
             returns = old["complete"]["theorems"]
         else:
@@ -495,7 +509,8 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
                 raise ValueError(f"unexpected result for altered helper: {test.stdout[-1000:]}")
             print("Independent ARM64: altered shared helper rejected by Lean")
     report = {"commit": PIN["commit"], "manifest_sha256": sha(LOCK.read_bytes()), "proof_sha256": sha(PROOF.read_bytes()),
-            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=2752, theorems=frame_proofs),
+            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=2880, theorems=frame_proofs),
+            "simulation":dict(source_sha256=sha(SIMULATION.read_bytes()), theorems=sim_proofs),
             "complete":dict(source_sha256=sha(COMPLETE.read_bytes()), theorems=returns),
             "paths": paths, "hardware_sha256": hardware_digest,
             "image_module_sha256": sha(data.encode()), "segments": segments, "theorems": theorems, "timer_runs": COUNTS}

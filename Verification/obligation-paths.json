@@ -1,0 +1,258 @@
+{
+  "System.timer-order": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift"
+  ],
+  "System.profile-carriers": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift"
+  ],
+  "System.revocation": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift"
+  ],
+  "System.erasure": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift"
+  ],
+  "System.pending-block": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift"
+  ],
+  "System.export-restart": [
+    "Packages/SignalCore/Sources/SignalCore/Export/PlaintextExport.swift"
+  ],
+  "System.aggregate-cost": [
+    "Packages/SignalCore/Sources/SignalCore/Database/ResourceAccounting.swift"
+  ],
+  "System.call-agreement": [
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallLinkRoster.swift"
+  ],
+  "System.policy-generation": [
+    "Packages/SignalCore/Sources/PolicyCore/VerifiedPolicy.generated.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
+  ],
+  "System.policy-arm64": [
+    "Packages/SignalCore/Sources/PolicyCore/VerifiedPolicy.generated.swift"
+  ],
+  "System.desktop-decisions": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift"
+  ],
+  "System.viewer-grant": [
+    "App/SignalSafe/Sources/SignalSafe/SignalSession.swift"
+  ],
+  "System.session-retirement": [
+    "App/SignalSafe/Sources/SignalSafe/SignalSession.swift"
+  ],
+  "System.dismissal": [
+    "App/SignalSafe/Sources/SignalSafe/SignalSession.swift"
+  ],
+  "System.transaction-recovery": [
+    "Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift"
+  ],
+  "System.clock": [
+    "App/SignalSafe/Sources/SignalSafe/SignalSession.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift"
+  ],
+  "Media.fresh-target": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift"
+  ],
+  "Media.availability": [
+    "App/SignalSafe/Sources/SignalSafe/MediaAvailability.swift",
+    "Packages/SignalCore/Sources/SignalCore/Attachments/MediaAvailability.swift"
+  ],
+  "Queue.handoff": [
+    "Packages/SignalCore/Sources/SignalCore/SignalClient.swift"
+  ],
+  "Queue.returns": [
+    "Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift"
+  ],
+  "Queue.stalled-handoff": [
+    "Packages/SignalCore/Sources/SignalCore/SignalClient.swift"
+  ],
+  "Receive.writer": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift"
+  ],
+  "Receive.localization": [
+    "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift"
+  ],
+  "Receive.system-presentation": [
+    "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift"
+  ],
+  "Receive.click": [
+    "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift"
+  ],
+  "Receive.snapshot": [
+    "Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift"
+  ],
+  "Attachments.fresh-lease": [
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift"
+  ],
+  "Attachments.external-storage": [
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentStore.swift"
+  ],
+  "Attachments.unpublished": [
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift"
+  ],
+  "Group.membership": [
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupStore.swift"
+  ],
+  "Identity.review-snapshot": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift"
+  ],
+  "Send.captured-key": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift"
+  ],
+  "Send.generation": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift"
+  ],
+  "System.restore": [
+    "Packages/SignalCore/Sources/SignalCore/Backups/LinkAndSync.swift"
+  ],
+  "System.resume": [
+    "Packages/SignalCore/Sources/SignalCore/SignalClient.swift"
+  ],
+  "System.reconciliation": [
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageService.swift",
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Conversations.swift"
+  ],
+  "System.desktop-group-merge": [
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Conversations.swift"
+  ],
+  "System.membership": [
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupChange.swift"
+  ],
+  "System.endorsements": [
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupSendEndorsements.swift"
+  ],
+  "System.profile": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift"
+  ],
+  "System.distribution": [
+    "Packages/SignalCore/Sources/SignalCore/Stories/StoryStore.swift"
+  ],
+  "System.export": [
+    "Packages/SignalCore/Sources/SignalCore/Export/PlaintextExport.swift"
+  ],
+  "System.backlog": [
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift"
+  ],
+  "System.lifecycle": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift"
+  ],
+  "System.migration": [
+    "Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift"
+  ],
+  "Attachments.reservations": [
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift"
+  ],
+  "Resend.batch": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift"
+  ],
+  "Codecs.count": [
+    "Packages/SignalCodecs/Sources/CodecCore/Grammar/FitsCount.swift"
+  ],
+  "Resend.delivery-log": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift"
+  ],
+  "Modifiers.row-identity": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift"
+  ],
+  "Broker.peer-validation": [
+    "Packages/SignalMediaService/Sources/MediaXPCInterface/XPCPeer.swift"
+  ],
+  "CallBoundary.admission": [
+    "Packages/SignalRingRTC/Sources/SignalRingRTC/GroupCall.swift"
+  ],
+  "CallBoundary.endorsements": [
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallLinkEndorsements.swift"
+  ],
+  "CallBoundary.roster-agreement": [
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallLinkRoster.swift"
+  ],
+  "CallBoundary.profile-consent": [
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallingService+Group.swift"
+  ],
+  "CallBoundary.peer-signal": [
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallingService.swift"
+  ],
+  "CallBoundary.media-lifetime": [
+    "Packages/SignalRingRTC/Sources/SwiftCalling/GroupFrameCrypto.swift"
+  ],
+  "CallBoundary.media-consent": [
+    "Packages/SignalRingRTC/Sources/SwiftCalling/GroupMediaSession.swift"
+  ],
+  "CallBoundary.fixture": [
+    "Packages/SignalRingRTC/Sources/SignalRingRTC/GroupCall.swift",
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallLinkEndorsements.swift"
+  ],
+  "CallBoundary.sfu-confirmation": [
+    "Packages/SignalRingRTC/Sources/SignalRingRTC/GroupCall.swift",
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallLinkRoster.swift"
+  ],
+  "CallBoundary.endpoint": [
+    "Packages/SignalRingRTC/Sources/SignalCallingService/main.swift"
+  ],
+  "CallCapture.callbacks": [
+    "App/SignalSafe/Sources/SignalSafe/Calls.swift"
+  ],
+  "Codecs.budget-accounting": [
+    "Packages/SignalCodecs/Sources/CodecCore/Bits/MSBBitReader.swift",
+    "Packages/SignalCodecs/Sources/CodecCore/Image/FrameCapacity.swift"
+  ],
+  "Crypto.primitive-contract": [
+    "Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift"
+  ],
+  "Crypto.upgrade-vectors": [
+    "Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift"
+  ],
+  "System.typed-transitions": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift"
+  ],
+  "System.desktop-scenarios": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift"
+  ],
+  "System.migration-projection": [
+    "Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift"
+  ],
+  "System.linked-policies": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift",
+    "Packages/SignalCore/Sources/PolicyCore/VerifiedPolicy.generated.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift"
+  ],
+  "System.request-recovery": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift"
+  ],
+  "System.binding-review": [
+    "Packages/SignalCore/Sources/PolicyCore/VerifiedPolicy.generated.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift"
+  ],
+  "System.linked-sync": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift"
+  ],
+  "System.terminal-effects": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift"
+  ],
+  "System.retry-history": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift"
+  ],
+  "System.replica-order": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift",
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Conversations.swift"
+  ],
+  "System.profile-route": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift"
+  ],
+  "System.schema-retry": [
+    "Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift"
+  ]
+}

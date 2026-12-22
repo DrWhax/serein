@@ -55,7 +55,7 @@ class VerificationRunnerTests(unittest.TestCase):
                 expected = "sentinel OK\n"
             (folder / "explore-expected.txt").write_text(expected)
             if name == "System":
-                for extra in ("Independent.lean","Frames.lean","EndToEnd.lean","CompilerProbe.lean","TimerPaths.lean","TracePaths.lean"):
+                for extra in ("Independent.lean","Frames.lean","Simulation.lean","EndToEnd.lean","CompilerProbe.lean","TimerPaths.lean","TracePaths.lean"):
                     (folder / extra).touch()
                 shutil.copy(ROOT / "Tools/generate-policy.sh", root / "Tools")
                 (root / "Tools/check-policy.py").write_text(

@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1270 definitions
+1398 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -481,8 +481,33 @@ Resend.Answer.nothing 3550570294 -
 Resend.Answer.null 3550570294 -
 Resend.Answer.rec 3826404333 -
 Resend.Answer.resend 3392002228 -
+Resend.Batch.Fanout 3931117990 3806725098
+Resend.Batch.Ticket 3931117990 5261096877801592055
+Resend.Batch.Ticket.device 3367521435 528144479
+Resend.Batch.Ticket.mk 752597915 -
+Resend.Batch.Ticket.payload 3373557132 2745624643
+Resend.Batch.Ticket.who 3367521435 700696569
+Resend.Batch.recordBatch 2151196038 938891701
+Resend.Batch.restart 1846075318 3388016885
+Resend.Ev 3931117990 20444264828142581
+Resend.Ev.casesOn 2553890984 2506541241
+Resend.Ev.rec 3927588254 -
+Resend.Ev.receipt 1233490832 -
+Resend.Ev.retry 1233490832 -
+Resend.Ev.send 2947964701 -
+Resend.Ev.setList 2199579991 -
+Resend.Ev.story 385808251 -
+Resend.Ev.tick 2831551752 -
+Resend.Inv 2913898593 10968810755068990136
+Resend.Inv.mk 1745379947 -
+Resend.Logged 2913898593 4215077759
 Resend.Out 3931117990 7718688421834116928
+Resend.Out.carried 536322772 3203763864
+Resend.Out.dest 3051390504 4069977178
+Resend.Out.device 3051390504 2720711470
 Resend.Out.mk 1637245601 -
+Resend.Out.requester 3051390504 1940441466
+Resend.Out.ts 3051390504 1998614230
 Resend.Payload 3931117990 14506503571072769520
 Resend.Payload.casesOn 2311457883 3197196906
 Resend.Payload.content 2502436155 3916737753
@@ -490,15 +515,26 @@ Resend.Payload.id 2502436155 1184449407
 Resend.Payload.mk 3772434598 -
 Resend.Payload.rec 3944467543 -
 Resend.Payload.ts 2502436155 550518708
+Resend.Reach 2541399225 565763658394961119
+Resend.Reach.init 2517449131 -
+Resend.Reach.step 2676065354 -
+Resend.ResentDelivered 2913898593 3385637013
 Resend.Row 3931117990 12748946995443922531
 Resend.Row.casesOn 439345351 771934961
+Resend.Row.device 303409396 90245981
+Resend.Row.id 303409396 702246528
 Resend.Row.mk 1096040245 -
 Resend.Row.rec 1045892199 -
+Resend.Row.recipient 303409396 426372248
 Resend.S 3931117990 14025571272273102887
+Resend.S.counts 1120695495 3288444481
+Resend.S.delivered 1456432447 3216193749
 Resend.S.init 2847624708 2116595857
 Resend.S.lists 1674803722 2624784709
 Resend.S.mk 3206199921 -
+Resend.S.next 2999542325 3487499399
 Resend.S.now 2999542325 3859600614
+Resend.S.out 2047965686 3157583216
 Resend.S.payloads 1408877771 3753864920
 Resend.S.rows 1947860542 3373895783
 Resend.S.stories 2210566632 2562343653
@@ -511,8 +547,11 @@ Resend.SList.mk 3266499067 -
 Resend.World 3931117990 5525022603005431885
 Resend.World.mk 78965337 -
 Resend.World.story 86333398 93117928
+Resend.addRow 3842819748 1997894376
 Resend.answer 552961396 1912276794
 Resend.answer.match_1 1824201783 1029121130
+Resend.bump 2498628756 3864589142
+Resend.countOf 1766736832 2142302184
 Resend.find 3597046170 2676734470
 Resend.instDecidableEqAnswer 627206520 1505926282
 Resend.instDecidableEqAnswer.decEq 1238410710 1324197740
@@ -539,10 +578,19 @@ Resend.instDecidableEqRow.decEq._proof_2 2259094688 -
 Resend.instDecidableEqRow.decEq._proof_3 1834436141 -
 Resend.instDecidableEqRow.decEq._proof_4 3809278685 -
 Resend.instDecidableEqRow.decEq.match_1 30388606 1348138070
+Resend.instReprAnswer.repr.match_1 3643157649 1655096084
+Resend.instReprEv.repr.match_1 2220895101 284108583
 Resend.listed 2013559545 4027372015
 Resend.listed.match_1 1595908424 1073585262
 Resend.maxAge 421340980 39555484
+Resend.outCount 1766736832 3431546647
+Resend.payloadFor 3223092406 1241671198
+Resend.payloadFor.match_1 878294310 3556000405
+Resend.prune 3686518627 3228616268
+Resend.receipt 2506533215 2091400489
+Resend.record 3194077142 632313158
 Resend.retryLimit 421340980 4112022521
+Resend.step 257080594 4272715755
 Send.Content 3931117990 9613469592649286579
 Send.Content.casesOn 623659442 336016141
 Send.Content.content 1722556030 -
@@ -701,6 +749,7 @@ SereinSystem.Continuity.Usage.mk 1764736044 -
 SereinSystem.Continuity.advance 2904882813 557945366
 SereinSystem.Continuity.advance.match_1 3186593210 3954705303
 SereinSystem.Continuity.bounded 2182278264 1700502408
+SereinSystem.Decisions.acceptsLinkedSync 603921427 1468125903
 SereinSystem.Decisions.deletion 2028179184 3322797931
 SereinSystem.Decisions.edit 3225090005 3538095258
 SereinSystem.Decisions.mayRequest 1590092559 895952036
@@ -1380,6 +1429,85 @@ SereinSystem.TypedArm64.runResponse.match_3 51870293 3186056798
 SereinSystem.TypedArm64.tag 1119645999 4034651033
 SereinSystem.TypedArm64.tag.match_1 3491663593 1392708089
 SereinSystem.TypedArm64.timerWrapper 2446012202 553269099
+SereinSystem.Workflows.Carrier 3931117990 17453200374386088296
+SereinSystem.Workflows.Carrier.casesOn 3822828192 2893595469
+SereinSystem.Workflows.Carrier.ctorIdx 3183238587 2254168435
+SereinSystem.Workflows.Carrier.data 1546938021 -
+SereinSystem.Workflows.Carrier.edit 1546938021 -
+SereinSystem.Workflows.Carrier.reaction 1546938021 -
+SereinSystem.Workflows.Carrier.rec 3911742595 -
+SereinSystem.Workflows.Carrier.replay 1546938021 -
+SereinSystem.Workflows.Carrier.story 1546938021 -
+SereinSystem.Workflows.Carrier.update 1546938021 -
+SereinSystem.Workflows.Effect 3931117990 2004733758149731132
+SereinSystem.Workflows.Effect.callback 2878450647 -
+SereinSystem.Workflows.Effect.casesOn 500274522 331549228
+SereinSystem.Workflows.Effect.delete 4158219038 -
+SereinSystem.Workflows.Effect.edit 3734575876 -
+SereinSystem.Workflows.Effect.expire 4158219038 -
+SereinSystem.Workflows.Effect.rec 326089075 -
+SereinSystem.Workflows.Effect.restore 4026005266 -
+SereinSystem.Workflows.Effect.retry 4158219038 -
+SereinSystem.Workflows.Grant 3931117990 5811937947282814873
+SereinSystem.Workflows.Grant.blocked 3908687026 2639671301
+SereinSystem.Workflows.Grant.current 3908687026 3283058837
+SereinSystem.Workflows.Grant.hidden 3908687026 1535962422
+SereinSystem.Workflows.Grant.joined 3908687026 355252493
+SereinSystem.Workflows.Grant.mk 739320349 -
+SereinSystem.Workflows.Grant.owns 3908687026 2499793795
+SereinSystem.Workflows.Grant.recipient 3908687026 1208769626
+SereinSystem.Workflows.Grant.sharing 3908687026 1675774298
+SereinSystem.Workflows.Item 3931117990 18182489277302985882
+SereinSystem.Workflows.Item.copies 2320656300 1512640115
+SereinSystem.Workflows.Item.lifecycle 2124533195 62813614
+SereinSystem.Workflows.Item.mk 2223062339 -
+SereinSystem.Workflows.Item.terminal 3973294035 2336795929
+SereinSystem.Workflows.LogEvent 3931117990 8527637917465414831
+SereinSystem.Workflows.LogEvent.advance 150815425 -
+SereinSystem.Workflows.LogEvent.casesOn 877277919 1727956783
+SereinSystem.Workflows.LogEvent.commit 4182379448 -
+SereinSystem.Workflows.LogEvent.rec 801858441 -
+SereinSystem.Workflows.LogEvent.receipt 2371123662 -
+SereinSystem.Workflows.LogEvent.restart 1179900074 -
+SereinSystem.Workflows.Plan 3931117990 14998335713285790213
+SereinSystem.Workflows.Plan.casesOn 1110884970 1095573250
+SereinSystem.Workflows.Plan.ctorIdx 1271462108 2636850448
+SereinSystem.Workflows.Plan.includeKey 396311658 -
+SereinSystem.Workflows.Plan.omit 396311658 -
+SereinSystem.Workflows.Plan.rec 551532882 -
+SereinSystem.Workflows.Plan.reject 396311658 -
+SereinSystem.Workflows.Route 3931117990 5303110283703791174
+SereinSystem.Workflows.Route.casesOn 1302964879 4253400090
+SereinSystem.Workflows.Route.ctorIdx 655484205 4039370260
+SereinSystem.Workflows.Route.direct 1419948798 -
+SereinSystem.Workflows.Route.group 1419948798 -
+SereinSystem.Workflows.Route.noteToSelf 1419948798 -
+SereinSystem.Workflows.Route.outside 1419948798 -
+SereinSystem.Workflows.Route.rec 1196280525 -
+SereinSystem.Workflows.allowed 2276590370 2312844164
+SereinSystem.Workflows.applyEffect 693518895 3789297036
+SereinSystem.Workflows.applyEffect.match_1 1311945702 3460129526
+SereinSystem.Workflows.dead 3182712994 1383430488
+SereinSystem.Workflows.dispatch 3558274497 2315197637
+SereinSystem.Workflows.dispatch._sparseCasesOn_1 719049234 443514816
+SereinSystem.Workflows.dispatch.match_1 3037991203 3109836853
+SereinSystem.Workflows.instDecidableEqCarrier 277028022 1338765447
+SereinSystem.Workflows.instDecidableEqCarrier._proof_1 360544863 -
+SereinSystem.Workflows.instDecidableEqCarrier._proof_2 3944290408 -
+SereinSystem.Workflows.instDecidableEqPlan 242105775 2444966165
+SereinSystem.Workflows.instDecidableEqPlan._proof_1 2569163674 -
+SereinSystem.Workflows.instDecidableEqPlan._proof_2 4032678134 -
+SereinSystem.Workflows.instDecidableEqRoute 953394911 786164891
+SereinSystem.Workflows.instDecidableEqRoute._proof_1 1919978329 -
+SereinSystem.Workflows.instDecidableEqRoute._proof_2 4067617226 -
+SereinSystem.Workflows.logStep 80629147 3453406086
+SereinSystem.Workflows.logStep.match_1 2972090981 1602329994
+SereinSystem.Workflows.prepare 329142715 868747676
+SereinSystem.Workflows.prepareGrant 3644758208 3033310883
+SereinSystem.Workflows.prepareGrant.match_1 1534543616 3170976267
+SereinSystem.Workflows.replay 1005498440 1200035321
+SereinSystem.Workflows.retire 1937766684 770246895
+SereinSystem.Workflows.upgrade 1412857249 3639831621
 SereinSystem.acceptsNotice 2057634881 4216748682
 SereinSystem.canHandoff 2359828491 1836509900
 SereinSystem.checkpoint 3512939730 2415346374
@@ -1566,6 +1694,72 @@ Queries.update_iff : ∀ (q : Queries.Query) (r : Queries.Message),
 Queries.duplicate : ∀ (q : Queries.Query) (rows : List Queries.Message),
   Queries.transaction q (Queries.transaction q rows true).snd true = (0, (Queries.transaction q rows true).snd)
 Queries.rollback : ∀ (q : Queries.Query) (rows : List Queries.Message), (Queries.transaction q rows false).snd = rows
+@Decisions.linked_sync : ∀ {A : Type} [inst : DecidableEq A] (sender ours : A) (device localDevice : UInt32),
+  Decisions.acceptsLinkedSync (device == localDevice) (decide (sender = ours)) = true ↔
+    sender = ours ∧ device ≠ localDevice
+Workflows.retired : ∀ (s : Workflows.Item), Workflows.dead (Workflows.retire s)
+Workflows.closed : ∀ (s : Workflows.Item),
+  Workflows.dead s → ∀ (xs : List Workflows.Effect), Workflows.dead (List.foldl Workflows.applyEffect s xs)
+Workflows.after_terminal : ∀ (s : Workflows.Item) (events : List Workflows.Effect),
+  have t := List.foldl Workflows.applyEffect (Workflows.retire s) events;
+  Lifecycle.eligible t.lifecycle = false ∧
+    Lifecycle.display t.lifecycle = false ∧ t.lifecycle.file.lease = none ∧ Interleaving.visible t.copies = false
+Workflows.due : ∀ (s : Workflows.Item),
+  s.lifecycle.file.message = 0 →
+    s.lifecycle.file.row = some { erased := false, expires := some 3000 } →
+      3000 ≤ s.lifecycle.file.now →
+        ∀ (events : List Workflows.Effect),
+          Lifecycle.revoked (Lifecycle.step s.lifecycle Lifecycle.Event.sweep) ∧
+            Workflows.dead (List.foldl Workflows.applyEffect (Workflows.applyEffect s Workflows.Effect.expire) events)
+Workflows.disclosure : ∀ (k : Workflows.Carrier) (r : Workflows.Route) (before now : Workflows.Grant),
+  r ≠ Workflows.Route.noteToSelf →
+    Workflows.dispatch r (Workflows.prepare k r before) now = true →
+      now.owns = true ∧
+        now.current = true ∧
+          now.sharing = true ∧
+            ¬now.blocked = true ∧
+              (r = Workflows.Route.direct ∧ ¬now.hidden = true ∨
+                r = Workflows.Route.group ∧ now.joined = true ∧ now.recipient = true)
+Workflows.mandatory : ∀ (k : Workflows.Carrier) (r : Workflows.Route) (g : Workflows.Grant),
+  k = Workflows.Carrier.update ∨ k = Workflows.Carrier.replay →
+    Workflows.prepareGrant g r = false → Workflows.prepare k r g = Workflows.Plan.reject
+Workflows.no_widening : ∀ (k : Workflows.Carrier) (g now : Workflows.Grant),
+  Workflows.dispatch Workflows.Route.outside (Workflows.prepare k Workflows.Route.outside g) now = false ∧
+    ∀ (r : Workflows.Route), Workflows.dispatch r Workflows.Plan.omit now = false
+Workflows.journal : ∀ (s : Resend.S),
+  Resend.Inv s → ∀ (xs : List Workflows.LogEvent), Resend.Inv (List.foldl Workflows.logStep s xs)
+Workflows.delivery : ∀ (w : Resend.World) (s : Resend.S),
+  Resend.Reach w s →
+    ∀ (xs : List Workflows.LogEvent) (t : Resend.Batch.Ticket) (peer : Nat) (member blocked live : Bool)
+      (targets : List Nat),
+      Workflows.allowed w (List.foldl Workflows.logStep s xs) t peer member blocked live targets = true →
+        have final := List.foldl Workflows.logStep s xs;
+        member = true ∧
+          ¬blocked = true ∧
+            live = true ∧
+              peer = t.who ∧
+                t.device ∈ targets ∧
+                  ∀ (d : Nat), d ∈ targets → (t.payload.ts, t.payload.content, peer, d) ∈ final.delivered
+Workflows.settle : ∀ (a b : Interleaving.Timer) (left right : List Interleaving.Update) (u : Interleaving.Timer),
+  u.version > 0 →
+    (Workflows.replay a left).version ≤ u.version →
+      (Workflows.replay b right).version ≤ u.version →
+        Workflows.replay a (left ++ [Interleaving.Update.direct u]) =
+          Workflows.replay b (right ++ [Interleaving.Update.direct u])
+Workflows.conflict : ∀ (t a b : Interleaving.Timer),
+  a.version > 0 →
+    t.version ≤ a.version →
+      a.version = b.version →
+        Workflows.replay t [Interleaving.Update.direct a, Interleaving.Update.direct b] = b ∧
+          Workflows.replay t [Interleaving.Update.direct b, Interleaving.Update.direct a] = a
+Workflows.group_convergence : ∀ (a b : Interleaving.GroupRecord × Bool) (server : Interleaving.GroupRecord),
+  Interleaving.mergeGroup a (some server) = Interleaving.mergeGroup b (some server) ∧
+    Interleaving.mergeGroup a none = a ∧ Interleaving.mergeGroup b none = b
+Workflows.protected_rows : ∀ (xs : List Migration.Change) (rows : List Migration.Store),
+  List.map (fun s => (s.row, s.legacyLog)) (Workflows.upgrade xs rows) = List.map (fun s => (s.row, s.legacyLog)) rows
+Workflows.restart_at_cut : ∀ (s : Migration.Store) (xs ys : List Migration.Change) (c : Migration.Change),
+  List.foldl Migration.migrate s (xs ++ c :: c :: ys) = List.foldl Migration.migrate s (xs ++ c :: ys) ∧
+    (List.foldl Migration.migrate s (xs ++ c :: ys)).row = s.row
 SQL.where_eq : ∀ (a b : Option Nat), SQL.keep (SQL.eqv a b) = true ↔ ∃ x, a = some x ∧ b = some x
 SQL.where_and : ∀ (a b : SQL.Truth), SQL.keep (SQL.both a b) = true ↔ SQL.keep a = true ∧ SQL.keep b = true
 SQL.inner : ∀ (ps : List SQL.Payload) (rs : List SQL.Target) (q : SQL.Request) (p : SQL.Payload),
@@ -1995,3 +2189,18 @@ SereinSystem.Composition.late_stop depends on axioms: [propext]
 SereinSystem.Representation.little_endian depends on axioms: [Quot.sound, propext]
 SereinSystem.Representation.discriminators depends on axioms: []
 SereinSystem.Representation.layout depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Decisions.linked_sync depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Workflows.retired depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Workflows.closed depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Workflows.after_terminal depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Workflows.due depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Workflows.disclosure depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Workflows.mandatory depends on axioms: [propext]
+SereinSystem.Workflows.no_widening depends on axioms: [Quot.sound, propext]
+SereinSystem.Workflows.journal depends on axioms: [Quot.sound, propext]
+SereinSystem.Workflows.delivery depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Workflows.settle depends on axioms: [Quot.sound, propext]
+SereinSystem.Workflows.conflict depends on axioms: [Quot.sound, propext]
+SereinSystem.Workflows.group_convergence depends on axioms: [propext]
+SereinSystem.Workflows.protected_rows depends on axioms: [Quot.sound, propext]
+SereinSystem.Workflows.restart_at_cut depends on axioms: [Classical.choice, Quot.sound, propext]

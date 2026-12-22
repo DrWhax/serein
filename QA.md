@@ -201,10 +201,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 27 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 138 | 61 tests in 2 runs with the Desktop checkout | |
+| `lean:system` | 153 | 66 tests in 2 runs with the Desktop checkout | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 574 tests including the SFU fixture and generated histories | 2.5 min |
+| `test:core` | | 579 tests including the SFU fixture and generated histories | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -269,7 +269,13 @@ Lean sources via Git. To warm the cache before offline work, run
 `Tools/check-linked-policies.py` to additionally check rejection of an altered
 shared predicate by the independent evaluator. The linked JSON retains raw
 instructions and per-image proof results. These are separate from the
-static proof count and the existing 15,656-case Swift probe.
+static proof count and the 15,660-case Swift probe.
+
+[Production dependencies](Verification/obligation-paths.json) lists the
+reviewed Swift files for every checked or open obligation. The model gate
+rejects missing IDs, duplicate links and paths outside the source inventory.
+An external obligation can have no Lean basis. Keep its residual in the
+report until the stated implementation or environment condition is covered.
 
 The ARM64 archive contains a Python 3.11+ runner, Lean model sources,
 the exact pinned reference modules and licenses, symbols, raw words and

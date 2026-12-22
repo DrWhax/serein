@@ -109,16 +109,15 @@ satisfy the result checks.
 
 | Scope | Evidence |
 | --- | --- |
-| 14 Boolean functions, identity and request response | 33 kernel-checked return-value theorems across public entries and optimized copies, by exhaustive argument cases |
+| 15 Boolean functions, identity and request response | 35 kernel-checked return-value theorems across public entries and optimized copies, by exhaustive argument cases |
 | Local and remote timers | Symbolic core proofs over all UInt32 inputs, two complete-entry boundary theorems, 1,782 local and 32,076 remote executions |
 | Compiled edit caller | The public MessageEditPolicy.allowed entry, including the call into the generated edit routine, for every Boolean combination just below, at and above the 24-hour cutoff |
 | Compiled row adapters | Four entry proofs cover deletion, reactions, profile sharing and receipts, including each optional Bool tag and ranks zero through three |
-| Register and stack effects | A conservative frame certificate over 43 entry ranges, arithmetic write refinement, stack-store and reload lemmas and 2,752 reference executions with varied initial registers and memory |
+| Register and stack effects | A conservative frame certificate over 45 entry ranges, arithmetic write refinement, stack-store and reload lemmas and 2,880 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 40 entry proofs, 20 symbolic timer statements, twelve frame results and
-five stack, field and return results
-are audited separately
+The 42 entry proofs, 20 symbolic timer statements, twelve frame results,
+four simulation results and five stack, field and return results are audited separately
 from the static System model. The runner accepts only the standard axioms
 `propext`, `Classical.choice` and `Quot.sound`.
 
@@ -160,9 +159,17 @@ connect abstract initialization to actual NZCV writes. Branch choices
 cover conditional, compare-and-branch and test-bit instructions. A linked
 call writes PC+4 to X30 and RET reads the selected register.
 `stack_refines` checks both timer frame shapes against the abstract push
-and pop operations and the concrete saved values. A general simulation of
-the full abstract interpreter, including input dependency tracking for
-arbitrary programs, remains outside these statements.
+and pop operations and the concrete saved values.
+
+[Simulation.lean](Simulation.lean) proves a forward simulation by induction
+on the instruction budget for any decoded map accepted by the frame audit.
+Original and link registers denote actual saved values. Stack writes must
+preserve the other occupied slots. The relation leaves data registers
+unconstrained. The linked theorem applies to each entry at canonical SP.
+It distinguishes faults, the explicit overflow trap and normal returns.
+A normal return restores SP and X18–X29 and targets the original X30.
+This result alone does not prove fault freedom or independence of data
+values from arbitrary machine inputs.
 
 The full-entry interpreter also compares 15,390 distinct results directly
 with a native optimized Swift executable on Apple Silicon. Its transition
@@ -171,6 +178,33 @@ execution uses canonical arguments, a synthetic return address and writable
 memory limited to the stack. Finite execution, including the caller timestamp
 cases, is distinct from the symbolic path proofs. No claim is made about
 other callers, unmodeled OS behavior, inlined code or the whole program.
+
+### Application workflows
+
+[Workflows.lean](System/Workflows.lean) joins the lifecycle, profile,
+resend, storage and migration models. [WorkflowTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/WorkflowTests.swift)
+exercises these boundaries with the production writers.
+
+* The generated sync predicate receives two Boolean comparisons. The
+  authenticated account must match and the device must differ. Swift
+  checks 144 account and device combinations. Authentication and ACI
+  decoding precede this predicate.
+* Deletion and expiry remain terminal across callbacks, edit attempts,
+  retries and restores that carry the terminal marker. An old backup
+  created before deletion is outside the guarantee.
+* The direct and group message routes distinguish optional redaction from
+  refusal of a mandatory update or logged replay. Outside membership
+  notices omit the key. Note to Self is a separate route.
+* The delivery theorem tracks held content and the requesting device
+  across commits, receipts, clock progress and restart. Durable rows
+  represent service acceptance. Process-local rate counts can reset.
+* Equal-version ordinary timer conflicts follow arrival order. A common
+  nonzero dominating update settles both replicas. A changed group record
+  replaces the corresponding snapshot while an unchanged ID retains the
+  pending local edit.
+* The migration fixture reopens the encrypted store and replays each
+  schema step. It compares protected rows and checks that legacy send
+  records still lack authorization.
 
 ### Source generation
 
@@ -246,7 +280,7 @@ key parsing and delivery stay in the Swift adapters. Both generated files
 compile as ordinary Swift without embedding a Lean runtime.
 
 [The binding check](../../Tools/PolicyBindings.swift) uses Xcode's SwiftParser
-to record argument tokens, enclosing functions and local initializers at 23
+to record argument tokens, enclosing functions and local initializers at 24
 application calls. It includes the group and sync sender/device gates. Review
 `sh Tools/check-bindings.sh --print` against [bindings.txt](bindings.txt)
 when a call changes. This inventory does not resolve aliases, all mutations,
@@ -287,8 +321,8 @@ requires the corresponding toolchains.
 
 [The native probe](../../Tools/check-transitions.py) compiles the generated
 sources with whole-module optimization and compares their execution with
-[15,656 Lean cases](System/Native.lean). The corpus includes all six responses,
-all identity flag combinations, all 228 new Boolean inputs and 15,390 timer
+[15,660 Lean cases](System/Native.lean). The corpus includes all six responses,
+all identity flag combinations, all 232 Boolean inputs and 15,390 timer
 cases covering nil, zero, high-bit and saturation boundaries. The timer set
 is finite. For the four typed methods, compare the signed arm64 application's
 public wrappers and specializations with the probe, checking symbol names,

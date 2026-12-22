@@ -12,6 +12,13 @@ def deletion (terminated admin isAdmin author : Bool) :=
 def reaction (deleted single own same member blocked : Bool) :=
   !deleted && !single && (own || (same && member && !blocked))
 def receipt (skipped later : Bool) := !skipped && later
+def acceptsLinkedSync (sameDevice sameAccount : Bool) := !sameDevice && sameAccount
+
+-- Compare opaque account identifiers only after authentication and decoding.
+theorem linked_sync {A : Type} [DecidableEq A] (sender ours : A) (device localDevice : UInt32) :
+    acceptsLinkedSync (device == localDevice) (decide (sender = ours)) ↔
+      sender = ours ∧ device ≠ localDevice := by
+  simp [acceptsLinkedSync,and_comm]
 
 theorem member_rules (m p a : Bool) :
     (mayRequest m p a ↔ m = false ∧ p = false ∧ a = false) ∧
@@ -31,6 +38,7 @@ theorem receipt_rule (s : Bool) (old next : Nat) :
     receipt s (decide (next > old)) ↔ ¬s ∧ old < next := by simp [receipt]
 
 def registry : List Interleaving.Policy := [
+  ⟨"acceptsLinkedSync", ["sameDevice","sameAccount"], fun a => acceptsLinkedSync a[0]! a[1]!⟩,
   ⟨"mayRequest", ["member","pending","approval"], fun a => mayRequest a[0]! a[1]! a[2]!⟩,
   ⟨"promote", ["member","invited"], fun a => promote a[0]! a[1]!⟩,
   ⟨"profileKey", ["selfSource","known"], fun a => profileKey a[0]! a[1]!⟩,

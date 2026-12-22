@@ -241,7 +241,7 @@ theorem mayRequestBody_ok (a b c : Bool) :
 #print axioms mayRequestBody_ok
 
 theorem promote_ok (a b : Bool) :
-    returned (run [promote, promoteBody, receipt, receiptBody, shared] 64
+    returned (run [promote, promoteBody, receipt, receiptBody, acceptsLinkedSync, shared] 64
       (boot (BitVec.ofNat 64 promote.1) (bit a) (bit b) 0 0 0 0 0))
       (bit (Decisions.promote a b)) := by
   cases a <;> cases b <;>
@@ -249,7 +249,7 @@ theorem promote_ok (a b : Bool) :
 #print axioms promote_ok
 
 theorem promoteBody_ok (a b : Bool) :
-    returned (run [promote, promoteBody, receipt, receiptBody, shared] 64
+    returned (run [promote, promoteBody, receipt, receiptBody, acceptsLinkedSync, shared] 64
       (boot (BitVec.ofNat 64 promoteBody.1) (bit a) (bit b) 0 0 0 0 0))
       (bit (Decisions.promote a b)) := by
   cases a <;> cases b <;>
@@ -329,7 +329,7 @@ theorem reactionBody_ok (a b c d e f : Bool) :
 #print axioms reactionBody_ok
 
 theorem receipt_ok (a b : Bool) :
-    returned (run [promote, promoteBody, receipt, receiptBody, shared] 64
+    returned (run [promote, promoteBody, receipt, receiptBody, acceptsLinkedSync, shared] 64
       (boot (BitVec.ofNat 64 receipt.1) (bit a) (bit b) 0 0 0 0 0))
       (bit (Decisions.receipt a b)) := by
   cases a <;> cases b <;>
@@ -337,12 +337,26 @@ theorem receipt_ok (a b : Bool) :
 #print axioms receipt_ok
 
 theorem receiptBody_ok (a b : Bool) :
-    returned (run [promote, promoteBody, receipt, receiptBody, shared] 64
+    returned (run [promote, promoteBody, receipt, receiptBody, acceptsLinkedSync, shared] 64
       (boot (BitVec.ofNat 64 receiptBody.1) (bit a) (bit b) 0 0 0 0 0))
       (bit (Decisions.receipt a b)) := by
   cases a <;> cases b <;>
     exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
 #print axioms receiptBody_ok
+
+theorem acceptsLinkedSync_ok (sameDevice sameAccount : Bool) :
+    returned (run [acceptsLinkedSync, acceptsLinkedSyncBody, shared] 64
+      (boot (BitVec.ofNat 64 acceptsLinkedSync.1) (bit sameDevice) (bit sameAccount) 0 0 0))
+      (bit (Decisions.acceptsLinkedSync sameDevice sameAccount)) := by
+  cases sameDevice <;> cases sameAccount <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms acceptsLinkedSync_ok
+
+theorem acceptsLinkedSyncBody_ok (sameDevice sameAccount : Bool) :
+    returned (run [acceptsLinkedSync, acceptsLinkedSyncBody, shared] 64
+      (boot (BitVec.ofNat 64 acceptsLinkedSyncBody.1) (bit sameDevice) (bit sameAccount) 0 0 0))
+      (bit (Decisions.acceptsLinkedSync sameDevice sameAccount)) := by
+  cases sameDevice <;> cases sameAccount <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms acceptsLinkedSyncBody_ok
 
 -- Swift encodes nil in the spare Bool tag. All three cases pass through
 -- the actual adapter and its linked tail call.
@@ -378,7 +392,7 @@ def rank : Rank → Nat
   | .other => 0 | .delivered => 1 | .read => 2 | .viewed => 3
 
 theorem receiptCaller_ok (skip : Bool) (current incoming : Rank) :
-    returned (run [receiptCaller, promote, promoteBody, receipt, receiptBody, shared] 64
+    returned (run [receiptCaller, promote, promoteBody, receipt, receiptBody, acceptsLinkedSync, shared] 64
       (boot (BitVec.ofNat 64 receiptCaller.1) (bit skip) (BitVec.ofNat 64 (rank current))
         (BitVec.ofNat 64 (rank incoming)) 0 0))
       (bit (Decisions.receipt skip (decide (rank current < rank incoming)))) := by

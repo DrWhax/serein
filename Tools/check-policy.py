@@ -45,6 +45,7 @@ def fingerprint():
     paths += [SYSTEM / "EndToEnd.lean", SYSTEM / "CompilerProbe.lean", SYSTEM / "System/Queries.lean",
               TESTS / "QueryBoundaryTests.swift"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("SQL", "Representation", "Submission")]
+    paths += [SYSTEM/"Simulation.lean", SYSTEM/"System/Workflows.lean", TESTS/"WorkflowTests.swift"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in
               ("TypedArm64", "Membership", "Rows", "Composition", "CompositionCases")]
     paths += [TESTS / (name + ".swift") for name in

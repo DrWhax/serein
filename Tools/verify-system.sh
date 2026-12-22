@@ -12,7 +12,7 @@ trap 'exit 130' INT TERM
 
 echo "== 1. check sources"
 if grep -rnE '\b(sorry|admit|native_decide|implemented_by|extern|unsafe|axiom)\b|skipKernelTC|ofReduceBool|debug\.' \
-    --include='*.lean' System Main.lean System.lean Audit.lean Independent.lean Frames.lean EndToEnd.lean CompilerProbe.lean TimerPaths.lean TracePaths.lean; then
+    --include='*.lean' System Main.lean System.lean Audit.lean Independent.lean Frames.lean Simulation.lean EndToEnd.lean CompilerProbe.lean TimerPaths.lean TracePaths.lean; then
   echo "error: forbidden construct" >&2
   exit 1
 fi
@@ -59,11 +59,11 @@ else
   unset SEREIN_DESKTOP_HISTORIES
   echo "No Desktop reference checkout. Checking the pinned storage merge fixture in Swift."
 fi
-swift test --package-path "$root/Packages/SignalCore" --filter 'QueryBoundaryTests|PersistentReplayTests|MembershipLifecycleTests|ComposedSubmissionTests|DesktopScenarioTests|DesktopDecisionTests|InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
+swift test --package-path "$root/Packages/SignalCore" --filter 'WorkflowTests|QueryBoundaryTests|PersistentReplayTests|MembershipLifecycleTests|ComposedSubmissionTests|DesktopScenarioTests|DesktopDecisionTests|InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
   { tail -80 "$tmp/store" >&2; exit 1; }
 swift test --package-path "$root/App/SignalSafe" --filter SystemViewerTests > "$tmp/viewer" 2>&1 ||
   { tail -80 "$tmp/viewer" >&2; exit 1; }
-for name in sendLogJoin receiptTransactions profileQueryRows swiftFieldLayout durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingleUse concurrentPublicOpens closeDropsViewer viewerHandoff committedGrantToViewer refusedVideoIsUnloaded clockAgainstLean sleepRollbackAndRestart quitDeadlineWhileDraining generatedLifecycle interruptedLeaseMigration \
+for name in linkedSyncAuthority competingTimers profileCarriers durableRetry terminalHistory sendLogJoin receiptTransactions profileQueryRows swiftFieldLayout durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingleUse concurrentPublicOpens closeDropsViewer viewerHandoff committedGrantToViewer refusedVideoIsUnloaded clockAgainstLean sleepRollbackAndRestart quitDeadlineWhileDraining generatedLifecycle interruptedLeaseMigration \
     restoreAtCommit linkHoldsDelivery storageConflicts rosterTransitions profileAndStoryChanges profileResultAfterRotation exportPublication persistentLimits \
     tokensVerifyForExactlyTheRecipientsTheyWereBuiltFor historyArrivesBeforeTheSessionStarts aBadFrameIsSkipped \
     changeMadeWhileAnUploadIsOnItsWayIsNotLost exportsAccountRecipientsChatsAndMessages \

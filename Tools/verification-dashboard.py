@@ -38,6 +38,7 @@ def changes(data, ref):
 # The named theorem is evidence about the decision. A binding only records
 # syntax. Even a proved callee says nothing about unreviewed caller inputs.
 DECISIONS = {
+    "acceptsLinkedSync": ("Decisions.linked_sync","linkedSyncAuthority"),
     "acceptsTimer": ("Interleaving.Arm64.leaves","desktopTimers"),
     "storageSharing": ("Interleaving.Arm64.leaves","desktopStorageMerge"),
     "profile": ("Disclosure.permission","profileQueryRows"),
@@ -70,7 +71,7 @@ def decision_coverage(d):
     tests = set(re.findall(r"\bfunc (\w+)\(", "\n".join(p.read_text() for p in tests.glob("*.swift"))))
     rows = []
     for name in sorted(generated | {call.split(".")[-1] for _,_,call in bindings}):
-        model, test = DECISIONS.get(name,(None,"desktopGroupAndSync" if name == "acceptsLinkedSync" else None))
+        model, test = DECISIONS.get(name,(None,None))
         theorem = "SereinSystem."+model if model else None
         if theorem and theorem not in statements:
             raise ValueError(f"stale decision theorem {theorem}")
@@ -176,7 +177,7 @@ def dashboard(d):
         for path, names in d["generated"].items():
             out.append(f'<p>{h(path)}</p>{tags(names)}')
         out.append('<p>Lean checks the decision trees and the typed expression renderer. SwiftSyntax compares '
-                   '23 call sites and their local inputs with the reviewed bindings. Database effects are tested.</p></section>')
+                   '24 call sites and their local inputs with the reviewed bindings. Database effects are tested.</p></section>')
         out.append(f'<section>{badge("lean:system")}<h3>Signal Desktop {h(desktop["tag"])}</h3>'
                    + tags([f"{k} · {n}" for k,n in cases.items()])
                    + f'<p>{desktop["schedules"]} SQLCipher schedules · {desktop["replica_checks"]} replica comparisons. '
@@ -190,11 +191,11 @@ def dashboard(d):
     out.append(f'<section>{badge("app:sandbox")}<h3>Machine code</h3>')
     if entries:
         out.append(f'<p>Signed arm64 executable · SHA-256 <code>{h(d["linked_binary"]["sha256"])}</code></p>')
-        roots = sorted(isa["theorems"]) + [n for group in ("paths","frame","complete")
+        roots = sorted(isa["theorems"]) + [n for group in ("paths","frame","simulation","complete")
                                           for n in sorted(isa[group]["theorems"])]
         out.append(f'<h3>Independent instruction semantics</h3><p>Google DeepMind code-verification '
                    f'<code>{h(isa["commit"][:12])}</code> · {len(roots)} kernel-checked statements</p>'
-                   '<p>All Boolean and enum inputs are covered for 16 functions with canonical register arguments. '
+                   '<p>All Boolean and enum inputs are covered for 17 functions with canonical register arguments. '
                    'The compiled edit caller is checked at three timestamp boundaries across all six Boolean arguments.</p>'
                    '<p>Deletion, reaction, receipt and profile adapters include optional tags and receipt ranks. '
                    'Both timers are checked from entry through return for every UInt32 input and canonical optional tag. '
@@ -202,7 +203,8 @@ def dashboard(d):
                    'including 15,390 results compared with native Swift on Apple Silicon.</p>'
                    '<p>The decoded frame analysis tracks initial register dependencies, return addresses, '
                    'stack slots and saved registers across all branches. Register writes, flags and control '
-                   'transfers are checked against the independent evaluator. Both timer proofs allow any aligned SP. '
+                   'transfers are checked against the independent evaluator. The simulation covers normal '
+                   'returns at canonical SP and distinguishes faults and traps. Both timer proofs allow any aligned SP. '
                    f'{isa["frame"]["runs"]:,} additional CPU executions vary scratch registers and stack data.</p>'
                    '<details><summary>Independent theorem audit</summary>' + tags(roots) +
                    f'<p>Linked word module · SHA-256 <code>{h(isa["image_module_sha256"])}</code></p></details>')
@@ -221,7 +223,7 @@ def dashboard(d):
         for name in sorted({e["name"] for e in typed}):
             addresses = [e["address"] for e in typed if e["name"] == name]
             out.append(f'<div class="row">{h(name)} <span>{tags(addresses)}</span></div>')
-        out.append(f'<p>{sum(linked["native_cases"].values()):,} native cases across eleven generated functions. '
+        out.append(f'<p>{sum(linked["native_cases"].values()):,} native cases across twelve generated functions. '
                    'The four typed routines match both the optimized Swift probe and 133 audited ARM64 instructions '
                    'under the modeled return-value semantics. The ABI and stack behavior are assumed. '
                    'This comparison excludes callers, inlining and the rest of the executable.</p>')
@@ -260,6 +262,10 @@ def dashboard(d):
                     out.append(f'<p><strong>Remaining assumption</strong> · {h(r["residual"])}</p>')
                 if r.get("basis"):
                     out.append(tags(r["basis"]))
+                elif r.get("residual"):
+                    out.append("<p>External obligation without a Lean theorem.</p>")
+                if r.get("sources"):
+                    out.append('<p>Production dependencies</p>' + tags(r["sources"]))
         out.append(f'<details><summary>Audited statements</summary>{tags(checks)}</details></details>')
     out.append('<h2 id="gate">Release checks</h2>')
     if d.get("development_runs"):

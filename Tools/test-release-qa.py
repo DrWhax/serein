@@ -52,6 +52,15 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_production_links_fail_closed(self):
+        rows = [{"id":"case"}]
+        source = "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift"
+        for bad in ({},{"old":[source]}, {"case":[]}, {"case":[source,source]},
+                    {"case":["Tools/generate-policy.sh"]},{"case":[source+".missing.swift"]}):
+            self.assertTrue(gate.production_paths(rows,bad))
+        self.assertFalse(gate.production_paths(rows,{"case":[source]}))
+        self.assertEqual(rows[0]["sources"],[source])
+
     def test_decision_inventory_requires_evidence(self):
         dashboard = runpy.run_path(str(TOOLS/"verification-dashboard.py"))
         build = dashboard["decision_coverage"]
@@ -60,7 +69,7 @@ class ReleaseQATests(unittest.TestCase):
                       models={"System":{"audited_statements":statements}})
         rows = {r["decision"]:r for r in build(report)["decisions"]}
         self.assertEqual(rows["unknownDecision"]["status"],"uncovered")
-        self.assertEqual(rows["acceptsLinkedSync"]["status"],"test only")
+        self.assertEqual(rows["acceptsLinkedSync"]["status"],"proved model")
         self.assertEqual(rows["remoteTimer"]["machine"],[])
         report["linked_binary"] = {"independent_isa":{"complete":{"theorems":{"complete":[]}}}}
         self.assertEqual(next(r for r in build(report)["decisions"] if r["decision"]=="remoteTimer")["machine"],
@@ -136,7 +145,7 @@ class ReleaseQATests(unittest.TestCase):
         lines = [f"'SereinISA.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
                  for name in sorted(isa["ROOTS"])]
         lines += ["timer false 1782", "timer true 32076"]
-        self.assertEqual(len(isa["audit"]("\n".join(lines))), 40)
+        self.assertEqual(len(isa["audit"]("\n".join(lines))), 42)
         for bad in [lines[1:], lines[:-1], lines + lines[:1],
                     [lines[0].replace("propext","sorryAx"), *lines[1:]],
                     [lines[0].replace("propext","nativeResult"), *lines[1:]]]:
@@ -148,9 +157,11 @@ class ReleaseQATests(unittest.TestCase):
         code = {k: [0x10000+n*4, 0xd65f03c0] for n,k in enumerate(sorted(isa["ENTRIES"]))}
         evidence = dict(commit=isa["PIN"]["commit"], segments=code,
                         hardware_sha256="1"*64,
+                        simulation=dict(theorems={k:["propext"] for k in isa["SIM_ROOTS"]},
+                                        source_sha256=isa["sha"](isa["SIMULATION"].read_bytes())),
                         complete=dict(theorems={k:["propext"] for k in isa["COMPLETE_ROOTS"]},
                                       source_sha256=isa["sha"](isa["COMPLETE"].read_bytes())),
-                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=2752,
+                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=2880,
                                    source_sha256=isa["sha"](isa["FRAMES"].read_bytes())),
                         paths=dict(theorems={k:["propext"] for k in isa["PATH_ROOTS"]},
                                    source_sha256=isa["sha"](isa["PATHS"].read_bytes()),
@@ -168,7 +179,8 @@ class ReleaseQATests(unittest.TestCase):
             path.write_text(path.read_text().replace("propext","sorryAx"))
             self.assertEqual(isa["load_cache"](path,"one"),{})
         for changed in [dict(evidence,commit="old"), dict(evidence, timer_runs={}), dict(evidence, frame={}),
-                        dict(evidence, paths={}), dict(evidence, complete={}), dict(evidence, hardware_sha256=""),
+                        dict(evidence, paths={}), dict(evidence, complete={}), dict(evidence, simulation={}),
+                        dict(evidence, hardware_sha256=""),
                         dict(evidence, theorems={}), dict(evidence, proof_sha256="old")]:
             with self.assertRaises(ValueError):
                 isa["validate"](changed,code)
@@ -246,7 +258,7 @@ class ReleaseQATests(unittest.TestCase):
         for count in (0, 6, 7, 14):
             log.write_text(f"Linked Serein: 7 policies, {count} verified entry points, sha256 {digest}\n")
             self.assertIsNotNone(gate.evidence("app:sandbox", log))
-            log.write_text(log.read_text() + "Optimized transitions matched 15656 Lean cases\n"
+            log.write_text(log.read_text() + "Optimized transitions matched 15660 Lean cases\n"
                            "Linked transitions: 4 decisions, 8 matched entry points\n")
             self.assertIsNotNone(gate.evidence("app:sandbox", log))
             log.write_text(log.read_text() + gate.TYPED_EVIDENCE + "\n")

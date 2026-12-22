@@ -24,7 +24,8 @@
     "test": "InterleavingTests",
     "disposition": "assumption",
     "basis": [
-      "SereinSystem.Interleaving.current_only"
+      "SereinSystem.Interleaving.current_only",
+      "SereinSystem.Workflows.disclosure"
     ],
     "residual": "Swift must identify every payload carrying a profile key and retain the correct target through serialization."
   },
@@ -473,7 +474,8 @@
     "test": "ContinuityConformanceTests",
     "disposition": "assumption",
     "basis": [
-      "SereinSystem.Recovery.stale"
+      "SereinSystem.Recovery.stale",
+      "SereinSystem.Workflows.group_convergence"
     ],
     "residual": "The manifest base and identity fields must match the remote response being reconciled."
   },
@@ -583,9 +585,10 @@
     "test": "ReceiveConformanceTests",
     "disposition": "assumption",
     "basis": [
-      "SereinSystem.Lifecycle.no_late_effects"
+      "SereinSystem.Lifecycle.no_late_effects",
+      "SereinSystem.Workflows.after_terminal"
     ],
-    "residual": "Every consumer must use the current lifecycle state before publishing effects."
+    "residual": "Consumers must re-read current state. Restoring a backup taken before deletion has no retained terminal marker and is outside this claim."
   },
   {
     "id": "System.migration",
@@ -898,7 +901,8 @@
     "disposition": "assumption",
     "basis": [
       "SereinSystem.Migration.access",
-      "SereinSystem.Migration.unchanged"
+      "SereinSystem.Migration.unchanged",
+      "SereinSystem.Workflows.protected_rows"
     ],
     "residual": "The seeded migration data covers a subset of historical databases."
   },
@@ -918,7 +922,7 @@
       "SereinSystem.TypedArm64.response_correct",
       "SereinSystem.TypedArm64.identity_correct"
     ],
-    "residual": "Trust remains in the reference ISA, Mach-O extraction, Swift argument encoding and abstract input provenance. Timers assume a translated aligned stack, separate code and no concurrent machine changes. SQL and Swift field projections have proofs and finite implementation checks. Other frame shapes lack a general simulation proof."
+    "residual": "The reference ISA, Mach-O extraction and Swift input encoding are trusted. Frame simulation establishes normal-return ABI preservation at canonical SP. It does not imply fault freedom or value independence of all data registers."
   },
   {
     "id": "System.request-recovery",
@@ -946,8 +950,96 @@
       "SereinSystem.Rows.refine",
       "SereinSystem.Rows.isolation",
       "SereinSystem.Composition.submitted",
-      "SereinSystem.Composition.cancelled"
+      "SereinSystem.Composition.cancelled",
+      "SereinSystem.Decisions.linked_sync"
     ],
     "residual": "Decoded rows, identifiers and cancellation points must represent the actual request. SQLite isolation and the Swift scheduler are assumed."
+  },
+  {
+    "id": "System.linked-sync",
+    "model": "System",
+    "owner": "MessageReceiver",
+    "claim": "The decoded sync gate accepts exactly the same account from a different device.",
+    "enforcement": "Check the generated truth table, linked entries, Swift bindings and 144 identifier and device combinations.",
+    "test": "WorkflowTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Decisions.linked_sync"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.terminal-effects",
+    "model": "System",
+    "owner": "MessageModifiers",
+    "claim": "A retained terminal marker closes the modeled message to delayed edits, callbacks, retries and restores.",
+    "enforcement": "Exercise erased and expired rows through a checkpointed SQLCipher copy and late effects.",
+    "test": "WorkflowTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Workflows.after_terminal",
+      "SereinSystem.Workflows.due",
+      "SereinSystem.Workflows.closed"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.retry-history",
+    "model": "System",
+    "owner": "SendLog",
+    "claim": "Authorized modeled retry targets have prior delivery evidence for the held requester and content through receipt and restart histories.",
+    "enforcement": "Compare the final device batch after two SQLCipher restarts with the Lean journal.",
+    "test": "WorkflowTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Workflows.journal",
+      "SereinSystem.Workflows.delivery"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.replica-order",
+    "model": "System",
+    "owner": "ConversationState",
+    "claim": "A dominating common nonzero timer update settles competing ordinary histories. Equal-version writes take arrival order.",
+    "enforcement": "Compare reversed SQLCipher histories, device reconciliation and pinned Desktop scenarios.",
+    "test": "WorkflowTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Workflows.settle",
+      "SereinSystem.Workflows.conflict",
+      "SereinSystem.Workflows.group_convergence"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.profile-route",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "A modeled remote message carrying a profile key requires a current route grant. An outside membership notice omits the key.",
+    "enforcement": "Check ordinary, reaction, edit, story, update and logged replay decisions through preparation and submission.",
+    "test": "WorkflowTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Workflows.disclosure",
+      "SereinSystem.Workflows.mandatory",
+      "SereinSystem.Workflows.no_widening"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.schema-retry",
+    "model": "System",
+    "owner": "SignalDatabase",
+    "claim": "The modeled additive migration sequence preserves protected rows and replaying a schema step at any cut is idempotent.",
+    "enforcement": "Reopen and rerun each production migration boundary, check protected rows and deny legacy retry records.",
+    "test": "AsyncBoundaryMigrationTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Workflows.protected_rows",
+      "SereinSystem.Workflows.restart_at_cut",
+      "SereinSystem.Migration.access"
+    ],
+    "residual": null
   }
 ]
