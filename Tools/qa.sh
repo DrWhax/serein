@@ -108,7 +108,7 @@ run() {
         swift test --package-path Packages/SignalCore -c release --enable-testable-imports --filter verifiesUpstreamSFUAdmissionEndorsements' || return 1
       fi ;;
     app:sandbox)
-      Tools/build-app.sh && python3 Tools/check-linked-policies.py App/SignalSafe/.build/Serein.app \
+      Tools/build-app.sh && python3 Tools/check-linked-policies.py App/SignalSafe/.build/Serein.app --self-test \
         --output .build/qa/linked-policies.json && Tools/check-sandbox-profile.sh ;;
     calling:staged) python3 Tools/check-staged-calling.py "${SEREIN_TEST_CALLING_APP:-App/SignalSafe/.build/Serein.app}" ;;
     vectors) Tools/crypto-vectors/check.sh ;;

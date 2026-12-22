@@ -48,7 +48,7 @@ cat "$dmg.sha256"
 
 # Local release evidence only. The published assets remain the DMG and checksum.
 python3 "$root/Tools/verification-dashboard.py" --release --output "$root/dist/Serein-$version.verification" \
-  --linked "$root/dist/Serein-$version.linked.json"
+  --linked "$root/dist/Serein-$version.linked.json" --app "$root/App/SignalSafe/.build/Serein.app" --installer "$dmg"
 
 if [ "$upload" = 1 ]; then
   gh release upload "$tag" "$dmg" "$dmg.sha256" --clobber

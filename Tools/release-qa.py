@@ -24,6 +24,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import time
@@ -37,7 +38,9 @@ CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisionin
                   "endpointLifecycle", "agreesWithNativeEntropyCoderAndDecoder", "nativeRecoversMissingSwiftVideoFragmentWithULPFEC")
 SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
 SCENARIO_TESTS = ("desktopGroupAndSync", "desktopAttachmentsAndStories", "desktopReactionsAndReceipts",
-                  "threeDeviceReplay", "migrationPrivacy")
+                  "threeDeviceReplay", "migrationPrivacy", "interruptedRevocation", "randomizedDesktopHistories")
+HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
+BINDINGS = "Checked 19 Swift policy call sites"
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
 # With any of these set a step checks less, or accepts what it should compare.
 WEAKENING = re.compile(r"^(SKIP_\w+|UPDATE_EXPECTED|SEREIN_\w+_(CASES|TRACES|ORACLE)|SEREIN_TEST_CALLING_APP)$")
@@ -297,6 +300,10 @@ def key(step):
         return git("rev-parse", "HEAD^{tree}").strip()
     if not CODE:
         h = hashlib.sha256()
+        if (ROOT / "Verification/System").is_dir():
+            build = runpy.run_path(str(ROOT / "Tools/build-evidence.py"))
+            h.update(build["digest"](build["toolchain"]()).encode())
+            h.update(build["digest"](build["dependencies"]()).encode())
         for line in git("ls-tree", "-r", "-z", "HEAD").split("\0"):
             if not line:
                 continue
@@ -332,6 +339,9 @@ def evidence(step, log):
     if step == "app:sandbox" and not re.search(
             r"^Linked Serein: 7 policies, (?:[7-9]|[1-9]\d+) verified entry points, sha256 [a-f0-9]{64}$", text, re.M):
         return "missing linked Serein policy comparison"
+    if step == "app:sandbox" and not {"Optimized transitions matched 15656 Lean cases",
+                                       "Linked transitions: 4 decisions, 8 matched entry points"} <= set(text.splitlines()):
+        return "missing linked transition comparison"
     if step.startswith(("test:", "lean:")) and step != "lean:runners" and not re.search(r"Test run with [1-9]\d* tests?|Executed [1-9]\d* tests", text):
         return "no test ran"
     if step == "lean:system":
@@ -349,6 +359,8 @@ def evidence(step, log):
         for name in SCENARIO_TESTS:
             if name + "() passed" not in text:
                 return f"missing {name}"
+        if HISTORIES not in text.splitlines() or BINDINGS not in text.splitlines():
+            return "missing binding or randomized history evidence"
     if step == "lean:codecs":
         for leaf in ("frameCapacity", "fitsCount"):
             if not re.search(rf"^{leaf} matched [1-9]\d* audited arm64 instructions in SwiftPM release object$", text, re.M):
@@ -439,7 +451,8 @@ def report():
         details = {
             "generated": generated,
             "desktop": {"tag": docs[0]["tag"], "commit": docs[0]["commit"], "cases": cases,
-                        "merge_cases": 1024, "schedules": len(schedules),
+                        "merge_cases": 1024, "schedules": len(schedules), "random_histories": 2048,
+                        "random_replica_checks": 147456,
                         "replica_checks": sum(len(s["states"]) for trace in schedules for s in trace)},
             "dependencies": {dep: git("rev-parse", ":vendor/" + dep).strip() for dep in CONTRACT_PINS},
             "linked_check": {"step": "app:sandbox", "policies": POLICY_LEAVES,

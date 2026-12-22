@@ -6,6 +6,8 @@ import System.Interleaving
 import System.Swift
 import System.PolicyArm64
 import System.Transitions
+import System.Decisions
+import System.Native
 
 open SereinSystem
 
@@ -54,8 +56,11 @@ private def explore (seed count length : Nat) : IO Unit := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["native-cases"] =>
+    Transitions.nativeCases
+    return 0
   | ["swift-transitions"] =>
-    IO.print Transitions.swift
+    IO.print (Transitions.swift ++ Decisions.swift)
     return 0
   | ["swift-policy"] =>
     IO.print Interleaving.swift

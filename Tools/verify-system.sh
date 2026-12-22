@@ -44,6 +44,7 @@ cat "$tmp/explore"
 if [ "${SKIP_SWIFT:-}" = 1 ]; then echo "== 5. Swift: skipped"; exit 0; fi
 echo "== 5. Swift: recovery, permissions, resource limits and viewer lifecycle"
 export SEREIN_SYSTEM_ORACLE="$dir/.lake/build/bin/oracle"
+sh "$root/Tools/check-bindings.sh"
 python3 "$root/Tools/check-policy.py" --mutations
 if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then
   python3 "$root/Tools/check-policy-arm64.py"
@@ -51,8 +52,11 @@ else
   echo "PolicyCore object comparison requires Darwin arm64"
 fi
 if [ -e "$root/Signal-Desktop/.git" ]; then
+  export SEREIN_DESKTOP_HISTORIES="$tmp/histories.json"
   node "$root/Tools/upstream-storage-merge.mjs"
+  test -s "$SEREIN_DESKTOP_HISTORIES"
 else
+  unset SEREIN_DESKTOP_HISTORIES
   echo "No Desktop reference checkout. Checking the pinned storage merge fixture in Swift."
 fi
 swift test --package-path "$root/Packages/SignalCore" --filter 'DesktopScenarioTests|DesktopDecisionTests|InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
@@ -66,11 +70,14 @@ for name in durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingl
     timerSchedules delayedBlockSnapshots profileAndRevocation erasedCopies exportCrashRecovery combinedBudget \
     generatedDecisions independentCallEvidence memberGrantExpires desktopStorageMerge blockSnapshotFormats \
     desktopTimers desktopRequests desktopEdits desktopEditOrder desktopDeletes desktopIdentity \
-    desktopGroupAndSync desktopAttachmentsAndStories desktopReactionsAndReceipts threeDeviceReplay migrationPrivacy \
+    desktopGroupAndSync desktopAttachmentsAndStories desktopReactionsAndReceipts threeDeviceReplay migrationPrivacy interruptedRevocation \
     sameGroupConflictUsesPhoneRecord conflictWithPhoneWriteIsMergedAndRetried; do
   if ! grep -Fq "$name() passed" "$tmp/store" "$tmp/viewer"; then
     echo "error: $name did not pass" >&2
     exit 1
   fi
 done
+if [ -n "${SEREIN_DESKTOP_HISTORIES:-}" ]; then
+  grep -Fq 'randomizedDesktopHistories() passed' "$tmp/store" || { echo 'missing randomized Desktop replay' >&2; exit 1; }
+fi
 cat "$tmp/store" "$tmp/viewer" | grep -E 'Test run|passed after'

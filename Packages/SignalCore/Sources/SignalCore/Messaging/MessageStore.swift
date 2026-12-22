@@ -145,7 +145,7 @@ enum MessageStore {
                              includeMessages: Bool, includeStories: Bool) throws -> Int {
         let conversationId = try privateConversation(db, serviceId: from)
         let status = ["delivery": "Delivered", "read": "Read", "viewed": "Viewed"][kind.rawValue]!
-        let rank = ["Delivered": 1, "Read": 2, "Viewed": 3, "Skipped": 4]
+        let rank = ["Delivered": 1, "Read": 2, "Viewed": 3]
         var updated = 0
         for t in timestamps {
             let rows = try Row.fetchAll(db, sql: """
@@ -156,7 +156,8 @@ enum MessageStore {
                 var json = try jsonObject(row["json"])
                 var states = json["sendStateByConversationId"] as? [String: [String: Any]] ?? [:]
                 guard var state = states[conversationId] else { continue }
-                if let old = state["status"] as? String, (rank[old] ?? 0) >= rank[status]! { continue }
+                let old = state["status"] as? String ?? ""
+                guard Transitions.receipt(skipped: old == "Skipped", later: rank[status]! > (rank[old] ?? 0)) else { continue }
                 state["status"] = status
                 state["updatedAt"] = now()
                 states[conversationId] = state

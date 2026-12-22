@@ -201,10 +201,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 27 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 83 | 52 tests in 2 runs | |
+| `lean:system` | 95 | 54 tests in 2 runs with the Desktop checkout | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 565 tests including the optional SFU fixture | 2.2 min |
+| `test:core` | | 567 tests including the SFU fixture and generated histories | 2.2 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -226,6 +226,9 @@ The System step compares the generated policy source byte for byte, checks all
 requires the mutation result, the pinned Desktop comparisons including three-device
 replay, the migration tests and seven
 [PolicyCore ARM64 object matches](Verification/System/README.md#source-generation).
+It also checks 19 parsed application call sites, randomized Desktop histories
+and both crash points in a block-and-delete transaction. `app:sandbox` runs
+the native transition probe and checks the linked entries in the signed app.
 To compare the reviewed sources and tracked
 dependencies with a prior release, run `python3 Tools/check-policy.py --compare v0.2.11`
 with the desired tag. This comparison describes source changes. It does not
@@ -250,15 +253,31 @@ assumptions, test references and missing steps. Only the DMG and its checksum ar
 To preview it locally, run the following from the repository root.
 
 ```sh
-Tools/build-app.sh --policy-check
+mkdir -p .build/qa
+Tools/build-app.sh --policy-check > .build/qa/isolated-build.log
 python3 Tools/verification-dashboard.py --output dist/lean-experiment.verification \
-  --linked .build/qa/linked-policies.json --baseline v0.2.11
+  --app "$(tail -1 .build/qa/isolated-build.log)" --linked .build/qa/linked-policies.json --baseline v0.2.11
 ```
 
 Use the linked report produced by that build. The dashboard reads the supplied
-report and never grants a release record for it. Omit `--linked` for an inventory only.
+report and never grants a release record for it. Omit both `--linked` and `--app` for an inventory only.
 For a preview with local results, pass `--development-log PATH` for each successful
 `Tools/qa.sh` summary from this base commit. Release reports reject this option.
+
+The linked report contains the executable and map digests, source tree and
+commit, tool versions, SDK, dependency pins and local patch digests, generated
+Swift digests and per-file Lean and audit hashes. The dashboard recomputes
+the executable and input identities before accepting the report. Releases
+also compare the installer digest with its checksum file. The code record key
+includes compiler and dependency identities. These checks detect stale local
+artifacts. They assume a trusted build machine and do not promise identical
+signatures or bitwise reproducibility across machines.
+
+The daily upstream job runs the Desktop comparison on a separate read-only
+hosted runner. For a locally fetched stable tag, use
+`python3 -I Tools/desktop-drift.py --tag v8.39.2`. The candidate outputs go
+into a temporary directory. Changed decisions, a missing extraction point or
+a failed comparison stop the job. Review the report before changing a pin.
 
 For a libsignal bump, prepare the patched FFI and mock server, then run
 `sh Tools/check-libsignal-upgrade.sh` with Signal-Desktop at the commit in

@@ -1,0 +1,43 @@
+// Compiled as a separate client of the optimized generated Swift module.
+
+func bit(_ x: Bool) -> String { x ? "1" : "0" }
+func timer(_ t: (version: UInt32, seconds: UInt32?, notice: Bool)) -> [String] {
+    [String(t.version), t.seconds.map(String.init) ?? "-", bit(t.notice)]
+}
+
+public func checkTransitions() {
+  while let line = readLine() {
+    let a = line.split(separator: " ").map(String.init)
+    func b(_ n: Int) -> Bool { a[n] == "1" }
+    func w(_ n: Int) -> UInt32 { UInt32(a[n])! }
+    let result: [String]
+    switch a[0] {
+    case "remoteTimer":
+        result = timer(Transitions.remoteTimer(version: w(1), seconds: UInt32(a[2]), incoming: w(4),
+                                               duration: w(3), explicitUpdate: b(5)))
+    case "localTimer":
+        result = timer(Transitions.localTimer(version: w(1), seconds: UInt32(a[2]), duration: w(3)))
+    case "identity":
+        let action = Transitions.identity(first: b(1), known: b(2), supplied: b(3), same: b(4), aci: b(5))
+        switch action {
+        case .keep: result = ["keep"]
+        case .install: result = ["install"]
+        case .refresh: result = ["refresh"]
+        }
+    case "response":
+        let x = Transitions.response(.init(rawValue: Int(a[1])!)!)
+        result = [x.blocked.map(bit) ?? "-", x.sharing.map(bit) ?? "-", bit(x.remove), bit(x.report)]
+    case "mayRequest": result = [bit(Transitions.mayRequest(member: b(1), pending: b(2), approval: b(3)))]
+    case "promote": result = [bit(Transitions.promote(member: b(1), invited: b(2)))]
+    case "profileKey": result = [bit(Transitions.profileKey(selfSource: b(1), known: b(2)))]
+    case "edit": result = [bit(Transitions.edit(outgoing: b(1), deleted: b(2), sms: b(3), poll: b(4),
+                                                   body: b(5), note: b(6), recent: b(7)))]
+    case "deletion": result = [bit(Transitions.deletion(terminated: b(1), admin: b(2), isAdmin: b(3), author: b(4)))]
+    case "reaction": result = [bit(Transitions.reaction(deleted: b(1), single: b(2), local: b(3),
+                                                           same: b(4), member: b(5), blocked: b(6)))]
+    case "receipt": result = [bit(Transitions.receipt(skipped: b(1), later: b(2)))]
+    default: fatalError("Unexpected transition")
+    }
+    print(result.joined(separator: " "))
+  }
+}

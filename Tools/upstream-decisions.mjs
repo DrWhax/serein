@@ -72,6 +72,10 @@ export async function compareDecisions({ api, context: env, git, extract, tag, c
   }
   const { scenarios } = await import('./upstream-scenarios.mjs');
   await scenarios({ source, extract, api, env, receive, tag, commit, root });
+  if (process.env.SEREIN_DESKTOP_HISTORIES) {
+    const { histories } = await import('./upstream-histories.mjs');
+    await histories({api, env, receive, path:process.env.SEREIN_DESKTOP_HISTORIES});
+  }
   const helpers = source('messages/helpers.std.ts');
   // Stop after the actual history update, before attachment download and
   // storage side effects. Track the displayed body as well as acceptance.
@@ -141,7 +145,8 @@ export async function compareDecisions({ api, context: env, git, extract, tag, c
   }
   const path = root + 'Verification/System/desktop-decisions.json';
   const output = JSON.stringify({ tag, commit, ...cases }) + '\n';
-  if (process.argv[2] === '--write') writeFileSync(path, output);
+  if (process.argv[2] === '--candidate') writeFileSync(path, output, {flag:'wx'});
+  else if (process.argv[2] === '--write') writeFileSync(path, output);
   else assert.equal(readFileSync(path, 'utf8') === output, true, 'Review the Desktop decision fixture');
   console.log('Desktop decisions', Object.entries(cases).map(([k,v]) => k + '=' + v.length).join(' '));
 }

@@ -524,7 +524,7 @@
     "model": "System",
     "owner": "SignalCore",
     "claim": "Swift identifiers, integer and optional encodings, request raw values and the database writes implement the typed Lean decisions.",
-    "enforcement": "Regenerate Swift, check reviewed source digests and compare timer, request and identity decisions with pinned Desktop fixtures.",
+    "enforcement": "Check the typed expression rendering theorem, SwiftSyntax call bindings, optimized Swift probe and timer, request and identity decisions against pinned Desktop fixtures.",
     "test": "DesktopDecisionTests"
   },
   {
@@ -532,7 +532,7 @@
     "model": "System",
     "owner": "SignalCore",
     "claim": "The in-memory Desktop adapters and delivery schedules represent the selected upstream decisions.",
-    "enforcement": "Execute the pinned method bodies and compare the observed decisions and replica states in Swift.",
+    "enforcement": "Execute pinned method bodies, compare SQLCipher replay and run 2,048 seeded histories with Swift transitions. The transport and external services are simulated.",
     "test": "DesktopScenarioTests"
   },
   {
@@ -548,7 +548,23 @@
     "model": "System",
     "owner": "SignalSafe",
     "claim": "The Darwin toolchain, linker map, instruction model and ABI identify the intended Boolean functions and their inputs.",
-    "enforcement": "Check code signing, executable symbols, function boundaries and instruction bytes in the staged arm64 app.",
+    "enforcement": "Check signing, symbols, function boundaries and instruction bytes in the staged arm64 app. Compare the four typed transitions with an independently compiled and exercised probe.",
     "test": null
+  },
+  {
+    "id": "System.request-recovery",
+    "model": "System",
+    "owner": "SignalCore",
+    "claim": "Rollback discards all uncommitted request changes. A replay uses the same authenticated request without an intervening decision.",
+    "enforcement": "Exit during a block-and-delete transaction and immediately after it. Check ownership, profile permission and message visibility on reopen and after repeated retries.",
+    "test": "AsyncBoundaryMigrationTests"
+  },
+  {
+    "id": "System.binding-review",
+    "model": "System",
+    "owner": "SignalCore",
+    "claim": "Reviewed Swift inputs identify the intended sender, local account and durable state. Runtime dispatch and database access preserve their meaning.",
+    "enforcement": "SwiftParser checks argument expressions and selected local declarations. Source fingerprints and SQLite comparisons cover adapters beyond those expressions.",
+    "test": "DesktopScenarioTests"
   }
 ]

@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import subprocess
@@ -51,6 +52,25 @@ LOGS = {"models": "models: ok\n", "lean:foo": "Test run with 1 test passed\n", "
 
 
 class ReleaseQATests(unittest.TestCase):
+    def test_drift_reports_reordered_or_missing_cases(self):
+        compare = runpy.run_path(str(TOOLS / "desktop-drift.py"))["diff"]
+        wanted = {"timer": [[1], [2]], "identity": [[3]]}
+        self.assertEqual(compare(wanted, wanted), {})
+        changed = compare(wanted, {"timer": [[2], [1]], "identity": []})
+        self.assertEqual(changed["timer"], {"count": 2, "first_index": 0})
+        self.assertEqual(changed["identity"]["count"], 1)
+        with self.assertRaises(ValueError):
+            compare(wanted, {"timer": []})
+
+    def test_linked_transition_comparison_preserves_targets_and_instructions(self):
+        compare = runpy.run_path(str(TOOLS / "check-transitions.py"))["compare"]
+        original = {b"timer": ([42, (37, "acceptsTimer")], {"address":"0x1"})}
+        self.assertEqual(compare(original, original), [{"address":"0x1"}])
+        for altered in ({}, {b"timer": ([41,(37,"acceptsTimer")], {})},
+                        {b"timer": ([42,(37,"other")], {})}):
+            with self.assertRaises(ValueError):
+                compare(original, altered)
+
     def test_system_needs_generated_decision_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "summary"
@@ -69,6 +89,8 @@ class ReleaseQATests(unittest.TestCase):
             for name in gate.SCENARIO_TESTS:
                 self.assertIn(name, gate.evidence("lean:system", log))
                 log.write_text(log.read_text() + name + "() passed\n")
+            self.assertIn("binding", gate.evidence("lean:system", log))
+            log.write_text(log.read_text() + gate.HISTORIES + "\n" + gate.BINDINGS + "\n")
             self.assertIsNone(gate.evidence("lean:system", log))
 
     def test_linked_and_native_evidence(self):
@@ -76,6 +98,9 @@ class ReleaseQATests(unittest.TestCase):
         digest = "b" * 64
         for count in (0, 6, 7, 14):
             log.write_text(f"Linked Serein: 7 policies, {count} verified entry points, sha256 {digest}\n")
+            self.assertIsNotNone(gate.evidence("app:sandbox", log))
+            log.write_text(log.read_text() + "Optimized transitions matched 15656 Lean cases\n"
+                           "Linked transitions: 4 decisions, 8 matched entry points\n")
             self.assertEqual(gate.evidence("app:sandbox", log) is None, count >= 7)
         with patch.object(gate, "git", return_value="a" * 40):
             log.write_text("libsignal " + "a"*40 + "\nringrtc " + "c"*40 + "\n")

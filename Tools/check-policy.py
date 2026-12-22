@@ -27,7 +27,7 @@ SOURCES = [
     "Groups/GroupStore", "Groups/GroupsService+Modify", "Calling/CallingService+Group", "Calling/CallLinkRoster",
     "Database/ResourceAccounting", "Database/SignalDatabase", "Export/PlaintextExport",
     "Attachments/AttachmentDownloadManager", "Attachments/MessageAttachment", "Attachments/AttachmentCipher",
-    "Messaging/Transitions.generated", "Messaging/MessageStore", "Stickers/MessageStore+Stickers",
+    "Messaging/Transitions.generated", "Messaging/MessageStore", "Stickers/MessageStore+Stickers", "Groups/GroupChange",
 ]
 
 
@@ -36,6 +36,10 @@ def fingerprint():
     paths += [GENERATED, CORE.parent.parent / "Package.swift", ROOT / "Tools/check-policy-arm64.py"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity", "PolicyArm64")]
     paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]
+    paths += [SYSTEM / "System" / (name + ".lean") for name in ("Rendered", "RequestRecovery", "Decisions", "Native")]
+    paths += [SYSTEM / "bindings.txt", ROOT / "Tools/PolicyBindings.swift", ROOT / "Tools/check-bindings.sh",
+              ROOT / "Tools/TransitionProbe.swift", ROOT / "Tools/check-transitions.py",
+              ROOT / "Tools/upstream-histories.mjs", ROOT / "Tools/desktop-drift.py", ROOT / "Tools/build-evidence.py"]
     paths += [SYSTEM / "System/Transitions.lean", SYSTEM / "System/Migration.lean",
               SYSTEM / "desktop-scenarios.json", ROOT / "Tools/upstream-scenarios.mjs",
               ROOT / "Tools/check-linked-policies.py", ROOT / "Tools/build-app.sh",

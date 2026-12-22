@@ -5,6 +5,61 @@ import LibSignalClient
 @testable import SignalCore
 
 @Suite struct AsyncBoundaryMigrationTests {
+    private static func interruptRevocation(_ url: URL, _ key: Data, _ chat: String, _ me: String, _ durable: Bool) throws {
+        let store = try SignalDatabase(url: url, key: key)
+        try store.pool.write { db in
+            try ConversationState.applyResponse(db, conversationId: chat, .blockAndDelete, ourAci: me)
+            if !durable { _exit(86) }
+        }
+        withExtendedLifetime(store) { _exit(87) }
+    }
+
+    @Test func interruptedRevocation() async throws {
+        for durable in [false, true] {
+            let dir = try TemporaryFile(Data())
+            defer { dir.remove() }
+            let url = dir.url.deletingLastPathComponent().appendingPathComponent("revocation.sqlite")
+            let key = SignalCrypto.randomBytes(32)
+            let owner = LinkAndSyncUnitTests.account(), me = owner.aci
+            let peer = UUID().uuidString.lowercased(), other = UUID().uuidString.lowercased()
+            let store = try SignalDatabase(url: url, key: key)
+            let chat = try await store.pool.write { db -> String in
+                try owner.save(db)
+                for contact in [peer, other] {
+                    let id = try MessageStore.privateConversation(db, serviceId: contact)
+                    try MessageStore.setProfileSharing(db, conversationId: id)
+                    _ = try MessageStore.insert(db, .init(conversationId: id, type: "incoming", body: "before",
+                        sentAt: 1, source: contact, sourceDevice: 1, serverGuid: nil, serverTimestamp: nil, unidentified: false))
+                }
+                return try MessageStore.privateConversation(db, serviceId: peer)
+            }
+            try store.pool.close()
+            await #expect(processExitsWith: .exitCode(durable ? 87 : 86)) {
+                [url = url as URL, key = key as Data, chat = chat as String, me = me as String, durable = durable as Bool] in
+                try AsyncBoundaryMigrationTests.interruptRevocation(url, key, chat, me, durable)
+            }
+            for pass in 0...2 {
+                let db = try SignalDatabase(url: url, key: key)
+                if pass > 0 {
+                    try await db.pool.write {
+                        try ConversationState.applyResponse($0, conversationId: chat, .blockAndDelete, ourAci: me)
+                    }
+                }
+                let revoked = durable || pass > 0
+                try await db.pool.read { db in
+                    #expect(try owner.ownsCurrentLink(db))
+                    #expect(try BlockedList.contains(db, contact: peer) == revoked)
+                    #expect(try MessageSender.mayShareProfile(db, peer: peer) == !revoked)
+                    #expect(try MessageSender.mayShareProfile(db, peer: other))
+                    let remaining = try String.fetchAll(db, sql: "SELECT conversationId FROM messages WHERE body = 'before'")
+                    #expect(remaining.contains(chat) == !revoked)
+                    #expect(remaining.count == (revoked ? 1 : 2))
+                }
+                try db.pool.close()
+            }
+        }
+    }
+
     /// Snapshot complete protected rows at every production schema boundary.
     /// Guards include Note to Self credentials, both kinds of block and
     /// grants, expiry, erased content, a missing row and peer trust.

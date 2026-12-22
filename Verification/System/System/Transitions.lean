@@ -23,10 +23,49 @@ structure Inputs where
   same : Bool := false
   aci : Bool := false
 
+inductive Slot : Type → Type 1 where
+  | version : Slot UInt32
+  | seconds : Slot (Option UInt32)
+  | incoming : Slot UInt32
+  | duration : Slot UInt32
+  | explicitUpdate : Slot Bool
+  | request : Slot Request
+  | first : Slot Bool
+  | known : Slot Bool
+  | supplied : Slot Bool
+  | same : Slot Bool
+  | aci : Slot Bool
+
+def Slot.name : {α : Type} → Slot α → String
+  | _, .version => "version"
+  | _, .seconds => "seconds"
+  | _, .incoming => "incoming"
+  | _, .duration => "duration"
+  | _, .explicitUpdate => "explicitUpdate"
+  | _, .request => "request"
+  | _, .first => "first"
+  | _, .known => "known"
+  | _, .supplied => "supplied"
+  | _, .same => "same"
+  | _, .aci => "aci"
+
+@[simp] def Slot.read (i : Inputs) : {α : Type} → Slot α → α
+  | _, .version => i.version
+  | _, .seconds => i.seconds
+  | _, .incoming => i.incoming
+  | _, .duration => i.duration
+  | _, .explicitUpdate => i.explicitUpdate
+  | _, .request => i.request
+  | _, .first => i.first
+  | _, .known => i.known
+  | _, .supplied => i.supplied
+  | _, .same => i.same
+  | _, .aci => i.aci
+
 /-- A type-indexed language. Comparisons and increments take UInt32,
 and both branches must produce the same type. -/
 inductive Term : Type → Type 1 where
-  | field {α : Type} (name : String) (get : Inputs → α) : Term α
+  | field {α : Type} (slot : Slot α) : Term α
   | word (n : UInt32) : Term UInt32
   | flag (b : Bool) : Term Bool
   | action (r : Request) : Term Request
@@ -47,7 +86,7 @@ inductive Term : Type → Type 1 where
 open Term
 
 def eval (i : Inputs) : {α : Type} → Term α → α
-  | _, .field _ get => get i
+  | _, .field slot => slot.read i
   | _, .word n => n
   | _, .flag b => b
   | _, .action r => r
@@ -94,18 +133,29 @@ def lower : {α : Type} → Term α → Term α
 theorem lower_correct (i : Inputs) (t : Term α) : eval i (lower t) = eval i t := by
   induction t <;> simp [lower, select_correct, eval, *]
 
-private def tag (s : String) : String := "." ++ ((s.splitOn ".").getLast?.getD s)
+private def requestTag : Request → String
+  | .accept => ".accept"
+  | .delete => ".delete"
+  | .block => ".block"
+  | .blockAndDelete => ".blockAndDelete"
+  | .spam => ".spam"
+  | .blockAndSpam => ".blockAndSpam"
+
+private def decisionTag : Decision → String
+  | .keep => "IdentityAction.keep"
+  | .install => "IdentityAction.install"
+  | .refresh => "IdentityAction.refresh"
 
 def render : {α : Type} → Term α → String
-  | _, .field name _ => name
+  | _, .field slot => slot.name
   | _, .word n => "UInt32(" ++ toString n ++ ")"
   | _, .flag b => toString b
-  | _, .action r => tag (reprStr r)
-  | _, .outcome d => "IdentityAction" ++ tag (reprStr d)
+  | _, .action r => requestTag r
+  | _, .outcome d => decisionTag d
   | _, .sameWord l r => "(" ++ render l ++ " == " ++ render r ++ ")"
   | _, .sameRequest l r => "(" ++ render l ++ " == " ++ render r ++ ")"
   | _, .lt l r => "(" ++ render l ++ " < " ++ render r ++ ")"
-  | _, .neg b => "!" ++ render b
+  | _, .neg b => "!(" ++ render b ++ ")"
   | _, .either l r => "(" ++ render l ++ " || " ++ render r ++ ")"
   | _, .both l r => "(" ++ render l ++ " && " ++ render r ++ ")"
   | _, .choose c y n => "(" ++ render c ++ " ? " ++ render y ++ " : " ++ render n ++ ")"
@@ -115,11 +165,11 @@ def render : {α : Type} → Term α → String
   | _, .value a => "(" ++ render a ++ " ?? 0)"
   | _, .advance p c => "VerifiedPolicy.acceptsTimer(present: " ++ render p ++ ", current: " ++ render c ++ ")"
 
-def version := field "version" Inputs.version
-def seconds := field "seconds" Inputs.seconds
-def incoming := field "incoming" Inputs.incoming
-def duration := field "duration" Inputs.duration
-def explicitUpdate := field "explicitUpdate" Inputs.explicitUpdate
+def version := field .version
+def seconds := field .seconds
+def incoming := field .incoming
+def duration := field .duration
+def explicitUpdate := field .explicitUpdate
 def changed := neg (.sameWord (.value seconds) duration)
 def normalized := choose (.sameWord duration (.word 0)) .absent (.present duration)
 def advanceVersion := advance (.lt (.word 0) incoming) (.neg (.lt incoming version))
@@ -150,7 +200,7 @@ theorem versions (i : Inputs) : eval i (lower remoteVersion) = max i.version i.i
   rw [UInt32.max_def]
   (repeat' split) <;> simp [UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, ← UInt32.toNat_inj] at * <;> omega
 
-def isAction (r : Request) := Term.sameRequest (field "request" Inputs.request) (action r)
+def isAction (r : Request) := Term.sameRequest (field .request) (action r)
 def rejects := either (isAction .block) (either (isAction .blockAndDelete) (isAction .blockAndSpam))
 def removes := either (isAction .delete) (isAction .blockAndDelete)
 def reports := either (isAction .spam) (isAction .blockAndSpam)
@@ -169,12 +219,12 @@ theorem responses (i : Inputs) :
   cases h : i.request <;> simp [lower_correct, blocked, sharing, removes, reports, rejects, isAction, eval, h]
 
 def identity : Term Decision :=
-  let first := field "first" Inputs.first
-  let known := field "known" Inputs.known
-  let same := field "same" Inputs.same
-  choose (field "supplied" Inputs.supplied)
+  let first := field .first
+  let known := field .known
+  let same := field .same
+  choose (field .supplied)
     (choose (either first (either (.neg known) same)) (.outcome .install)
-      (choose (field "aci" Inputs.aci) (.outcome .refresh) (.outcome .keep)))
+      (choose (field .aci) (.outcome .refresh) (.outcome .keep)))
     (.outcome .keep)
 
 theorem install_iff (i : Inputs) :
@@ -190,14 +240,14 @@ def swift : String :=
   "public enum Transitions {\n" ++
   "    public enum Request: Int, Sendable { case accept = 1, delete, block, blockAndDelete, spam, blockAndSpam }\n" ++
   "    public enum IdentityAction: Sendable { case keep, install, refresh }\n\n" ++
-  "    public static func remoteTimer(version: UInt32, seconds: UInt32?, incoming: UInt32, duration: UInt32, explicitUpdate: Bool)\n" ++
+  "    @inline(never) public static func remoteTimer(version: UInt32, seconds: UInt32?, incoming: UInt32, duration: UInt32, explicitUpdate: Bool)\n" ++
   "        -> (version: UInt32, seconds: UInt32?, notice: Bool) {\n" ++
   "        (" ++ code remoteVersion ++ ",\n         " ++ code remoteSeconds ++ ",\n         " ++ code notice ++ ")\n    }\n\n" ++
-  "    public static func localTimer(version: UInt32, seconds: UInt32?, duration: UInt32) -> (version: UInt32, seconds: UInt32?, notice: Bool) {\n" ++
+  "    @inline(never) public static func localTimer(version: UInt32, seconds: UInt32?, duration: UInt32) -> (version: UInt32, seconds: UInt32?, notice: Bool) {\n" ++
   "        (" ++ code localVersion ++ ", " ++ code normalized ++ ", " ++ code changed ++ ")\n    }\n\n" ++
-  "    public static func response(_ request: Request) -> (blocked: Bool?, sharing: Bool?, remove: Bool, report: Bool) {\n" ++
+  "    @inline(never) public static func response(_ request: Request) -> (blocked: Bool?, sharing: Bool?, remove: Bool, report: Bool) {\n" ++
   "        (" ++ code blocked ++ ",\n         " ++ code sharing ++ ", " ++ code removes ++ ", " ++ code reports ++ ")\n    }\n\n" ++
-  "    public static func identity(first: Bool, known: Bool, supplied: Bool, same: Bool, aci: Bool) -> IdentityAction {\n" ++
+  "    @inline(never) public static func identity(first: Bool, known: Bool, supplied: Bool, same: Bool, aci: Bool) -> IdentityAction {\n" ++
   "        " ++ code identity ++ "\n    }\n}\n"
 
 end SereinSystem.Transitions

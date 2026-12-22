@@ -15,7 +15,8 @@ import Synchronization
 public enum MessageEditPolicy {
     public static func allowed(outgoing: Bool, deleted: Bool, sms: Bool, poll: Bool, hasBody: Bool,
                                noteToSelf: Bool, sentAt: Int64, now: Int64) -> Bool {
-        outgoing && !deleted && !sms && !poll && hasBody && (noteToSelf || sentAt > now - 86_400_000)
+        Transitions.edit(outgoing: outgoing, deleted: deleted, sms: sms, poll: poll, body: hasBody,
+                         note: noteToSelf, recent: noteToSelf || sentAt > now - 86_400_000)
     }
 
     public static func withinLimit(_ count: Int, noteToSelf: Bool) -> Bool {

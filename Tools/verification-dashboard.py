@@ -42,9 +42,10 @@ def dashboard(d):
     statements = sum(len(m["audited_statements"]) for m in models.values())
     desktop = d.get("desktop", {})
     entries = d.get("linked_binary", {}).get("functions", [])
+    typed = d.get("linked_binary", {}).get("transitions", [])
     cases = dict(desktop.get("cases", {}), storage=desktop.get("merge_cases", 0))
     totals = [(statements, "Audited statements"), (len(d["assumptions"]), "Assumptions"),
-              (sum(cases.values()), "Desktop cases"), (len(entries), "Linked entries checked")]
+              (sum(cases.values()), "Desktop cases"), (len(entries)+len(typed), "Linked entries checked")]
     def badge(step):
         if step in d["records"]:
             return '<b class="pass">Recorded</b>'
@@ -75,11 +76,12 @@ def dashboard(d):
         out.append(f'<section>{badge("lean:system")}<h3>Generated Swift</h3>')
         for path, names in d["generated"].items():
             out.append(f'<p>{h(path)}</p>{tags(names)}')
-        out.append('<p>Lean checks the decision trees and their transformations. Swift printing, argument '
-                   'binding and database effects rely on source comparisons and tests.</p></section>')
+        out.append('<p>Lean checks the decision trees and the typed expression renderer. SwiftSyntax compares '
+                   '19 call sites and their local inputs with the reviewed bindings. Database effects are tested.</p></section>')
         out.append(f'<section>{badge("lean:system")}<h3>Signal Desktop {h(desktop["tag"])}</h3>'
                    + tags([f"{k} · {n}" for k,n in cases.items()])
-                   + f'<p>{desktop["schedules"]} schedules · {desktop["replica_checks"]} replica comparisons. '
+                   + f'<p>{desktop["schedules"]} SQLCipher schedules · {desktop["replica_checks"]} replica comparisons. '
+                   + f'{desktop["random_histories"]:,} seeded histories · {desktop["random_replica_checks"]:,} in-memory comparisons. '
                    'The harness runs selected methods with simulated I/O.</p></section>')
         out.append(f'<section>{badge("dependency:contracts")}<h3>Dependency contracts</h3>')
         for name, sha in d["dependencies"].items():
@@ -91,8 +93,25 @@ def dashboard(d):
         for name in sorted(set(e["name"] for e in entries)):
             addresses = [e["address"] + (" ↗" if e["forwarded"] else "") for e in entries if e["name"] == name]
             out.append(f'<div class="row">{h(name)} <span>{tags(addresses)}</span></div>')
-        out.append('<p>↗ indicates a checked branch to the same policy. The executable comparison covers '
-                   'the listed Boolean routines. Callers, inlining and typed transitions are outside its scope.</p>')
+        out.append('<p>The seven Boolean routines match the instruction sequences modeled in Lean. '
+                   '↗ indicates a checked branch to the same policy.</p><h3>Optimized transition comparison</h3>')
+        linked = d["linked_binary"]
+        for name in sorted({e["name"] for e in typed}):
+            addresses = [e["address"] for e in typed if e["name"] == name]
+            out.append(f'<div class="row">{h(name)} <span>{tags(addresses)}</span></div>')
+        out.append(f'<p>{sum(linked["native_cases"].values()):,} native cases across eleven generated functions. '
+                   'The four typed routines match the tested Swift probe after checking direct call targets. '
+                   'This comparison excludes callers, inlining and the rest of the executable.</p>')
+        inputs = linked["inputs"]
+        out.append('<details><summary>Build inputs and artifact digests</summary>')
+        for name, value in inputs["toolchain"].items():
+            out.append(f'<p>{h(name)} <code>{h(value)}</code></p>')
+        for name, value in [("Source", inputs["source_sha256"]), ("Evidence", linked["evidence_sha256"]),
+                            ("Link map", linked["link_map_sha256"]), ("Installer", d.get("installer_sha256")),
+                            *inputs["audits"].items()]:
+            if value:
+                out.append(f'<p>{h(name)} <code>{h(value)}</code></p>')
+        out.append('</details>')
     else:
         out.append('<p>No linked executable evidence supplied.</p>')
     for name, obj in d["object_checks"].items():
@@ -150,6 +169,8 @@ def main():
     parser.add_argument("--baseline")
     parser.add_argument("--development-log", action="append", type=Path, default=[], help="Successful Tools/qa.sh summary for local preview only")
     parser.add_argument("--linked", type=Path, help="Output of check-linked-policies.py for this build")
+    parser.add_argument("--app", type=Path, help="Signed app corresponding to --linked")
+    parser.add_argument("--installer", type=Path, help="Final release disk image")
     parser.add_argument("--release", action="store_true")
     args = parser.parse_args()
     d = QA["report"]()
@@ -165,13 +186,30 @@ def main():
     if d["inventory_errors"] or (args.release and not d["release_ready"]):
         raise SystemExit(f'Incomplete verification: {d["inventory_errors"] or d["missing_steps"]}')
     if "linked_check" in d and (args.linked or args.release):
-        if not args.linked:
-            raise SystemExit("Missing linked executable evidence")
+        if not (args.linked and args.app):
+            raise SystemExit("Supply the linked report and its signed app")
+        build = runpy.run_path(str(ROOT / "Tools/build-evidence.py"))
         linked = json.loads(args.linked.read_text())
+        expected = linked.pop("evidence_sha256", None)
+        if (expected != build["digest"](linked) or linked.get("inputs") != build["provenance"]()
+                or linked["sha256"] != build["sha"](args.app / "Contents/MacOS/Serein")):
+            raise SystemExit("Linked evidence differs from the current inputs or executable")
+        linked["evidence_sha256"] = expected
+        check = runpy.run_path(str(ROOT / "Tools/check-transitions.py"))
         if (linked["architecture"] != "arm64" or not re.fullmatch("[0-9a-f]{64}", linked["sha256"])
+                or linked["native_cases"] != check["COUNTS"]
+                or len(linked["transitions"]) != 8
+                or {(f["name"], f["specialized"]) for f in linked["transitions"]} !=
+                   {(n,s) for n in check["TYPED"] for s in (True,False)}
                 or {f["name"] for f in linked["functions"]} != set(d["linked_check"]["policies"])):
             raise SystemExit("Incomplete linked policy evidence")
         d["linked_binary"] = linked
+        if args.release:
+            if not args.installer:
+                raise SystemExit("Missing release installer")
+            d["installer_sha256"] = build["sha"](args.installer)
+            if d["installer_sha256"] != Path(str(args.installer)+".sha256").read_text().split()[0]:
+                raise SystemExit("Installer checksum mismatch")
     d["changes"] = changes(d, args.baseline)
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output + ".json").write_text(json.dumps(d, indent=2, sort_keys=True) + "\n")

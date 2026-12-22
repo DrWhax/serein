@@ -5,23 +5,53 @@ public enum Transitions {
     public enum Request: Int, Sendable { case accept = 1, delete, block, blockAndDelete, spam, blockAndSpam }
     public enum IdentityAction: Sendable { case keep, install, refresh }
 
-    public static func remoteTimer(version: UInt32, seconds: UInt32?, incoming: UInt32, duration: UInt32, explicitUpdate: Bool)
+    @inline(never) public static func remoteTimer(version: UInt32, seconds: UInt32?, incoming: UInt32, duration: UInt32, explicitUpdate: Bool)
         -> (version: UInt32, seconds: UInt32?, notice: Bool) {
-        ((VerifiedPolicy.acceptsTimer(present: (UInt32(0) < incoming), current: !(incoming < version)) ? incoming : version),
-         ((explicitUpdate || VerifiedPolicy.acceptsTimer(present: (UInt32(0) < incoming), current: !(incoming < version))) ? ((duration == UInt32(0)) ? nil : Optional.some(duration)) : seconds),
-         (explicitUpdate || (VerifiedPolicy.acceptsTimer(present: (UInt32(0) < incoming), current: !(incoming < version)) && !((seconds ?? 0) == duration))))
+        ((VerifiedPolicy.acceptsTimer(present: (UInt32(0) < incoming), current: !((incoming < version))) ? incoming : version),
+         ((explicitUpdate || VerifiedPolicy.acceptsTimer(present: (UInt32(0) < incoming), current: !((incoming < version)))) ? ((duration == UInt32(0)) ? nil : Optional.some(duration)) : seconds),
+         (explicitUpdate || (VerifiedPolicy.acceptsTimer(present: (UInt32(0) < incoming), current: !((incoming < version))) && !(((seconds ?? 0) == duration)))))
     }
 
-    public static func localTimer(version: UInt32, seconds: UInt32?, duration: UInt32) -> (version: UInt32, seconds: UInt32?, notice: Bool) {
-        ((((seconds ?? 0) == duration) ? version : (version == UInt32.max ? UInt32.max : version + 1)), ((duration == UInt32(0)) ? nil : Optional.some(duration)), !((seconds ?? 0) == duration))
+    @inline(never) public static func localTimer(version: UInt32, seconds: UInt32?, duration: UInt32) -> (version: UInt32, seconds: UInt32?, notice: Bool) {
+        ((((seconds ?? 0) == duration) ? version : (version == UInt32.max ? UInt32.max : version + 1)), ((duration == UInt32(0)) ? nil : Optional.some(duration)), !(((seconds ?? 0) == duration)))
     }
 
-    public static func response(_ request: Request) -> (blocked: Bool?, sharing: Bool?, remove: Bool, report: Bool) {
+    @inline(never) public static func response(_ request: Request) -> (blocked: Bool?, sharing: Bool?, remove: Bool, report: Bool) {
         (((request == .accept) ? Optional.some(false) : (((request == .block) || ((request == .blockAndDelete) || (request == .blockAndSpam))) ? Optional.some(true) : nil)),
          ((request == .spam) ? nil : Optional.some((request == .accept))), ((request == .delete) || (request == .blockAndDelete)), ((request == .spam) || (request == .blockAndSpam)))
     }
 
-    public static func identity(first: Bool, known: Bool, supplied: Bool, same: Bool, aci: Bool) -> IdentityAction {
-        (supplied ? ((first || (!known || same)) ? IdentityAction.install : (aci ? IdentityAction.refresh : IdentityAction.keep)) : IdentityAction.keep)
+    @inline(never) public static func identity(first: Bool, known: Bool, supplied: Bool, same: Bool, aci: Bool) -> IdentityAction {
+        (supplied ? ((first || (!(known) || same)) ? IdentityAction.install : (aci ? IdentityAction.refresh : IdentityAction.keep)) : IdentityAction.keep)
+    }
+}
+
+extension Transitions {
+    @inline(never) public static func mayRequest(member: Bool, pending: Bool, approval: Bool) -> Bool {
+        (!member && (!pending && !approval))
+    }
+
+    @inline(never) public static func promote(member: Bool, invited: Bool) -> Bool {
+        (!member && invited)
+    }
+
+    @inline(never) public static func profileKey(selfSource: Bool, known: Bool) -> Bool {
+        (selfSource || !known)
+    }
+
+    @inline(never) public static func edit(outgoing: Bool, deleted: Bool, sms: Bool, poll: Bool, body: Bool, note: Bool, recent: Bool) -> Bool {
+        (outgoing && (!deleted && (!sms && (!poll && (body && (note || recent))))))
+    }
+
+    @inline(never) public static func deletion(terminated: Bool, admin: Bool, isAdmin: Bool, author: Bool) -> Bool {
+        (!terminated && (admin ? isAdmin : author))
+    }
+
+    @inline(never) public static func reaction(deleted: Bool, single: Bool, local: Bool, same: Bool, member: Bool, blocked: Bool) -> Bool {
+        (!deleted && (!single && (local || (same && (member && !blocked)))))
+    }
+
+    @inline(never) public static func receipt(skipped: Bool, later: Bool) -> Bool {
+        (!skipped && later)
     }
 }

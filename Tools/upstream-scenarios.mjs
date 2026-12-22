@@ -125,7 +125,8 @@ export async function scenarios({ source, extract, api, env, receive, tag, commi
   await simulate(rows.schedules, api, env, receive, sendStateReducer, SendActionType);
   const path = root + 'Verification/System/desktop-scenarios.json';
   const output = JSON.stringify({tag, commit, ...rows}) + '\n';
-  if (process.argv[2] === '--write') writeFileSync(path, output);
+  if (process.argv[2] === '--candidate') writeFileSync(path, output, {flag:'wx'});
+  else if (process.argv[2] === '--write') writeFileSync(path, output);
   else assert.equal(readFileSync(path,'utf8') === output,true,'Review the Desktop scenario fixture');
   console.log('Desktop scenarios', Object.entries(rows).map(([k,v]) => k+'='+v.length).join(' '));
 }

@@ -11,6 +11,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "App/SignalSafe/.build"
 ARM = runpy.run_path(str(ROOT / "Tools/check-policy-arm64.py"))
+TYPED = runpy.run_path(str(ROOT / "Tools/check-transitions.py"))
 NAMES = {ARM["PREFIX"] + suffix: name for name, suffix in ARM["SYMBOLS"].items()}
 
 
@@ -64,8 +65,11 @@ def layout(binary):
         key, kind, num, _, value = struct.unpack_from("<IBBHQ", binary, syms+16*i)
         if num != section or kind & 0xe0 or kind & 0x0e != 0x0e:
             continue
-        if key < sz and binary.startswith(ARM["PREFIX"], strings+key):
+        if key < sz and binary.startswith((ARM["PREFIX"], TYPED["PREFIX"]), strings+key):
             label = bytes(binary[strings+key:binary.index(b"\0", strings+key, strings+sz)])
+            if label.startswith(TYPED["PREFIX"]) and not any(
+                    label.startswith(TYPED["PREFIX"] + f"{len(n)}{n}".encode()) for n in TYPED["TYPED"]):
+                continue
             if label in symbols:
                 raise ValueError("duplicate policy symbol")
             symbols[label] = value
@@ -99,7 +103,7 @@ def compare(binary, lines, programs):
     if len(by_name) != len(bodies) or not NAMES.keys() <= by_name.keys():
         raise ValueError("missing or ambiguous canonical policy")
     for sym, pc in symbols.items():
-        if sym != ARM["PREFIX"] + b"Ma" and by_name.get(sym) != pc:
+        if sym.startswith(ARM["PREFIX"]) and sym != ARM["PREFIX"] + b"Ma" and by_name.get(sym) != pc:
             raise ValueError(f"link map disagrees with {sym!r}")
     for label in NAMES:
         if symbols.get(label) != by_name[label]:
@@ -138,17 +142,25 @@ def main():
     subprocess.run(["codesign", "--verify", "--strict", args.app], check=True)
     image = binary.read_bytes()
     with args.map.open("rb") as lines:
-        records = [line for line in lines if ARM["PREFIX"] in line or line.startswith(b"# Dead Stripped Symbols")]
+        records = [line for line in lines if ARM["PREFIX"] in line or TYPED["PREFIX"] in line or line.startswith(b"# Dead Stripped Symbols")]
     programs = ARM["reference"]()
     entries = compare(image, records, programs)
+    def typed(data, rows):
+        return TYPED["functions"](data, rows, layout, ARM["PREFIX"] + ARM["SYMBOLS"]["acceptsTimer"], programs["acceptsTimer"])
+    reference = typed(*TYPED["probe"](ARM["ORACLE"]))
+    matched = TYPED["compare"](reference, typed(image, records))
+    print(f"Linked transitions: 4 decisions, {len(matched)} matched entry points")
     if args.self_test:
         addr, _, start, _, _ = layout(image)
         copy = bytearray(image)
-        for entry in entries:
+        for entry in entries + matched:
             offset = start + int(entry["address"], 16) - addr
             copy[offset] ^= 1
             try:
-                compare(copy, records, programs)
+                if entry in matched:
+                    TYPED["compare"](reference, typed(copy, records))
+                else:
+                    compare(copy, records, programs)
             except ValueError:
                 pass
             else:
@@ -156,8 +168,13 @@ def main():
             copy[offset] ^= 1
         if compare(copy, records, programs) != entries:
             raise ValueError("unchanged copy failed to match")
-        print(f"Rejected all {len(entries)} altered entry points in memory")
-    evidence = dict(sha256=hashlib.sha256(image).hexdigest(), architecture="arm64", functions=entries)
+        print(f"Rejected all {len(entries)+len(matched)} altered entry points in memory")
+    evidence = dict(sha256=hashlib.sha256(image).hexdigest(), architecture="arm64", functions=entries,
+                    transitions=matched, native_cases=TYPED["COUNTS"])
+    build = runpy.run_path(str(ROOT / "Tools/build-evidence.py"))
+    evidence["inputs"] = build["provenance"]()
+    evidence["link_map_sha256"] = build["sha"](args.map)
+    evidence["evidence_sha256"] = build["digest"](evidence)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(evidence, indent=2) + "\n")

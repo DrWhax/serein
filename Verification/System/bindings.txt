@@ -1,0 +1,137 @@
+Attachments/AttachmentDownloadManager.swift / fitsAutomaticQueue / VerifiedPolicy.attachment
+    slot = jobs >= 0 && jobs < automaticJobs
+    validBytes = bytes >= 0 && bytes <= automaticBytes
+    validCost = adding >= 0
+    fitsBytes = ! overflow && sum <= automaticBytes
+
+Groups/GroupChange.swift / apply / Transitions.mayRequest
+    member = members [ p . aci ] != nil
+    pending = pending [ p . aci ] != nil
+    approval = approvals [ p . aci ] != nil
+    var approvals = Dictionary ( old . pendingAdminApprovalV2 . map { ( $0 . aci , $0 ) } , uniquingKeysWith : { a , _ in a } )
+    var pending = Dictionary ( old . pendingMembersV2 . map { ( $0 . serviceId , $0 ) } , uniquingKeysWith : { a , _ in a } )
+    var members = Dictionary ( old . membersV2 . map { ( $0 . aci , $0 ) } , uniquingKeysWith : { a , _ in a } )
+
+Groups/GroupChange.swift / apply / Transitions.promote
+    member = members [ aci ] != nil
+    invited = approvals . removeValue ( forKey : aci ) != nil
+    var approvals = Dictionary ( old . pendingAdminApprovalV2 . map { ( $0 . aci , $0 ) } , uniquingKeysWith : { a , _ in a } )
+    var members = Dictionary ( old . membersV2 . map { ( $0 . aci , $0 ) } , uniquingKeysWith : { a , _ in a } )
+
+Groups/GroupChange.swift / apply.canAcceptProfileKey / Transitions.profileKey
+    selfSource = selfSource
+    known = ! selfSource && hasProfileKey ( aci )
+    let selfSource = aci == d . sourceServiceId
+
+Messaging/ConversationState.swift / applyIncomingTimer / Transitions.remoteTimer
+    version = current . version
+    seconds = current . seconds
+    incoming = version
+    duration = seconds
+    explicitUpdate = isUpdate
+    let current = try timer ( db , conversationId : conversationId )
+
+Messaging/ConversationState.swift / applyResponse / Transitions.response
+    _ = type
+
+Messaging/ConversationState.swift / setLocalTimer / Transitions.localTimer
+    version = current . version
+    seconds = current . seconds
+    duration = seconds
+    let current = try timer ( db , conversationId : conversationId )
+
+Messaging/GroupMessageGate.swift / groupDestination / Self.mayPost
+    _ = sender
+    in = state
+    ourAci = account . aci
+
+Messaging/GroupMessageGate.swift / mayPost / VerifiedPolicy.mayPost
+    ours = state . isMember ( ourAci )
+    sender = state . isMember ( sender )
+    terminated = state . terminated
+    announcements = state . announcementsOnly
+    admin = state . isAdmin ( sender )
+
+Messaging/MessageModifiers.swift / applyDelete / Transitions.deletion
+    terminated = group ? . state ? . terminated == true
+    admin = admin
+    isAdmin = group ? . state ? . isAdmin ( c . sender ) == true
+    author = t . json [ " sourceServiceId " ] as ? String == c . sender
+    let group = try GroupStore . load ( db , conversationId : t . conversationId )
+
+Messaging/MessageModifiers.swift / applyReaction / Transitions.reaction
+    deleted = t . deletedForEveryone
+    single = single
+    local = local
+    same = same
+    member = member
+    blocked = blocked
+    let blocked = try member && isBlocked ( db , conversationId : t . conversationId , sender : c . sender )
+    let member = try lookup && senderBelongs ( db , sender : c . sender , conversationId : t . conversationId , ourAci : ourAci )
+    let lookup = ! t . deletedForEveryone && ! single && ! local && same
+    let same = t . conversationId == c . conversationId
+    let local = c . sender == ourAci
+    let single = t . json [ " isViewOnce " ] as ? Bool ?? false
+
+Messaging/MessageReceiver.swift / dispatch / Self.acceptsLinkedSync
+    sender = d . sender
+    device = d . senderDevice
+    ourAci = account . aci
+    localDevice = account . deviceId
+
+Messaging/MessageSender.swift / mayShareProfile / VerifiedPolicy.profile
+    owner = owner
+    key = key
+    sharing = state [ " profileSharing " ] as ? Bool == true
+    blocked = isBlocked ( db , serviceId : peer )
+    hidden = state [ " removalStage " ] != nil
+    let state = try MessageStore . jsonObject ( json )
+
+Messaging/MessageStore.swift / applyReceipt / Transitions.receipt
+    skipped = old == " Skipped "
+    later = rank [ status ] ! > ( rank [ old ] ?? 0 )
+    let old = state [ " status " ] as ? String ?? "  "
+    let rank = [ " Delivered " : 1 , " Read " : 2 , " Viewed " : 3 ]
+    let status = [ " delivery " : " Delivered " , " read " : " Read " , " viewed " : " Viewed " ] [ kind . rawValue ] !
+
+Messaging/Messenger+Modifiers.swift / allowed / Transitions.edit
+    outgoing = outgoing
+    deleted = deleted
+    sms = sms
+    poll = poll
+    body = hasBody
+    note = noteToSelf
+    recent = noteToSelf || sentAt > now - 86_400_000
+
+Messaging/Messenger+Modifiers.swift / claimViewOnce / VerifiedPolicy.viewOnce
+    marked = json [ " isViewOnce " ] as ? Bool == true
+    erased = json [ " isErased " ] as ? Bool == true
+    viewed = ( row [ " readStatus " ] as Int ? ) == ReadStatus . viewed . rawValue
+    deleted = target . deletedForEveryone
+    let target = MessageModifiers . Target ( id : id , conversationId : conversation , type : " incoming " , sentAt : sentAt , serverTimestamp : ( json [ " serverTimestamp " ] as ? NSNumber ) ? . int64Value , json : json )
+    let json = try MessageStore . jsonObject ( row [ " json " ] )
+    let conversation = row [ " conversationId " ]
+
+Messaging/SendLog.swift / authorize / VerifiedPolicy.resend
+    blocked = blocked
+    unchanged = current == snapshot . payload
+    includesRequester = targets ? . contains ( snapshot . device ) ?? true
+    covered = covered
+    var covered = true
+    let blocked = try MessageSender . isBlocked ( db , serviceId : snapshot . requester )
+
+StorageService/StorageRecords+Conversations.swift / applyMessageRequestState / VerifiedPolicy.storageSharing
+    blocked = blocked
+    whitelisted = whitelisted
+
+StorageService/StorageRecords+Conversations.swift / mergeContact / Transitions.identity
+    first = ctx . isFirstSync
+    known = localIdentity != nil
+    supplied = haveRemoteKey
+    same = keysMatch
+    aci = aci != nil
+    let keysMatch = haveRemoteKey && localIdentity . map { SignalCrypto . constantTimeEqual ( $0 , c . identityKey ) } == true
+    let haveRemoteKey = ! c . identityKey . isEmpty
+    let localIdentity = ( identityJSON ? [ " publicKey " ] as ? String ) . flatMap { Data ( base64Encoded : $0 ) }
+    let identityJSON = try String . fetchOne ( db , sql : " SELECT json FROM identityKeys WHERE id = ? " , arguments : [ serviceId ] ) . map ( MessageStore . jsonObject )
+    let aci = StorageLocal . aci ( binary : c . aciBinary , string : c . aci )

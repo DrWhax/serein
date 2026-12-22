@@ -90,13 +90,44 @@ exclude callers, inlined expressions, other architectures and other functions.
 [Transitions.lean](System/Transitions.lean) also emits
 [Swift state transitions](../../Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift).
 The expression type tracks UInt32, Boolean, request and identity enums and
-optional results. The lowering proof preserves evaluation. The timer proofs
+optional results. A closed set of slots determines field spelling and lookup.
+The lowering proof preserves evaluation. [Rendered.lean](System/Rendered.lean)
+defines a typed evaluation judgment over the generated expression strings.
+`generated_correct` derives the source semantics for every lowered term in that
+grammar. It assumes the Swift meanings of primitive operators, literal conversion,
+names, optional encodings and the timer leaf. It does not prove that the full
+Swift parser assigns this interpretation or that the enclosing Swift declarations
+and call sites are correct. The timer proofs
 cover saturation, explicit duration changes and the retained maximum version.
 The other proofs characterize request effects and identity installation.
-Swift applies the results inside the existing transactions. Key parsing,
-database effects, field bindings and rendering remain separate obligations.
-These four transitions have source and behavioral checks only. Both generated
-files compile as ordinary Swift without embedding a Lean runtime.
+Swift applies the results inside the existing transactions.
+[Decisions.lean](System/Decisions.lean) adds seven Boolean decisions to the
+transition file using the existing verified compiler. They cover admission to
+the pending approval list, promotion, member profile-key replacement, outgoing
+edit eligibility, sender or administrator deletion, reaction eligibility and
+receipt progression. Remaining guards such as age, sent state, group lookup,
+key parsing and delivery stay in the Swift adapters. Both generated files
+compile as ordinary Swift without embedding a Lean runtime.
+
+[The binding check](../../Tools/PolicyBindings.swift) uses Xcode's SwiftParser
+to record argument tokens, enclosing functions and local initializers at 19
+application calls. It includes the group and sync sender/device gates. Review
+`sh Tools/check-bindings.sh --print` against [bindings.txt](bindings.txt)
+when a call changes. This inventory does not resolve aliases, all mutations,
+or database contents. The file fingerprints and behavioral tests also apply.
+
+[The native probe](../../Tools/check-transitions.py) compiles the generated
+sources with whole-module optimization and compares their execution with
+[15,656 Lean cases](System/Native.lean). The corpus includes all six responses,
+all identity flag combinations, all 228 new Boolean inputs and 15,390 timer
+cases covering nil, zero, high-bit and saturation boundaries. The timer set
+is finite. For the four typed methods, compare the signed arm64 application's
+public wrappers and specializations with the probe, checking symbol names,
+function boundaries and every instruction. The only normalized offsets are
+direct branches to the corresponding specialization or the checked timer leaf.
+The probe relies on the Swift compiler, linker and machine executing the cases.
+It provides differential evidence for the four typed routines. Only the
+original seven Boolean routines have an instruction semantics proof.
 
 1. Edit the Lean decision and proofs, then run `Tools/generate-policy.sh --write`.
 2. Review the Swift output and the production adapters. Run
@@ -180,7 +211,25 @@ after reopening a disconnected store. A common explicit timer change brings
 the timers together. This tests specific histories, without a claim of general
 convergence or a live three-device network.
 
+[The randomized runner](../../Tools/upstream-histories.mjs) uses seeds
+1 through 2,048. Each schedules 24 events across three replicas with an
+offline interval, competing local timer changes, duplicate deliveries, request
+responses and identity replacement. A separate identity contact avoids mixing
+unrelated storage fields into message requests. Swift compares all 147,456
+replica projections with the temporary Desktop trace. This supplements the
+SQLCipher replay. The daily drift job reruns the same methods and schedules
+on candidate stable tags and compares them with the pinned baseline.
+
 ### Storage and restart
+
+[RequestRecovery.lean](System/RequestRecovery.lean) proves that repeating the
+same request across any sequence of interrupted transactions preserves ownership,
+cannot restore deleted messages and cannot add sharing authority without
+acceptance. One durable block-and-delete revokes the grant through further
+retries. It assumes transactional rollback, the same authenticated request
+and no intervening action. The SQLCipher child exits after staging all changes
+or just after commit. The parent observes the peer and an unrelated contact,
+then retries twice and checks the database after each reopen.
 
 [Migration.lean](System/Migration.lean) proves preservation of the protected
 row projection through sequences of additive migrations and rollbacks. It also

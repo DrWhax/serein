@@ -7,13 +7,16 @@ import { stripTypeScriptTypes } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+const project = fileURLToPath(new URL('../', import.meta.url));
+const candidate = process.argv[2] === '--candidate';
+const root = candidate ? process.argv[4] + '/' : project;
+const tag = candidate ? process.argv[3] : readFileSync(project + 'Tools/upstream-desktop.txt', 'utf8').trim();
+assert.match(tag, /^v\d+\.\d+\.\d+$/);
 const fixture = root + 'Verification/System/storage-merge.json';
-const tag = readFileSync(root + 'Tools/upstream-desktop.txt', 'utf8').trim();
-const commit = '6f9c4d712cef2cce9058d0427c1cf782a5e2953e';
 function git(...args) {
-  return execFileSync('git', ['-C', root + 'Signal-Desktop', ...args], { encoding: 'utf8' });
+  return execFileSync('git', ['-C', project + 'Signal-Desktop', ...args], { encoding: 'utf8' });
 }
+const commit = candidate ? git('rev-parse', tag + '^{commit}').trim() : '6f9c4d712cef2cce9058d0427c1cf782a5e2953e';
 assert.equal(git('rev-parse', tag + '^{commit}').trim(), commit, 'Review the Desktop pin before refreshing the fixture');
 const ops = git('show', commit + ':ts/services/storageRecordOps.preload.ts');
 const model = git('show', commit + ':ts/models/conversations.preload.ts');
@@ -118,7 +121,7 @@ for (let incoming = 0; incoming < 16; incoming++) {
   }
 }
 const output = JSON.stringify({ tag, commit, rows }) + '\n';
-if (process.argv[2] === '--write') writeFileSync(fixture, output);
+if (candidate || process.argv[2] === '--write') writeFileSync(fixture, output, {flag: candidate ? 'wx' : 'w'});
 else assert.equal(output, readFileSync(fixture, 'utf8'));
 console.log('Desktop merge matched 512 group and 512 contact cases across 16 incoming records');
 

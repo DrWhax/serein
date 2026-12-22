@@ -1,0 +1,117 @@
+"""Compile and execute the generated decisions separately, then compare linked arm64 code."""
+import hashlib
+from pathlib import Path
+import re
+import struct
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+PREFIX = b"_$s10SignalCore11TransitionsO"
+TYPED = ("remoteTimer", "localTimer", "response", "identity")
+COUNTS = dict(remoteTimer=14580, localTimer=810, response=6, identity=32,
+              mayRequest=8, promote=4, profileKey=4, edit=128, deletion=16, reaction=64, receipt=4)
+
+
+def probe(oracle):
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        sources = ROOT / "Packages/SignalCore/Sources"
+        def compile_swift(*args):
+            subprocess.run(["swiftc", "-O", "-I", out, *args], check=True)
+        for name, files in [
+            ("PolicyCore", [sources / "PolicyCore/VerifiedPolicy.generated.swift"]),
+            ("SignalCore", [sources / "SignalCore/Messaging/Transitions.generated.swift", ROOT / "Tools/TransitionProbe.swift"]),
+        ]:
+            compile_swift("-parse-as-library", "-whole-module-optimization", "-module-name", name, "-emit-module",
+                          "-emit-module-path", out / f"{name}.swiftmodule", "-emit-object", *files, "-o", out / f"{name}.o")
+        (out/"main.swift").write_text("import SignalCore\ncheckTransitions()\n")
+        compile_swift(out/"main.swift", out/"PolicyCore.o", out/"SignalCore.o", "-Xlinker", "-no_deduplicate",
+                      "-Xlinker", "-map", "-Xlinker", out/"map", "-o", out/"probe")
+        cases = subprocess.check_output([oracle, "native-cases"], text=True).splitlines()
+        inputs, expected, counts = [], [], {}
+        for row in cases:
+            name = row.split()[0]
+            n = {"response": 4, "localTimer": 3, "remoteTimer": 3}.get(name, 1)
+            args, *outputs = row.rsplit(" ", n)
+            counts[name] = counts.get(name, 0) + 1
+            inputs.append(args)
+            expected.append(" ".join(outputs))
+        if counts != COUNTS or len(set(inputs)) != len(inputs):
+            raise ValueError("incomplete or duplicate transition cases")
+        actual = subprocess.check_output([out/"probe"], text=True, input="\n".join(inputs)+"\n").splitlines()
+        if len(actual) != len(cases):
+            raise ValueError("missing transition results")
+        for n, result in enumerate(actual):
+            if result != expected[n]:
+                raise ValueError(f"{inputs[n]} expected {expected[n]}, got {result}")
+        print(f"Optimized transitions matched {len(cases)} Lean cases")
+        return (out/"probe").read_bytes(), (out/"map").read_bytes().splitlines()
+
+
+def functions(image, lines, layout, timer, timer_bytes):
+    """Normalize only direct transfers to the tested specialization or acceptsTimer."""
+    base, length, start, boundaries, symbols = layout(image)
+    bodies, targets = {}, {}
+    for line in lines:
+        if line.startswith(b"# Dead Stripped Symbols"):
+            break
+        if not line.startswith(b"0x"):
+            continue
+        m = re.fullmatch(rb"(0x[0-9a-fA-F]+)\s+(0x[0-9a-fA-F]+)\s+\[\s*\d+\]\s+(\S+)", line.strip())
+        if not m:
+            continue
+        pc, size, label = int(m[1],16), int(m[2],16), m[3]
+        if label.partition(b"Tf4")[0] == timer:
+            if pc not in boundaries or image[start+pc-base:start+pc-base+size] != timer_bytes:
+                raise ValueError("unexpected timer helper")
+            targets[pc] = "acceptsTimer"
+        name = next((x for x in TYPED if label.startswith(PREFIX + f"{len(x)}{x}".encode())), None)
+        if name is None:
+            continue
+        if (pc not in boundaries or pc % 4 or not size or size % 4 or not base <= pc < pc+size <= base+length
+                or any(x in boundaries for x in range(pc+4,pc+size,4)) or label in bodies or pc in targets):
+            raise ValueError(f"invalid linked range {label!r}")
+        if symbols.get(label) != pc:
+            raise ValueError(f"symbol and map disagree for {label!r}")
+        suffix = label.partition(b"Tf4")[2]
+        if suffix and not re.fullmatch(b"n+d_n", suffix):
+            raise ValueError(f"unknown specialization {suffix!r}")
+        targets[pc] = (name, bool(suffix))
+        bodies[label] = (pc, image[start+pc-base:start+pc-base+size])
+    if set(targets.values()) != {"acceptsTimer"} | {(n,s) for n in TYPED for s in (False,True)}:
+        raise ValueError("missing typed function or specialization")
+    if len(bodies) != 2*len(TYPED):
+        raise ValueError("ambiguous transition variants")
+    result = {}
+    for label, (pc, body) in bodies.items():
+        name, specialized = targets[pc]
+        signature = []
+        external = []
+        for off in range(0, len(body), 4):
+            word, = struct.unpack_from("<I", body, off)
+            if word >> 26 in (0b000101, 0b100101):
+                addr = pc + off + 4 * (((word & 0x3ffffff) ^ 0x2000000) - 0x2000000)
+                if not pc <= addr < pc+len(body):
+                    dest = targets.get(addr)
+                    if (specialized and (name != "remoteTimer" or dest != "acceptsTimer")) or (
+                            not specialized and dest != (name, True)):
+                        raise ValueError(f"unexpected external branch for {name}")
+                    external.append(dest)
+                    signature.append((word >> 26, dest))
+                    continue
+            signature.append(word)
+        if len(external) != int(not specialized or name == "remoteTimer"):
+            raise ValueError(f"unrecognized call structure for {name}")
+        result[label] = (signature, dict(name=name, address=hex(pc), specialized=specialized,
+                                         instructions=len(signature), sha256=hashlib.sha256(body).hexdigest()))
+    return result
+
+
+def compare(reference, candidate):
+    if reference.keys() != candidate.keys():
+        raise ValueError("typed Swift ABI differs from the probe")
+    for label, (code, info) in candidate.items():
+        if code != reference[label][0]:
+            raise ValueError(f"linked transition mismatch for {label!r}")
+    return [v[1] for v in candidate.values()]

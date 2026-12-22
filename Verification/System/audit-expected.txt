@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-629 definitions
+705 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -356,6 +356,13 @@ SereinSystem.Continuity.Usage.mk 1764736044 -
 SereinSystem.Continuity.advance 2904882813 557945366
 SereinSystem.Continuity.advance.match_1 3186593210 3954705303
 SereinSystem.Continuity.bounded 2182278264 1700502408
+SereinSystem.Decisions.deletion 2028179184 3322797931
+SereinSystem.Decisions.edit 3225090005 3538095258
+SereinSystem.Decisions.mayRequest 1590092559 895952036
+SereinSystem.Decisions.profileKey 603921427 756934057
+SereinSystem.Decisions.promote 603921427 1468125903
+SereinSystem.Decisions.reaction 1108503965 2995023935
+SereinSystem.Decisions.receipt 603921427 1468125903
 SereinSystem.Disclosure.ListGrant 3931117990 16468626003802955457
 SereinSystem.Disclosure.ListGrant.active 526767412 106118067
 SereinSystem.Disclosure.ListGrant.connected 526767412 1997743453
@@ -632,6 +639,27 @@ SereinSystem.Recovery.deliver 2835564865 2680891961
 SereinSystem.Recovery.reconcile 1142016275 2915294552
 SereinSystem.Recovery.restore 3016869625 1435814394
 SereinSystem.Recovery.storageSharing 603921427 1468125903
+SereinSystem.RequestRecovery.Cut 3931117990 814185604884540671
+SereinSystem.RequestRecovery.Cut.before 142154984 -
+SereinSystem.RequestRecovery.Cut.casesOn 1555116695 1439394776
+SereinSystem.RequestRecovery.Cut.ctorIdx 4193430540 4238681166
+SereinSystem.RequestRecovery.Cut.durable 142154984 -
+SereinSystem.RequestRecovery.Cut.rec 3581703653 -
+SereinSystem.RequestRecovery.Cut.staged 142154984 -
+SereinSystem.RequestRecovery.Row 3931117990 17848202298919049264
+SereinSystem.RequestRecovery.Row.blocked 205528390 1899466064
+SereinSystem.RequestRecovery.Row.message 205528390 634377698
+SereinSystem.RequestRecovery.Row.mk 1363694903 -
+SereinSystem.RequestRecovery.Row.owner 3966621369 1835275400
+SereinSystem.RequestRecovery.Row.peer 3966621369 2933836634
+SereinSystem.RequestRecovery.Row.reported 205528390 1342619413
+SereinSystem.RequestRecovery.Row.sharing 205528390 1854759476
+SereinSystem.RequestRecovery.grant 1970936888 3933121903
+SereinSystem.RequestRecovery.instDecidableEqCut 913161079 3967393520
+SereinSystem.RequestRecovery.instDecidableEqCut._proof_1 2693991781 -
+SereinSystem.RequestRecovery.instDecidableEqCut._proof_2 2429821207 -
+SereinSystem.RequestRecovery.reopen 1821730074 1611536982
+SereinSystem.RequestRecovery.write 3133494220 1342727227
 SereinSystem.Result 3931117990 1136877249748552851
 SereinSystem.Result.casesOn 660942383 3147007206
 SereinSystem.Result.committed 1119195736 -
@@ -657,8 +685,10 @@ SereinSystem.State.shown 3841647453 4274977667
 SereinSystem.State.stage 3331739278 127894327
 SereinSystem.State.token 3841647453 2407578279
 SereinSystem.Transitions.Decision 3931117990 13240649898074699597
+SereinSystem.Transitions.Decision.casesOn 3113552177 2124110309
 SereinSystem.Transitions.Decision.install 2895767369 -
 SereinSystem.Transitions.Decision.keep 2895767369 -
+SereinSystem.Transitions.Decision.rec 2055574846 -
 SereinSystem.Transitions.Decision.refresh 2895767369 -
 SereinSystem.Transitions.Inputs 3931117990 12257409978243548265
 SereinSystem.Transitions.Inputs.aci 3120702660 1176781832
@@ -683,26 +713,67 @@ SereinSystem.Transitions.Request.ctorIdx 4273947597 4279408094
 SereinSystem.Transitions.Request.delete 3947138121 -
 SereinSystem.Transitions.Request.rec 3508511214 -
 SereinSystem.Transitions.Request.spam 3947138121 -
+SereinSystem.Transitions.Slot 232905561 12907640766815534248
+SereinSystem.Transitions.Slot.aci 3431579890 -
+SereinSystem.Transitions.Slot.casesOn 2014554709 3552625455
+SereinSystem.Transitions.Slot.duration 3266664751 -
+SereinSystem.Transitions.Slot.explicitUpdate 3431579890 -
+SereinSystem.Transitions.Slot.first 3431579890 -
+SereinSystem.Transitions.Slot.incoming 3266664751 -
+SereinSystem.Transitions.Slot.known 3431579890 -
+SereinSystem.Transitions.Slot.name 4045766377 201002355
+SereinSystem.Transitions.Slot.name.match_1 865111886 3081952313
+SereinSystem.Transitions.Slot.read 1091973298 3163813070
+SereinSystem.Transitions.Slot.rec 2905034346 -
+SereinSystem.Transitions.Slot.request 1744359441 -
+SereinSystem.Transitions.Slot.same 3431579890 -
+SereinSystem.Transitions.Slot.seconds 3811058663 -
+SereinSystem.Transitions.Slot.supplied 3431579890 -
+SereinSystem.Transitions.Slot.version 3266664751 -
+SereinSystem.Transitions.SwiftValue 322075776 6929477497285787904
+SereinSystem.Transitions.SwiftValue.accept 1887922765 -
+SereinSystem.Transitions.SwiftValue.and 892513530 -
+SereinSystem.Transitions.SwiftValue.block 3906001069 -
+SereinSystem.Transitions.SwiftValue.blockAndDelete 3589219712 -
+SereinSystem.Transitions.SwiftValue.blockAndSpam 2960013553 -
+SereinSystem.Transitions.SwiftValue.cond 2600323431 -
+SereinSystem.Transitions.SwiftValue.delete 2774986457 -
+SereinSystem.Transitions.SwiftValue.eq 3521043264 -
+SereinSystem.Transitions.SwiftValue.flag 4132897622 -
+SereinSystem.Transitions.SwiftValue.inc 3565835309 -
+SereinSystem.Transitions.SwiftValue.install 1403072783 -
+SereinSystem.Transitions.SwiftValue.keep 389547818 -
+SereinSystem.Transitions.SwiftValue.lt 250358468 -
+SereinSystem.Transitions.SwiftValue.neg 276486958 -
+SereinSystem.Transitions.SwiftValue.nil 3434364826 -
+SereinSystem.Transitions.SwiftValue.or 3781264188 -
+SereinSystem.Transitions.SwiftValue.refresh 1727239005 -
+SereinSystem.Transitions.SwiftValue.slot 2218550449 -
+SereinSystem.Transitions.SwiftValue.some 1928251319 -
+SereinSystem.Transitions.SwiftValue.spam 2271905935 -
+SereinSystem.Transitions.SwiftValue.timer 708221941 -
+SereinSystem.Transitions.SwiftValue.value 2795199091 -
+SereinSystem.Transitions.SwiftValue.word 3650565802 -
 SereinSystem.Transitions.Term 232905561 2094830261807190327
 SereinSystem.Transitions.Term.absent 1934730062 -
 SereinSystem.Transitions.Term.action 612690078 -
 SereinSystem.Transitions.Term.advance 2535730489 -
-SereinSystem.Transitions.Term.below 2280917850 3254022155
+SereinSystem.Transitions.Term.below 2280917850 3747941153
 SereinSystem.Transitions.Term.both 2535730489 -
 SereinSystem.Transitions.Term.brecOn 1562060175 2900984298
-SereinSystem.Transitions.Term.brecOn.go 574656246 2399972400
-SereinSystem.Transitions.Term.casesOn 2990600188 1936276469
+SereinSystem.Transitions.Term.brecOn.go 574656246 61277884
+SereinSystem.Transitions.Term.casesOn 111561587 412246751
 SereinSystem.Transitions.Term.choose 1621712750 -
-SereinSystem.Transitions.Term.ctorIdx 1864414424 2778129144
+SereinSystem.Transitions.Term.ctorIdx 1864414424 2845933977
 SereinSystem.Transitions.Term.either 2535730489 -
-SereinSystem.Transitions.Term.field 1016928171 -
+SereinSystem.Transitions.Term.field 4154058661 -
 SereinSystem.Transitions.Term.flag 3211770855 -
 SereinSystem.Transitions.Term.lt 1304082950 -
 SereinSystem.Transitions.Term.neg 2698615741 -
 SereinSystem.Transitions.Term.next 1926540036 -
 SereinSystem.Transitions.Term.outcome 2688690291 -
 SereinSystem.Transitions.Term.present 1582913278 -
-SereinSystem.Transitions.Term.rec 150413576 -
+SereinSystem.Transitions.Term.rec 2486241109 -
 SereinSystem.Transitions.Term.sameRequest 4024067330 -
 SereinSystem.Transitions.Term.sameWord 1304082950 -
 SereinSystem.Transitions.Term.value 2450283612 -
@@ -711,22 +782,23 @@ SereinSystem.Transitions.acceptDuration 459046801 2167798812
 SereinSystem.Transitions.advanceVersion 459046801 1688823205
 SereinSystem.Transitions.blocked 4189942778 2201665671
 SereinSystem.Transitions.changed 459046801 3461773272
-SereinSystem.Transitions.duration 2328064164 4229716346
+SereinSystem.Transitions.duration 2328064164 3754675923
 SereinSystem.Transitions.eval 53449512 1152694346
-SereinSystem.Transitions.eval._f 2439710852 741730391
-SereinSystem.Transitions.eval.match_1 126119875 2117627157
-SereinSystem.Transitions.explicitUpdate 459046801 3074806779
-SereinSystem.Transitions.identity 3159050091 30121243
-SereinSystem.Transitions.incoming 2328064164 3193126449
+SereinSystem.Transitions.eval._f 2439710852 4086412508
+SereinSystem.Transitions.eval.match_1 622351184 1998110426
+SereinSystem.Transitions.explicitUpdate 459046801 3555268655
+SereinSystem.Transitions.identity 3159050091 583275443
+SereinSystem.Transitions.incoming 2328064164 3304236342
 SereinSystem.Transitions.instDecidableEqRequest 3403931711 4291589179
 SereinSystem.Transitions.instDecidableEqRequest._proof_1 728361478 -
 SereinSystem.Transitions.instDecidableEqRequest._proof_2 425371752 -
+SereinSystem.Transitions.instReprDecision.repr.match_1 3491663593 1392708089
 SereinSystem.Transitions.instReprRequest.repr.match_1 1378811001 514220260
-SereinSystem.Transitions.isAction 4018652355 455473961
+SereinSystem.Transitions.isAction 4018652355 2174903003
 SereinSystem.Transitions.localVersion 2328064164 788649729
 SereinSystem.Transitions.lower 3347562605 2878203474
 SereinSystem.Transitions.lower._f 69861544 2469834361
-SereinSystem.Transitions.lower._sparseCasesOn_1 3151603425 3718256878
+SereinSystem.Transitions.lower._sparseCasesOn_1 3151603425 2661554188
 SereinSystem.Transitions.lower.match_1 2500387681 4108797789
 SereinSystem.Transitions.normalized 1970369692 689906517
 SereinSystem.Transitions.notice 459046801 960692018
@@ -734,13 +806,15 @@ SereinSystem.Transitions.rejects 459046801 2129383621
 SereinSystem.Transitions.remoteSeconds 1970369692 3638121213
 SereinSystem.Transitions.remoteVersion 2328064164 3067580832
 SereinSystem.Transitions.removes 459046801 829295912
+SereinSystem.Transitions.render 1764346289 3957635291
+SereinSystem.Transitions.render._f 2703674347 2100356839
 SereinSystem.Transitions.reports 459046801 146858768
-SereinSystem.Transitions.seconds 1970369692 35883273
+SereinSystem.Transitions.seconds 1970369692 3694095532
 SereinSystem.Transitions.selectTerm 1621712750 1014034984
-SereinSystem.Transitions.selectTerm._sparseCasesOn_1 2773887368 3253056488
+SereinSystem.Transitions.selectTerm._sparseCasesOn_1 2773887368 1223233293
 SereinSystem.Transitions.selectTerm.match_1 2177720325 530793460
 SereinSystem.Transitions.sharing 4189942778 3216132997
-SereinSystem.Transitions.version 2328064164 148545787
+SereinSystem.Transitions.version 2328064164 3390656838
 SereinSystem.acceptsNotice 2057634881 4216748682
 SereinSystem.canHandoff 2359828491 1836509900
 SereinSystem.checkpoint 3512939730 2415346374
@@ -761,6 +835,8 @@ SereinSystem.step 2433147528 1786881150
 SereinSystem.step.match_1 2784539099 2996407935
 SereinSystem.submitNotice 157666406 2858021598
 SereinSystem.write 2661974275 197755746
+_private.System.Transitions.0.SereinSystem.Transitions.decisionTag 2687754174 3346425085
+_private.System.Transitions.0.SereinSystem.Transitions.requestTag 3031356421 902435065
 @Transitions.select_correct : ∀ {α : Type} (i : Transitions.Inputs) (c : Transitions.Term Bool)
   (a b : Transitions.Term α), Transitions.eval i (Transitions.selectTerm c a b) = Transitions.eval i (c.choose a b)
 @Transitions.lower_correct : ∀ {α : Type} (i : Transitions.Inputs) (t : Transitions.Term α),
@@ -797,6 +873,39 @@ Migration.access : ∀ (s : Migration.Store) (cs : List Migration.Change) (a d k
 Migration.retry : ∀ (s : Migration.Store) (c : Migration.Change),
   Migration.migrate (Migration.migrate s c) c = Migration.migrate s c ∧
     (c.committed = false → Migration.migrate s c = s)
+@Transitions.render_correct : ∀ {α : Type} (i : Transitions.Inputs) (t : Transitions.Term α),
+  Transitions.SwiftValue i (Transitions.render t) (Transitions.eval i t)
+@Transitions.generated_correct : ∀ {α : Type} (i : Transitions.Inputs) (t : Transitions.Term α),
+  Transitions.SwiftValue i (Transitions.render (Transitions.lower t)) (Transitions.eval i t)
+Decisions.member_rules : ∀ (m p a : Bool),
+  (Decisions.mayRequest m p a = true ↔ m = false ∧ p = false ∧ a = false) ∧
+    (Decisions.promote m p = true ↔ m = false ∧ p = true) ∧ (Decisions.profileKey m p = true ↔ m = true ∨ p = false)
+Decisions.edit_rule : ∀ (o d s p b n r : Bool),
+  Decisions.edit o d s p b n r = true ↔ o = true ∧ ¬d = true ∧ ¬s = true ∧ ¬p = true ∧ b = true ∧ (n = true ∨ r = true)
+Decisions.delete_rule : ∀ (t a m s : Bool),
+  Decisions.deletion t a m s = true ↔ ¬t = true ∧ (a = true ∧ m = true ∨ ¬a = true ∧ s = true)
+Decisions.reaction_rule : ∀ (d v l c m b : Bool),
+  Decisions.reaction d v l c m b = true ↔ ¬d = true ∧ ¬v = true ∧ (l = true ∨ c = true ∧ m = true ∧ ¬b = true)
+Decisions.receipt_rule : ∀ (s : Bool) (old next : Nat),
+  Decisions.receipt s (decide (next > old)) = true ↔ ¬s = true ∧ old < next
+RequestRecovery.atomic : ∀ (r : Transitions.Request) (s : RequestRecovery.Row) (cut : RequestRecovery.Cut),
+  RequestRecovery.reopen r s cut = s ∨ RequestRecovery.reopen r s cut = RequestRecovery.write s r
+RequestRecovery.idempotent : ∀ (r : Transitions.Request) (s : RequestRecovery.Row),
+  RequestRecovery.write (RequestRecovery.write s r) r = RequestRecovery.write s r
+RequestRecovery.retries : ∀ (r : Transitions.Request) (s : RequestRecovery.Row) (cuts : List RequestRecovery.Cut),
+  List.foldl (RequestRecovery.reopen r) s cuts =
+    if cuts.contains RequestRecovery.Cut.durable = true then RequestRecovery.write s r else s
+RequestRecovery.authority : ∀ (r : Transitions.Request) (s : RequestRecovery.Row) (cuts : List RequestRecovery.Cut)
+  (a p : Nat),
+  have t := List.foldl (RequestRecovery.reopen r) s cuts;
+  t.owner = s.owner ∧
+    t.peer = s.peer ∧
+      (t.message = true → s.message = true) ∧
+        (RequestRecovery.grant t a p = true → RequestRecovery.grant s a p = true ∨ r = Transitions.Request.accept)
+RequestRecovery.revoked : ∀ (s : RequestRecovery.Row) (cuts : List RequestRecovery.Cut) (a p : Nat),
+  cuts.contains RequestRecovery.Cut.durable = true →
+    have t := List.foldl (RequestRecovery.reopen Transitions.Request.blockAndDelete) s cuts;
+    t.blocked = true ∧ (!t.sharing) = true ∧ (!t.message) = true ∧ (!RequestRecovery.grant t a p) = true
 Interleaving.explicit_duration : ∀ (t u : Interleaving.Timer),
   (Interleaving.tick t (Interleaving.Update.explicitUpdate u)).seconds = u.seconds ∧
     (Interleaving.tick t (Interleaving.Update.explicitUpdate u)).version = max t.version u.version
@@ -1105,3 +1214,15 @@ SereinSystem.Transitions.install_iff depends on axioms: [Classical.choice, Quot.
 SereinSystem.Migration.unchanged depends on axioms: [propext]
 SereinSystem.Migration.access depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.Migration.retry depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Transitions.render_correct depends on axioms: [propext]
+SereinSystem.Transitions.generated_correct depends on axioms: [propext]
+SereinSystem.Decisions.member_rules depends on axioms: [propext]
+SereinSystem.Decisions.edit_rule depends on axioms: [propext]
+SereinSystem.Decisions.delete_rule depends on axioms: [propext]
+SereinSystem.Decisions.reaction_rule depends on axioms: [propext]
+SereinSystem.Decisions.receipt_rule depends on axioms: [propext]
+SereinSystem.RequestRecovery.atomic depends on axioms: [propext]
+SereinSystem.RequestRecovery.idempotent depends on axioms: [propext]
+SereinSystem.RequestRecovery.retries depends on axioms: [propext]
+SereinSystem.RequestRecovery.authority depends on axioms: [Quot.sound, propext]
+SereinSystem.RequestRecovery.revoked depends on axioms: [propext]

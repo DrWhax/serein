@@ -171,7 +171,10 @@ public enum GroupChangeApply {
         }
         /// `canAcceptProfileKey`: only the member itself replaces a key we already know (8.39 also
         /// for added members and join requests).
-        func canAcceptProfileKey(_ aci: String) -> Bool { aci == d.sourceServiceId || !hasProfileKey(aci) }
+        func canAcceptProfileKey(_ aci: String) -> Bool {
+            let selfSource = aci == d.sourceServiceId
+            return Transitions.profileKey(selfSource: selfSource, known: !selfSource && hasProfileKey(aci))
+        }
         let version = d.version
         s.revision = version
         for add in d.addMembers where members[add.aci] == nil {
@@ -215,14 +218,15 @@ public enum GroupChangeApply {
         if let a = d.modifyMemberAccess { s.accessControl.members = GroupAccess.isValid(a) ? a : GroupAccess.member }
         if let a = d.modifyAddFromInviteLinkAccess { s.accessControl.addFromInviteLink = GroupAccess.isValidLink(a) ? a : GroupAccess.unsatisfiable }
         if let a = d.modifyMemberLabelAccess { s.accessControl.memberLabel = GroupAccess.isValid(a) ? a : GroupAccess.member }
-        for p in d.addMembersPendingAdminApproval where members[p.aci] == nil && pending[p.aci] == nil && approvals[p.aci] == nil {
+        for p in d.addMembersPendingAdminApproval where Transitions.mayRequest(
+            member: members[p.aci] != nil, pending: pending[p.aci] != nil, approval: approvals[p.aci] != nil) {
             approvals[p.aci] = GroupPendingAdminApproval(aci: p.aci, timestamp: p.timestamp)
             approvalOrder.append(p.aci)
             if let k = p.profileKey, canAcceptProfileKey(p.aci) { keys[p.aci] = k }
         }
         for aci in d.deleteMembersPendingAdminApproval { approvals[aci] = nil }
         for (aci, role) in d.promoteMembersPendingAdminApproval {
-            guard approvals.removeValue(forKey: aci) != nil, members[aci] == nil else { continue }
+            guard Transitions.promote(member: members[aci] != nil, invited: approvals.removeValue(forKey: aci) != nil) else { continue }
             addMember(GroupMember(aci: aci, role: role, joinedAtVersion: version, approvedByAdmin: true))
         }
         if let pw = d.modifyInviteLinkPassword { s.groupInviteLinkPassword = pw }
