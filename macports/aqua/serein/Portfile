@@ -2,6 +2,7 @@
 
 PortSystem          1.0
 PortGroup           github 1.0
+PortGroup           metal 1.0
 
 github.setup        DrWhax serein 0.2.11 v
 revision            0
@@ -28,7 +29,6 @@ depends_build       port:cmake \
                     port:python313 \
                     port:rustup
 
-use_xcode           yes
 universal_variant   no
 
 pre-fetch {
@@ -37,9 +37,6 @@ pre-fetch {
     }
     if {${xcodeversion} eq "none" || [vercmp ${xcodeversion} 27.0] < 0} {
         return -code error "Serein requires Xcode 27 or later, selected with xcode-select."
-    }
-    if {[catch {exec /usr/bin/xcrun metal --version 2>@1}]} {
-        return -code error "Serein requires the Metal Toolchain. Run: xcodebuild -downloadComponent MetalToolchain"
     }
 }
 
