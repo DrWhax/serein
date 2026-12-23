@@ -4,6 +4,7 @@ import Foundation
 import SignalCore
 import SignalI18n
 import Testing
+import UserNotifications
 @testable import SignalSafeSystem
 
 private enum PreviewOracle {
@@ -109,6 +110,48 @@ private struct Visible: Equatable {
     }
 
     private struct BadRecipe: Error {}
+
+    // Inspect the same Foundation request that post passes to the center.
+    // No authorization prompt or actual OS delivery is needed.
+    @MainActor @Test(.enabled(if: PreviewOracle.available, "build the oracle: Tools/verify-receive.sh"))
+    func notificationRequestRoundTrip() throws {
+        let localizer = Localizer(locale: "en")
+        let service = SystemNotifications(i18n: localizer, center: nil)
+        defer { service.clear() }
+        let modes: [NotificationSetting] = [.off, .count, .name, .message]
+        let inputs = (0..<128).map { i in
+            let flags = (0..<8).map { (i >> 2) & (1 << $0) == 0 ? "0" : "1" }
+            return ([modes[i % 4].rawValue,"text"] + flags).joined(separator: " ")
+        }
+        let recipes = try PreviewOracle.answers(inputs)
+        try #require(recipes.count == inputs.count)
+        for i in inputs.indices {
+            let mode = modes[i % 4], item = pending(.text, i >> 2)
+            let want = try expected(recipes[i], localizer)
+            guard let rendered = NotificationContent.content(item, setting: mode, i18n: localizer) else {
+                #expect(want == nil)
+                continue
+            }
+            var settings = NotificationSettings()
+            settings.setting = mode
+            service.add(item, settings: settings, valid: { true })
+            let click = NotificationClick(conversationId: item.conversationId, messageId: item.messageId, storyId: item.storyId)
+            let sound = i & 4 != 0
+            let request = try #require(service.post(title: rendered.title, body: rendered.body,
+                sound: sound ? "pop.wav" : nil, click: click))
+            let bytes = try NSKeyedArchiver.archivedData(withRootObject: request, requiringSecureCoding: true)
+            let decoded = try #require(try NSKeyedUnarchiver.unarchivedObject(ofClass: UNNotificationRequest.self, from: bytes))
+            let content = decoded.content
+            #expect(Visible(content.title, content.body) == want)
+            #expect((content.sound != nil) == sound)
+            #expect(content.threadIdentifier == item.conversationId && content.userInfo.isEmpty)
+            #expect(content.subtitle.isEmpty && content.attachments.isEmpty && decoded.trigger == nil)
+            #expect(decoded.identifier == request.identifier && service.lastShown?.id == request.identifier)
+            #expect(service.takeClick(decoded.identifier) == click)
+            #expect(service.takeClick(decoded.identifier) == nil)
+            #expect(service.post(title: "expired", body: "stale", sound: nil, click: click) == nil)
+        }
+    }
 
     @Test(.enabled(if: PreviewOracle.available, "build the oracle: Tools/verify-receive.sh"))
     func previewRecipes() throws {

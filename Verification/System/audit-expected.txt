@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-2079 definitions
+2080 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -1760,6 +1760,7 @@ SereinSystem.Result.crashAfter 1119195736 -
 SereinSystem.Result.crashBefore 1119195736 -
 SereinSystem.Result.rec 3824230334 -
 SereinSystem.Result.rollback 1119195736 -
+SereinSystem.ResultABI.responseBytes 2817847220 2239561683
 SereinSystem.Retired 3660572535 1017641087
 SereinSystem.Rows.Allowed 118989532 4033758642
 SereinSystem.Rows.Hold 3931117990 7695603130323755390
@@ -2211,6 +2212,14 @@ SereinSystem.submitNotice 157666406 2858021598
 SereinSystem.write 2661974275 197755746
 _private.System.Transitions.0.SereinSystem.Transitions.decisionTag 2687754174 3346425085
 _private.System.Transitions.0.SereinSystem.Transitions.requestTag 3031356421 902435065
+ResultABI.optional : ∀ (x : Option Bool), BitVec.toNat (Representation.optBool x) = TypedArm64.byte x
+ResultABI.response : ∀ (i : Transitions.Inputs),
+  TypedArm64.runResponse (BitVec.toNat (Representation.requestCode i.request)) TypedArm64.responseWrapper
+      TypedArm64.responseWords =
+    some (ResultABI.responseBytes i)
+ResultABI.decision : ∀ (i : Transitions.Inputs),
+  TypedArm64.runIdentity i TypedArm64.identityWrapper TypedArm64.identityWords =
+    some (BitVec.toNat (Representation.decisionCode (Transitions.eval i Transitions.identity)))
 @Transitions.select_correct : ∀ {α : Type} (i : Transitions.Inputs) (c : Transitions.Term Bool)
   (a b : Transitions.Term α), Transitions.eval i (Transitions.selectTerm c a b) = Transitions.eval i (c.choose a b)
 @Transitions.lower_correct : ∀ {α : Type} (i : Transitions.Inputs) (t : Transitions.Term α),
@@ -3368,6 +3377,9 @@ progress : ∀ (s : State),
       have t := s.token + 1;
       have final := run s [Event.begin, Event.decoded t true, Event.write t Result.committed, Event.present t];
       final.stage = Stage.visible ∧ final.shown = s.shown + 1
+SereinSystem.ResultABI.optional depends on axioms: []
+SereinSystem.ResultABI.response depends on axioms: [propext]
+SereinSystem.ResultABI.decision depends on axioms: [propext]
 SereinSystem.step_safe depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.reachable_safe depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.run_reachable depends on axioms: []

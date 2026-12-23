@@ -1,4 +1,4 @@
-import Receive.PreviewQueue
+import Receive.Submission
 
 /-! The oracle specifies the title and body recipe. Only flags and branch
 names cross the process boundary. Swift supplies localized strings and literals. -/
@@ -52,7 +52,8 @@ def answer (fields : List String) : Option String := do
   let p : Pending := ⟨names, "body", if ← bit caption then "caption" else "", ← parseContent content,
     if ← bit notice then some "notice" else none, ← bit story,
     if ← bit reaction then some "reaction" else none, ← bit expiring⟩
-  match render (← parseMode setting) (← bit hide) p with
+  let display := render (← parseMode setting) (← bit hide) p
+  match (Submission.prepare 0 0 false display).map Submission.shown with
   | none => return "off"
   | some d => return titleCode d.title ++ " " ++ bodyCode d.body
 

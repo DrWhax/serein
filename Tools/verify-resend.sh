@@ -70,4 +70,7 @@ SEREIN_RESEND_ORACLE="$oracle" SEREIN_RESEND_CASES="${SEREIN_RESEND_CASES:-3000}
   swift test --filter 'ResendConformanceTests|BoundaryReviewRegressionTests' > "$tmp/swift" 2>&1 || status=$?
 grep -E 'Test run|passed after|failed after|disagree|model ' "$tmp/swift" | tail -40
 [ "$status" -eq 0 ] || exit "$status"
+for test in acceptedDeviceLedger mockDeliveryLog; do
+  grep -Fq "$test() passed" "$tmp/swift" || { echo "missing delivery comparison: $test" >&2; exit 1; }
+done
 grep -Fq 'reopenedBatches() passed' "$tmp/swift" || { echo "missing reopen comparison" >&2; exit 1; }

@@ -1,3 +1,4 @@
+import Resend.Acceptance
 import Resend.Model
 import Resend.Batch
 import Resend.Props
@@ -72,7 +73,8 @@ def forLines (f : String → Option String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["acceptance"] => forLines Acceptance.observation
   | ["run"] => forLines runAnswer
   | ["batch"] => forLines Batch.cases
   | ["explore", seed, count, len] => explore seed.toNat! count.toNat! len.toNat!; return 0
-  | _ => IO.eprintln "usage: oracle run | explore <seed> <runs> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle run | batch | acceptance | explore <seed> <runs> <length>"; return 2

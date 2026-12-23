@@ -197,7 +197,7 @@ Packages/SignalCore/Sources/SignalCore/Stories/StoryFeed.swift  - StoryTests Sto
 Packages/SignalCore/Sources/SignalCore/Stories/StoryReceiver.swift  Receive
 Packages/SignalCore/Sources/SignalCore/Stories/StoryStore.swift  System
 
-Packages/SignalCore/Sources/SignalCore/Support/Crypto.swift  - UpstreamVectorTests WycheproofTests
+Packages/SignalCore/Sources/SignalCore/Support/Crypto.swift  Crypto
 
 Packages/SignalCore/Sources/SignalMessageParserChild/main.swift  ! starts ParserChild; run by the app and app:sandbox
 

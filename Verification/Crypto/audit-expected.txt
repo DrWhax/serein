@@ -376,7 +376,7 @@ fun c =>
         match opens (deviceNameKey c.identity c.eph) c.origin with
         | none => Except.error Err.badMAC
         | some d => Except.ok d.plain
-235 definitions
+241 definitions
 Crypto.Author 3931117990 7083509172839569482
 Crypto.Author.ourDevice 1692991774 -
 Crypto.Author.someoneElse 1692991774 -
@@ -403,6 +403,12 @@ Crypto.DeviceNameContent 3931117990 16203980375961041847
 Crypto.DeviceNameContent.author 3321916001 2272840167
 Crypto.DeviceNameContent.mk 424627733 -
 Crypto.DeviceNameContent.plain 1964533548 2535726072
+Crypto.Envelope.Result 3931117990 5626644530122923322
+Crypto.Envelope.Result.length 2607943232 -
+Crypto.Envelope.Result.plaintext 903180560 -
+Crypto.Envelope.Result.rejected 2607943232 -
+Crypto.Envelope.decode 3947854646 3666679072
+Crypto.Envelope.decode.match_1 2549865312 3610645720
 Crypto.Err 3931117990 10830594858713898659
 Crypto.Err.badKey 2382686480 -
 Crypto.Err.badMAC 2382686480 -
@@ -612,6 +618,12 @@ Crypto.verifyItems 2055834571 3025715031
 Crypto.verifyManifest 3054724779 227788928
 Crypto.verifyManifest.match_1 3883879536 2202426548
 Crypto.zeros 3208536212 2407748678
+Envelope.framing : ∀ (key : Key) (size len : Nat) (o : Origin Nat),
+  Envelope.decode key size len o = Envelope.Result.length ↔ size ≠ 32 ∨ len < 28
+Envelope.roundtrip : ∀ (k : Key) (n : Nat),
+  Envelope.decode k 32 (12 + n + 16) (Origin.sealed k n) = Envelope.Result.plaintext n
+Envelope.wrong_material : ∀ (k other : Key) (n : Nat),
+  other.material ≠ k.material → Envelope.decode k 32 (12 + n + 16) (Origin.sealed other n) = Envelope.Result.rejected
 pad_length_bounds : ∀ (n : Nat),
   (paddedLength n + 1) % 80 = 0 ∧ n + 2 ≤ paddedLength n + 1 ∧ paddedLength n + 1 < n + 2 + 80
 pad_length_iff : ∀ (m m' : List Nat), (pad m).length = (pad m').length ↔ (m.length + 1) / 80 = (m'.length + 1) / 80
@@ -694,6 +706,9 @@ deviceName_bound : ∀ (c : DeviceNameCase) (p : List Nat),
 deviceName_unauthenticated : ∃ c p,
   decryptDeviceName c = Except.ok p ∧
     ∃ d, c.origin = Origin.sealed (deviceNameKey c.identity c.eph) d ∧ d.author = Author.someoneElse
+Crypto.Envelope.framing depends on axioms: [Classical.choice, Quot.sound, propext]
+Crypto.Envelope.roundtrip depends on axioms: [Classical.choice, Quot.sound, propext]
+Crypto.Envelope.wrong_material depends on axioms: [Classical.choice, Quot.sound, propext]
 Crypto.pad_length_bounds depends on axioms: [Classical.choice, Quot.sound, propext]
 Crypto.pad_length_iff depends on axioms: [Classical.choice, Quot.sound, propext]
 Crypto.unpad_pad depends on axioms: [propext]

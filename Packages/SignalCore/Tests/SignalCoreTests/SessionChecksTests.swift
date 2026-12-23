@@ -368,6 +368,26 @@ struct SessionChecksTests {
         }
     }
 
+    @Test func linkedResultEncoding() throws {
+        let answers = try SystemOracle.replay((0..<38).map(String.init), mode: "resultABI")
+        try #require(answers.count == 38)
+        let requests: [Transitions.Request] = [.accept,.delete,.block,.blockAndDelete,.spam,.blockAndSpam]
+        for (index, request) in requests.enumerated() {
+            let response = Transitions.response(request)
+            try #require(MemoryLayout.size(ofValue: response) == 4)
+            let tag = withUnsafeBytes(of: request) { unsafe $0[0] }
+            let word = withUnsafeBytes(of: response) { unsafe $0.loadUnaligned(as: UInt32.self) }
+            #expect("\(tag) \(UInt32(littleEndian: word))" == answers[index])
+        }
+        for i in 0..<32 {
+            let decision = Transitions.identity(first: i&1 != 0, known: i&2 != 0, supplied: i&4 != 0,
+                                                same: i&8 != 0, aci: i&16 != 0)
+            try #require(MemoryLayout.size(ofValue: decision) == 1)
+            let tag = withUnsafeBytes(of: decision) { unsafe $0[0] }
+            #expect(String(tag) == answers[6+i])
+        }
+    }
+
     @Test func adapterRegisters() {
         // Check the Swift storage tags used by the independent linked-entry proofs.
         // Only read the discriminator of a nil Optional, never its payload.

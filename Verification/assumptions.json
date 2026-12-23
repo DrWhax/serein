@@ -272,11 +272,14 @@
     "model": "Queue",
     "owner": "JobQueue",
     "claim": "A handler can eventually return during shutdown.",
-    "enforcement": "The quit deadline releases only the UI waiter. External termination still requires cooperation. The transfer barrier has separate stall tests.",
-    "test": null,
+    "enforcement": "Compare the real job queue with Lean for two shutdown callers across success, permanent failure, retry and cancellation. Recheck while a waiter is cancelled and the handler is still suspended.",
+    "test": "QueueConformanceTests",
     "disposition": "assumption",
     "basis": [
-      "Queue.drain_can_terminate"
+      "Queue.drain_can_terminate",
+      "Queue.Drain.still_waiting",
+      "Queue.Drain.both_return",
+      "Queue.Drain.persistence"
     ],
     "residual": "External handlers may stall indefinitely. The termination witness gives no scheduler fairness guarantee."
   },
@@ -325,10 +328,14 @@
     "model": "Receive",
     "owner": "SignalSafeSystem",
     "claim": "The message displayed by the OS corresponds to the submitted title and body.",
-    "enforcement": "The formatter and the local click gate have separate tests. Notification Center delivery and already rendered pixels remain outside these checks.",
-    "test": null,
+    "enforcement": "Compare Lean preview recipes with the actual macOS notification request after secure archiving. Check title, body, sound, thread, empty auxiliary fields, single-use click and stale suppression without posting to the OS.",
+    "test": "NotificationPrivacyTests",
     "disposition": "assumption",
-    "basis": [],
+    "basis": [
+      "Receive.Submission.exact_display",
+      "Receive.Submission.routing",
+      "Receive.Submission.redacted"
+    ],
     "residual": "OS presentation, truncation and external notification settings are outside application control."
   },
   {
@@ -673,11 +680,14 @@
     "model": "Resend",
     "owner": "SendLog",
     "claim": "Recorded device deliveries represent actual prior delivery to those devices.",
-    "enforcement": "The log records the successful request's device batch after excluding accounts reported gone. A successful response cannot establish reception at a remote device.",
-    "test": null,
+    "enforcement": "Compare SQLCipher with the modeled accepted device set across 64 combinations of transaction outcome, exclusion, receipt and retention. Independently compare a logged send with receipt by the local mock peer.",
+    "test": "ResendConformanceTests",
     "disposition": "assumption",
     "basis": [
-      "Resend.answer_logged"
+      "Resend.answer_logged",
+      "Resend.Acceptance.failed",
+      "Resend.Acceptance.preserved",
+      "Resend.Acceptance.other_device"
     ],
     "residual": "The delivery log records locally observed request success. It cannot establish physical remote receipt."
   },
@@ -820,10 +830,14 @@
     "model": "CallBoundary",
     "owner": "Signal Calling Service",
     "claim": "The configured SFU accurately reports live participation and departures for the current room.",
-    "enforcement": "The separate app HTTPS read corroborates the helper. Both can still reflect the same stale or dishonest SFU. The optional upstream fixture cannot guarantee a deployed server's behavior.",
-    "test": null,
+    "enforcement": "Compare joined-device confirmations for 64 helper and app snapshot pairs, including missing devices, pending guests, a second device and era changes. Physical presence follows only under an explicit accuracy premise.",
+    "test": "SFUAdmissionConformanceTests",
     "disposition": "assumption",
-    "basis": [],
+    "basis": [
+      "CallBoundary.Confirmation.departed",
+      "CallBoundary.Confirmation.changed_device",
+      "CallBoundary.Confirmation.present_if_accurate"
+    ],
     "residual": "A reported roster cannot independently establish physical presence or departure."
   },
   {
@@ -870,10 +884,14 @@
     "model": "Crypto",
     "owner": "SignalCore",
     "claim": "The primitive implementations meet their specified functional contracts.",
-    "enforcement": "Functional correctness of the complete library is external to the format proofs. Interoperability vectors are a separate obligation.",
-    "test": null,
+    "enforcement": "Compare the AES-GCM adapter with Lean on 55 framing and functional cases, including empty and boundary-sized plaintexts. Verify successful output through CryptoKit. Upstream and Wycheproof vectors remain separate checks.",
+    "test": "CryptoConformanceTests",
     "disposition": "assumption",
-    "basis": [],
+    "basis": [
+      "Crypto.Envelope.framing",
+      "Crypto.Envelope.roundtrip",
+      "Crypto.Envelope.wrong_material"
+    ],
     "residual": "Primitive correctness is an external library assumption."
   },
   {
@@ -935,8 +953,8 @@
     "model": "System",
     "owner": "SignalSafe",
     "claim": "The checked entry points and calling convention identify the intended Boolean decisions and typed state transitions.",
-    "enforcement": "Check all linked entry proofs, the frame simulation and two-run execution certificates. Replay the original words independently. Check the five handwritten storage, range and notification entries and the second result register of the storage enum.",
-    "test": null,
+    "enforcement": "Check the six Swift request tags and four-byte response layouts and all 32 identity outcomes against the typed ARM64 oracle. Separate signed-image checks validate the matched code, frame and return behavior.",
+    "test": "SessionChecksTests",
     "disposition": "assumption",
     "basis": [
       "SereinSystem.TypedArm64.catalog",
@@ -944,7 +962,10 @@
       "SereinSystem.TypedArm64.local_correct",
       "SereinSystem.TypedArm64.remote_correct",
       "SereinSystem.TypedArm64.response_correct",
-      "SereinSystem.TypedArm64.identity_correct"
+      "SereinSystem.TypedArm64.identity_correct",
+      "SereinSystem.ResultABI.optional",
+      "SereinSystem.ResultABI.response",
+      "SereinSystem.ResultABI.decision"
     ],
     "residual": "The ISA, decoding, extraction and Swift argument encodings remain trusted. Fault freedom and equal results assume valid entry PCs, running state, canonical SP, stack permissions and a nonnegative edit clock."
   },

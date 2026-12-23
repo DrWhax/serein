@@ -108,8 +108,11 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure pad_length_bounds pad_length_iff unpad_pad unpad_eq_some unpad_upstream_differs unpad_upstream_same dec_inj b64_inj separated key_binds bucket_least lengths_sorted padTo_length padTo_none name_roundtrip string_roundtrip name_nul_splits manifest_ok manifest_bound items_ok items_bound profile_ok profile_field_unbound sticker_ok sticker_bound sticker_mac_first provision_ok provision_bound provision_mac_first deviceName_ok deviceName_bound deviceName_unauthenticated
+#audit_closure Envelope.framing Envelope.roundtrip Envelope.wrong_material Envelope.observation pad_length_bounds pad_length_iff unpad_pad unpad_eq_some unpad_upstream_differs unpad_upstream_same dec_inj b64_inj separated key_binds bucket_least lengths_sorted padTo_length padTo_none name_roundtrip string_roundtrip name_nul_splits manifest_ok manifest_bound items_ok items_bound profile_ok profile_field_unbound sticker_ok sticker_bound sticker_mac_first provision_ok provision_bound provision_mac_first deviceName_ok deviceName_bound deviceName_unauthenticated
 
+#check @Envelope.framing
+#check @Envelope.roundtrip
+#check @Envelope.wrong_material
 #check @pad_length_bounds
 #check @pad_length_iff
 #check @unpad_pad
@@ -152,4 +155,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms pad_length_bounds pad_length_iff unpad_pad unpad_eq_some unpad_upstream_differs unpad_upstream_same dec_inj b64_inj separated key_binds bucket_least lengths_sorted padTo_length padTo_none name_roundtrip string_roundtrip name_nul_splits manifest_ok manifest_bound items_ok items_bound profile_ok profile_field_unbound sticker_ok sticker_bound sticker_mac_first provision_ok provision_bound provision_mac_first deviceName_ok deviceName_bound deviceName_unauthenticated
+#audit_axioms Envelope.framing Envelope.roundtrip Envelope.wrong_material pad_length_bounds pad_length_iff unpad_pad unpad_eq_some unpad_upstream_differs unpad_upstream_same dec_inj b64_inj separated key_binds bucket_least lengths_sorted padTo_length padTo_none name_roundtrip string_roundtrip name_nul_splits manifest_ok manifest_bound items_ok items_bound profile_ok profile_field_unbound sticker_ok sticker_bound sticker_mac_first provision_ok provision_bound provision_mac_first deviceName_ok deviceName_bound deviceName_unauthenticated

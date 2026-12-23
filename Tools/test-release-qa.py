@@ -310,6 +310,16 @@ class ReleaseQATests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare(original, altered)
 
+    def test_handoff_comparisons_must_run(self):
+        log = self.root / "summary"
+        for step, names in gate.HANDOFF_TESTS.items():
+            results = ["Test run with 10 tests passed"] + [name + "() passed" for name in names]
+            for name in names:
+                log.write_text("\n".join(results).replace(name + "() passed", name + "() skipped"))
+                self.assertIn(name, gate.evidence(step, log))
+            log.write_text("\n".join(results))
+            self.assertIsNone(gate.evidence(step, log))
+
     def test_system_needs_generated_decision_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "summary"
@@ -452,6 +462,20 @@ class ReleaseQATests(unittest.TestCase):
         html = (self.root / "dist/Serein-1.0.verification.html").read_text()
         self.assertIn("Foo.clock", html)
         self.assertIn("Release QA complete", html)
+
+    def test_dashboard_compares_production_paths_on_both_sides(self):
+        atomic, clock = json.loads(FILES["Verification/assumptions.json"])
+        paths = {row["id"]: ["Packages/Core/Sources/Gate.swift"] for row in (atomic, clock)}
+        self.write("Verification/obligation-paths.json", json.dumps(paths))
+        self.commit()
+        data = {"assumptions": [dict(clock, sources=paths["Foo.clock"])],
+                "checked_obligations": [dict(atomic, sources=paths["Foo.atomic"])], "models": {}}
+        changes = runpy.run_path(str(self.root/"Tools/verification-dashboard.py"))["changes"]
+        self.assertEqual(changes(data, "HEAD")["revised obligations"], [])
+        data["checked_obligations"][0]["sources"] = ["Packages/Core/Sources/Other.swift"]
+        self.assertEqual(changes(data, "HEAD")["revised obligations"], ["Foo.atomic"])
+        data["assumptions"][0]["test"] = "FooClockTests"
+        self.assertEqual(changes(data, "HEAD")["revised obligations"], ["Foo.atomic", "Foo.clock"])
 
     def test_dashboard_does_not_promote_development_logs(self):
         log = self.root / ".build/run.log"

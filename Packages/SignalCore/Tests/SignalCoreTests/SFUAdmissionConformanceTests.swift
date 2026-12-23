@@ -115,6 +115,30 @@ struct SFUAdmissionConformanceTests {
         RemoteDeviceState(.object(["userId": .bytes(Data(repeating: 2, count: 16)), "demuxId": .int(demux)]))
     }
 
+    @MainActor @Test func joinedDeviceConfirmation() throws {
+        let answers = try AdmissionOracle.schedules("confirmation")
+        try #require(answers.count == 64)
+        let rtc = try RingRTC(endpoint: { _ in AdmissionEndpoint() })
+        let observer = AdmissionObserver()
+        let local = Data(repeating: 1, count: 16), guest = Data(repeating: 2, count: 16)
+        let params = CallLinkSecretParams.deriveFromRootKey(Data(repeating: 0x42, count: 16))
+        let call = room(rtc, observer)
+        for mask in answers.indices {
+            call.handleRemoteDevicesChanged(mask & 1 == 0 ? [device(32)] : [device(32),device(48)])
+            let claim = try #require(CallLinkRoster.Claim(call))
+            var joined = [Self.participant(0,16)]
+            if mask & 2 != 0 { joined.append(Self.participant(1,32)) }
+            if mask & 4 != 0 { joined.append(Self.participant(1,48)) }
+            if mask & 8 != 0 { joined.append(Self.participant(2,64)) }
+            let pending = mask & 2 == 0 && mask & 16 != 0 ? [Self.participant(1,32)] : []
+            let fields: [String: Any] = ["conferenceId": mask & 32 == 0 ? "current" : "next",
+                                        "participants": joined, "pendingClients": pending]
+            let snapshot = try CallLinkRoster.Snapshot(JSONSerialization.data(withJSONObject: fields), params: params)
+            let result = snapshot.confirms(claim, local: local, recipients: [guest])
+            try #require(String(result) == answers[mask], "joined device set \(mask)")
+        }
+    }
+
     @MainActor @Test func rosterAgreement() async throws {
         let cases = try AdmissionOracle.schedules("roster")
         try #require(cases.count == 1024)

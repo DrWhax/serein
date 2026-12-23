@@ -441,7 +441,7 @@ constructors:
 Receive.Preview.Paired.nil : Preview.Paired [] []
 Receive.Preview.Paired.cons : ∀ {x y : Preview.Event} {xs ys : List Preview.Event},
   Preview.Related x y → Preview.Paired xs ys → Preview.Paired (x :: xs) (y :: ys)
-252 definitions
+262 definitions
 Receive.Conv 3931117990 13072177415636252859
 Receive.Conv.casesOn 810688892 3390049317
 Receive.Conv.direct 3319395613 -
@@ -560,6 +560,7 @@ Receive.Preview.Content.text 2633270331 -
 Receive.Preview.Display 3931117990 11673403582679756375
 Receive.Preview.Display.body 3474079248 2128778882
 Receive.Preview.Display.mk 1460617415 -
+Receive.Preview.Display.title 1928507474 2560989934
 Receive.Preview.Event 3931117990 8744541868086331572
 Receive.Preview.Event.add 2455812025 -
 Receive.Preview.Event.casesOn 1263172910 4165481024
@@ -640,6 +641,15 @@ Receive.S.next 2123018067 1441249220
 Receive.S.perms 1786000500 123390544
 Receive.S.queue 157478619 2373274500
 Receive.S.waiting 1167186492 1134461611
+Receive.Submission.Request 3931117990 12303008307068585665
+Receive.Submission.Request.body 3286138335 2952587555
+Receive.Submission.Request.mk 3359862629 -
+Receive.Submission.Request.sound 1630673158 1120746423
+Receive.Submission.Request.thread 2468493415 3201702315
+Receive.Submission.Request.title 2206388049 3113283157
+Receive.Submission.Request.token 2468493415 1667361943
+Receive.Submission.prepare 293788518 2542107594
+Receive.Submission.shown 3867642831 1280892804
 Receive.Verdict 3931117990 14529084579274294379
 Receive.Verdict.accept 3539081375 -
 Receive.Verdict.accepted 40000732 900105762
@@ -694,6 +704,17 @@ Receive.step 3709888446 2888753881
 Receive.step.match_1 2770269616 2609113979
 Receive.step.match_3 2019364372 1666865526
 Receive.step.match_5 160298753 2047026648
+Submission.exact_display : ∀ (i t : Nat) (s : Bool) (d : Option Preview.Display),
+  Option.map Submission.shown (Submission.prepare i t s d) = d
+Submission.routing : ∀ (i t : Nat) (s : Bool) (d : Option Preview.Display) (r : Submission.Request),
+  Submission.prepare i t s d = some r → r.token = i ∧ r.thread = t ∧ r.sound = s ∧ d = some (Submission.shown r)
+Submission.redacted : ∀ (m : Preview.Mode) (p q : Preview.Pending) (f g : Bool),
+  Preview.hidden m f p = true →
+    Preview.hidden m g q = true →
+      Preview.agrees m p q →
+        ∀ (i j x y : Nat) (s t : Bool),
+          Option.map Submission.shown (Submission.prepare i x s (Preview.render m f p)) =
+            Option.map Submission.shown (Submission.prepare j y t (Preview.render m g q))
 judge_authorized : ∀ (p : Perms) (m : Msg) (r : Bool) (c : Conv) (b : Bool),
   judge p m r = Verdict.accept c b → authorized p m c b = true
 judge_current : ∀ (p : Perms) (m : Msg) (r : Bool),
@@ -855,6 +876,9 @@ Preview.skipped_flush : ∀ (q : Option Preview.Item) (focused enabled : Bool),
 @Preview.trace_equal : ∀ {xs ys : List Preview.Event},
   Preview.Paired xs ys →
     ∀ (a b : Option Preview.Item), Preview.queuedText a = Preview.queuedText b → Preview.trace a xs = Preview.trace b ys
+Receive.Submission.exact_display depends on axioms: []
+Receive.Submission.routing depends on axioms: [propext]
+Receive.Submission.redacted depends on axioms: [propext]
 Receive.judge_authorized depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.judge_current depends on axioms: [Classical.choice, Quot.sound, propext]
 Receive.step_done depends on axioms: [Quot.sound, propext]

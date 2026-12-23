@@ -67,7 +67,10 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure answer_logged answer_story answer_limit logged_holds resentDelivered_holds bounded_holds Batch.exact_recipients Batch.records_safe Batch.every_device Batch.reopen_same_authority Batch.removed_denied
+#audit_closure Acceptance.failed Acceptance.preserved Acceptance.other_device Acceptance.observation answer_logged answer_story answer_limit logged_holds resentDelivered_holds bounded_holds Batch.exact_recipients Batch.records_safe Batch.every_device Batch.reopen_same_authority Batch.removed_denied
+#check @Acceptance.failed
+#check @Acceptance.preserved
+#check @Acceptance.other_device
 #check @Batch.exact_recipients
 #check @Batch.records_safe
 #check @Batch.every_device
@@ -90,4 +93,4 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms answer_logged answer_story answer_limit logged_holds resentDelivered_holds bounded_holds Batch.exact_recipients Batch.records_safe Batch.every_device Batch.reopen_same_authority Batch.removed_denied
+#audit_axioms Acceptance.failed Acceptance.preserved Acceptance.other_device answer_logged answer_story answer_limit logged_holds resentDelivered_holds bounded_holds Batch.exact_recipients Batch.records_safe Batch.every_device Batch.reopen_same_authority Batch.removed_denied

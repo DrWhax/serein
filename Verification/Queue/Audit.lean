@@ -68,10 +68,13 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure Inv.reach shutdownClean_holds noRestartWhileDraining_holds oneAtATime_holds drain_can_terminate
+#audit_closure Drain.still_waiting Drain.both_return Drain.persistence Drain.observation Inv.reach shutdownClean_holds noRestartWhileDraining_holds oneAtATime_holds drain_can_terminate
   Lifecycle.relink_independent
   Lifecycle.begin_drain Lifecycle.drain_preserves Lifecycle.drain_run Lifecycle.finish_quiet Lifecycle.finish_possible Lifecycle.shutdown_keeps_pending Lifecycle.unlink_cuts_over Lifecycle.different_account_refused Lifecycle.same_account_relinks Lifecycle.Only.run Lifecycle.fresh_work_after_relink
 
+#check @Drain.still_waiting
+#check @Drain.both_return
+#check @Drain.persistence
 #check @Inv.reach
 #check @shutdownClean_holds
 #check @noRestartWhileDraining_holds
@@ -99,6 +102,6 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms Inv.reach shutdownClean_holds noRestartWhileDraining_holds oneAtATime_holds drain_can_terminate
+#audit_axioms Drain.still_waiting Drain.both_return Drain.persistence Inv.reach shutdownClean_holds noRestartWhileDraining_holds oneAtATime_holds drain_can_terminate
   Lifecycle.relink_independent
   Lifecycle.begin_drain Lifecycle.drain_preserves Lifecycle.drain_run Lifecycle.finish_quiet Lifecycle.finish_possible Lifecycle.shutdown_keeps_pending Lifecycle.unlink_cuts_over Lifecycle.different_account_refused Lifecycle.same_account_relinks Lifecycle.Only.run Lifecycle.fresh_work_after_relink

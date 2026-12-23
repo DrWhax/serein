@@ -71,3 +71,4 @@ SEREIN_CRYPTO_ORACLE="$oracle" SEREIN_CRYPTO_CASES="${SEREIN_CRYPTO_CASES:-3000}
   swift test --filter 'CryptoConformanceTests' > "$tmp/swift" 2>&1 || status=$?
 grep -E 'Test run|passed after|failed after|disagree|model verdicts' "$tmp/swift" | tail -40
 [ "$status" -eq 0 ] || exit "$status"
+grep -Fq 'primitiveEnvelopeContract() passed' "$tmp/swift" || { echo "missing primitive envelope comparison" >&2; exit 1; }

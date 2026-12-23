@@ -245,7 +245,9 @@ fields:
 constructor:
   Queue.Lifecycle.Only.mk {p : Nat → Prop} {s : S} (pending : ∀ (j : Nat), j ∈ s.db → p j)
     (worker : Lifecycle.phaseOK p s.loop) (completed : ∀ (j : Nat), j ∈ s.done → p j) : Lifecycle.Only p s
-146 definitions
+148 definitions
+Queue.Drain.finish 2072442655 1627795404
+Queue.Drain.held 571096888 855658438
 Queue.Ev 3931117990 12552972854093070031
 Queue.Ev.casesOn 214408952 6259105
 Queue.Ev.ctorIdx 3471252156 3175347168
@@ -392,6 +394,12 @@ Queue.step.match_1 2402845900 2315260509
 Queue.step.match_4 2631393983 297482475
 Queue.stop 4225362756 3835693786
 Queue.stopAndWait 4225362756 1507412249
+Drain.still_waiting : ∀ (job turns : Nat), run (Drain.held job) (List.replicate turns Ev.runLoop) = Drain.held job
+Drain.both_return : ∀ (j : Nat) (o : Outcome) (reverse : Bool),
+  have s := Drain.finish (Drain.held j) o reverse;
+  s.loop = none ∧ s.draining = 0 ∧ s.returned = if reverse = true then [1, 0] else [0, 1]
+Drain.persistence : ∀ (j : Nat) (o : Outcome) (reverse : Bool),
+  (Drain.finish (Drain.held j) o reverse).db = if (o == Outcome.ok) = true then [] else [j]
 @Inv.reach : ∀ {s : S}, Reach s → Queue.Inv s
 @shutdownClean_holds : ∀ {s : S}, Reach s → ∀ (e : Ev), shutdownClean s e (step s e) = true
 noRestartWhileDraining_holds : ∀ (s : S) (e : Ev), noRestartWhileDraining s e (step s e) = true
@@ -435,6 +443,9 @@ Lifecycle.same_account_relinks : ∀ (d : Lifecycle.Store),
 Lifecycle.fresh_work_after_relink : ∀ (d d' : Lifecycle.Store) (a : Nat) (q : S),
   Lifecycle.relink d a = some d' →
     Lifecycle.resume d' = some q → ∀ (es : List Ev), Lifecycle.Only (fun j => Ev.enqueue j ∈ es) (run q es)
+Queue.Drain.still_waiting depends on axioms: [propext]
+Queue.Drain.both_return depends on axioms: [Quot.sound, propext]
+Queue.Drain.persistence depends on axioms: [Quot.sound, propext]
 Queue.Inv.reach depends on axioms: [Quot.sound, propext]
 Queue.shutdownClean_holds depends on axioms: [Classical.choice, Quot.sound, propext]
 Queue.noRestartWhileDraining_holds depends on axioms: [Quot.sound, propext]

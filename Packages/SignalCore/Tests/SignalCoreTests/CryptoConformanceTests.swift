@@ -157,6 +157,36 @@ struct Disagreements {
 
 @Suite(.serialized, .enabled(if: CryptoOracle.available, "build the oracle: Tools/verify-crypto.sh, or lake build in Verification/Crypto"))
 struct CryptoConformanceTests {
+    @Test func primitiveEnvelopeContract() throws {
+        var inputs = [String](), results = [String]()
+        for n in [0,1,15,16,17,31,32,33,255,256,4096] {
+            let key = SignalCrypto.randomBytes(32)
+            let plain = Data((0..<n).map { UInt8(truncatingIfNeeded: $0) })
+            let wire = try SignalCrypto.aes256GCMEncrypt(key: key, plain)
+            try #require(wire.count == n + 28)
+            let box = try AES.GCM.SealedBox(combined: wire)
+            #expect(try AES.GCM.open(box, using: SymmetricKey(data: key)) == plain)
+            for i in 0..<5 {
+                inputs.append("\(n) \(i)")
+                var bytes = wire, supplied = key
+                switch i {
+                case 1: supplied = SignalCrypto.randomBytes(32)
+                case 2: bytes[bytes.count - 1] ^= 1
+                case 3: supplied.removeLast()
+                case 4: bytes = Data(bytes.prefix(27))
+                default: break
+                }
+                do {
+                    let unwrapped = try SignalCrypto.aes256GCMDecrypt(key: supplied, bytes)
+                    #expect(unwrapped == plain)
+                    results.append("ok \(unwrapped.count)")
+                } catch SignalCryptoError.badLength { results.append("length") }
+                catch SignalCryptoError.badMAC { results.append("rejected") }
+            }
+        }
+        #expect(try CryptoOracle.call("envelope", inputs) == results)
+    }
+
     static var count: Int { ProcessInfo.processInfo.environment["SEREIN_CRYPTO_CASES"].flatMap { Int($0) } ?? 1000 }
 
     /// Bytes mostly from a few values (0, 0x80, 1, 255, 'A'), so that near misses are common.

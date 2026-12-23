@@ -41,6 +41,64 @@ enum ResendOracle {
 
 @Suite(.serialized, .enabled(if: ResendOracle.available, "build the oracle: Tools/verify-resend.sh, or lake build in Verification/Resend"))
 struct ResendConformanceTests {
+    @Test func acceptedDeviceLedger() throws {
+        let answers = try ResendOracle.call("acceptance", (0..<64).map(String.init))
+        try #require(answers.count == 64)
+        let (store,url) = try LinkedClient.temporaryDatabase()
+        defer { try? store.pool.close(); try? FileManager.default.removeItem(at: url) }
+        let targets: [(String,[UInt32])] = [("first",[1,2]),("second",[1]),("empty",[])]
+        let probes: [(String,UInt32)] = [("first",1),("first",2),("second",1),("empty",1)]
+        try store.pool.write { db in
+            for mask in answers.indices {
+                try db.inSavepoint {
+                    let gone: [String] = (mask & 4 == 0 ? [] : ["first"]) + (mask & 8 == 0 ? [] : ["second"])
+                    let batch = SendLog.accepted(targets, excluding: gone)
+                    try db.inSavepoint {
+                        if mask & 1 != 0 {
+                            for (peer,devices) in batch {
+                                try SendLog.record(db, timestamp: 0, contentHint: 0, proto: Data([9]), urgent: true,
+                                                   recipient: peer, devices: devices, messageIds: [], now: 0)
+                            }
+                        }
+                        return mask & 2 == 0 ? .rollback : .commit
+                    }
+                    if mask & 16 != 0 {
+                        try SendLog.deleteRecipient(db, recipient: "first", deviceId: 1, timestamp: 0)
+                    }
+                    let now = SendLog.maxAge + (mask & 32 == 0 ? 0 : 3_600_000)
+                    let observed = try probes.map { peer, device in
+                        let found = try SendLog.find(db, recipient: peer, deviceId: device, timestamp: 0, now: now)
+                        return String(found?.proto == Data([9]))
+                    }
+                    try #require(observed.joined(separator: " ") == answers[mask], "device batch \(mask)")
+                    return .rollback
+                }
+            }
+        }
+    }
+
+    @Test func mockDeliveryLog() async throws {
+        try await LinkedClient.with { client in
+            try await client.receiveFromAlice("session")
+            let time = TestClock.next()
+            var content = Signalservice_Content()
+            content.dataMessage.timestamp = time
+            content.dataMessage.body = "delivery evidence"
+            let sent = try await client.messenger.sender.send(.init(content: content, timestamp: time),
+                                                              to: client.aliceAci, sealed: false)
+            let received = try await client.waitForMessage(to: "alice")
+            try #require(received.timestamp == time && sent.devices == [1])
+            try await client.database.pool.read { db in
+                let entry = try #require(try SendLog.find(db, recipient: client.aliceAci, deviceId: 1, timestamp: time))
+                let recorded = try Signalservice_Content(serializedBytes: entry.proto)
+                #expect(recorded.dataMessage.timestamp == received.timestamp)
+                #expect(recorded.dataMessage.body == received.body)
+                #expect(try SendLog.find(db, recipient: client.aliceAci, deviceId: 2, timestamp: time) == nil)
+                #expect(try SendLog.find(db, recipient: client.account.aci, deviceId: 1, timestamp: time) == nil)
+            }
+        }
+    }
+
     @Test func reopenedBatches() throws {
         let expected = try ResendOracle.call("batch", (0..<64).map(String.init))
         try #require(expected.count == 64)

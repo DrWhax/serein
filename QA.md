@@ -203,27 +203,27 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 |---|---|---|---|
 | `lean:attachments` | 27 | 16 tests | |
 | `lean:broker` | 19 | 5 tests | |
-| `lean:callboundary` | 52 | 16 tests including 200 endpoint runs, 66 SFU admission schedules, 1,024 roster cases, 32 reconnect schedules and 2,048 media transitions | |
+| `lean:callboundary` | 55 | 17 tests including 200 endpoint runs, 66 SFU admission schedules, 1,024 roster cases, 32 reconnect schedules and 2,048 media transitions | |
 | `lean:calls` | 15 | rig: 16 tests | |
 | `lean:codecs` | 19 | 6 tests plus two Darwin arm64 object comparisons | |
-| `lean:crypto` | 32 | rig: 9 tests | |
+| `lean:crypto` | 35 | rig: 10 tests | |
 | `lean:group` | 8 | 9 tests | |
 | `lean:identity` | 20 | 4 tests | |
 | `lean:media` | 38 | 16 tests in 2 runs | |
 | `lean:modifiers` | 17 | rig: 3 tests | |
-| `lean:queue` | 17 | 8 tests | |
-| `lean:receive` | 43 | 28 tests in 2 runs | |
-| `lean:resend` | 11 | 5 tests | |
+| `lean:queue` | 20 | 9 tests | |
+| `lean:receive` | 46 | 29 tests in 2 runs | |
+| `lean:resend` | 14 | 7 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 346 | 138 tests in 3 runs with the Desktop checkout, plus 256 UTF-16, 960 schedule and 896 recipient comparisons | |
+| `lean:system` | 349 | 139 tests in 3 runs with the Desktop checkout, plus 256 UTF-16, 960 schedule and 896 recipient comparisons | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 649 tests including optional comparisons | 2.5 min |
+| `test:core` | | 655 tests including optional comparisons | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
 | `test:ui` | | 630 tests | 7.5 min |
-| `test:app` | | 83 tests in 2 runs | 12 s |
+| `test:app` | | 84 tests in 2 runs | 12 s |
 | `lint:codecs` | | ok | 3 s |
 | `app:sandbox` | | build, then `check-sandbox-profile: ok` | 2.5 min |
 | `vectors` | | upstream read all 34 Swift outputs | 5 s |

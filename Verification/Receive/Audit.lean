@@ -91,10 +91,13 @@ elab "#audit_closure " roots:ident* : command => do
       | _ => "-"
     logInfo m!"{c} {ci.type.hash} {v}"
 
-#audit_closure judge_authorized judge_current step_done ended_authorized ended_current waiting_holds run_done blocked_stays_out shut_stays_out reach_once ended_not_again
+#audit_closure Submission.exact_display Submission.routing Submission.redacted judge_authorized judge_current step_done ended_authorized ended_current waiting_holds run_done blocked_stays_out shut_stays_out reach_once ended_not_again
   Effects.rejected_silent Effects.project_iff Effects.network_effects Effects.request_private Effects.muted_silent Effects.step_origin Effects.ledger_step Effects.unique_effects Effects.effect_authorized Effects.waiting_silent Effects.rejected_step Effects.never_again Effects.blocked_run Effects.closed_group_run
   Preview.off_iff Preview.count_constant Preview.name_only Preview.expiring_hidden Preview.visible_body Preview.full_not_generic Preview.generic_iff Preview.noninterference Preview.localized_equal Preview.preview_authorized Preview.rejected_no_preview Preview.preview_noninterference Preview.newest_wins Preview.clear_forgets Preview.flush_consumes Preview.skipped_flush Preview.step_equal Preview.trace_equal
 
+#check @Submission.exact_display
+#check @Submission.routing
+#check @Submission.redacted
 #check @judge_authorized
 #check @judge_current
 #check @step_done
@@ -148,6 +151,6 @@ elab "#audit_axioms " roots:ident* : command => do
     let axs := axs.qsort (fun a b => a.toString < b.toString)
     logInfo m!"{n} depends on axioms: [{", ".intercalate (axs.toList.map toString)}]"
 
-#audit_axioms judge_authorized judge_current step_done ended_authorized ended_current waiting_holds run_done blocked_stays_out shut_stays_out reach_once ended_not_again
+#audit_axioms Submission.exact_display Submission.routing Submission.redacted judge_authorized judge_current step_done ended_authorized ended_current waiting_holds run_done blocked_stays_out shut_stays_out reach_once ended_not_again
   Effects.rejected_silent Effects.project_iff Effects.network_effects Effects.request_private Effects.muted_silent Effects.step_origin Effects.ledger_step Effects.unique_effects Effects.effect_authorized Effects.waiting_silent Effects.rejected_step Effects.never_again Effects.blocked_run Effects.closed_group_run
   Preview.off_iff Preview.count_constant Preview.name_only Preview.expiring_hidden Preview.visible_body Preview.full_not_generic Preview.generic_iff Preview.noninterference Preview.localized_equal Preview.preview_authorized Preview.rejected_no_preview Preview.preview_noninterference Preview.newest_wins Preview.clear_forgets Preview.flush_consumes Preview.skipped_flush Preview.step_equal Preview.trace_equal

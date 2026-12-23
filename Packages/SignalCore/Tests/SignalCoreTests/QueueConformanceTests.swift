@@ -187,6 +187,50 @@ final class QueueRig: @unchecked Sendable {   // driven by one serialized test
 
 @Suite(.serialized, .enabled(if: QueueOracle.available, "build the oracle: Tools/verify-queue.sh, or lake build in Verification/Queue"))
 struct QueueConformanceTests {
+    @Test func cooperativeDrain() async throws {
+        let oracle = try QueueOracle.call(["drain"]).split(separator: "\n").map(String.init)
+        try #require(oracle.count == 8)
+        for mask in oracle.indices {
+            try await QueueRig.withDatabase { db in
+                let queue = JobQueue(database: db)
+                let gate = AsyncTestGate()
+                let returns = Mutex(0), successes = Mutex(0), failures = Mutex(0)
+                await queue.register("held", handler: { _ in
+                    await gate.hold()
+                    switch mask % 4 {
+                    case 0: successes.withLock { $0 += 1 }
+                    case 1: throw JobError.permanent("test")
+                    case 2: throw RigRetry()
+                    default: throw CancellationError()
+                    }
+                }, onFailure: { _, _ in failures.withLock { $0 += 1 } })
+                _ = try await queue.enqueue(queueType: "held", payload: 1)
+                await queue.start()
+                do { try await gate.waitUntilEntered() }
+                catch { await gate.release(); await queue.stopAndWait(); throw error }
+                let drains = (0..<2).map { _ in Task {
+                    await queue.stopAndWait()
+                    returns.withLock { $0 += 1 }
+                } }
+                let deadline = ContinuousClock.now + .seconds(5)
+                while await queue.draining != 2 && ContinuousClock.now < deadline { await Task.yield() }
+                let held = await queue.draining
+                if mask >= 4 { drains[0].cancel() }
+                await queue.start()
+                #expect(returns.withLock { $0 } == 0)
+                #expect(await queue.busy)
+                #expect(await !queue.wantsRunning)
+                await gate.release()
+                for task in drains { await task.value }
+                let remaining = try await queue.pendingCount()
+                let observed = [held, returns.withLock { $0 }, await queue.draining, remaining, successes.withLock { $0 }]
+                #expect(observed.map(String.init).joined(separator: " ") == oracle[mask])
+                #expect(failures.withLock { $0 } == 0)
+                #expect(await queue.loop == nil)
+            }
+        }
+    }
+
     @Test func stalledHandlerBlocksHandoff() async throws {
         try await QueueRig.withDatabase { database in
             let queue = JobQueue(database: database)

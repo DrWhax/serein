@@ -85,7 +85,7 @@ echo "== 6. Swift app: notification preview privacy"
 cd "$root/App/SignalSafe"
 SEREIN_RECEIVE_ORACLE="$oracle" swift test --filter 'NotificationContentTests|NotificationPrivacyTests' > "$tmp/app" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then tail -80 "$tmp/app" >&2; exit "$status"; fi
-for test in previewRecipes hiddenTextAcrossLocales expiringPreviewDefault notificationRetirement; do
+for test in notificationRequestRoundTrip previewRecipes hiddenTextAcrossLocales expiringPreviewDefault notificationRetirement; do
   if ! grep -Fq "$test() passed" "$tmp/app"; then
     echo "error: $test notification test did not pass" >&2
     exit 1

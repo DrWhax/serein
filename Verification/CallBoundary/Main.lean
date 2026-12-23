@@ -1,3 +1,4 @@
+import CallBoundary.Confirmation
 import CallBoundary.Model
 import CallBoundary.AdmissionCases
 import CallBoundary.Roster
@@ -114,6 +115,7 @@ partial def stepLoop (s : St) : IO Unit := do
 
 def main (args : List String) : IO Unit := do
   match args with
+  | ["confirmation"] => for i in [0:64] do IO.println (Confirmation.observation i)
   | ["step"] => stepLoop St.init
   | ["roster"] => for i in [0:1024] do IO.println (Roster.observation i)
   | ["controls"] => for i in [0:256] do IO.println (Session.controlsCase i)
@@ -123,4 +125,4 @@ def main (args : List String) : IO Unit := do
     for seed in [0:64] do IO.println (Admission.scenario (Admission.schedule seed))
     for reverseOrder in [false, true] do IO.println (Admission.scenario (Admission.lobby reverseOrder))
   | ["explore", seed, count, len] => explore seed.toNat! count.toNat! len.toNat!
-  | _ => IO.println "usage: oracle step | admission | roster | controls | evidence | keys | explore <seed> <runs> <length>"
+  | _ => IO.println "usage: oracle step | confirmation | admission | roster | controls | evidence | keys | explore <seed> <runs> <length>"

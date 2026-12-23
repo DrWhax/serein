@@ -79,6 +79,22 @@ to assess a build. The [arm64 comparisons](Codecs/README.md#animation-capacity)
 check two optimized object functions. The report lists them under `object_checks`.
 No record establishes verification of the full executable.
 
+## Tests at external boundaries
+
+Each assumption has a supporting Swift suite. The six comparisons below
+exercise the point where the application hands off data or relies on an
+external result. Their proofs are conditional on the stated model inputs.
+The slice scripts and QA evidence checks require these named tests to pass.
+
+| Model | Swift tests | Scope and limit |
+| --- | --- | --- |
+| [Queue](Queue/Queue/Drain.lean) | `cooperativeDrain` | Two shutdown callers wait for one handler. Outcomes determine whether the job stays. No fairness or eventual handler response is assumed by the safety proof. |
+| [Receive](Receive/Receive/Submission.lean) | `notificationRequestRoundTrip` | The actual macOS request preserves the redacted text, routing token, thread and sound through secure coding. It is never delivered to a real screen in this test. |
+| [Resend](Resend/Resend/Acceptance.lean) | `acceptedDeviceLedger`, `mockDeliveryLog` | Check committed, rolled-back, excluded, acknowledged and expired entries. One local peer confirms receipt. A service response alone cannot prove remote delivery. |
+| [CallBoundary](CallBoundary/CallBoundary/Confirmation.lean) | `joinedDeviceConfirmation` | Compare joined and pending device sets including departures, partial device sets and era changes. Two matching reports can still be stale. |
+| [Crypto](Crypto/Crypto/Envelope.lean) | `primitiveEnvelopeContract` | Check framing, successful opening and error classification for the AES-GCM adapter. The underlying primitive remains an external contract. |
+| [System](System/System/ResultABI.lean) | `linkedResultEncoding` | Compare the six Swift request tags and packed responses and 32 identity outcomes with the typed ARM64 evaluator. Compiler, extraction and ABI assumptions remain in the signed-image checks. |
+
 ## Missing and stale models
 
 [coverage.txt](coverage.txt) lists every source file of SignalCore, the message parser, the media

@@ -1,3 +1,4 @@
+import Crypto.Envelope
 import Crypto.Padding
 import Crypto.Labels
 import Crypto.Profile
@@ -202,6 +203,7 @@ def forLines (f : String → Option String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["envelope"] => forLines Envelope.observation
   | ["pad"] => forLines padAnswer
   | ["unpad"] => forLines unpadAnswer
   | ["derive"] => forLines deriveAnswer
@@ -213,4 +215,4 @@ def main (args : List String) : IO UInt32 := do
   | ["provision"] => forLines provisionAnswer
   | ["device"] => forLines deviceAnswer
   | ["explore", seed, count] => explore seed.toNat! count.toNat!; return 0
-  | _ => IO.eprintln "usage: oracle pad | unpad | derive | profilePad | manifest | items | profile | sticker | provision | device | explore <seed> <runs>"; return 2
+  | _ => IO.eprintln "usage: oracle envelope | pad | unpad | derive | profilePad | manifest | items | profile | sticker | provision | device | explore <seed> <runs>"; return 2

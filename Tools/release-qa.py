@@ -40,10 +40,17 @@ CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisionin
                   "endpointLifecycle", "agreesWithNativeEntropyCoderAndDecoder", "nativeRecoversMissingSwiftVideoFragmentWithULPFEC")
 SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
 AUTHORITY = "Desktop authority requests=144 restores=9"
+HANDOFF_TESTS = {
+    "lean:queue": ("cooperativeDrain",),
+    "lean:receive": ("notificationRequestRoundTrip",),
+    "lean:resend": ("acceptedDeviceLedger", "mockDeliveryLog"),
+    "lean:callboundary": ("joinedDeviceConfirmation",),
+    "lean:crypto": ("primitiveEnvelopeContract",),
+}
 SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "durableRetry", "terminalHistory",
                   "parserOwnership", "serviceIdentity", "channelReplacement", "scheduleHistory", "passwordRestart",
                   "relinkInterrupt", "inviteLifecycle", "publishUpload", "uploadSubmission", "arrayExtraction",
-                  "adapterRegisters", "groupUploadAudience", "deliveryRules", "deliveryRestart", "deliveryStories",
+                  "adapterRegisters", "linkedResultEncoding", "groupUploadAudience", "deliveryRules", "deliveryRestart", "deliveryStories",
                   "deliveryEdit", "deliveryCleanup", "deliveryDesktop", "deliveryCopies",
                   "acknowledgementFlags", "acknowledgementCrash", "partialAcceptance", "legacyDeliveryMigration", "transcriptProjection", "acknowledgementHistories",
                   "linkedPredicates", "linkedReplicaHistories", "linkedMetadata", "linkedEditChain", "linkedUpdateFlag", "linkedRetirement", "syncTranscriptAndReceipts",
@@ -457,6 +464,9 @@ def evidence(step, log):
     text = Path(log).read_text(errors="replace")
     if re.search(r"^== \d+\. .*: skipped|build the oracle", text, re.M):
         return "part of it was skipped"
+    for name in HANDOFF_TESTS.get(step, ()):
+        if name + "() passed" not in text:
+            return f"missing {name}"
     if step == "dependency:contracts":
         for dep in CONTRACT_PINS:
             if f"{dep} {git('rev-parse', 'HEAD:vendor/' + dep).strip()}" not in text.splitlines():

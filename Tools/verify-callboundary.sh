@@ -81,7 +81,7 @@ echo "== 6. Swift: SFU admission, live roster and verified audiences"
 SEREIN_CALLBOUNDARY_ORACLE="$oracle" swift test --package-path "$root/Packages/SignalCore" \
   --filter 'SFUAdmissionConformanceTests|CallLinkEndorsementTests/serverVerifiesOnlyExactAudienceAcrossIncrementalIssuance' \
   > "$tmp/admission" 2>&1 || { tail -60 "$tmp/admission" >&2; exit 1; }
-for test in admissionSchedules serverVerifiesOnlyExactAudienceAcrossIncrementalIssuance rosterAgreement rosterRetirement rosterInputValidation profileWithdrawalWhileChecking independentRosterHTTPS conflictingSnapshots authenticatedParticipation; do
+for test in joinedDeviceConfirmation admissionSchedules serverVerifiesOnlyExactAudienceAcrossIncrementalIssuance rosterAgreement rosterRetirement rosterInputValidation profileWithdrawalWhileChecking independentRosterHTTPS conflictingSnapshots authenticatedParticipation; do
   grep -Fq "$test() passed" "$tmp/admission" || { echo "missing admission test: $test" >&2; exit 1; }
 done
 grep -E 'SFU admission:|Test run|passed after' "$tmp/admission"

@@ -175,7 +175,8 @@ constructor:
   Resend.Inv.mk {s : S} (nodup : (List.map (fun x => x.id) s.payloads).Nodup)
     (lt : ∀ (p : Payload), p ∈ s.payloads → p.id < s.next) (logged : Logged s) (out : ResentDelivered s)
     (bound : ∀ (k : Nat × Nat × Nat), outCount s k ≤ countOf s k ∧ outCount s k ≤ retryLimit) : Resend.Inv s
-120 definitions
+121 definitions
+Resend.Acceptance.commit 2428858019 600700899
 Resend.Answer 3931117990 10619969996564580816
 Resend.Answer.casesOn 1831206709 1644554832
 Resend.Answer.nothing 3550570294 -
@@ -296,6 +297,14 @@ Resend.receipt 2506533215 2091400489
 Resend.record 3194077142 632313158
 Resend.retryLimit 421340980 4112022521
 Resend.step 257080594 4272715755
+Acceptance.failed : ∀ (s : S) (t c : Nat) (xs : Batch.Fanout) (gone : List Nat) (ok saved : Bool),
+  ¬ok = true ∨ ¬saved = true → Acceptance.commit s t c xs gone ok saved = s
+Acceptance.preserved : ∀ (s : S),
+  Resend.Inv s →
+    ∀ (t c : Nat) (xs : Batch.Fanout) (gone : List Nat) (ok saved : Bool),
+      Resend.Inv (Acceptance.commit s t c xs gone ok saved)
+Acceptance.other_device : ∀ (s : S) (a d ts : Nat) (row : Row),
+  row.recipient ≠ a ∨ row.device ≠ d → (row ∈ (receipt s a d ts).rows ↔ row ∈ s.rows)
 Batch.exact_recipients : ∀ (targets : Batch.Fanout) (gone : List Nat) (a : Nat) (ds : List Nat),
   (a, ds) ∈ Batch.accepted targets gone ↔ (a, ds) ∈ targets ∧ ¬a ∈ gone ∧ ds ≠ []
 Batch.records_safe : ∀ (s : S),
@@ -319,6 +328,9 @@ answer_limit : ∀ (w : World) (s : S) (a d t n : Nat), retryLimit ≤ n → ans
 logged_holds : ∀ (w : World) {s : S}, Reach w s → Logged s
 resentDelivered_holds : ∀ (w : World) {s : S}, Reach w s → ResentDelivered s
 bounded_holds : ∀ (w : World) {s : S}, Reach w s → Bounded s
+Resend.Acceptance.failed depends on axioms: [propext]
+Resend.Acceptance.preserved depends on axioms: [Quot.sound, propext]
+Resend.Acceptance.other_device depends on axioms: [Quot.sound, propext]
 Resend.answer_logged depends on axioms: [Quot.sound, propext]
 Resend.answer_story depends on axioms: [Quot.sound, propext]
 Resend.answer_limit depends on axioms: [propext]

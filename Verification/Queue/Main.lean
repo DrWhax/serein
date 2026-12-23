@@ -1,3 +1,4 @@
+import Queue.Drain
 import Queue.Model
 import Queue.Props
 import Queue.Trace
@@ -75,6 +76,9 @@ def forLines (f : String → IO Bool) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["drain"] =>
+    for i in [0:8] do IO.println (Drain.observation i)
+    return 0
   | ["lifecycle"] =>
     forLines fun line => do
       match Lifecycle.lifecycleCase (line.splitOn " ") with
@@ -106,4 +110,4 @@ def main (args : List String) : IO UInt32 := do
         out := out ++ [e.code]
       IO.println (" ".intercalate out)
     return 0
-  | _ => IO.eprintln "usage: oracle replay | lifecycle | explore|gen <seed> <traces> <length>"; return 2
+  | _ => IO.eprintln "usage: oracle replay | drain | lifecycle | explore|gen <seed> <traces> <length>"; return 2

@@ -5,3 +5,4 @@ import Crypto.Formats
 import Crypto.Proofs
 import Crypto.Props
 import Crypto.Trace
+import Crypto.Envelope

@@ -153,8 +153,9 @@ public final class SystemNotifications: NSObject, UNUserNotificationCenterDelega
     }
 
     /// `rawNotify`: replaces the last shown notification.
-    func post(title: String, body: String, sound: String?, click: NotificationClick) {
-        guard valid() else { return discard() }
+    @discardableResult
+    func post(title: String, body: String, sound: String?, click: NotificationClick) -> UNNotificationRequest? {
+        guard valid() else { discard(); return nil }
         clearLastShown()
         let content = UNMutableNotificationContent()
         content.title = title
@@ -163,8 +164,8 @@ public final class SystemNotifications: NSObject, UNUserNotificationCenterDelega
         content.threadIdentifier = click.conversationId
         let id = UUID().uuidString
         lastShown = (id, click)
-        guard let center else { return }
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+        guard let center else { return request }
         Task {
             guard accepts(id) else { return }
             do {
@@ -176,6 +177,7 @@ public final class SystemNotifications: NSObject, UNUserNotificationCenterDelega
                 log("notifications: post failed: \(error)")
             }
         }
+        return request
     }
 
     /// `clear`: the shown notification goes (a chat was opened, the app focused).

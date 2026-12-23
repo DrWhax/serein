@@ -25,6 +25,13 @@ def changes(data, ref):
     if path not in files:
         return None
     old = {r["id"]: r for r in json.loads(git("show", rev + ":" + path))}
+    # QA joins production paths to the current rows. Compare the same fields
+    # on both sides, including changes that only move a source binding.
+    bindings = "Verification/obligation-paths.json"
+    if bindings in files:
+        for key, sources in json.loads(git("show", rev + ":" + bindings)).items():
+            if key in old:
+                old[key]["sources"] = sources
     new = {r["id"]: r for r in data["assumptions"] + data["checked_obligations"]}
     then = {line.split(" depends on axioms: ")[0] for p in files if p.endswith("/audit-expected.txt")
             for line in git("show", rev + ":" + p).splitlines() if " depends on axioms: " in line}

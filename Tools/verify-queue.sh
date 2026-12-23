@@ -69,6 +69,7 @@ status=0
 SEREIN_QUEUE_ORACLE="$oracle" SEREIN_QUEUE_TRACES="${SEREIN_QUEUE_TRACES:-300}" \
   swift test --filter 'QueueConformanceTests|AccountLifecycleConformanceTests|UnlinkTests|SignalClientTests' > "$tmp/swift" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then tail -80 "$tmp/swift" >&2; exit "$status"; fi
+grep -Fq 'cooperativeDrain() passed' "$tmp/swift" || { echo "missing cooperative drain comparison" >&2; exit 1; }
 if ! grep -q 'workerHandoff() passed' "$tmp/swift" || ! grep -Fq 'stalledHandlerBlocksHandoff() passed' "$tmp/swift"; then
   echo "error: account lifecycle conformance test did not pass" >&2
   exit 1

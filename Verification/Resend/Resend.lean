@@ -5,3 +5,4 @@ import Resend.Proofs
 import Resend.Trace
 
 import Resend.Nonvacuity
+import Resend.Acceptance

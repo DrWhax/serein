@@ -169,7 +169,9 @@
     "Packages/SignalCodecs/Sources/CodecCore/Grammar/FitsCount.swift"
   ],
   "Resend.delivery-log": [
-    "Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift"
+    "Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift"
   ],
   "Modifiers.row-identity": [
     "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift"
@@ -217,7 +219,8 @@
     "Packages/SignalCodecs/Sources/CodecCore/Image/FrameCapacity.swift"
   ],
   "Crypto.primitive-contract": [
-    "Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift"
+    "Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Support/Crypto.swift"
   ],
   "Crypto.upgrade-vectors": [
     "Packages/SignalCore/Sources/SignalCore/Protocol/ProtocolStore.swift"
