@@ -78,7 +78,9 @@ public enum BodyRanges {
         var events: [Int: Events] = [:]
         for range in ranges {
             if range.isMention { mentions.append(range); continue }
-            let start = max(0, min(range.start, n)), end = max(0, min(range.start + range.length, n))
+            guard range.length > 0 else { continue }
+            let (upper, overflow) = range.start.addingReportingOverflow(range.length)
+            let start = max(0, min(range.start, n)), end = overflow ? n : max(0, min(upper, n))
             guard end > start else { continue }
             boundaries.insert(start)
             boundaries.insert(end)

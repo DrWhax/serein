@@ -53,7 +53,12 @@ public struct MessageBodyRange: Sendable, Equatable {
 
     /// Only ranges inside the body (UTF-16 length `bodyLength`) are kept.
     static func valid(_ ranges: [MessageBodyRange], bodyLength: Int) -> [MessageBodyRange] {
-        ranges.filter { $0.length > 0 && $0.start + $0.length <= bodyLength }
+        ranges.filter { fits(start: $0.start, length: $0.length, bodyLength: bodyLength) }
+    }
+
+    static func fits(start: Int, length: Int, bodyLength: Int) -> Bool {
+        guard start >= 0, length > 0, start <= bodyLength else { return false }
+        return length <= bodyLength - start
     }
 }
 

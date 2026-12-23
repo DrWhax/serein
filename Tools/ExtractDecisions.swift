@@ -126,6 +126,10 @@ func profilePaths(_ file: SourceFileSyntax) throws -> [String] {
 }
 
 do {
+    if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--boundaries" {
+        print(try boundaries(parse(CommandLine.arguments[2]),parse(CommandLine.arguments[3])))
+        exit(0)
+    }
     if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--adapters" {
         print(try extractAdapters(parse(CommandLine.arguments[2]), parse(CommandLine.arguments[3])))
         exit(0)

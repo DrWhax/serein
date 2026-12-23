@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { compareRanges } from './upstream-ranges.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const candidate = process.argv[2] === '--candidate';
@@ -19,6 +20,8 @@ function git(...args) {
 const commit = candidate ? git('rev-parse', tag + '^{commit}').trim() : '6f9c4d712cef2cce9058d0427c1cf782a5e2953e';
 assert.equal(git('rev-parse', tag + '^{commit}').trim(), commit, 'Review the Desktop pin before refreshing the fixture');
 const ops = git('show', commit + ':ts/services/storageRecordOps.preload.ts');
+compareRanges({ git, tag, commit, root, candidate });
+if (process.argv[2] === '--write-ranges') process.exit(0);
 const model = git('show', commit + ':ts/models/conversations.preload.ts');
 function extract(text, start, end) {
   const first = text.indexOf(start);

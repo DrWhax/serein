@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1787 definitions
+1894 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -848,6 +848,113 @@ SereinSystem.Authority.restore 1443101315 2661308654
 SereinSystem.Authority.step 1373317502 3474602742
 SereinSystem.Authority.step.match_1 313614734 2590467000
 SereinSystem.Authority.submit 3518598583 2337207795
+SereinSystem.BoundaryChecks.Ancestor 3277217472 5773487600637200523
+SereinSystem.BoundaryChecks.Ancestor.edge 4267744633 -
+SereinSystem.BoundaryChecks.Ancestor.trans 1128122667 -
+SereinSystem.BoundaryChecks.Field 3931117990 727610353635891262
+SereinSystem.BoundaryChecks.Field.casesOn 3258004259 1175591278
+SereinSystem.BoundaryChecks.Field.extra 2514707533 -
+SereinSystem.BoundaryChecks.Field.quote 2178968 -
+SereinSystem.BoundaryChecks.Field.rec 25006216 -
+SereinSystem.BoundaryChecks.Field.stamp 2514707533 -
+SereinSystem.BoundaryChecks.Field.style 2514707533 -
+SereinSystem.BoundaryChecks.Hop 3931117990 3456935720146234960
+SereinSystem.BoundaryChecks.Hop.eligible 3166327641 1758612386
+SereinSystem.BoundaryChecks.Hop.location 1406585259 3184017905
+SereinSystem.BoundaryChecks.Hop.mk 395854913 -
+SereinSystem.BoundaryChecks.Hop.port 3166327641 1015364196
+SereinSystem.BoundaryChecks.Hop.reached 759881905 1958540456
+SereinSystem.BoundaryChecks.Hop.resolved 759881905 2558707079
+SereinSystem.BoundaryChecks.Hop.status 160739286 1502408826
+SereinSystem.BoundaryChecks.Hop.url 160739286 2632058272
+SereinSystem.BoundaryChecks.Job 3931117990 1235457006970807873
+SereinSystem.BoundaryChecks.Job.casesOn 3625795753 2650566482
+SereinSystem.BoundaryChecks.Job.data 783601437 3683023306
+SereinSystem.BoundaryChecks.Job.id 783601437 2717559948
+SereinSystem.BoundaryChecks.Job.mk 174003080 -
+SereinSystem.BoundaryChecks.Job.owner 783601437 764087855
+SereinSystem.BoundaryChecks.Job.queue 783601437 3095800118
+SereinSystem.BoundaryChecks.Job.rec 3882316233 -
+SereinSystem.BoundaryChecks.Job.timestamp 783601437 28245529
+SereinSystem.BoundaryChecks.Known 3931117990 7392506917261145769
+SereinSystem.BoundaryChecks.Known.mk 3601168689 -
+SereinSystem.BoundaryChecks.Known.offsets 3491483665 3507878254
+SereinSystem.BoundaryChecks.Known.quote 1660000626 2384814521
+SereinSystem.BoundaryChecks.Known.stamp 3621164670 1093258951
+SereinSystem.BoundaryChecks.Node 3931117990 16721714662787702605
+SereinSystem.BoundaryChecks.Node.bits 2356198222 3982686247
+SereinSystem.BoundaryChecks.Node.bytes 2356198222 2119110195
+SereinSystem.BoundaryChecks.Node.field 2356198222 2552272684
+SereinSystem.BoundaryChecks.Node.kind 2356198222 2144671827
+SereinSystem.BoundaryChecks.Node.mk 262776649 -
+SereinSystem.BoundaryChecks.Node.parent 2356198222 1961498225
+SereinSystem.BoundaryChecks.Outcome 3931117990 6440468462635535535
+SereinSystem.BoundaryChecks.Outcome.casesOn 89512378 416118696
+SereinSystem.BoundaryChecks.Outcome.ctorIdx 2810170375 3550714223
+SereinSystem.BoundaryChecks.Outcome.permanent 3618488686 -
+SereinSystem.BoundaryChecks.Outcome.rec 1988198787 -
+SereinSystem.BoundaryChecks.Outcome.retry 3618488686 -
+SereinSystem.BoundaryChecks.Outcome.stopped 3618488686 -
+SereinSystem.BoundaryChecks.Outcome.success 3618488686 -
+SereinSystem.BoundaryChecks.Parser 3931117990 852352290779558121
+SereinSystem.BoundaryChecks.Parser.epoch 3981638441 4237525807
+SereinSystem.BoundaryChecks.Parser.mk 1343900668 -
+SereinSystem.BoundaryChecks.Parser.source 1201587429 1226559337
+SereinSystem.BoundaryChecks.Record 3931117990 7517171880931720917
+SereinSystem.BoundaryChecks.Record.dirty 1850899086 313707032
+SereinSystem.BoundaryChecks.Record.mk 208271205 -
+SereinSystem.BoundaryChecks.Record.value 1520418040 3012422562
+SereinSystem.BoundaryChecks.acknowledge 3264350022 2212267854
+SereinSystem.BoundaryChecks.acknowledge.match_1 3175174048 749409309
+SereinSystem.BoundaryChecks.advance 3768268038 1151871691
+SereinSystem.BoundaryChecks.allowed 3166327641 691835835
+SereinSystem.BoundaryChecks.associate 1590092559 2127649881
+SereinSystem.BoundaryChecks.child 738016325 2011580477
+SereinSystem.BoundaryChecks.consume 2978777375 4129984502
+SereinSystem.BoundaryChecks.consume._f 1403034210 895367175
+SereinSystem.BoundaryChecks.consume.match_1 171869156 3809820392
+SereinSystem.BoundaryChecks.covers 70975716 4077239616
+SereinSystem.BoundaryChecks.fetch 4156418475 2112406454
+SereinSystem.BoundaryChecks.fetch._f 4281999302 3587493395
+SereinSystem.BoundaryChecks.fetch.match_1 120454606 4124107803
+SereinSystem.BoundaryChecks.instDecidableEqJob 1255435964 998485200
+SereinSystem.BoundaryChecks.instDecidableEqJob.decEq 1922001324 3511099425
+SereinSystem.BoundaryChecks.instDecidableEqJob.decEq._proof_1 3186158498 -
+SereinSystem.BoundaryChecks.instDecidableEqJob.decEq._proof_2 2231627263 -
+SereinSystem.BoundaryChecks.instDecidableEqJob.decEq._proof_3 2988659525 -
+SereinSystem.BoundaryChecks.instDecidableEqJob.decEq._proof_4 773073114 -
+SereinSystem.BoundaryChecks.instDecidableEqJob.decEq._proof_5 353495070 -
+SereinSystem.BoundaryChecks.instDecidableEqJob.decEq._proof_6 102877852 -
+SereinSystem.BoundaryChecks.instDecidableEqJob.decEq.match_1 1156104609 3986294980
+SereinSystem.BoundaryChecks.instDecidableEqOutcome 4180882996 2801339278
+SereinSystem.BoundaryChecks.instDecidableEqOutcome._proof_1 1185822898 -
+SereinSystem.BoundaryChecks.instDecidableEqOutcome._proof_2 2861602865 -
+SereinSystem.BoundaryChecks.payload 935470391 1811509818
+SereinSystem.BoundaryChecks.payload.match_1 3181415140 2955539794
+SereinSystem.BoundaryChecks.project 573674391 142215180
+SereinSystem.BoundaryChecks.project.match_1 278238259 2734214899
+SereinSystem.BoundaryChecks.publicSet 3367087299 3405333144
+SereinSystem.BoundaryChecks.redirects 3166327641 3192600754
+SereinSystem.BoundaryChecks.reply 3937344253 3060563331
+SereinSystem.BoundaryChecks.select 4127016414 1681673663
+SereinSystem.BoundaryChecks.settle 2016688951 942216985
+SereinSystem.BoundarySyntax.Flag 3931117990 12562430312716037372
+SereinSystem.BoundarySyntax.Flag.casesOn 413829032 2100584531
+SereinSystem.BoundarySyntax.Flag.ctorIdx 144706271 2567655104
+SereinSystem.BoundarySyntax.Flag.disabled 1715186791 -
+SereinSystem.BoundarySyntax.Flag.enabled 1715186791 -
+SereinSystem.BoundarySyntax.Flag.rec 2296095193 -
+SereinSystem.BoundarySyntax.Flag.unknown 1655331190 -
+SereinSystem.BoundarySyntax.Flag.unset 1715186791 -
+SereinSystem.BoundarySyntax.fits 2850931909 3347268469
+SereinSystem.BoundarySyntax.fromOptionalBool 3813225367 4203218312
+SereinSystem.BoundarySyntax.fromOptionalBool._sparseCasesOn_1 3473431804 1566071956
+SereinSystem.BoundarySyntax.fromOptionalBool.match_1 341111644 1653704805
+SereinSystem.BoundarySyntax.muteToProto 2394089030 2854125875
+SereinSystem.BoundarySyntax.muteToProto.match_1 2529311572 4150857648
+SereinSystem.BoundarySyntax.rangeGuard 100698617 4037834672
+SereinSystem.BoundarySyntax.toOptionalBool 1983592283 1744579400
+SereinSystem.BoundarySyntax.toOptionalBool.match_1 1383769827 1958684821
 SereinSystem.Composition.Event 3931117990 11983558812471638727
 SereinSystem.Composition.Event.authorize 368493414 -
 SereinSystem.Composition.Event.cancel 368493414 -
@@ -2448,6 +2555,92 @@ Incoming.conserved : ∀ (cap total cost : Nat),
       (Incoming.charge cap total cost = total + cost ↔ total + cost ≤ cap)
 Incoming.counted : ∀ (used adding n : Nat),
   Incoming.count used adding = some n ↔ used + adding ≤ 67108864 ∧ n = used + adding
+BoundaryChecks.subtraction : ∀ (s l n : Int),
+  BoundarySyntax.rangeGuard s l n → n ≤ 9223372036854775807 → 0 ≤ n - s ∧ n - s ≤ 9223372036854775807
+BoundaryChecks.span : ∀ (s l n : Int), BoundarySyntax.fits s l n = true ↔ 0 ≤ s ∧ 0 < l ∧ s + l ≤ n
+BoundaryChecks.flag_roundtrip : ∀ (b : Option Bool),
+  BoundarySyntax.fromOptionalBool (BoundarySyntax.toOptionalBool b) = b
+BoundaryChecks.unknown : ∀ (raw : Int), BoundarySyntax.fromOptionalBool (BoundarySyntax.Flag.unknown raw) = none
+BoundaryChecks.mute : ∀ (v : Int),
+  (BoundarySyntax.muteToProto (some v) = 0 ↔ v ≤ 0) ∧
+    (BoundarySyntax.muteToProto (some v) = 9223372036854775807 ↔ v ≥ 8640000000000000) ∧
+      (0 < v → v < 8640000000000000 → BoundarySyntax.muteToProto (some v) = v.toNat)
+BoundaryChecks.session : ∀ (s : BoundaryChecks.Parser) (p : Nat),
+  (BoundaryChecks.select s p).source = some p ∧
+    s.epoch ≤ (BoundaryChecks.select s p).epoch ∧ ((BoundaryChecks.select s p).epoch = s.epoch ↔ s.source = some p)
+BoundaryChecks.isolation : ∀ (s : BoundaryChecks.Parser) (p q : Nat),
+  p ≠ q →
+    ∀ (xs : List Nat),
+      (BoundaryChecks.select s p).epoch <
+        (List.foldl BoundaryChecks.select (BoundaryChecks.select (BoundaryChecks.select s p) q) xs).epoch
+BoundaryChecks.single : ∀ (n : Nat) (a b c : Bool),
+  BoundaryChecks.reply n a b c = true ↔ n = 1 ∧ a = true ∧ b = true ∧ c = true
+BoundaryChecks.shape : ∀ (v : BoundaryChecks.Node) (i k d : Nat),
+  BoundaryChecks.child v i k d = true →
+    v.parent < i ∧ k = 0 ∧ v.field ≠ 0 ∧ v.field < 2 ^ 29 ∧ (v.field < 19000 ∨ v.field > 19999) ∧ d < 64
+BoundaryChecks.kind : ∀ (v : BoundaryChecks.Node),
+  BoundaryChecks.payload v = true → v.kind ≤ 4 ∧ (v.bytes ≠ 0 → v.kind = 4) ∧ (v.kind = 2 → v.bits < 2 ^ 32)
+@BoundaryChecks.backward : ∀ {a b : Nat}, BoundaryChecks.Ancestor a b → a < b
+BoundaryChecks.budget : ∀ (n : Nat) (parts : List Nat), BoundaryChecks.consume n parts = true ↔ parts.sum ≤ n
+BoundaryChecks.partition : ∀ (n : Nat) (xs ys : List Nat),
+  BoundaryChecks.consume n (xs ++ ys) = true ↔ xs.sum + ys.sum ≤ n
+BoundaryChecks.drop_extra : ∀ (s : BoundaryChecks.Known) (a b : List BoundaryChecks.Field) (v : Nat),
+  List.foldl BoundaryChecks.project s (a ++ BoundaryChecks.Field.extra v :: b) =
+    List.foldl BoundaryChecks.project s (a ++ b)
+BoundaryChecks.repeated : ∀ (s : BoundaryChecks.Known) (xs : List Nat),
+  List.foldl BoundaryChecks.project s (List.map BoundaryChecks.Field.style xs) =
+    { stamp := s.stamp, quote := s.quote, offsets := s.offsets ++ xs }
+BoundaryChecks.present_zero : ∀ (s : BoundaryChecks.Known),
+  (BoundaryChecks.project s (BoundaryChecks.Field.stamp 0)).stamp ≠ none ∧
+    (BoundaryChecks.project s (BoundaryChecks.Field.quote none)).quote ≠ none ∧
+      (BoundaryChecks.project s (BoundaryChecks.Field.quote (some 0))).quote ≠ some none
+BoundaryChecks.shift : ∀ (s l i : Nat), BoundaryChecks.covers s l i = true → i - s < l ∧ s + (i - s) = i
+BoundaryChecks.bounded : ∀ (s l n i : Nat),
+  BoundarySyntax.fits ↑s ↑l ↑n = true → BoundaryChecks.covers s l i = true → i < n
+BoundaryChecks.association : ∀ (e s l : Bool), BoundaryChecks.associate e s l = true ↔ e = true ∧ (s = true ∨ l = true)
+BoundaryChecks.destinations : ∀ (h : BoundaryChecks.Hop),
+  BoundaryChecks.allowed h = true →
+    h.eligible = true ∧
+      h.port = true ∧
+        h.resolved ≠ [] ∧
+          h.reached ≠ [] ∧
+            (∀ (addr : Bool), addr ∈ h.resolved → addr = true) ∧ ∀ (addr : Bool), addr ∈ h.reached → addr = true
+BoundaryChecks.chain : ∀ (fuel : Nat) (seen : List Nat) (next : Nat) (hops : List BoundaryChecks.Hop),
+  BoundaryChecks.fetch fuel seen next hops = true →
+    hops.length ≤ fuel ∧
+      (List.map BoundaryChecks.Hop.url hops).Nodup ∧
+        ∀ (h : BoundaryChecks.Hop), h ∈ hops → BoundaryChecks.allowed h = true ∧ ¬h.url ∈ seen
+BoundaryChecks.invitation : ∀ (s : Membership.State),
+  s.role = 0 →
+    (BoundaryChecks.advance s (s.rev + 1) 17).role = 0 ∧
+      ¬Membership.canPost (BoundaryChecks.advance s (s.rev + 1) 17) = true
+BoundaryChecks.remove_admin : ∀ (s : Membership.State),
+  have t := BoundaryChecks.advance s (s.rev + 1) 16388;
+  t.role = 0 ∧ t.banned = true ∧ ¬Membership.canPost t = true
+BoundaryChecks.competing : ∀ (s : Membership.State) (a b : Nat),
+  have t := BoundaryChecks.advance s (s.rev + 1) a;
+  BoundaryChecks.advance t (s.rev + 1) b = t ∧ BoundaryChecks.advance t (s.rev + 3) b = t
+BoundaryChecks.writeback : ∀ (s : BoundaryChecks.Record) (h : Option Nat),
+  (BoundaryChecks.acknowledge s h).value = s.value ∧
+    ((BoundaryChecks.acknowledge s h).dirty = true ↔ (h.elim s.dirty fun v => s.value != v) = true)
+BoundaryChecks.retry : ∀ (s : BoundaryChecks.Record) (sent : Nat),
+  BoundaryChecks.acknowledge (BoundaryChecks.acknowledge s (some sent)) (some s.value) =
+    { value := s.value, dirty := false }
+BoundaryChecks.concurrent : ∀ (rows : Nat → BoundaryChecks.Record) (uploads : Nat → Option Nat) (p q : Nat),
+  p ≠ q →
+    ∀ (other : Option Nat),
+      BoundaryChecks.acknowledge (rows p) (if p = q then other else uploads p) =
+        BoundaryChecks.acknowledge (rows p) (uploads p)
+BoundaryChecks.retirement : ∀ (held live : BoundaryChecks.Job) (o : BoundaryChecks.Outcome) (n max : Nat),
+  BoundaryChecks.settle held live o n max = none →
+    held.owner = live.owner ∧
+      held.id = live.id ∧ held.queue = live.queue ∧ held.timestamp = live.timestamp ∧ held.data = live.data
+BoundaryChecks.keep : ∀ (h l : BoundaryChecks.Job) (o : BoundaryChecks.Outcome) (n max : Nat),
+  h ≠ l → BoundaryChecks.settle h l o n max = some l
+BoundaryChecks.cancelled : ∀ (h l : BoundaryChecks.Job) (n m : Nat),
+  BoundaryChecks.settle h l BoundaryChecks.Outcome.stopped n m = some l
+BoundaryChecks.backoff : ∀ (h : BoundaryChecks.Job) (n m : Nat),
+  BoundaryChecks.settle h h BoundaryChecks.Outcome.retry n m = none ↔ n + 1 ≥ m
 Authority.wire_projection : ∀ (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat)
   (target : List (Nat × Nat)) (key : Nat → Nat) (now : Authority.Live) (wire : Authority.Attempt),
   Authority.submit now (Authority.prepare produce payload generation rows target key) = some wire →
@@ -3056,3 +3249,34 @@ SereinSystem.Incoming.scoped_devices depends on axioms: [Classical.choice, Quot.
 SereinSystem.Incoming.bounded depends on axioms: []
 SereinSystem.Incoming.conserved depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.Incoming.counted depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.subtraction depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.span depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.flag_roundtrip depends on axioms: [propext]
+SereinSystem.BoundaryChecks.unknown depends on axioms: [propext]
+SereinSystem.BoundaryChecks.mute depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.session depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.isolation depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.single depends on axioms: [Quot.sound, propext]
+SereinSystem.BoundaryChecks.shape depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.kind depends on axioms: [Quot.sound, propext]
+SereinSystem.BoundaryChecks.backward depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.budget depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.partition depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.drop_extra depends on axioms: [Quot.sound, propext]
+SereinSystem.BoundaryChecks.repeated depends on axioms: [propext]
+SereinSystem.BoundaryChecks.present_zero depends on axioms: [propext]
+SereinSystem.BoundaryChecks.shift depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.bounded depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.association depends on axioms: [propext]
+SereinSystem.BoundaryChecks.destinations depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.chain depends on axioms: [Quot.sound, propext]
+SereinSystem.BoundaryChecks.invitation depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.remove_admin depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.competing depends on axioms: [Quot.sound, propext]
+SereinSystem.BoundaryChecks.writeback depends on axioms: [Quot.sound, propext]
+SereinSystem.BoundaryChecks.retry depends on axioms: [Quot.sound, propext]
+SereinSystem.BoundaryChecks.concurrent depends on axioms: [propext]
+SereinSystem.BoundaryChecks.retirement depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.BoundaryChecks.keep depends on axioms: [propext]
+SereinSystem.BoundaryChecks.cancelled depends on axioms: [propext]
+SereinSystem.BoundaryChecks.backoff depends on axioms: [propext]

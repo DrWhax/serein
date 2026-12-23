@@ -36,6 +36,18 @@ SOURCES = [
 
 def fingerprint():
     paths = [CORE / (name + ".swift") for name in SOURCES]
+    paths += [SYSTEM/"System/BoundaryChecks.lean", SYSTEM/"System/BoundarySyntax.lean",
+              ROOT/"Tools/ExtractBoundaries.swift", ROOT/"Tools/check-rich-text.sh",
+              ROOT/"Tools/RichTextProbe.swift", ROOT/"Tools/upstream-ranges.mjs", SYSTEM/"desktop-ranges.json",
+              ROOT/"Packages/SignalUI/Sources/SignalUI/Components/Conversation/BodyRanges.swift",
+              ROOT/"Packages/SignalText/Sources/SignalText/LinkPreviewURLs.swift",
+              ROOT/"Packages/SignalMediaService/Sources/WebFetch/DestinationPolicy.swift",
+              ROOT/"Packages/SignalMediaService/Sources/LinkPreviewFetcher/LinkPreviewFetcher.swift",
+              CORE/"Messaging/BodyRanges.swift", CORE/"Messaging/ConversationJob.swift",
+              CORE/"LinkPreviews/MessageStore+Previews.swift", CORE/"Groups/GroupActions.swift",
+              CORE/"StorageService/StorageWriteBack.swift", CORE/"StorageService/StorageRecords+Tables.swift",
+              TESTS/"BoundaryChecksTests.swift", TESTS/"MessageParserTests.swift"]
+    paths += [CORE.parent/"MessageParsing"/(name+".swift") for name in ("ProtoTree","TreeDecoder","TreeVisitor")]
     paths += [SYSTEM/"System/Incoming.lean", SYSTEM/"System/Adapters.lean",
               ROOT/"Tools/ExtractAdapters.swift", CORE/"Messaging/GroupSender+CallLinks.swift",
               CORE/"Messaging/InboundTimestamps.swift", CORE/"Messaging/Messenger+Quotes.swift",

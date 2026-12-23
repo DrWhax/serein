@@ -40,9 +40,9 @@ Packages/SignalCore/Sources/MessageParsing/BackupStreaming.swift  - ParserSecuri
 Packages/SignalCore/Sources/MessageParsing/LinuxParserChild.swift  ! the parser child on Linux: exercised by Tools/linux only
 Packages/SignalCore/Sources/MessageParsing/MessageParser.swift  System
 Packages/SignalCore/Sources/MessageParsing/ParserChild.swift  - MessageParserTests ParserSecurityTests
-Packages/SignalCore/Sources/MessageParsing/ProtoTree.swift  - MessageParserTests ParserSecurityTests
-Packages/SignalCore/Sources/MessageParsing/TreeDecoder.swift  ! reads the parser's checked reply back; every parser test goes through it
-Packages/SignalCore/Sources/MessageParsing/TreeVisitor.swift  ! serialises what SwiftProtobuf parsed, inside the parser child; every parser test goes through it
+Packages/SignalCore/Sources/MessageParsing/ProtoTree.swift  System
+Packages/SignalCore/Sources/MessageParsing/TreeDecoder.swift  System
+Packages/SignalCore/Sources/MessageParsing/TreeVisitor.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Account/Account.swift  System
 Packages/SignalCore/Sources/SignalCore/Account/AccountSettings.swift  - DataUsageSettingsTests IdentityTests
@@ -92,7 +92,7 @@ Packages/SignalCore/Sources/SignalCore/Database/UpstreamSchema.generated.swift  
 
 Packages/SignalCore/Sources/SignalCore/Export/PlaintextExport.swift  System
 
-Packages/SignalCore/Sources/SignalCore/Groups/GroupActions.swift  - GroupTests
+Packages/SignalCore/Sources/SignalCore/Groups/GroupActions.swift  System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupChange.swift  System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupCredentials.swift  - GroupTests
 Packages/SignalCore/Sources/SignalCore/Groups/GroupDeleteData.swift  - GroupDeleteDataTests
@@ -106,20 +106,20 @@ Packages/SignalCore/Sources/SignalCore/Groups/GroupsService.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Identity/Identity.swift  Identity
 
-Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift  Queue
+Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift  Queue System
 Packages/SignalCore/Sources/SignalCore/Jobs/Maintenance.swift  - DisappearingMessageDeletionTests ConversationStateTests
 
 Packages/SignalCore/Sources/SignalCore/LinkPreviews/LinkPreviewFetch.swift  - LinkPreviewTests
 Packages/SignalCore/Sources/SignalCore/LinkPreviews/LinkPreviewService.swift  - LinkPreviewTests
 Packages/SignalCore/Sources/SignalCore/LinkPreviews/MessageStore+Previews.swift  System
 
-Packages/SignalCore/Sources/SignalCore/Messaging/BodyRanges.swift  - AnnouncementTests DraftAndUnseenTests
+Packages/SignalCore/Sources/SignalCore/Messaging/BodyRanges.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/ChatColors.swift  - MessageActionsTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ChatEventNotices.swift  - ChatEventNoticeTests ReadingAndPickerTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ContactAboutQuery.swift  ! a read-only query for the contact sheet
 Packages/SignalCore/Sources/SignalCore/Messaging/ContactSpoofing.swift  - ContactSpoofingTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationDetailsQuery.swift  - MessageActionsTests
-Packages/SignalCore/Sources/SignalCore/Messaging/ConversationJob.swift  - CrossSliceSendTests IdentityConformanceTests
+Packages/SignalCore/Sources/SignalCore/Messaging/ConversationJob.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationQueries.swift  - MessageActionsTests ChatEventNoticeTests
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift  Receive Send Media System
 Packages/SignalCore/Sources/SignalCore/Messaging/DeleteForMe.swift  Modifiers Media
@@ -185,7 +185,7 @@ Packages/SignalCore/Sources/SignalCore/StorageService/StorageLocal.swift  Receiv
 Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Conversations.swift  Identity System
 Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Tables.swift  Crypto
 Packages/SignalCore/Sources/SignalCore/StorageService/StorageService.swift  Crypto System
-Packages/SignalCore/Sources/SignalCore/StorageService/StorageWriteBack.swift  - StorageWriteTests
+Packages/SignalCore/Sources/SignalCore/StorageService/StorageWriteBack.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Stories/Messenger+Stories.swift  System
 Packages/SignalCore/Sources/SignalCore/Stories/Messenger+StoryActions.swift  - StoryActionTests
@@ -201,7 +201,7 @@ Packages/SignalCore/Sources/SignalMessageParserService/main.swift  ! service sta
 
 Packages/SignalMediaService/Sources/GifSearch/GiphyClient.swift  - GiphyTests WebServicesXPCTests
 
-Packages/SignalMediaService/Sources/LinkPreviewFetcher/LinkPreviewFetcher.swift  - LinkPreviewFetcherTests WebServicesXPCTests
+Packages/SignalMediaService/Sources/LinkPreviewFetcher/LinkPreviewFetcher.swift  System
 
 Packages/SignalMediaService/Sources/LinkPreviewParser/LinkPreviewParser.swift  - LinkPreviewParserTests WebServicesXPCTests
 
@@ -255,7 +255,7 @@ Packages/SignalMediaService/Sources/VoiceNoteService/Linux/LinuxMicrophone.swift
 Packages/SignalMediaService/Sources/VoiceNoteService/VoiceNoteRecorder.swift  - VoiceNoteServiceTests
 Packages/SignalMediaService/Sources/VoiceNoteService/VoiceNoteXPCHandler.swift  - VoiceNoteServiceTests
 
-Packages/SignalMediaService/Sources/WebFetch/DestinationPolicy.swift  - DestinationPolicyTests
+Packages/SignalMediaService/Sources/WebFetch/DestinationPolicy.swift  System
 Packages/SignalMediaService/Sources/WebFetch/WebTransport+Linux.swift  - GiphyLiveTests LinkPreviewLiveTests
 Packages/SignalMediaService/Sources/WebFetch/WebTransport.swift  - DestinationPolicyTests GiphyTests
 
@@ -296,3 +296,5 @@ Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupRoom+Participants
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/SwiftVoiceEndpoint.swift  - LiveVoicePairTests EndpointChecksTests
 
 Packages/SignalUI/Sources/SignalUI/Calling/ScreenShare.swift  CallCapture
+Packages/SignalUI/Sources/SignalUI/Components/Conversation/BodyRanges.swift  System
+Packages/SignalText/Sources/SignalText/LinkPreviewURLs.swift  System

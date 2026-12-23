@@ -9,7 +9,7 @@
 import Foundation
 import GRDB
 
-public struct Job: Sendable {
+public struct Job: Sendable, Equatable {
     public let id: String
     public let queueType: String
     public let timestamp: Int64
@@ -46,12 +46,31 @@ public actor JobQueue {
     public typealias FailureHandler = @Sendable (Job, any Error) async -> Void
 
     let database: SignalDatabase
+    // The password changes during an active session. Queue ownership follows
+    // the device registration and public identity, including across rotation.
+    private struct Owner: Sendable, Equatable {
+        let aci: String
+        let device: UInt32
+        let registration: UInt32
+        let identity: Data
+
+        init(_ account: Account) {
+            aci = account.aci
+            device = account.deviceId
+            registration = account.aciRegistrationId
+            identity = account.aciIdentity.identityKey.serialize()
+        }
+
+        func current(_ db: Database) throws -> Bool {
+            try Account.load(db).map(Owner.init) == self
+        }
+    }
+    private let owner: Owner?
     let policy: RetryPolicy
     let onPoke: (@Sendable () -> Void)?
     var handlers: [String: Handler] = [:]
     var failureHandlers: [String: FailureHandler] = [:]
-    var attempts: [String: Int] = [:]
-    var notBefore: [String: ContinuousClock.Instant] = [:]
+    private var retries: [String: (job: Job, attempts: Int, deadline: ContinuousClock.Instant)] = [:]
     var waiter: CheckedContinuation<Void, Never>?
     var loop: Task<Void, Never>?
     var wantsRunning = false
@@ -61,8 +80,9 @@ public actor JobQueue {
     public nonisolated let events: AsyncStream<JobEvent>
     let sink: AsyncStream<JobEvent>.Continuation
 
-    public init(database: SignalDatabase, policy: RetryPolicy = RetryPolicy(), onPoke: (@Sendable () -> Void)? = nil) {
+    public init(database: SignalDatabase, owner: Account? = nil, policy: RetryPolicy = RetryPolicy(), onPoke: (@Sendable () -> Void)? = nil) {
         self.database = database
+        self.owner = owner.map(Owner.init)
         self.policy = policy
         self.onPoke = onPoke
         (events, sink) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
@@ -133,15 +153,20 @@ public actor JobQueue {
 
     func nextJob() throws -> (Job?, ContinuousClock.Instant?) {
         let now = ContinuousClock.now
-        let rows = try database.pool.read { db in
-            try Row.fetchAll(db, sql: "SELECT id, queueType, timestamp, data FROM jobs ORDER BY timestamp, id")
+        let rows: [Row] = try database.pool.read { [owner] db in
+            if let owner, try !owner.current(db) { return [] }
+            return try Row.fetchAll(db, sql: "SELECT id, queueType, timestamp, data FROM jobs ORDER BY timestamp, id")
+        }
+        if !retries.isEmpty {
+            let ids = Set(rows.map { $0["id"] as String })
+            retries = retries.filter { ids.contains($0.key) }
         }
         var earliest: ContinuousClock.Instant?
         for row in rows {
             let job = Job(id: row["id"], queueType: row["queueType"], timestamp: row["timestamp"], data: Data((row["data"] as String? ?? "").utf8))
             guard handlers[job.queueType] != nil else { continue }
-            if let t = notBefore[job.id], t > now {
-                earliest = min(earliest ?? t, t)
+            if let retry = retries[job.id], retry.job == job, retry.deadline > now {
+                earliest = min(earliest ?? retry.deadline, retry.deadline)
                 continue
             }
             return (job, nil)
@@ -177,32 +202,39 @@ public actor JobQueue {
         guard let handler = handlers[job.queueType] else { return }
         do {
             try await handler(job)
-            finish(job)
-            sink.yield(.succeeded(job))
+            if finish(job) { sink.yield(.succeeded(job)) }
         } catch {
             // The queue stopping (its task cancelled) does not consume an attempt or discard the
             // job. A cancellation error from the work itself (a request whose native future was
             // cancelled) is a failure like any other: it used to re-run the job at once, forever,
             // ahead of every later job.
             if Task.isCancelled { return }
-            let n = (attempts[job.id] ?? 0) + 1
-            attempts[job.id] = n
+            let prior = retries[job.id].flatMap { $0.job == job ? $0.attempts : nil }
+            let n = (prior ?? 0) + 1
             let permanent = (error as? JobError) != nil
             if permanent || n >= policy.maxAttempts {
-                finish(job)
+                guard finish(job) else { return }
                 sink.yield(.failed(job, error: "\(error)", final: true))
                 await failureHandlers[job.queueType]?(job, error)
             } else {
-                notBefore[job.id] = ContinuousClock.now + policy.delay(afterAttempt: n)
+                retries[job.id] = (job, n, ContinuousClock.now + policy.delay(afterAttempt: n))
                 sink.yield(.failed(job, error: "\(error)", final: false))
             }
         }
     }
 
-    func finish(_ job: Job) {
-        attempts[job.id] = nil
-        notBefore[job.id] = nil
-        _ = try? database.pool.write { db in try db.execute(sql: "DELETE FROM jobs WHERE id = ?", arguments: [job.id]) }
+    // A handler may suspend across a storage write-back or a link change.
+    // Only retire the exact row that supplied the handler's input.
+    func finish(_ job: Job) -> Bool {
+        retries[job.id] = nil
+        return (try? database.pool.write { [owner] db in
+            if let owner, try !owner.current(db) { return false }
+            try db.execute(sql: """
+                DELETE FROM jobs WHERE id = ? AND queueType = ? AND timestamp = ?
+                  AND CAST(COALESCE(data, '') AS BLOB) = ?
+                """, arguments: [job.id, job.queueType, job.timestamp, job.data])
+            return db.changesCount == 1
+        }) ?? false
     }
 
     /// Number of persisted jobs (all queue types).

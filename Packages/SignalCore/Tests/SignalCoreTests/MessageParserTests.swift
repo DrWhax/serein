@@ -246,6 +246,26 @@ import XPC
         try toChild.fileHandleForWriting.close()
     }
 
+    @Test(.enabled(if: SystemOracle.available, "build the System oracle"))
+    func sourceEpochs() async throws {
+        let events = [0,0,1,0,2,2,2,3,0,3,3,1,2,1,0,0]
+        let expected = try SystemOracle.replay(["source " + events.map(String.init).joined(separator: " ")], mode: "boundaries")
+        let started = Counter()
+        let listener = XPCServer.anonymous(requirement: nil) { () throws -> ParserChildSession in
+            ParserChildSession(child: Self.inProcessChild(started), start: { Self.inProcessChild(started) })
+        }
+        defer { listener.cancel() }
+        let parser = Self.parser(listener)
+        let bytes = try Self.richContent().serializedData()
+        var observed = [String]()
+        for event in events {
+            let result = try await Self.blocking { try parser.content(bytes, source: "content:fixture.\(event)") }
+            try #require(result == Self.richContent())
+            observed.append(String(started.value))
+        }
+        #expect([observed.joined(separator: ",")] == expected)
+    }
+
     @Test func anotherSourceGetsAnotherSession() async throws {
         let handler = Counting()
         let listener = XPCServer.anonymous(requirement: nil, handler)

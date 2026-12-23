@@ -1464,5 +1464,161 @@
       "SereinSystem.Incoming.preview"
     ],
     "residual": null
+  },
+  {
+    "id": "System.parser-isolation",
+    "model": "System",
+    "owner": "XPCMessageParser",
+    "claim": "Changing the modeled source advances the session epoch. Subsequent requests cannot restore that epoch. Exactly one well-shaped and typed tree is accepted for a single content reply.",
+    "enforcement": "Replay a 16-request sequence through anonymous XPC sessions and compare child creation counts with Lean. Check zero, one and multiple reply trees and typed decode outcomes.",
+    "test": "MessageParserTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.BoundaryChecks.session",
+      "SereinSystem.BoundaryChecks.isolation",
+      "SereinSystem.BoundaryChecks.single"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.parser-projection",
+    "model": "System",
+    "owner": "ProtoTree",
+    "claim": "Validated edges lead to earlier message nodes. A split reply consumes one aggregate budget. Projection retains explicit zero and repeated-field order and drops unknown fields.",
+    "enforcement": "Check 2,240 tree variants, 288 split budgets, 24 typed replies and 32 nested protobuf combinations against the production parser.",
+    "test": "BoundaryChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.BoundaryChecks.shape",
+      "SereinSystem.BoundaryChecks.kind",
+      "SereinSystem.BoundaryChecks.backward",
+      "SereinSystem.BoundaryChecks.budget",
+      "SereinSystem.BoundaryChecks.partition",
+      "SereinSystem.BoundaryChecks.drop_extra",
+      "SereinSystem.BoundaryChecks.repeated",
+      "SereinSystem.BoundaryChecks.present_zero"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.tree-trust",
+    "model": "System",
+    "owner": "MessageParsing",
+    "claim": "A child session must represent the source the caller assigned and project the intended known protobuf fields.",
+    "enforcement": "Run the XPC session and typed protobuf round trips. Keep service and caller inventories tied to the audited Swift files.",
+    "test": "MessageParserTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.BoundaryChecks.session",
+      "SereinSystem.BoundaryChecks.single",
+      "SereinSystem.BoundaryChecks.drop_extra"
+    ],
+    "residual": "Source labels, helper lifecycle and schema interpretation depend on the caller, XPC, SwiftProtobuf and the generated decoders. A well-typed reply alone cannot establish that its values came from the original bytes."
+  },
+  {
+    "id": "System.utf16",
+    "model": "System",
+    "owner": "MessageBodyRange",
+    "claim": "Accepted UTF-16 spans lie inside the body. Guarded subtraction stays within Int64 and rebasing preserves an in-span mention position.",
+    "enforcement": "Check 343 signed boundary tuples and compare overlapping styles, mention offsets, node splits and spoiler groups in 256 Swift, Desktop and Lean fixture cases.",
+    "test": "BoundaryChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.BoundaryChecks.subtraction",
+      "SereinSystem.BoundaryChecks.span",
+      "SereinSystem.BoundaryChecks.shift",
+      "SereinSystem.BoundaryChecks.bounded"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.preview-routing",
+    "model": "System",
+    "owner": "LinkPreviewPageFetcher",
+    "claim": "An accepted modeled redirect chain has distinct URLs, obeys the request limit, and checks a nonempty public address set at resolution and completion. Ordinary received previews require body association.",
+    "enforcement": "Use scripted responses and a local resolver substitute for 256 combinations, four request counts and eight SQL-backed association cases.",
+    "test": "BoundaryChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.BoundaryChecks.association",
+      "SereinSystem.BoundaryChecks.destinations",
+      "SereinSystem.BoundaryChecks.chain"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.preview-inputs",
+    "model": "System",
+    "owner": "WebFetch",
+    "claim": "Each destination decision depends on parsed URLs and the resolved and observed address sets for its own request.",
+    "enforcement": "Exercise both destination checks and loop detection with a fake transport and verify that rejected previews are not returned.",
+    "test": "BoundaryChecksTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.BoundaryChecks.destinations",
+      "SereinSystem.BoundaryChecks.chain"
+    ],
+    "residual": "The URL parser, address classifier, resolver and connection metrics must supply accurate inputs. The observed-address check runs after the connection."
+  },
+  {
+    "id": "System.built-actions",
+    "model": "System",
+    "owner": "GroupActionBuilder",
+    "claim": "An invitation alone cannot grant posting authority. Removal with a ban retires the role. Competing and gapped deltas cannot advance a committed revision.",
+    "enforcement": "Generate, serialize, decrypt and apply 102 sequences that include administrator changes, approvals, invitations, bans and competing revisions.",
+    "test": "BoundaryChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.BoundaryChecks.invitation",
+      "SereinSystem.BoundaryChecks.remove_admin",
+      "SereinSystem.BoundaryChecks.competing"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.write-back",
+    "model": "System",
+    "owner": "StorageWriteBack",
+    "claim": "Within a current manifest base, acknowledging a record preserves its value and restores the dirty mark on a changed representation. A later matching upload clears the mark.",
+    "enforcement": "Compare two-row acknowledgements for 64 combinations and check that one shared follow-up job is queued when needed. The mock storage service also delivers actual delayed responses.",
+    "test": "BoundaryChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.BoundaryChecks.writeback",
+      "SereinSystem.BoundaryChecks.concurrent",
+      "SereinSystem.BoundaryChecks.retry"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.job-completion",
+    "model": "System",
+    "owner": "JobQueue",
+    "claim": "Terminal completion consumes only the modeled session and exact row. Stale work and an interrupted handler retain the live row. Retry is bounded within one worker lifetime.",
+    "enforcement": "Suspend real handlers across 256 row, account, outcome and attempt-limit combinations. Reopen SQLCipher to check serialization, backoff reset and password rotation.",
+    "test": "BoundaryChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.BoundaryChecks.retirement",
+      "SereinSystem.BoundaryChecks.keep",
+      "SereinSystem.BoundaryChecks.cancelled",
+      "SereinSystem.BoundaryChecks.backoff"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.switch-conversion",
+    "model": "System",
+    "owner": "StorageLocal",
+    "claim": "Optional Bool round-trips through the modeled storage enum, unknown cases become absent, and positive mute dates saturate at the reviewed threshold.",
+    "enforcement": "Compare checked-in Lean extraction against SwiftSyntax, change an optional pattern in a temporary copy, and run optional and date boundary fixtures.",
+    "test": "BoundaryChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.BoundaryChecks.flag_roundtrip",
+      "SereinSystem.BoundaryChecks.unknown",
+      "SereinSystem.BoundaryChecks.mute"
+    ],
+    "residual": null
   }
 ]

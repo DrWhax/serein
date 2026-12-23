@@ -698,13 +698,7 @@ public final class StorageService: Sendable {
             // older state. Put the mark back and queue the next upload, or the change would
             // stay on this device until something else touched the record.
             let current = try Self.localEntries(db, ctx: try self.context(db, version: version))
-            var changedDuringWrite = false
-            for entry in current {
-                guard let id = entry.storageID, let bytes = sent[id], try entry.record.serializedData() != bytes else { continue }
-                try entry.owner.markNeedsSync(db)
-                changedDuringWrite = true
-            }
-            if changedDuringWrite { try Self.scheduleUpload(db) }
+            try StorageWriteBack.reconcileUpload(db, current: current, sent: sent)
             try Items.set(db, "manifestVersion", version)
             if let ikm { try Items.set(db, "manifestRecordIkm", ikm.base64EncodedString()) }
             try Items.set(db, "storage-service-pending-deletes", [StorageIDRecord]())

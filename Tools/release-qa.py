@@ -39,6 +39,9 @@ CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisionin
 SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
 AUTHORITY = "Desktop authority requests=144 restores=9"
 SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "durableRetry", "terminalHistory",
+                  "sourceEpochs", "typedReplies", "parserReplyBudget", "nestedProjection", "extractedBoundaries",
+                  "groupActionHistories", "independentWriteBack", "retainedJobs", "persistedRetry",
+                  "previewRoute", "previewAssociation",
                   "targetWire", "revisionIdentity", "contactOrdering", "notificationDisclosureHistory",
                   "checkpointMatrix", "restoreAfterExit", "linkDevicePlan", "cumulativeRecords", "concurrentReservations",
                   "requestProjection", "groupProjection", "transcriptCarriers", "transportCuts",
@@ -67,6 +70,9 @@ BINDINGS = "Checked 31 Swift policy call sites"
 HANDOFFS = "Checked 62 Swift handoff call sites"
 EXTRACTION = "Checked 13 SwiftSyntax decisions and 6 profile-key paths"
 ADAPTERS = "Checked 5 handwritten Swift adapters"
+BOUNDARIES = ("Checked 4 Swift switch, optional and range adapters",
+              "Desktop rich text: 256 UTF-16 histories",
+              "Rich text: 256 Desktop, Swift and Lean UTF-16 comparisons passed")
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")
 # With any of these set a step checks less, or accepts what it should compare.
 WEAKENING = re.compile(r"^(SKIP_\w+|UPDATE_EXPECTED|SEREIN_\w+_(CASES|TRACES|ORACLE)|SEREIN_TEST_CALLING_APP)$")
@@ -457,6 +463,9 @@ def evidence(step, log):
             return "missing SwiftSyntax extraction evidence"
         if ADAPTERS not in text.splitlines():
             return "missing handwritten adapter evidence"
+        for check in BOUNDARIES:
+            if check not in text.splitlines():
+                return f"missing comparison: {check}"
     if step == "lean:codecs":
         for leaf in ("frameCapacity", "fitsCount"):
             if not re.search(rf"^{leaf} matched [1-9]\d* audited arm64 instructions in SwiftPM release object$", text, re.M):

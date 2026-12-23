@@ -198,9 +198,11 @@ SignalClient.swift / startRemoteConfig / Task . detached
 
 SignalClient.swift / startSession / JobQueue
     database = database
+    owner = account
 
 SignalClient.swift / startSession / JobQueue
     database = database
+    owner = account
     onPoke = { Task { await stickerJobs . wake ( ) } }
 
 SignalClient.swift / startSession / MessageReceiver

@@ -5,20 +5,31 @@ host=$(dirname "$(xcrun --find swiftc)")/../lib/swift/host
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp Tools/ExtractDecisions.swift "$tmp/main.swift"
-swiftc -I "$host" -L "$host" -Xlinker -rpath -Xlinker "$host" "$tmp/main.swift" Tools/ExtractAdapters.swift -o "$tmp/extract"
+swiftc -I "$host" -L "$host" -Xlinker -rpath -Xlinker "$host" "$tmp/main.swift" Tools/ExtractAdapters.swift Tools/ExtractBoundaries.swift -o "$tmp/extract"
 src=Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift
 schema=Packages/SignalCore/Sources/SignalProtos/SignalService.pb.swift
 out=Verification/System/System/Extracted.lean
 adapters=Verification/System/System/Adapters.lean
+boundaries=Verification/System/System/BoundarySyntax.lean
+storage=Packages/SignalCore/Sources/SignalCore/StorageService/StorageLocal.swift
+ranges=Packages/SignalCore/Sources/SignalCore/Messaging/BodyRanges.swift
+"$tmp/extract" --boundaries "$storage" "$ranges" > "$tmp/boundaries"
 policy=Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift
 notices=App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift
 "$tmp/extract" --adapters "$policy" "$notices" > "$tmp/adapters"
 "$tmp/extract" "$src" "$schema" > "$tmp/current"
 case "${1:---check}" in
-  --write) cp "$tmp/current" "$out"; cp "$tmp/adapters" "$adapters" ;;
+  --write) cp "$tmp/current" "$out"; cp "$tmp/adapters" "$adapters"; cp "$tmp/boundaries" "$boundaries" ;;
   --check)
     diff -u "$out" "$tmp/current"
     diff -u "$adapters" "$tmp/adapters"
+    diff -u "$boundaries" "$tmp/boundaries"
+    sed 's/case true?: return .enabled/case true?: return .disabled/' "$storage" > "$tmp/case.swift"
+    "$tmp/extract" --boundaries "$tmp/case.swift" "$ranges" > "$tmp/case"
+    grep -q 'some true => .disabled' "$tmp/case"
+    sed 's/bodyLength - start/bodyLength + start/' "$ranges" > "$tmp/add.swift"
+    if "$tmp/extract" --boundaries "$storage" "$tmp/add.swift" > /dev/null 2>"$tmp/err"; then exit 1; fi
+    grep -q 'arithmetic expression' "$tmp/err"
     sed 's/incoming > current/incoming >= current/' "$policy" > "$tmp/later.swift"
     "$tmp/extract" --adapters "$tmp/later.swift" "$notices" > "$tmp/later"
     grep -q 'decide (x2 >= x1)' "$tmp/later"
@@ -47,3 +58,4 @@ case "${1:---check}" in
 esac
 echo "Checked 13 SwiftSyntax decisions and 6 profile-key paths"
 echo "Checked 5 handwritten Swift adapters"
+echo "Checked 4 Swift switch, optional and range adapters"

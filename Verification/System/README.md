@@ -80,6 +80,40 @@ compares the decisions with Swift and SQLCipher.
 
 ## Incoming messages and recovery
 
+### Parser sessions, content and delivery
+
+[BoundaryChecks.lean](System/BoundaryChecks.lean) models the decisions below.
+[BoundaryChecksTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/BoundaryChecksTests.swift)
+and [MessageParserTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/MessageParserTests.swift)
+compare the System oracle's `boundaries` mode with production code.
+
+| Area | Evidence and scope |
+| --- | --- |
+| Parser sessions | A different source advances the modeled session epoch. A 16-request sequence uses anonymous XPC sessions and in-process child fixtures. Returning to an earlier source starts another child. Source naming, OS process isolation and authentic helper execution are external assumptions. |
+| Parser replies | Valid child edges lead to earlier message nodes. The split-budget theorem sums every partition. The tests compare 2,240 node shapes, 288 aggregate budgets and 24 single-content replies with the application. Structural validation alone cannot establish the origin of typed values. |
+| Protobuf projection | In 32 nested cases, absent fields, explicitly present zero values, empty quotes and repeated range order survive the round trip. The message parser drops unknown fields. Storage records have a separate preservation policy. |
+| Text | The accepted range must have a nonnegative start and positive length and fit within the UTF-16 body. The guarded subtraction has a signed-width proof. The independent [renderer probe](../../Tools/RichTextProbe.swift) compares 256 combinations against [Desktop](desktop-ranges.json) and Lean. |
+| Previews | The model bounds requests, rejects repeated URLs and requires a nonempty public address set both before the request and on its response. Tests script 256 two-hop cases, the 20-request limit and eight received preview associations. The observed-address check happens after connection. It depends on accurate transport metrics. No live requests are used for these cases. |
+| Group changes | The tests build, serialize, decrypt and apply 102 histories with approvals, invitations, bans, removals, role changes and stale or skipped revisions. The state projection reuses [Membership.lean](System/Membership.lean). Service authentication remains external. |
+| Storage | For two independently changed records, 64 combinations compare local dirty flags and the shared follow-up upload. The check assumes the surrounding transaction already accepted the manifest base. Separate mock-service tests suspend the real upload during a local edit. |
+| Jobs | 256 suspended handlers vary session and row identity, completion, failure, cancellation and retry limits. Restart reloads the serialized job and resets in-memory backoff. The two session queues check the current account, device, registration and public identity. Password rotation preserves the queue owner. Completion checks the row ID, queue type, timestamp and payload in a single writer transaction. |
+
+The queue proof concerns selection and retirement. It assumes the worker
+uses the selected row, an interrupted handler throws, and SQLite commits
+atomically. It cannot retract an external operation a handler already
+performed. Standalone queues without a session owner still check row
+identity at completion.
+
+The Desktop range comparison executes the pinned TypeScript collapse
+and spoiler-grouping functions with style values read from the same
+revision's protobuf schema. Swift checks the original text, node boundaries,
+rebased mention positions and spoiler grouping. Lean independently computes
+the styles and mention at each position. This comparison covers the selected
+fixtures, including a supplementary character, combining mark and flag.
+It does not prove general Unicode rendering equivalence.
+
+### Target fields and recovery
+
 [Incoming.lean](System/Incoming.lean) and [IncomingTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/IncomingTests.swift)
 compare inbound decisions with Swift using the System oracle's `incoming`
 mode. Run `Tools/qa.sh models lean:system test:core test:app` from the root.
@@ -366,6 +400,15 @@ from the extractor. The profile call is interpreted by the existing
 `Disclosure.profile` contract. The checks change the receipt comparison
 and the notification guard in temporary Swift copies to confirm that the
 translation changes. No Lean runtime is linked into the application.
+
+[ExtractBoundaries.swift](../../Tools/ExtractBoundaries.swift) extends this
+check to four more methods. It translates single-pattern switch arms for
+optional Booleans and the storage enum, `guard let` with a positive date
+test, and a guarded subtraction for UTF-16 ranges. The signatures and
+supported conversions are explicitly enumerated. New forms fail extraction.
+The [generated definitions](System/BoundarySyntax.lean) are checked against
+the separate bounds and round-trip theorems in BoundaryChecks. The Swift
+operator and enum interpretation remains part of the trusted translation.
 
 [Swift.lean](System/Swift.lean) specializes small finite functions by evaluating
 both choices of each Boolean input. It emits the resulting decisions as ordinary

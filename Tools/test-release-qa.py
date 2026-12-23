@@ -307,6 +307,9 @@ class ReleaseQATests(unittest.TestCase):
             log.write_text(log.read_text() + gate.EXTRACTION + "\n")
             self.assertIn("handwritten adapter", gate.evidence("lean:system", log))
             log.write_text(log.read_text() + gate.ADAPTERS + "\n")
+            for check in gate.BOUNDARIES:
+                self.assertIn(check, gate.evidence("lean:system", log))
+                log.write_text(log.read_text() + check + "\n")
             self.assertIsNone(gate.evidence("lean:system", log))
 
     def test_linked_and_native_evidence(self):

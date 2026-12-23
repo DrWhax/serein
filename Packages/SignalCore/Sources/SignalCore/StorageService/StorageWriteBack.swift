@@ -7,6 +7,19 @@ import Foundation
 import GRDB
 
 public enum StorageWriteBack {
+    /// Run in the same transaction as setUploaded, after checking the manifest base.
+    /// Multiple changed records share one follow-up job.
+    static func reconcileUpload(_ db: Database, current: [StorageLocalEntry], sent: [String: Data]) throws {
+        var changed = false
+        for entry in current {
+            guard let id = entry.storageID, let bytes = sent[id],
+                  try entry.record.serializedData() != bytes else { continue }
+            try entry.owner.markNeedsSync(db)
+            changed = true
+        }
+        if changed { try StorageService.scheduleUpload(db) }
+    }
+
     /// A contact's or group's synced state changed (archive, mute, pin, block, profile
     /// sharing, nickname/note, …).
     public static func conversationChanged(_ db: Database, conversationId: String) throws {

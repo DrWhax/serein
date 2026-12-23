@@ -332,8 +332,8 @@ public actor SignalClient {
         }
         // Sticker pack downloads run on their own JobQueue over the same `jobs` table (disjoint
         // queueTypes), so dozens of packs queued after link-and-sync never stall outgoing messages.
-        let stickerJobs = JobQueue(database: database)
-        let jobs = JobQueue(database: database, onPoke: { Task { await stickerJobs.wake() } })
+        let stickerJobs = JobQueue(database: database, owner: account)
+        let jobs = JobQueue(database: database, owner: account, onPoke: { Task { await stickerJobs.wake() } })
         var http = HTTPClient(rootCertificatesDER: endpoints.rootCertificatesDER)
         http.storageURL = endpoints.storageURL
         let store = try AttachmentStore(root: directory.appendingPathComponent("attachments"))

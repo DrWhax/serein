@@ -391,5 +391,53 @@
     "Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift",
     "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift",
     "Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift"
+  ],
+  "System.parser-isolation": [
+    "Packages/SignalCore/Sources/MessageParsing/MessageParser.swift",
+    "Packages/SignalCore/Sources/MessageParsing/ProtoTree.swift",
+    "Packages/SignalCore/Sources/MessageParsing/TreeDecoder.swift"
+  ],
+  "System.parser-projection": [
+    "Packages/SignalCore/Sources/MessageParsing/ProtoTree.swift",
+    "Packages/SignalCore/Sources/MessageParsing/TreeDecoder.swift",
+    "Packages/SignalCore/Sources/MessageParsing/TreeVisitor.swift",
+    "Packages/SignalCore/Sources/MessageParsing/MessageParser.swift"
+  ],
+  "System.tree-trust": [
+    "Packages/SignalCore/Sources/MessageParsing/MessageParser.swift",
+    "Packages/SignalCore/Sources/MessageParsing/TreeDecoder.swift",
+    "Packages/SignalCore/Sources/MessageParsing/TreeVisitor.swift"
+  ],
+  "System.utf16": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/BodyRanges.swift",
+    "Packages/SignalUI/Sources/SignalUI/Components/Conversation/BodyRanges.swift"
+  ],
+  "System.preview-routing": [
+    "Packages/SignalText/Sources/SignalText/LinkPreviewURLs.swift",
+    "Packages/SignalMediaService/Sources/LinkPreviewFetcher/LinkPreviewFetcher.swift",
+    "Packages/SignalMediaService/Sources/WebFetch/DestinationPolicy.swift",
+    "Packages/SignalCore/Sources/SignalCore/LinkPreviews/MessageStore+Previews.swift"
+  ],
+  "System.preview-inputs": [
+    "Packages/SignalMediaService/Sources/WebFetch/DestinationPolicy.swift",
+    "Packages/SignalMediaService/Sources/WebFetch/WebTransport.swift",
+    "Packages/SignalText/Sources/SignalText/LinkPreviewURLs.swift"
+  ],
+  "System.built-actions": [
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupActions.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupChange.swift"
+  ],
+  "System.write-back": [
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageWriteBack.swift",
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageService.swift",
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Tables.swift"
+  ],
+  "System.job-completion": [
+    "Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationJob.swift",
+    "Packages/SignalCore/Sources/SignalCore/SignalClient.swift"
+  ],
+  "System.switch-conversion": [
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageLocal.swift"
   ]
 }
