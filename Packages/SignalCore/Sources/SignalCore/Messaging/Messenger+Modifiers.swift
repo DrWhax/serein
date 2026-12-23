@@ -294,6 +294,7 @@ extension Messenger {
                       let index = history.firstIndex(where: { ($0["timestamp"] as? NSNumber)?.uint64Value == editTimestamp })
                 else { throw ModifierError.notFound }
                 history[index]["sendStateByConversationId"] = states
+                if index == 0 { json["sendStateByConversationId"] = states }
                 json["editHistory"] = history
             }
             let plan = try DeliveryPlan(db, account: self.account, id: messageId, edit: editTimestamp, wire: payload)
@@ -574,9 +575,6 @@ extension Messenger {
             let recipients = state.membersV2.map(\.aci).filter { $0 != ourAci && (allowed?.contains($0) ?? true) }
             let result = try await groupSender.send(outgoing, keys: group.keys, recipients: recipients, messageIds: ids)
             let delivered = Set(result.senderKeyRecipients + result.normalRecipients).subtracting(result.unregistered)
-            if let revisionPlan {
-                try await database.pool.write { try revisionPlan.acknowledge($0, delivered: delivered) }
-            }
             sent.unidentifiedStatus = delivered.compactMap { aci in
                 var st = Signalservice_SyncMessage.Sent.UnidentifiedDeliveryStatus()
                 guard let b = try? ServiceId.parseFrom(serviceIdString: aci).serviceIdBinary else { return nil }
@@ -596,9 +594,6 @@ extension Messenger {
                     if case .untrustedIdentities = e { throw e }   // handled by `run`
                     throw JobError.permanent("\(e)")
                 }
-                if let revisionPlan {
-                    try await database.pool.write { try revisionPlan.acknowledge($0, delivered: [serviceId]) }
-                }
                 var st = Signalservice_SyncMessage.Sent.UnidentifiedDeliveryStatus()
                 st.destinationServiceIDBinary = try ServiceId.parseFrom(serviceIdString: serviceId).serviceIdBinary
                 st.unidentified = result.sealed
@@ -607,6 +602,10 @@ extension Messenger {
             sent.destinationServiceIDBinary = try ServiceId.parseFrom(serviceIdString: serviceId).serviceIdBinary
         } else {
             throw JobError.permanent("conversation \(conversationId) has no recipients")
+        }
+        if let revisionPlan {
+            try await syncAccepted(revisionPlan, candidate: content)
+            return
         }
         switch content.content {
         case .dataMessage(let m): sent.message = m

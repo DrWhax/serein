@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
+import { compareAcknowledgements } from './upstream-acknowledgements.mjs';
 
 export async function scenarios({ source, extract, api, env, receive, tag, commit, root }) {
   const rows = { groups: [], reactions: [], receipts: [], attachments: [], stories: [], sync: [], schedules: [] };
@@ -42,6 +43,7 @@ export async function scenarios({ source, extract, api, env, receive, tag, commi
 
   const states = extract(source('messages/MessageSendState.std.ts'), 'export enum SendStatus', 'export type SendStateByConversationId');
   const { sendStateReducer, SendActionType, isSent } = run(states + '\n({sendStateReducer, SendActionType, isSent})');
+  compareAcknowledgements({run,source,extract,states,tag,commit,root});
   const statuses = ['Failed', 'Pending', 'Sent', 'Delivered', 'Read', 'Viewed', 'Skipped'];
   const events = ['GotDeliveryReceipt', 'GotReadReceipt', 'GotViewedReceipt'];
   for (const status of statuses) for (const [i, event] of events.entries()) {

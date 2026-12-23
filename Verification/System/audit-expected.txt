@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1996 definitions
+2042 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -709,6 +709,50 @@ Send.instDecidableEqMsg._proof_1 234877471 -
 Send.instDecidableEqMsg._proof_2 716259446 -
 Send.instReprTarget.repr.match_1 1825975017 4098646864
 SereinSystem.Account 3931117990 3744442406
+SereinSystem.Acknowledgements.Journal 3931117990 9114497661509832892
+SereinSystem.Acknowledgements.Journal.accepted 4099266077 4026774998
+SereinSystem.Acknowledgements.Journal.logged 4099266077 2792384217
+SereinSystem.Acknowledgements.Journal.mk 1366688543 -
+SereinSystem.Acknowledgements.Journal.sent 4099266077 3462958092
+SereinSystem.Acknowledgements.Key 3931117990 10077122858821558040
+SereinSystem.Acknowledgements.Key.casesOn 2530313399 2085707839
+SereinSystem.Acknowledgements.Key.mk 407270076 -
+SereinSystem.Acknowledgements.Key.occurrence 325510844 3326434313
+SereinSystem.Acknowledgements.Key.owner 935935700 3058157917
+SereinSystem.Acknowledgements.Key.peer 935935700 2619063224
+SereinSystem.Acknowledgements.Key.rec 3767722667 -
+SereinSystem.Acknowledgements.Key.revision 935935700 3542356923
+SereinSystem.Acknowledgements.Snapshot 3931117990 8461360279338179985
+SereinSystem.Acknowledgements.Snapshot.casesOn 965352791 2613498754
+SereinSystem.Acknowledgements.Snapshot.mk 2338917542 -
+SereinSystem.Acknowledgements.Snapshot.payload 2613399706 28555878
+SereinSystem.Acknowledgements.Snapshot.peers 669131181 3640623848
+SereinSystem.Acknowledgements.Snapshot.rec 1286676671 -
+SereinSystem.Acknowledgements.Status 3931117990 2380411948199350115
+SereinSystem.Acknowledgements.Status.early 2122580932 2288573389
+SereinSystem.Acknowledgements.Status.mk 118069146 -
+SereinSystem.Acknowledgements.Status.rank 2122580932 2515630133
+SereinSystem.Acknowledgements.accepts 2694112801 2632247914
+SereinSystem.Acknowledgements.attempt 2585686839 1184309019
+SereinSystem.Acknowledgements.instDecidableEqKey 1658353257 3828816026
+SereinSystem.Acknowledgements.instDecidableEqKey.decEq 806225237 2852236880
+SereinSystem.Acknowledgements.instDecidableEqKey.decEq._proof_1 2869935507 -
+SereinSystem.Acknowledgements.instDecidableEqKey.decEq._proof_2 397459217 -
+SereinSystem.Acknowledgements.instDecidableEqKey.decEq._proof_3 16341310 -
+SereinSystem.Acknowledgements.instDecidableEqKey.decEq._proof_4 2316678934 -
+SereinSystem.Acknowledgements.instDecidableEqKey.decEq._proof_5 4108467110 -
+SereinSystem.Acknowledgements.instDecidableEqKey.decEq.match_1 1953282546 2329615376
+SereinSystem.Acknowledgements.instDecidableEqSnapshot 2432512431 1010191648
+SereinSystem.Acknowledgements.instDecidableEqSnapshot.decEq 2001591485 2664981275
+SereinSystem.Acknowledgements.instDecidableEqSnapshot.decEq._proof_1 790050826 -
+SereinSystem.Acknowledgements.instDecidableEqSnapshot.decEq._proof_2 772831132 -
+SereinSystem.Acknowledgements.instDecidableEqSnapshot.decEq._proof_3 1464234741 -
+SereinSystem.Acknowledgements.instDecidableEqSnapshot.decEq.match_1 1725703543 3863478549
+SereinSystem.Acknowledgements.migrate 210695904 2523473323
+SereinSystem.Acknowledgements.snapshot 4042156008 1871703720
+SereinSystem.Acknowledgements.sync 261173352 2514952735
+SereinSystem.Acknowledgements.update 1372005384 510801569
+SereinSystem.Acknowledgements.write 1846480832 2562883241
 SereinSystem.Adapters.Privacy 3931117990 5067606421336322158
 SereinSystem.Adapters.Privacy.casesOn 3865876580 68399846
 SereinSystem.Adapters.Privacy.count 4048619228 -
@@ -960,10 +1004,12 @@ SereinSystem.CollectionSyntax.Profile.calls 2172767198 2415488529
 SereinSystem.CollectionSyntax.Profile.members 2390562570 1659974381
 SereinSystem.CollectionSyntax.Profile.mentions 2172767198 3326214544
 SereinSystem.CollectionSyntax.Profile.mk 2954257514 -
+SereinSystem.CollectionSyntax.accept 2028179184 3871958015
 SereinSystem.CollectionSyntax.fits 4294612003 653254988
 SereinSystem.CollectionSyntax.fits._f 2951761720 742633031
 SereinSystem.CollectionSyntax.fits.match_1 3668579771 111492693
 SereinSystem.CollectionSyntax.matchesWire 734219583 268630747
+SereinSystem.CollectionSyntax.mirror 1590092559 3671203447
 SereinSystem.CollectionSyntax.ordered 361277592 3304612901
 SereinSystem.CollectionSyntax.permits 1447740269 369517854
 SereinSystem.CollectionSyntax.permits.match_1 2040206847 3189605157
@@ -2842,6 +2888,50 @@ Delivery.publication_live : ∀ (a b : SessionChecks.Upload) (p r e s c : Bool),
 Delivery.retained : ∀ (q r : Bool), (Delivery.sweep q true r).fst = false
 Delivery.recover : Delivery.sweep true false false = (false, true) ∧
   Delivery.sweep (Delivery.sweep true false false).snd false true = (true, false)
+Acknowledgements.atomic : ∀ (j : Acknowledgements.Journal) (s r c : Bool),
+  j.logged = j.sent → (Acknowledgements.attempt j s r c).logged = (Acknowledgements.attempt j s r c).sent
+Acknowledgements.uncertain : ∀ (j : Acknowledgements.Journal) (r : Bool),
+  Acknowledgements.attempt j true r false = { accepted := true, logged := j.logged, sent := j.sent }
+Acknowledgements.durable : ∀ (j : Acknowledgements.Journal) (s r c : Bool),
+  j.sent = true → (Acknowledgements.attempt j s r c).sent = true
+Acknowledgements.exact_key : ∀ (a b : Acknowledgements.Key), Acknowledgements.accepts a b = true ↔ a = b
+Acknowledgements.mirror_latest : ∀ (edited latest original : Bool),
+  CollectionSyntax.mirror edited latest original = true ↔ latest = true ∨ ¬edited = true ∧ original = true
+Acknowledgements.monotone : ∀ (s : Acknowledgements.Status) (e : Nat), s.rank ≤ (Acknowledgements.update s e).rank
+Acknowledgements.duplicate : ∀ (s : Acknowledgements.Status) (e : Nat),
+  Acknowledgements.update (Acknowledgements.update s e) e = Acknowledgements.update s e
+Acknowledgements.receipt_order : ∀ (s : Acknowledgements.Status) (e : Nat),
+  e > 0 →
+    Acknowledgements.update (Acknowledgements.update s e) 0 = Acknowledgements.update (Acknowledgements.update s 0) e
+Acknowledgements.history : ∀ (s : Acknowledgements.Status) (events : List Nat),
+  s.rank ≤ (List.foldl Acknowledgements.update s events).rank
+Acknowledgements.isolated : ∀ (state : Acknowledgements.Key → Acknowledgements.Status) (i c k : Acknowledgements.Key)
+  (done : Bool), Acknowledgements.write state i c done k ≠ state k → done = true ∧ i = c ∧ k = i
+Acknowledgements.partial_success : ∀ (state : Acknowledgements.Key → Acknowledgements.Status) (k : Acknowledgements.Key)
+  (others : List Nat), 2 ≤ (List.foldl Acknowledgements.update (Acknowledgements.write state k k true k) others).rank
+Acknowledgements.migration_stable : ∀ (live next saved : Option Acknowledgements.Key) (k : Acknowledgements.Key),
+  Acknowledgements.migrate live saved = some k →
+    Acknowledgements.migrate next (Acknowledgements.migrate live saved) = some k
+Acknowledgements.audience : ∀ (bytes : Nat) (planned : List Nat) (s : Nat → Acknowledgements.Status) (p : Nat),
+  p ∈ (Acknowledgements.snapshot bytes planned s).peers ↔ p ∈ planned ∧ 2 ≤ (s p).rank
+Acknowledgements.local_only : ∀ (owner target : Nat) (held live : Acknowledgements.Snapshot),
+  Acknowledgements.sync owner target held live = true →
+    owner = target ∧ held.payload = live.payload ∧ held.peers = live.peers
+Acknowledgements.lifecycle : ∀ (held now : Delivery.Read) (i c : Acknowledgements.Key)
+  (state : Acknowledgements.Key → Acknowledgements.Status),
+  Delivery.submit held now = true →
+    i.peer ∈ now.plan.peers →
+      i.owner = now.plan.owner ∧ i.occurrence = (now.plan.id, now.occurrence) →
+        Acknowledgements.accepts i c = true →
+          ∀ (events : List Nat),
+            c.owner = held.plan.owner ∧
+              c.occurrence = (held.plan.id, held.occurrence) ∧
+                c.peer ∈ held.plan.peers ∧
+                  c.peer ∈ now.members now.revision ∧
+                    held.key c.peer = now.key c.peer ∧
+                      ¬now.approval c.peer = true ∧
+                        ¬now.blocked c.peer = true ∧
+                          2 ≤ (List.foldl Acknowledgements.update (Acknowledgements.write state i c true c) events).rank
 Authority.wire_projection : ∀ (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat)
   (target : List (Nat × Nat)) (key : Nat → Nat) (now : Authority.Live) (wire : Authority.Attempt),
   Authority.submit now (Authority.prepare produce payload generation rows target key) = some wire →
@@ -3512,3 +3602,18 @@ SereinSystem.Delivery.overlap depends on axioms: [Quot.sound, propext]
 SereinSystem.Delivery.publication_live depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.Delivery.retained depends on axioms: [propext]
 SereinSystem.Delivery.recover depends on axioms: []
+SereinSystem.Acknowledgements.atomic depends on axioms: [propext]
+SereinSystem.Acknowledgements.uncertain depends on axioms: [propext]
+SereinSystem.Acknowledgements.durable depends on axioms: [propext]
+SereinSystem.Acknowledgements.exact_key depends on axioms: [Quot.sound, propext]
+SereinSystem.Acknowledgements.mirror_latest depends on axioms: [propext]
+SereinSystem.Acknowledgements.monotone depends on axioms: [Quot.sound, propext]
+SereinSystem.Acknowledgements.duplicate depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Acknowledgements.receipt_order depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Acknowledgements.history depends on axioms: [Quot.sound, propext]
+SereinSystem.Acknowledgements.isolated depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Acknowledgements.partial_success depends on axioms: [Quot.sound, propext]
+SereinSystem.Acknowledgements.migration_stable depends on axioms: []
+SereinSystem.Acknowledgements.audience depends on axioms: [propext]
+SereinSystem.Acknowledgements.local_only depends on axioms: [Quot.sound, propext]
+SereinSystem.Acknowledgements.lifecycle depends on axioms: [Classical.choice, Quot.sound, propext]

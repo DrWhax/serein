@@ -159,13 +159,17 @@ public struct GroupSender: Sendable {
         } else {
             normal = targets
         }
+        var successful = [String]()
         var dropped = plan.dropped
         for t in normal {
-            do { _ = try await sender.send(payload, to: t, messageIds: messageIds) } catch SendError.unregistered { unregistered.append(t) } catch SendError.notAMember {
+            do {
+                _ = try await sender.send(payload, to: t, messageIds: messageIds)
+                successful.append(t)
+            } catch SendError.unregistered { unregistered.append(t) } catch SendError.notAMember {
                 dropped.append(t)
             }
         }
-        return GroupSendResult(senderKeyRecipients: viaSenderKey, normalRecipients: normal + outsideTargets, unregistered: unregistered,
+        return GroupSendResult(senderKeyRecipients: viaSenderKey, normalRecipients: successful + outsideTargets, unregistered: unregistered,
                                blocked: blocked, notMembers: dropped)
     }
 
@@ -305,6 +309,10 @@ public struct GroupSender: Sendable {
         let gone = try await attempt.submit(sender: sender, socket: socket)
         let delivered = SendLog.accepted(attempt.audience.devices, excluding: gone)
         try await database.pool.write { db in
+            if !delivered.isEmpty {
+                try payload.delivery?.accepted(db, account: self.account, payload: payload, ids: messageIds,
+                                               peers: delivered.map(\.0), proto: proto, sealed: true)
+            }
             for (id, ds) in delivered {
                 try SendLog.record(db, timestamp: payload.timestamp, contentHint: payload.contentHint.rawValue, proto: proto, urgent: payload.urgent,
                                    recipient: id, devices: ds, messageIds: messageIds, groupId: keys.groupId, story: payload.story)

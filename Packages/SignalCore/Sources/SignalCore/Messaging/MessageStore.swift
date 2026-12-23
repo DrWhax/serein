@@ -127,6 +127,11 @@ enum MessageStore {
         var history = json["editHistory"] as? [[String: Any]] ?? [[
             "body": json["body"] ?? "", "timestamp": json["sent_at"] ?? targetSentAt, "received_at": json["received_at"] ?? 0,
         ]]
+        if json["editHistory"] == nil {
+            history[0]["sendStateByConversationId"] = json["sendStateByConversationId"]
+            history[0]["sereinAcceptedHash"] = json["sereinAcceptedHash"]
+        }
+        json["sereinAcceptedHash"] = nil
         history.insert(["body": newBody, "timestamp": editSentAt, "received_at": try nextReceivedAt(db)], at: 0)
         json["editHistory"] = history
         json["body"] = newBody
@@ -145,26 +150,21 @@ enum MessageStore {
                              includeMessages: Bool, includeStories: Bool) throws -> Int {
         let conversationId = try privateConversation(db, serviceId: from)
         let status = ["delivery": "Delivered", "read": "Read", "viewed": "Viewed"][kind.rawValue]!
-        let rank: [String: UInt8] = ["Delivered": 1, "Read": 2, "Viewed": 3]
         var updated = 0
         for t in timestamps {
+            guard let bound = Int64(exactly: t) else { continue }
             let rows = try Row.fetchAll(db, sql: """
-                SELECT id, json FROM messages WHERE sent_at = ?
-                  AND ((type = 'outgoing' AND ?) OR (type = 'story' AND ?))
-                """, arguments: [Int64(t), includeMessages, includeStories])
+                SELECT id, json FROM messages
+                WHERE (type = 'outgoing' AND ? AND (sent_at = ?
+                    OR id IN (SELECT messageId FROM edited_messages WHERE sentAt = ?)))
+                   OR (type = 'story' AND ? AND sent_at = ?)
+                """, arguments: [includeMessages, bound, bound, includeStories, bound])
             for row in rows {
                 var json = try jsonObject(row["json"])
-                var states = json["sendStateByConversationId"] as? [String: [String: Any]] ?? [:]
-                guard var state = states[conversationId] else { continue }
-                let old = state["status"] as? String ?? ""
-                guard PolicyAdapter.receipt(skipped: old == "Skipped", current: rank[old] ?? 0,
-                                            incoming: rank[status]!) else { continue }
-                state["status"] = status
-                state["updatedAt"] = now()
-                states[conversationId] = state
-                json["sendStateByConversationId"] = states
+                let changed = RevisionState.receive(&json, timestamp: t, cid: conversationId, status: status)
+                guard changed != .unchanged else { continue }
                 try db.execute(sql: "UPDATE messages SET json = ? WHERE id = ?", arguments: [try jsonString(json), row["id"] as String])
-                updated += 1
+                if changed == .advanced { updated += 1 }
             }
         }
         return updated

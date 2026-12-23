@@ -147,6 +147,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/ReceiveEvent.swift  CallBoundar
 Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift  Resend Send System
 Packages/SignalCore/Sources/SignalCore/Messaging/SenderCertificates.swift  - SendMessageTests
 Packages/SignalCore/Sources/SignalCore/Messaging/SharedContacts.swift  - ShareContactCandidatesTests SharedContactTests
+Packages/SignalCore/Sources/SignalCore/Messaging/Acknowledgement.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/UploadGrant.swift  System
 

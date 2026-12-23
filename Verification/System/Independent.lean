@@ -470,6 +470,20 @@ theorem toFlagAdapter_ok (value : Option Bool) :
   rcases value with _|(_|_) <;> exact ⟨⟨⟨rfl,rfl,rfl⟩,rfl⟩,rfl⟩
 #print axioms toFlagAdapter_ok
 
+theorem acceptAdapter_ok (a b c d : Bool) :
+    returned (run [acceptAdapter] 64
+      (boot (BitVec.ofNat 64 acceptAdapter.1) (bit a) (bit b) (bit c) (bit d) 0))
+      (bit (CollectionSyntax.accept a b c d)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms acceptAdapter_ok
+
+theorem mirrorAdapter_ok (a b c : Bool) :
+    returned (run [mirrorAdapter] 64
+      (boot (BitVec.ofNat 64 mirrorAdapter.1) (bit a) (bit b) (bit c) 0 0))
+      (bit (CollectionSyntax.mirror a b c)) := by
+  cases a <;> cases b <;> cases c <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms mirrorAdapter_ok
+
 theorem retryAdapter_ok (a b c : Bool) :
     returned (run [retryAdapter] 64
       (boot (BitVec.ofNat 64 retryAdapter.1) (bit a) (bit b) (bit c) 0 0))

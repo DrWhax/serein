@@ -108,6 +108,14 @@ import Testing
                 let allowed = try MessageModifiers.applyReaction(db, target, reaction, context, ourAci: account.aci)
                 #expect(allowed == (row[2] == 1), "reaction \(row)")
             }
+            // The reducer fixture describes a receipt once selected. Desktop
+            // defers receipts for pending or failed recipients before that step.
+            struct Targets: Decodable { let receiptTargets: [Bool] }
+            let dir = URL(fileURLWithPath: SystemOracle.path).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent()
+            let targets = try JSONDecoder().decode(Targets.self, from: Data(contentsOf:
+                dir.appendingPathComponent("desktop-acknowledgements.json"))).receiptTargets
+            try #require(targets.count == 6)
             for (index,row) in rows.receipts.enumerated() {
                 let sent = UInt64(index+1)
                 let id = try Self.outgoing(db, chat: contact, sent: sent, status: statuses[row[0]])
@@ -115,7 +123,16 @@ import Testing
                 let count = try MessageStore.applyReceipt(db, kind: kinds[row[1]], from: peer, timestamps: [sent],
                                                          includeMessages: true, includeStories: false)
                 let status = try Self.status(db, id: id, chat: contact)
-                #expect(count == row[3] && status == statuses[row[2]], "receipt \(row)")
+                if row[0] < targets.count && !targets[row[0]] {
+                    #expect(count == 0 && status == statuses[row[0]], "early receipt \(row)")
+                    try MessageStore.updateJSON(db, messageId: id) { json in
+                        try RevisionState.accepted(&json, cid: contact, sealed: false)
+                    }
+                    let after = try Self.status(db, id: id, chat: contact)
+                    #expect(row[3] == 1 && after == statuses[row[2]], "released receipt \(row)")
+                } else {
+                    #expect(count == row[3] && status == statuses[row[2]], "receipt \(row)")
+                }
             }
         }
     }

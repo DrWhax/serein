@@ -83,6 +83,49 @@ can lead to another attempt. There is no guarantee of exactly-once delivery.
 The cleanup model covers local pending removals and assumes a functioning
 filesystem. It cannot retract an already uploaded CDN object.
 
+## Service acknowledgements and linked devices
+
+[Acknowledgements.lean](System/Acknowledgements.lean) distinguishes the
+service accepting a submission, receiving its response and committing it
+locally. The lifecycle proof joins the previous submission theorem to an
+acknowledgement for the same occurrence and peer. It proves the committed
+rank survives later receipt events. The key’s revision identifies the
+message edit. Group membership is checked at submission. Removing a member
+later does not change a successful response into a failure.
+
+The Swift writer records each successful direct recipient or sender-key
+batch in the same transaction as the send log. The database test exits a
+child process on each side of commit and reopens SQLCipher. An interrupted
+write preserves neither the log nor the status. Service acceptance alone
+does not give exactly-once delivery. A different recipient may fail after
+a partial success. Only unsent recipients are eligible for another attempt.
+
+Early receipts wait on the recipient row until the send succeeds. Desktop
+uses a separate cache. Both select the original timestamp or the matching
+edit, and only the latest revision updates the visible status. The pinned
+fixture combines two recipients and two revisions across 128 histories
+including duplicate events. Its 2,304 intermediate rank projections are
+compared with the Lean oracle and Swift database writes. Three simulated source devices feed each history. The fixture runs
+the Desktop receipt target filter, update functions, send-state reducer and
+linked-device recipient projection. Swift compares the recipient set and body
+of each accepted revision. Receipt ranks are shared per recipient.
+Cache delivery, network order and the clock are simulated.
+
+For queued data messages and edits, the local transcript uses the digest
+of the last accepted content and the accumulated successful audience for
+that revision. A redacted payload can be recovered from the existing send
+log. View-once attachment pointers are omitted. A changed audience or
+retired message invalidates a held transcript. A missing log entry and a
+nonmatching reconstruction can prevent sync. Note to Self and empty groups
+can sync locally without a remote acceptance. Story sync uses its own list
+projection. The model treats payload equality and identifier projection as
+inputs. It does not establish eventual network or linked-device delivery.
+
+Before workers start, migration enriches resolvable older conversation jobs
+with the saved recipient mapping and registration in one writer transaction.
+It preserves unknown fields and leaves existing plans intact. Old jobs can
+only recover the information still present in the database.
+
 ## Group replies across asynchronous work
 
 [Composition.lean](System/Composition.lean) connects Receive, Queue, Identity,
@@ -328,11 +371,12 @@ satisfy the result checks.
 | Compiled edit caller | The public MessageEditPolicy.allowed entry, including the call into the generated edit routine, for every Boolean combination just below, at and above the 24-hour cutoff |
 | Compiled row adapters | Four entry proofs cover deletion, reactions, profile sharing and receipts, including each optional Bool tag and ranks zero through three |
 | Handwritten storage, text and notification adapters | Five entry proofs check all 16 notification settings and flag combinations, the three ordinary optional Boolean values in both directions, seven unknown enum payloads, 343 signed range triples and 20 mute-date cases |
+| Acknowledgement and revision | All 16 combinations of ownership inputs and eight combinations of revision visibility against the SwiftSyntax translations |
 | Retry and upload publication | Two entry proofs cover all eight canonical Boolean triples each against the SwiftSyntax translations |
-| Register and stack effects | A conservative frame certificate over 62 entry ranges, arithmetic and conditional flag refinement, stack-store and reload lemmas and 3,968 reference executions with varied initial registers and memory |
+| Register and stack effects | A conservative frame certificate over 64 entry ranges, arithmetic and conditional flag refinement, stack-store and reload lemmas and 4,096 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 59 entry proofs, 20 symbolic timer statements, twelve frame results,
+The 61 entry proofs, 20 symbolic timer statements, twelve frame results,
 four simulation results, twelve execution results and five stack, field
 and return results are audited separately
 from the static System model. The runner accepts only the standard axioms
@@ -392,7 +436,7 @@ and read/write permission for the five 16-byte slots. The entry's argument
 registers agree. All other registers, flags and stack bytes may differ.
 The edit caller takes a nonnegative millisecond clock in X7. Its signed
 subtraction is proved safe under that precondition. The other entries
-cannot reach the edit trap. All 62 ranges return within 64 steps and agree
+cannot reach the edit trap. All 64 ranges return within 64 steps and agree
 on X0 and, for timer results, X1. Each restores its own return target.
 These results concern modeled execution. Timing, speculative execution,
 and host OS or hardware failures are outside the theorem.

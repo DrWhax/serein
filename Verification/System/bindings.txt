@@ -23,6 +23,15 @@ Groups/GroupChange.swift / apply.canAcceptProfileKey / Transitions.profileKey
     known = ! selfSource && hasProfileKey ( aci )
     let selfSource = aci == d . sourceServiceId
 
+Messaging/Acknowledgement.swift / receive / PolicyAdapter.receipt
+    skipped = raw == " Skipped "
+    current = UInt8 ( max ( 0 , current . rank - SendStatus . sent . rank ) )
+    incoming = UInt8 ( next . rank - SendStatus . sent . rank )
+    let current = early ? ( prior ?? old ) : old
+    let prior = ( state [ " sereinEarlyReceipt " ] as ? String ) . flatMap ( SendStatus . init ( rawValue : ) )
+    let early = old . rank < SendStatus . sent . rank
+    let old = SendStatus ( rawValue : raw ) ?? . sent
+
 Messaging/ConversationState.swift / applyIncomingTimer / Transitions.remoteTimer
     version = current . version
     seconds = current . seconds
@@ -110,14 +119,6 @@ Messaging/MessageSender.swift / mayShareProfile / PolicyAdapter.profile
     blocked = isBlocked ( db , serviceId : peer )
     hidden = state [ " removalStage " ] != nil
     let state = try MessageStore . jsonObject ( json )
-
-Messaging/MessageStore.swift / applyReceipt / PolicyAdapter.receipt
-    skipped = old == " Skipped "
-    current = rank [ old ] ?? 0
-    incoming = rank [ status ] !
-    let old = state [ " status " ] as ? String ?? "  "
-    let rank = [ " Delivered " : 1 , " Read " : 2 , " Viewed " : 3 ]
-    let status = [ " delivery " : " Delivered " , " read " : " Read " , " viewed " : " Viewed " ] [ kind . rawValue ] !
 
 Messaging/Messenger+IdentityApproval.swift / validate / Transitions.reviewIdentity
     activeAccount = active . aci == account . aci

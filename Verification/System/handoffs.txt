@@ -10,15 +10,90 @@ Calling/CallingService+Group.swift / sendCallLinkMessage / service . messenger .
     distributionId = linkDistributionId
     scope = scope
 
+Messaging/Acknowledgement.swift /  / matches
+    _ = bytes
+
+Messaging/Acknowledgement.swift /  / matches
+    _ = candidate . serializedData ( )
+
+Messaging/Acknowledgement.swift / accepted / . queued
+    _ = let plan
+    _ = _
+
+Messaging/Acknowledgement.swift / accepted / RevisionState . accepted
+    _ = & json
+    cid = cid
+    sealed = sealed
+
+Messaging/Acknowledgement.swift / accepted / UploadParent
+    _ = db
+    id = parent . id
+    owner = parent . owner
+
+Messaging/Acknowledgement.swift / accepted / plan . acknowledge
+    _ = db
+    account = account
+    timestamp = payload . timestamp
+    ids = ids
+    groupId = payload . groupId
+    peers = peers
+    proto = proto
+    sealed = sealed
+
+Messaging/Acknowledgement.swift / acknowledge / DeliveryRules . accept
+    owner = parent . owner == Account . Registration ( account )
+    occurrence = live == parent && ids == [ parent . id ] && group == groupId
+    revision = timestamp == self . timestamp
+    peer = ! accepted . isEmpty && Set ( bindings . values ) == accepted
+
+Messaging/Acknowledgement.swift / acknowledge / RevisionState . accepted
+    _ = & row
+    cid = cid
+    sealed = sealed
+
+Messaging/Acknowledgement.swift / acknowledge / UploadParent
+    _ = db
+    id = parent . id
+    owner = parent . owner
+
+Messaging/Acknowledgement.swift / migrateDelivery / DeliveryPlan
+    _ = db
+    account = account
+    id = id
+
+Messaging/Acknowledgement.swift / migrateDelivery / DeliveryPlan
+    _ = db
+    account = account
+    id = id
+    edit = timestamp
+    wire = bytes
+
+Messaging/Acknowledgement.swift / migrateDelivery / plan . checkEdit
+    _ = db
+    content = content
+    bytes = bytes
+    timestamp = timestamp
+
+Messaging/Acknowledgement.swift / mirrors / DeliveryRules . mirror
+    edited = latest != nil
+    latest = latest == time
+    original = original == time
+
+Messaging/Acknowledgement.swift / projection / UploadParent
+    _ = db
+    id = parent . id
+    owner = parent . owner
+
+Messaging/Acknowledgement.swift / syncAccepted / TranscriptSnapshot
+    _ = db
+    plan = plan
+    account = self . account
+    candidate = candidate
+
 Messaging/DeliveryPlan.swift /  / UploadParent
     _ = db
     id = id
     owner = . init ( account )
-
-Messaging/DeliveryPlan.swift / acknowledge / UploadParent
-    _ = db
-    id = parent . id
-    owner = parent . owner
 
 Messaging/DeliveryPlan.swift / checkFiles / DeliveryRules . matches
     _ = expected
@@ -113,9 +188,22 @@ Messaging/GroupSender.swift / sendViaSenderKey / GroupAttempt
     payload = payload
     ids = messageIds
 
+Messaging/GroupSender.swift / sendViaSenderKey / SendLog . accepted
+    _ = attempt . audience . devices
+    excluding = gone
+
 Messaging/GroupSender.swift / sendViaSenderKey / attempt . submit
     sender = sender
     socket = socket
+
+Messaging/GroupSender.swift / sendViaSenderKey / payload . delivery ? . accepted
+    _ = db
+    account = self . account
+    payload = payload
+    ids = messageIds
+    peers = delivered . map ( \ . 0 )
+    proto = proto
+    sealed = true
 
 Messaging/GroupSender.swift / sendViaSenderKey / sealedSenderMultiRecipientEncrypt
     _ = usmc
@@ -200,6 +288,15 @@ Messaging/MessageSender.swift / send / authorization
     media = payload . media
     delivery = payload . delivery
 
+Messaging/MessageSender.swift / send / payload . delivery ? . accepted
+    _ = db
+    account = self . account
+    payload = payload
+    ids = messageIds
+    peers = [ serviceId ]
+    proto = proto
+    sealed = sealed
+
 Messaging/MessageSender.swift / submit / sender . socket . authenticatedRequest
     _ = " PUT "
     _ = wire . path
@@ -282,9 +379,22 @@ Messaging/Messenger+Modifiers.swift / sendModifier / plan . targets
     chat = conversationId
     groupId = groupId
 
+Messaging/Messenger+Modifiers.swift / sendModifier / syncAccepted
+    _ = revisionPlan
+    candidate = content
+
 Messaging/Messenger.swift / contactProto / uploadAttachments
     messageId = messageId
     type = . contact
+
+Messaging/Messenger.swift / failOrphanedSends / ConversationJob . migrateDelivery
+    _ = db
+    account = self . account
+
+Messaging/Messenger.swift / register / UploadParent
+    _ = db
+    id = id
+    owner = plan . parent . owner
 
 Messaging/Messenger.swift / retrySend / ConversationJob . queued
     _ = db
@@ -320,6 +430,10 @@ Messaging/Messenger.swift / sendGroupNormalMessage / plan . targets
     chat = group . conversationId
     groupId = group . keys . groupId
 
+Messaging/Messenger.swift / sendGroupNormalMessage / syncAccepted
+    _ = plan
+    candidate = content
+
 Messaging/Messenger.swift / sendGroupNormalMessage / uploadAttachments
     messageId = messageId
 
@@ -349,6 +463,19 @@ Messaging/Messenger.swift / sendNormalMessage / UploadParent
     _ = db
     id = messageId
     owner = plan . parent . owner
+
+Messaging/Messenger.swift / sendNormalMessage / UploadParent
+    _ = db
+    id = messageId
+    owner = plan . parent . owner
+
+Messaging/Messenger.swift / sendNormalMessage / syncAccepted
+    _ = plan
+    candidate = Signalservice_Content ( )
+
+Messaging/Messenger.swift / sendNormalMessage / syncAccepted
+    _ = plan
+    candidate = content
 
 Messaging/Messenger.swift / sendNormalMessage / uploadAttachments
     messageId = messageId
@@ -408,6 +535,9 @@ Net/SocketManager.swift / authenticatedRequest / Self . authorizeSubmission
     _ = authorize
 
 Net/SocketManager.swift / changePassword / Task
+
+Net/SocketManager.swift / connectOnce / passwords ? . accepted
+    _ = c . password
 
 Net/SocketManager.swift / connectionInterrupted / Task
 

@@ -59,7 +59,13 @@ public final class Messenger: Sendable {
                 return
             }
             guard j.type == .normalMessage, let id = j.messageId else { return }
-            try? await self.database.pool.write { db in try MessageStore.markFailed(db, messageId: id, error: "\(error)") }
+            try? await self.database.pool.write { db in
+                if let plan = j.delivery {
+                    guard plan.parent.owner == Account.Registration(self.account),
+                          try UploadParent(db, id: id, owner: plan.parent.owner) == plan.parent else { return }
+                }
+                try MessageStore.markFailed(db, messageId: id, error: "\(error)")
+            }
         })
     }
 
@@ -67,10 +73,12 @@ public final class Messenger: Sendable {
     func failOrphanedSends() async {
         do {
             let repaired = try await database.pool.write { db -> Int in
+                _ = try ConversationJob.migrateDelivery(db, account: self.account)
                 let rows = try Row.fetchAll(db, sql: "SELECT data FROM jobs WHERE queueType = ?", arguments: [ConversationJob.queueType])
                 let queued = Set(rows.compactMap { row -> String? in
                     guard let data = (row["data"] as String?)?.data(using: .utf8) else { return nil }
-                    return (try? JSONDecoder().decode(ConversationJob.self, from: data))?.messageId
+                    guard let job = try? JSONDecoder().decode(ConversationJob.self, from: data) else { return nil }
+                    return job.delivery?.parent.id ?? job.messageId
                 })
                 return try MessageStore.failOrphanedSends(db, queued: queued)
             }
@@ -453,15 +461,12 @@ public final class Messenger: Sendable {
         } catch SendError.untrustedIdentities(let ids) {
             throw try await stoppedByIdentity(ids, conversationId: group.conversationId, messageId: messageId)
         }
-        let delivered = Set(result.senderKeyRecipients + result.normalRecipients).subtracting(result.unregistered)
         try await database.pool.write { db in
             guard try UploadParent(db, id: messageId, owner: plan.parent.owner) == plan.parent else {
                 throw JobError.permanent("group delivery retired")
             }
             try MessageStore.updateJSON(db, messageId: messageId) { json in
-                for aci in delivered {
-                    if let cid = try? MessageStore.privateConversation(db, serviceId: aci) { MessageStore.setSendStatus(&json, conversationId: cid, .sent) }
-                }
+                guard RevisionState.mirrors(json, sentAt) else { return }
                 // Members we blocked were not sent to: not left waiting (a send still waiting with
                 // no job fails at the next start).
                 if var states = json["sendStateByConversationId"] as? [String: Any] {
@@ -470,13 +475,12 @@ public final class Messenger: Sendable {
                     }
                     json["sendStateByConversationId"] = states
                 }
-                json["unidentifiedDeliveries"] = Array(result.senderKeyRecipients)
             }
         }
         // The members have it: a failed transcript to our other devices must not fail (and resend)
         // the message, as for 1:1 messages.
         do {
-            try await sendGroupTranscript(data, recipients: Array(delivered), sealed: Set(result.senderKeyRecipients), timestamp: sentAt, messageId: messageId)
+            try await syncAccepted(plan, candidate: content)
         } catch {
             SignalClient.diagnose("group sync transcript failed: \(String(describing: error).prefix(120))")
         }
@@ -506,10 +510,27 @@ public final class Messenger: Sendable {
         let (plan, group) = try await database.pool.read { db in
             // Pre-upgrade jobs have only the persisted send states.
             let plan = try job.delivery ?? DeliveryPlan(db, account: self.account, id: messageId)
-            guard plan.parent.id == messageId, plan.parent.chat == conversationId, plan.edit == nil else {
+            guard plan.parent.id == messageId, plan.parent.chat == conversationId, plan.edit == nil,
+                  plan.parent.owner == Account.Registration(self.account),
+                  try UploadParent(db, id: messageId, owner: plan.parent.owner) == plan.parent else {
                 throw JobError.permanent("wrong message job")
             }
             return (plan, try GroupStore.load(db, conversationId: conversationId))
+        }
+        // After a crash following acknowledgement, replay only the linked
+        // transcript. Avoid preparing or uploading a later revision as the original.
+        let complete = try await database.pool.read { db in
+            let states = try DeliveryPlan.states(db, messageId, edit: nil)
+            return !plan.recipients.isEmpty && plan.recipients.keys.allSatisfy { cid in
+                guard let raw = states[cid]?["status"] as? String, let status = SendStatus(rawValue: raw) else { return false }
+                return status.rank >= SendStatus.sent.rank
+            }
+        }
+        if complete {
+            do { try await syncAccepted(plan, candidate: Signalservice_Content()) }
+            catch { SignalClient.diagnose("recovered transcript unavailable: \(error)") }
+            if try await isViewOnce(messageId) { try await eraseSentViewOnce(messageId) }
+            return
         }
         if let group {
             return try await sendGroupNormalMessage(messageId: messageId, group: group, plan: plan)
@@ -538,27 +559,29 @@ public final class Messenger: Sendable {
         try await stampTimer(&data, messageId: messageId)
         var content = Signalservice_Content()
         content.dataMessage = data
-        let result: SendResult
         do {
             var payload = OutgoingPayload(content: content, timestamp: sentAt)
             payload.delivery = .queued(plan, editFiles: nil)
             payload.media = UploadGrant(data: data, messageId: messageId, chat: conversationId, peers: [serviceId], group: Data())
-            result = try await sender.send(payload, to: serviceId, messageIds: [messageId])
+            try await sender.send(payload, to: serviceId, messageIds: [messageId])
         } catch SendError.untrustedIdentities(let ids) {
             throw try await stoppedByIdentity(ids, conversationId: conversationId, messageId: messageId)
         } catch let e as SendError {
             throw JobError.permanent("\(e)")
         }
-        try await database.pool.write { db in
-            guard try UploadParent(db, id: messageId, owner: plan.parent.owner) == plan.parent else {
-                throw JobError.permanent("direct delivery retired")
+        if serviceId == account.aci {
+            // Note to Self can have no other active devices.
+            try await database.pool.write { db in
+                guard try UploadParent(db, id: messageId, owner: plan.parent.owner) == plan.parent else {
+                    throw JobError.permanent("direct delivery retired")
+                }
+                try MessageStore.markSent(db, messageId: messageId, conversationId: conversationId, unidentified: [])
             }
-            try MessageStore.markSent(db, messageId: messageId, conversationId: conversationId, unidentified: result.sealed ? [serviceId] : [])
         }
         // The recipient has it: a failed transcript to our other devices must not fail (and
         // resend) the message. Upstream logs it; the devices catch up from storage and receipts.
         do {
-            try await sendTranscript(data, destination: serviceId, timestamp: sentAt, sealed: result.sealed, messageId: messageId)
+            try await syncAccepted(plan, candidate: content)
         } catch {
             SignalClient.diagnose("sync transcript failed: \(String(describing: error).prefix(120))")
         }

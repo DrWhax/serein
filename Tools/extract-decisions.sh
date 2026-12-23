@@ -27,6 +27,9 @@ case "${1:---check}" in
   --write) cp "$tmp/current" "$out"; cp "$tmp/adapters" "$adapters"; cp "$tmp/boundaries" "$boundaries"; cp "$tmp/collections" "$collections" ;;
   --check)
     diff -u "$collections" "$tmp/collections"
+    sed 's/revision && peer/revision || peer/' "$delivery" > "$tmp/ack.swift"
+    "$tmp/extract" --collections "$profiles" "$resources" "$tmp/ack.swift" > "$tmp/ack"
+    grep -q 'revision) || peer' "$tmp/ack"
     sed 's/compactMap { $0 }/compactMap { _ in nil }/' "$delivery" > "$tmp/drop.swift"
     if "$tmp/extract" --collections "$profiles" "$resources" "$tmp/drop.swift" > /dev/null 2>"$tmp/err"; then exit 1; fi
     grep -q 'unsupported collection term' "$tmp/err"

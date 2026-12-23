@@ -201,10 +201,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 28 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 312 | 125 tests in 3 runs with the Desktop checkout, plus 256 UTF-16, 960 schedule and 896 recipient comparisons | |
+| `lean:system` | 327 | 131 tests in 3 runs with the Desktop checkout, plus 256 UTF-16, 960 schedule and 896 recipient comparisons | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 637 tests including the SFU fixture and generated histories | 2.5 min |
+| `test:core` | | 643 tests including optional comparisons | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -340,6 +340,11 @@ also compare the installer digest with its checksum file. The code record key
 includes compiler and dependency identities. These checks detect stale local
 artifacts. They assume a trusted build machine and do not promise identical
 signatures or bitwise reproducibility across machines.
+
+Use `node Tools/upstream-storage-merge.mjs --write-acks` to refresh the
+acknowledgement fixture when reviewing a new Desktop pin. Check the original
+and edited recipient states and the visible status after each event. The
+System step runs 2,304 transitions across 128 histories.
 
 The System step runs 896 recipient selections from pinned Signal Desktop.
 Use `node Tools/upstream-storage-merge.mjs --write-delivery` when reviewing

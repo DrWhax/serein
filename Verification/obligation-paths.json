@@ -500,5 +500,30 @@
     "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift",
     "Packages/SignalCore/Sources/SignalCore/Stories/Messenger+Stories.swift"
+  ],
+  "System.acknowledgements": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Acknowledgement.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift"
+  ],
+  "System.receipt-revisions": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Acknowledgement.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift"
+  ],
+  "System.accepted-transcript": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Acknowledgement.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift"
+  ],
+  "System.acceptance-inputs": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Acknowledgement.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationJob.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
+    "Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift"
   ]
 }

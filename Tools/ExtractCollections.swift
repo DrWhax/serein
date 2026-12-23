@@ -27,6 +27,10 @@ private func expression(_ e: ExprSyntax, names: [String:String]) throws -> Strin
     }
     func term(_ x: ExprSyntax) throws -> String {
         if let atom = names[x.trimmedDescription] { return atom }
+        if let group = x.as(TupleExprSyntax.self), group.elements.count == 1,
+           let item = group.elements.first, item.label == nil, item.trailingComma == nil {
+            return try term(item.expression)
+        }
         if let prefix = x.as(PrefixOperatorExprSyntax.self), prefix.operator.text == "!" {
             return "(!\(try term(prefix.expression)))"
         }
@@ -126,6 +130,10 @@ private func delivery(_ tree: SourceFileSyntax) throws -> String {
         let statements = try body(tree, "DeliveryRules", signature, "static", attributes: leaf ? "@inline(never)" : "")
         return try result(CodeBlockItemListSyntax(statements), names)
     }
+    let mirror = try method("mirror(edited: Bool, latest: Bool, original: Bool) -> Bool",
+        ["edited":"edited","latest":"latest","original":"original"], leaf: true)
+    let accept = try method("accept(owner: Bool, occurrence: Bool, revision: Bool, peer: Bool) -> Bool",
+        ["owner":"owner","occurrence":"occurrence","revision":"revision","peer":"peer"], leaf: true)
     let retry = try method("retry(planned: Bool, current: Bool, sent: Bool) -> Bool",
         ["planned":"planned","current":"current","sent":"sent"], leaf: true)
     let publish = try method("publish(same: Bool, live: Bool, cancelled: Bool) -> Bool",
@@ -135,6 +143,8 @@ private func delivery(_ tree: SourceFileSyntax) throws -> String {
     let matches = try method("matches(_ stored: \(array), _ wire: \(array)) -> Bool",
         ["stored":"stored","wire":"wire"])
     return """
+    def mirror (edited latest original : Bool) := \(mirror)
+    def accept (owner occurrence revision peer : Bool) := \(accept)
     def retry (planned current sent : Bool) := \(retry)
     def publish (same live cancelled : Bool) := \(publish)
     def ordered (long : Option Nat) (files : List Nat) := \(order.replacingOccurrences(of: " + ", with: " ++ "))

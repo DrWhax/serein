@@ -1784,5 +1784,69 @@
       "SereinSystem.Delivery.composed"
     ],
     "residual": "Legacy jobs reconstruct plans from available rows. The model assumes faithful SQL projections, stable identifiers, digest and protobuf equality, and complete file references. It excludes later network effects and delivery before an acknowledgement was saved."
+  },
+  {
+    "id": "System.acknowledgements",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "In the model the send log and success bit advance together. A commit affects only the captured registration, occurrence, revision and peer. A later failure preserves earlier successes.",
+    "enforcement": "Interrupt the writer before and after commit, reopen the encrypted store, replay a partial result and change the registration and row identity.",
+    "test": "AcknowledgementTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Acknowledgements.atomic",
+      "SereinSystem.Acknowledgements.uncertain",
+      "SereinSystem.Acknowledgements.durable",
+      "SereinSystem.Acknowledgements.exact_key",
+      "SereinSystem.Acknowledgements.isolated",
+      "SereinSystem.Acknowledgements.partial_success",
+      "SereinSystem.Acknowledgements.lifecycle"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.receipt-revisions",
+    "model": "System",
+    "owner": "MessageStore",
+    "claim": "In the model, acceptance and receipts commute, duplicate events have no effect and an older revision cannot replace the visible status.",
+    "enforcement": "Run the pinned Desktop receipt filter, reducer and revision helpers on 128 histories. Compare every transition with Lean and production SQL updates, then compare the linked recipient set and body after each acceptance.",
+    "test": "AcknowledgementTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Acknowledgements.mirror_latest",
+      "SereinSystem.Acknowledgements.monotone",
+      "SereinSystem.Acknowledgements.duplicate",
+      "SereinSystem.Acknowledgements.receipt_order",
+      "SereinSystem.Acknowledgements.history"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.accepted-transcript",
+    "model": "System",
+    "owner": "Messenger",
+    "claim": "The modeled transcript preserves the accepted payload and the successful subset of planned recipients. A linked-device handoff needs the same owner and unchanged projection.",
+    "enforcement": "Check the actual sync fields, view-once pointer removal, recovery from the send log and rejection of a replaced snapshot.",
+    "test": "AcknowledgementTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Acknowledgements.audience",
+      "SereinSystem.Acknowledgements.local_only"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.acceptance-inputs",
+    "model": "System",
+    "owner": "Messenger",
+    "claim": "The service response, stored job, persisted send log and revision projection must describe the corresponding send.",
+    "enforcement": "Reopen and migrate original and edited jobs twice. Exercise a lost local commit and partial delivery.",
+    "test": "AcknowledgementTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Acknowledgements.migration_stable",
+      "SereinSystem.Acknowledgements.uncertain"
+    ],
+    "residual": "Service acceptance before a durable reply can lead to duplicate attempts. Recovery assumes SQLite atomicity, faithful protobuf encoding and digest equality. Legacy jobs cannot recover unknown prior recipient mappings. A pruned log can prevent transcript reconstruction."
   }
 ]

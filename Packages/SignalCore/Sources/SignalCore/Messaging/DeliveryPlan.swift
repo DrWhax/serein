@@ -4,6 +4,16 @@ import SignalProtos
 
 enum DeliveryRules {
     @inline(never)
+    static func mirror(edited: Bool, latest: Bool, original: Bool) -> Bool {
+        return latest || (!edited && original)
+    }
+
+    @inline(never)
+    static func accept(owner: Bool, occurrence: Bool, revision: Bool, peer: Bool) -> Bool {
+        return owner && occurrence && revision && peer
+    }
+
+    @inline(never)
     static func retry(planned: Bool, current: Bool, sent: Bool) -> Bool {
         return planned && current && !sent
     }
@@ -33,7 +43,7 @@ struct DeliveryPlan: Codable, Sendable {
 
     init(_ db: Database, account: Account, id: String, edit: UInt64? = nil, wire: Data? = nil) throws {
         let row = try UploadParent(db, id: id, owner: .init(account))
-        guard row.type == "outgoing" else { throw JobError.permanent("invalid outgoing row") }
+        guard row.type == "outgoing", row.sent >= 0 else { throw JobError.permanent("invalid outgoing row") }
         parent = row
         group = try GroupStore.load(db, conversationId: row.chat)?.keys.groupId ?? Data()
         self.edit = edit
@@ -48,11 +58,12 @@ struct DeliveryPlan: Codable, Sendable {
         recipients = peers
     }
 
-    private static func states(_ db: Database, _ id: String, edit: UInt64?) throws -> [String: [String: Any]] {
+    static func states(_ db: Database, _ id: String, edit: UInt64?) throws -> [String: [String: Any]] {
         let raw = try String.fetchOne(db, sql: "SELECT json FROM messages WHERE id=?", arguments: [id])
         let json = try MessageStore.jsonObject(raw ?? "{}")
-        if let edit, let history = json["editHistory"] as? [[String: Any]],
-           let revision = history.first(where: { ($0["timestamp"] as? NSNumber)?.uint64Value == edit }),
+        let timestamp = edit ?? (json["sent_at"] as? NSNumber)?.uint64Value
+        if let timestamp, let history = json["editHistory"] as? [[String: Any]],
+           let revision = history.first(where: { ($0["timestamp"] as? NSNumber)?.uint64Value == timestamp }),
            let states = revision["sendStateByConversationId"] as? [String: [String: Any]] {
             return states
         }
@@ -99,24 +110,6 @@ struct DeliveryPlan: Codable, Sendable {
         return result
     }
 
-    func acknowledge(_ db: Database, delivered: Set<String>) throws {
-        guard let edit, try UploadParent(db, id: parent.id, owner: parent.owner) == parent else {
-            throw JobError.permanent("edit owner changed")
-        }
-        try MessageStore.updateJSON(db, messageId: parent.id) { json in
-            guard var history = json["editHistory"] as? [[String: Any]],
-                  let index = history.firstIndex(where: { ($0["timestamp"] as? NSNumber)?.uint64Value == edit })
-            else { throw JobError.permanent("edit retired") }
-            if history[index]["sendStateByConversationId"] == nil {
-                history[index]["sendStateByConversationId"] = recipients.mapValues { _ in ["status": SendStatus.pending.rawValue] }
-            }
-            for (cid, peer) in recipients where delivered.contains(peer) {
-                MessageStore.setSendStatus(&history[index], conversationId: cid, .sent)
-            }
-            json["editHistory"] = history
-        }
-    }
-
     func checkEdit(_ db: Database, content: Signalservice_Content, bytes: Data, timestamp: UInt64) throws {
         let revision = content.editMessage
         let groupId = try revision.dataMessage.hasGroupV2 ? GroupKeys(masterKey: revision.dataMessage.groupV2.masterKey).groupId : Data()
@@ -150,6 +143,7 @@ extension ConversationJob {
 enum DeliveryCheck: Sendable {
     case queued(DeliveryPlan, editFiles: [Signalservice_AttachmentPointer]?)
     case story(StoryGrant)
+    case transcript(TranscriptSnapshot)
 
     func validate(_ db: Database, account: Account, ids: [String], groupId: Data, targets: [String]) throws {
         try Task.checkCancellation()
@@ -159,6 +153,11 @@ enum DeliveryCheck: Sendable {
             guard ids == [plan.parent.id], !targets.isEmpty, targets.allSatisfy(current.contains),
                   (files != nil) == (plan.edit != nil) else { throw JobError.permanent("delivery changed") }
             if let files { try plan.checkFiles(db, files) }
+        case .transcript(let snapshot):
+            guard targets == [account.aci], groupId.isEmpty, ids == [snapshot.plan.parent.id] else {
+                throw JobError.permanent("transcript destination changed")
+            }
+            try snapshot.validate(db, account: account)
         case .story(let grant):
             try grant.validate(db, account: account, ids: ids, groupId: groupId, targets: targets)
         }

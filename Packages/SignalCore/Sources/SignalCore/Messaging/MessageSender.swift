@@ -313,6 +313,11 @@ public final class MessageSender: Sendable {
                      logged: Bool = true, scope: (@Sendable () throws -> Void)? = nil) async throws -> SendResult {
         try scope?()
         let payload = try await preparingProfile(payload, to: serviceId)
+        if case .transcript(let snapshot)? = payload.delivery {
+            guard payload.content.syncMessage.sent == snapshot.sent, payload.timestamp == snapshot.plan.timestamp else {
+                throw JobError.permanent("transcript payload changed")
+            }
+        }
         let keyUpdate = payload.attachedProfileKey
         let authorize = authorization(to: serviceId, groupId: payload.groupId, messageIds: messageIds, retracting: payload.onlyRetracts,
                                       groupUpdate: payload.isGroupUpdateOnly, resend: payload.resendAuthorization, profileKey: keyUpdate,
@@ -364,7 +369,10 @@ public final class MessageSender: Sendable {
             do {
                 try await attempt.submit(self)
                 if logged {
-                    _ = try await database.pool.write { db in
+                    let sealed = accessKey != nil || storySend
+                    try await database.pool.write { db in
+                        try payload.delivery?.accepted(db, account: self.account, payload: payload, ids: messageIds,
+                                                       peers: [serviceId], proto: proto, sealed: sealed)
                         try SendLog.record(db, timestamp: payload.timestamp, contentHint: payload.contentHint.rawValue, proto: proto, urgent: payload.urgent,
                                            recipient: serviceId, devices: destinations, messageIds: messageIds, groupId: payload.groupId, story: payload.story)
                     }

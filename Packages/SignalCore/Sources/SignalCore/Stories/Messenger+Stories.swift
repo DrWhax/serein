@@ -258,7 +258,12 @@ extension Messenger {
                         if unregistered.contains(r) {
                             gone.append(cid)
                         } else {
-                            MessageStore.setSendStatus(&json, conversationId: cid, delivered.contains(r) ? .sent : .failed, force: !delivered.contains(r))
+                            let states = json["sendStateByConversationId"] as? RevisionState.States
+                            let current = (states?[cid]?["status"] as? String).flatMap(SendStatus.init(rawValue:))
+                            if delivered.contains(r) { MessageStore.setSendStatus(&json, conversationId: cid, .sent) }
+                            else if (current?.rank ?? 0) < SendStatus.sent.rank {
+                                MessageStore.setSendStatus(&json, conversationId: cid, .failed, force: true)
+                            }
                         }
                     }
                     if !gone.isEmpty, var states = json["sendStateByConversationId"] as? [String: Any] {

@@ -40,7 +40,7 @@ final class Bindings: SyntaxVisitor {
             let name = member?.declName.baseName.text ?? call
             if path == "Calling/CallingService+Group.swift" && name != "sendCallLink" { return .visitChildren }
             if path == "Messaging/Messenger.swift" &&
-                !["UploadGrant","UploadParent","PendingUpload","publish","uploadAttachments","queued","DeliveryPlan","targets"].contains(name) {
+                !["UploadGrant","UploadParent","PendingUpload","publish","uploadAttachments","queued","DeliveryPlan","targets","syncAccepted","migrateDelivery"].contains(name) {
                 return .visitChildren
             }
             if path == "SignalClient.swift" && functions.last == "stopWorkers" && name == "stopAndWait",
@@ -50,6 +50,7 @@ final class Bindings: SyntaxVisitor {
             let tracked: Set<String> = [
                 "DirectAttempt", "GroupAttempt", "authorization", "authorizeSubmission",
                 "submit", "sendMultiRecipient", "callLinkAudience", "sendCallLink", "sealedSenderMultiRecipientEncrypt",
+                "accepted", "acknowledge", "mirror", "accept", "syncAccepted", "TranscriptSnapshot", "migrateDelivery",
                 "DeliveryPlan", "StoryGrant", "queued", "targets", "checkEdit", "retry", "ordered", "matches",
                 "UploadGrant", "UploadParent", "PendingUpload", "publish", "uploadAttachments",
                 "consume", "decryptAndDispatch", "stopAndWait",
@@ -106,7 +107,7 @@ for case let file as String in paths where file.hasSuffix(".swift") && !file.has
     let raw = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
     if visitor.handoffs {
         guard ["SignalClient.swift", "Messaging/MessageReceiver.swift", "Messaging/MessageSender.swift", "Messaging/Messenger.swift",
-               "Messaging/DeliveryPlan.swift", "Messaging/UploadGrant.swift", "Messaging/Messenger+LongText.swift",
+               "Messaging/Acknowledgement.swift", "Messaging/DeliveryPlan.swift", "Messaging/UploadGrant.swift", "Messaging/Messenger+LongText.swift",
                "Messaging/Messenger+Modifiers.swift", "Stories/Messenger+Stories.swift",
                "Messaging/GroupSender.swift", "Messaging/GroupSender+CallLinks.swift", "Calling/CallingService+Group.swift",
                "Net/SocketManager.swift", "Attachments/PendingFileDeleter.swift"].contains(file)
