@@ -119,6 +119,12 @@ let package = Package(
     ]
 )
 
+#if os(macOS)
+package.targets.append(.executableTarget(
+    name: "KeychainLifecycle", dependencies: ["SignalCore"], path: "Tests/KeychainLifecycle",
+    linkerSettings: [.unsafeFlags(["-L", ffiDir])]))
+#endif
+
 #if os(Linux)
 // Map imports in these consumers only. Crypto itself builds its normal Linux implementation.
 package.dependencies.append(.package(url: "https://github.com/apple/swift-crypto.git", exact: "5.1.1"))

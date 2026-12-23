@@ -40,7 +40,7 @@ Messaging/ConversationState.swift / applyIncomingTimer / Transitions.remoteTimer
     explicitUpdate = isUpdate
     let current = try timer ( db , conversationId : conversationId )
 
-Messaging/ConversationState.swift / applyResponse / Transitions.response
+Messaging/ConversationState.swift / applyResponse / PolicyAdapter.response
     _ = type
 
 Messaging/ConversationState.swift / setLocalTimer / Transitions.localTimer
@@ -170,6 +170,9 @@ Messaging/PolicyAdapter.swift / reaction / Transitions.reaction
 Messaging/PolicyAdapter.swift / receipt / Transitions.receipt
     skipped = skipped
     later = incoming > current
+
+Messaging/PolicyAdapter.swift / response / Transitions.response
+    _ = request
 
 Messaging/SendLog.swift / authorize / VerifiedPolicy.resend
     blocked = blocked

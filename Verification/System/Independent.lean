@@ -215,6 +215,16 @@ theorem identityBody_ok (a b c d e : Bool) :
   cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
 #print axioms identityBody_ok
 
+-- Production caller returns four policy bytes plus the flag that clears
+-- removalStage. The flag is derived from the sharing tag, including nil.
+theorem responseCaller_ok (a : Transitions.Request) :
+    returned (run [responseCaller, response, responseBody] 64
+      (boot (BitVec.ofNat 64 responseCaller.1) (requestTag a) 0 0 0 0))
+      (responseSpec a + (if Transitions.eval { request := a } Transitions.sharing == some true
+        then 4294967296 else 0)) := by
+  cases a <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms responseCaller_ok
+
 theorem response_ok (a : Transitions.Request) :
     returned (run [response, responseBody] 64 (boot (BitVec.ofNat 64 response.1) (requestTag a) 0 0 0 0))
       (responseSpec a) := by

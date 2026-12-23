@@ -1938,5 +1938,123 @@
       "SereinSystem.LinkedSync.retained"
     ],
     "residual": "A fresh full original after physical removal has no retained marker. Delivery, transport deduplication, clock accuracy, storage durability and the mapping of service IDs to conversations are assumed."
+  },
+  {
+    "id": "CallBoundary.poll",
+    "model": "CallBoundary",
+    "owner": "GroupHTTP",
+    "claim": "A live request id selects only its endpoint and waiting slot. A valid response stays within the reply budget.",
+    "enforcement": "Exercise two rooms, duplicates, cancellation, close, timeout and all 64 slots.",
+    "test": "GroupHTTPConformanceTests",
+    "disposition": "assumption",
+    "basis": [
+      "CallBoundary.Poll.once",
+      "CallBoundary.Poll.other_room",
+      "CallBoundary.Poll.disjoint",
+      "CallBoundary.Poll.limit",
+      "CallBoundary.Poll.accepted"
+    ],
+    "residual": "The endpoint must route callbacks to the issuing instance. Retired identifiers must stay distinct from late replies across wraparound."
+  },
+  {
+    "id": "System.profile-transport",
+    "model": "System",
+    "owner": "SocketManager",
+    "claim": "A conditional version uses the addressed recipient and key. Fetch authentication is separate from disclosure.",
+    "enforcement": "Check 256 combinations with real targets, version derivation and the current database permission.",
+    "test": "ProductionTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Production.anonymous_target",
+      "SereinSystem.Production.conditioned",
+      "SereinSystem.Production.revoked"
+    ],
+    "residual": "The session must own the requested profile update. The library must deliver the prepared arguments on the selected connection."
+  },
+  {
+    "id": "System.group-retries",
+    "model": "System",
+    "owner": "GroupsService",
+    "claim": "A newer known base wins. A tie keeps the stored revision. Each conflict retry is within one minute and credentials can be refreshed once.",
+    "enforcement": "Replay 3,125 five-event histories from pinned Desktop, including deadline equality, and test cache scope and all 16 revision pairs.",
+    "test": "ProductionTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Production.newest",
+      "SereinSystem.Production.retry_bound",
+      "SereinSystem.Production.deadline",
+      "SereinSystem.Production.once"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.response-transaction",
+    "model": "System",
+    "owner": "ConversationState",
+    "claim": "A failed savepoint or enclosing transaction leaves the original response projection.",
+    "enforcement": "Reopen SQLCipher and check 384 combinations of requests, prior state, savepoints and commits.",
+    "test": "ProductionTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Production.transaction",
+      "SereinSystem.Production.aborted"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.stream-retry",
+    "model": "System",
+    "owner": "LinkAndSync",
+    "claim": "A partial stream preserves the checkpoint. Retrying still requires the same transfer and account.",
+    "enforcement": "Compare parser outcomes at three chunk widths and retry interrupted imports across eight reopened stores.",
+    "test": "ProductionTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Production.incomplete",
+      "SereinSystem.Production.resume",
+      "SereinSystem.Production.wrong_owner"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.upload-retention",
+    "model": "System",
+    "owner": "AttachmentStore",
+    "claim": "A sweep keeps owned files. After an interrupted sweep a successful retry converges to the same state as one successful sweep.",
+    "enforcement": "Publish an upload, change ownership, simulate unlink failure or transaction rollback, reopen and retry.",
+    "test": "ProductionTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Production.retained",
+      "SereinSystem.Production.retry_unlink"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.keychain-lifecycle",
+    "model": "System",
+    "owner": "KeychainDatabaseKeyStore",
+    "claim": "Clearing one account leaves other accounts unchanged. Re-creation uses a fresh generation.",
+    "enforcement": "Launch an ad-hoc signed QA app with disposable items and databases and compare its observations with the oracle.",
+    "test": "KeychainLifecycleTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Production.isolation",
+      "SereinSystem.Production.replacement"
+    ],
+    "residual": "Requires Keychain isolation, successful item operations and fresh random generations. Shipping entitlements and a locked Keychain are outside this fixture."
+  },
+  {
+    "id": "System.response-caller",
+    "model": "System",
+    "owner": "PolicyAdapter",
+    "claim": "Decoding the typed result preserves both optional fields, deletes, reports and the stage-clearing decision.",
+    "enforcement": "Compare six request tags through real writes. Independently check the compiled caller and callee in the signed image.",
+    "test": "ProductionTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Production.caller"
+    ],
+    "residual": null
   }
 ]

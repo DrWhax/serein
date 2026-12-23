@@ -33,7 +33,11 @@ import Testing
     }
 
     @Test func keychainKeyStore() throws {
+        #if os(Linux)
+        let store = SecretServiceDatabaseKeyStore(service: "org.signalsafe.tests.\(UUID())", account: "k")
+        #else
         let store = KeychainDatabaseKeyStore(service: "org.signalsafe.tests.\(UUID())", account: "k")
+        #endif
         defer { try? store.deleteKey() }
         let a = try store.loadOrCreateKey()
         #expect(a.count == 32)

@@ -445,7 +445,7 @@ constructor:
     (groupGen : ∀ (g : GroupR), g ∈ s.groups → g.gen ≤ s.gen ∧ s.reported ≤ g.gen) : Gens s
 def CallBoundary.Configured : St → Prop :=
 fun s => s.config = true → ∀ (e : Nat), s.ep = some e → e ∈ s.configOn
-239 definitions
+257 definitions
 CallBoundary.Admission.Audience 3931117990 403126073
 CallBoundary.Admission.Cache 3931117990 9643970929687001212
 CallBoundary.Admission.Cache.epoch 3947153296 514611988
@@ -577,6 +577,24 @@ CallBoundary.Out.message 284681180 -
 CallBoundary.Out.rec 433576605 -
 CallBoundary.Out.ring 2671288975 -
 CallBoundary.Out.signal 2671288975 -
+CallBoundary.Poll.End 3931117990 4001327383207732112
+CallBoundary.Poll.End.cancel 2017771173 -
+CallBoundary.Poll.End.casesOn 3507439616 3910778956
+CallBoundary.Poll.End.close 2017771173 -
+CallBoundary.Poll.End.ctorIdx 2668445383 1236692409
+CallBoundary.Poll.End.invalid 2017771173 -
+CallBoundary.Poll.End.rec 1342419979 -
+CallBoundary.Poll.End.reply 1587410748 -
+CallBoundary.Poll.End.timeout 2017771173 -
+CallBoundary.Poll.Slot 3931117990 9178168894463111597
+CallBoundary.Poll.Slot.endpoint 1230970451 1984128487
+CallBoundary.Poll.Slot.id 1230970451 1743845012
+CallBoundary.Poll.Slot.mk 4168635296 -
+CallBoundary.Poll.canStart 1667716482 610177279
+CallBoundary.Poll.result 2668445383 2147260586
+CallBoundary.Poll.result._sparseCasesOn_1 3373391539 188217080
+CallBoundary.Poll.result.match_1 1553837959 3441034215
+CallBoundary.Poll.take 3717612844 4003152305
 CallBoundary.Roster.Device 3931117990 2237280364
 CallBoundary.Roster.Report 3931117990 17062381149251139772
 CallBoundary.Roster.Report.devices 1697761813 1435062420
@@ -685,6 +703,15 @@ CallBoundary.step 1323141432 391480770
 CallBoundary.step.match_1 2925423331 3472226347
 CallBoundary.step.match_3 1989172578 3675625459
 CallBoundary.updGroup 900381087 4220625584
+Poll.once : ∀ (xs : List Poll.Slot) (e id : Nat) (s : Poll.Slot), s ∈ Poll.take xs e id → s.endpoint ≠ e ∨ s.id ≠ id
+Poll.other_room : ∀ (xs : List Poll.Slot) (s t : Poll.Slot),
+  s ∈ xs → s.id ≠ t.id ∨ s.endpoint ≠ t.endpoint → s ∈ Poll.take xs t.endpoint t.id
+Poll.disjoint : ∀ (xs : List Poll.Slot) (s : Poll.Slot) (c : Bool),
+  Poll.canStart c xs s = true → ∀ (p : Poll.Slot), p ∈ xs → p.id ≠ s.id
+Poll.limit : ∀ (xs : List Poll.Slot) (s : Poll.Slot) (c : Bool),
+  c = true ∨ 64 ≤ xs.length → Poll.canStart c xs s = false
+Poll.accepted : ∀ (e : Poll.End),
+  Poll.result e ≠ 602 → ∃ status bytes, e = Poll.End.reply status bytes ∧ bytes ≤ 1048576
 Confirmation.departed : ∀ (r : Roster.Report) (s : Roster.Snapshot) (ids : List Nat) (a : Nat),
   a ∈ ids → (∀ (d : Roster.Device), d ∈ s.joined → d.snd ≠ a) → Roster.confirms r s ids = false
 Confirmation.changed_device : ∀ (r : Roster.Report) (s : Roster.Snapshot) (ids : List Nat) (d : Roster.Device),
@@ -860,6 +887,11 @@ step_out : ∀ (s : St) (e : Ev), ∃ n, (step s e).out = s.out ++ n ∧ ∀ (o 
 reported_only_refused : ∀ (s : St) (u : Nat),
   ¬(s.selfKnown = true ∧ u = selfId) →
     (¬∃ g, g ∈ s.groups ∧ g.link = false ∧ u ∈ g.members) → (step s (Ev.message u)).out = s.out
+CallBoundary.Poll.once depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Poll.other_room depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Poll.disjoint depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Poll.limit depends on axioms: [propext]
+CallBoundary.Poll.accepted depends on axioms: [Classical.choice, Quot.sound, propext]
 CallBoundary.Confirmation.departed depends on axioms: [Quot.sound, propext]
 CallBoundary.Confirmation.changed_device depends on axioms: [Quot.sound, propext]
 CallBoundary.Confirmation.present_if_accurate depends on axioms: [Quot.sound, propext]

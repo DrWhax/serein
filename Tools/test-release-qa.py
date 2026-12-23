@@ -101,16 +101,16 @@ class ReleaseQATests(unittest.TestCase):
     def test_audit_inventory_enforces_distinct_roots_and_axioms(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "audit-expected.txt"
-            lines = [f"Test.t{i} depends on axioms: [propext]" for i in range(705)]
+            lines = [f"Test.t{i} depends on axioms: [propext]" for i in range(723)]
             def errors(rows):
                 path.write_text("\n".join(rows) + "\n")
                 return "\n".join(gate.audit_inventory([path]))
             self.assertEqual(errors(lines), "")
             self.assertEqual(errors(lines + ["Test.more depends on axioms: []"]), "")
-            self.assertIn("minimum 705", errors(lines[:-1]))
+            self.assertIn("minimum 723", errors(lines[:-1]))
             duplicate = errors(lines[:-1] + [lines[0]])
             self.assertIn("duplicate audited statement", duplicate)
-            self.assertIn("minimum 705", duplicate)
+            self.assertIn("minimum 723", duplicate)
             self.assertIn("unexpected axioms", errors(lines + ["Test.bad depends on axioms: [sorryAx]"]))
             self.assertIn("malformed axiom list", errors(lines + ["Test.bad depends on axioms: missing"]))
 
@@ -205,7 +205,7 @@ class ReleaseQATests(unittest.TestCase):
         lines = [f"'SereinISA.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
                  for name in sorted(isa["ROOTS"])]
         lines += ["timer false 1782", "timer true 32076"]
-        self.assertEqual(len(isa["audit"]("\n".join(lines))), 63)
+        self.assertEqual(len(isa["audit"]("\n".join(lines))), 64)
         for bad in [lines[1:], lines[:-1], lines + lines[:1],
                     [lines[0].replace("propext","sorryAx"), *lines[1:]],
                     [lines[0].replace("propext","nativeResult"), *lines[1:]]]:
@@ -223,7 +223,7 @@ class ReleaseQATests(unittest.TestCase):
                                         source_sha256=isa["sha"](isa["SIMULATION"].read_bytes())),
                         complete=dict(theorems={k:["propext"] for k in isa["COMPLETE_ROOTS"]},
                                       source_sha256=isa["sha"](isa["COMPLETE"].read_bytes())),
-                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=4224,
+                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=4288,
                                    source_sha256=isa["sha"](isa["FRAMES"].read_bytes())),
                         paths=dict(theorems={k:["propext"] for k in isa["PATH_ROOTS"]},
                                    source_sha256=isa["sha"](isa["PATHS"].read_bytes()),
@@ -233,13 +233,13 @@ class ReleaseQATests(unittest.TestCase):
                         image_module_sha256=isa["sha"](isa["source"](code).encode()),
                         theorems={k:["propext"] for k in isa["ROOTS"]}, timer_runs=isa["COUNTS"])
         isa["validate"](evidence, code)
-        self.assertEqual(isa["proof_count"](evidence), 116)
+        self.assertEqual(isa["proof_count"](evidence), 117)
         # A future reduction in the declared root list must also fail when
         # its report matches that shorter list exactly.
         reduced = dict(evidence, theorems=dict(evidence["theorems"]))
         removed, _ = reduced["theorems"].popitem()
         with patch.dict(isa["validate"].__globals__, ROOTS=isa["ROOTS"] - {removed}):
-            with self.assertRaisesRegex(ValueError, "115 signed ARM64 results, minimum 116"):
+            with self.assertRaisesRegex(ValueError, "116 signed ARM64 results, minimum 117"):
                 isa["validate"](reduced, code)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"cache.json"

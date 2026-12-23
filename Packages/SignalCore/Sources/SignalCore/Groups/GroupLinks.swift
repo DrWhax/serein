@@ -100,7 +100,7 @@ extension GroupsService {
         let keys = try GroupKeys(masterKey: link.masterKey)
         let info = try await preJoinInfo(link)
         guard info.addFromInviteLink == GroupAccess.any || info.addFromInviteLink == GroupAccess.administrator else { throw GroupLinkError.linkDisabled }
-        guard let ours = try await credential(ourAci) else { throw GroupsServiceError.badChange("no profile key credential for us") }
+        guard try await credential(ourAci) != nil else { throw GroupsServiceError.badChange("no profile key credential for us") }
         var known = GroupV2State()
         known.revision = info.revision
         known.name = info.title
@@ -118,7 +118,8 @@ extension GroupsService {
             return true
         }
         guard proceed else { return keys }
-        try await modify(keys, inviteLinkPassword: link.inviteLinkPassword, knownState: known, syncOnly: approval) { b in
+        try await modify(keys, inviteLinkPassword: link.inviteLinkPassword, knownState: known, syncOnly: approval, usingCredentialsFrom: [ourAci]) { b in
+            guard let ours = try await self.credential(b.ourAci) else { throw GroupsServiceError.badChange("no profile key credential for us") }
             if Self.alreadyJoining(b.state, ourAci: b.ourAci, approval: approval) { return nil }
             return approval ? try b.requestToJoin(ours) : try b.joinFromLink(ours)
         }

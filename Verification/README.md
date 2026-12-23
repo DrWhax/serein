@@ -95,6 +95,32 @@ The slice scripts and QA evidence checks require these named tests to pass.
 | [Crypto](Crypto/Crypto/Envelope.lean) | `primitiveEnvelopeContract` | Check framing, successful opening and error classification for the AES-GCM adapter. The underlying primitive remains an external contract. |
 | [System](System/System/ResultABI.lean) | `linkedResultEncoding` | Compare the six Swift request tags and packed responses and 32 identity outcomes with the typed ARM64 evaluator. Compiler, extraction and ABI assumptions remain in the signed-image checks. |
 
+## Production boundaries
+
+[System.Production](System/System/Production.lean) covers profile transport,
+group modification retries, nested response transactions, backup finalization,
+post-upload file cleanup and Keychain generations. Run `Tools/verify-system.sh`
+on macOS with the pinned Desktop checkout for the full comparison. The
+ad-hoc signed QA app uses a new service UUID on each run. It checks
+isolation, deletion, replacement and reopening an encrypted test database.
+Its output contains only Boolean observations.
+
+The Desktop fixture executes the pinned `modifyGroupV2` retry loop with
+synthetic PATCH outcomes. Swift and Lean replay 3,125 schedules. The
+comparison stops before a successful change is applied. The tests also
+check revision selection, credential cache scope and the inclusive 60-second
+deadline. Successful delivery remains a separate integration test.
+
+[CallBoundary.Poll](CallBoundary/CallBoundary/Poll.lean) covers the waiting
+requests on one endpoint. The Swift test exercises the real timeout,
+overlapping rooms, cancellation and the outstanding request limit. Endpoint
+identity and delayed replies across identifier wraparound remain assumptions.
+
+The signed-image check follows the message-request adapter into the compiled
+policy and back for all six request tags. SQLCipher tests separately compare
+384 durable projections across outer transactions and inner savepoints.
+The machine-code proof ends before database calls.
+
 ## Missing and stale models
 
 [coverage.txt](coverage.txt) lists every source file of SignalCore, the message parser, the media

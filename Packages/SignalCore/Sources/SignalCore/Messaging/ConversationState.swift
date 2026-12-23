@@ -56,13 +56,13 @@ enum ConversationState {
         let before = try ChatEventNotices.RequestState.of(db, conversationId: conversationId)
         let row = try Row.fetchOne(db, sql: "SELECT serviceId, groupId FROM conversations WHERE id = ?", arguments: [conversationId])
         let serviceId: String? = row?["serviceId"], groupId: String? = row?["groupId"]
-        let decision = Transitions.response(type)
+        let decision = PolicyAdapter.response(type)
         if let blocked = decision.blocked { try setBlocked(db, serviceId: serviceId, groupId: groupId, blocked) }
         if decision.remove { try deleteMessages(db, conversationId: conversationId) }
         try MessageStore.updateConversationJSON(db, conversationId: conversationId) { json in
             json["messageRequestResponseType"] = type.rawValue
             if let sharing = decision.sharing { json["profileSharing"] = sharing }
-            if decision.sharing == true { json["removalStage"] = nil }
+            if decision.clearStage { json["removalStage"] = nil }
             if decision.report { json["isReportingSpam"] = true }
         }
         try ChatEventNotices.requestResponded(db, conversationId: conversationId, type, before: before, at: timestamp)

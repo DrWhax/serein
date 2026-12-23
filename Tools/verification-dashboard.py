@@ -194,7 +194,7 @@ def dashboard(d):
         for path, names in d["generated"].items():
             out.append(f'<p>{h(path)}</p>{tags(names)}')
         out.append('<p>Lean checks the decision trees and the typed expression renderer. SwiftSyntax compares '
-                   '31 policy call sites and 50 transport and retirement calls with the reviewed bindings. '
+                   '32 policy call sites and 150 transport and retirement calls with the reviewed bindings. '
                    'The session worker inventory must match the explicit drains. Database effects are tested.</p></section>')
         out.append(f'<section>{badge("lean:system")}<h3>Signal Desktop {h(desktop["tag"])}</h3>'
                    + tags([f"{k} · {n}" for k,n in cases.items()])
@@ -217,7 +217,7 @@ def dashboard(d):
                    f'<code>{h(isa["commit"][:12])}</code> · {len(roots)} kernel-checked statements</p>'
                    '<p>All Boolean and enum inputs are covered for 22 functions with canonical register arguments. '
                    'The compiled edit caller is checked at three timestamp boundaries across all six Boolean arguments.</p>'
-                   '<p>Deletion, reaction, receipt and profile adapters include optional tags and receipt ranks. '
+                   '<p>Request, deletion, reaction, receipt and profile adapters include optional tags and receipt ranks. '
                    'Six delivery adapters cover retry, publication, acknowledgement, revision, transcript routing and visibility flags. '
                    'The notification adapter covers all 16 setting and privacy combinations. '
                    'Storage conversion covers every ordinary optional Boolean and seven unknown payloads. '
@@ -227,7 +227,7 @@ def dashboard(d):
                    'including 15,390 results compared with native Swift on Apple Silicon.</p>'
                    '<p>The decoded frame analysis tracks initial register dependencies, return addresses, '
                    'stack slots and saved registers across all branches. Register writes, flags and control '
-                   'transfers are checked against the independent evaluator. All 66 entries return without faults '
+                   'transfers are checked against the independent evaluator. All 67 entries return without faults '
                    'and agree on results for equal arguments at canonical SP with a readable and writable stack. '
                    'The edit caller requires a nonnegative clock. Both timer proofs allow any aligned SP. '
                    f'{isa["frame"]["runs"]:,} additional CPU executions vary scratch registers and stack data.</p>'

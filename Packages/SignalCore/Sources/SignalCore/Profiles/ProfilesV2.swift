@@ -11,6 +11,10 @@ import GRDB
 import LibSignalClient
 
 extension ProfileService {
+    static func fetchAccessKey(owner: String, recipient: String, accessKey: Data, retryAuthenticated: Bool) -> Data? {
+        owner == recipient || retryAuthenticated ? nil : accessKey
+    }
+
     /// What a v2 fetch came to.
     enum V2Result {
         case profile(Profile)
@@ -39,11 +43,13 @@ extension ProfileService {
         let fetched: FetchedProfile?
         do {
             do {
-                fetched = try await socket.profile(aci: serviceId, profileKey: profileKey, accessKey: isMe ? nil : accessKey,
+                let access = Self.fetchAccessKey(owner: account.aci, recipient: serviceId, accessKey: accessKey, retryAuthenticated: false)
+                fetched = try await socket.profile(aci: serviceId, profileKey: profileKey, accessKey: access,
                                                    etag: before.etag, avatarPrefixes: prefixes)
             } catch SignalError.requestUnauthorized where !isMe {
                 // They do not take our access key: ask as ourselves, as over REST.
-                fetched = try await socket.profile(aci: serviceId, profileKey: profileKey, accessKey: nil, etag: before.etag, avatarPrefixes: prefixes)
+                let access = Self.fetchAccessKey(owner: account.aci, recipient: serviceId, accessKey: accessKey, retryAuthenticated: true)
+                fetched = try await socket.profile(aci: serviceId, profileKey: profileKey, accessKey: access, etag: before.etag, avatarPrefixes: prefixes)
             }
         } catch where SocketManager.needsHTTP2(error) {
             return .useREST

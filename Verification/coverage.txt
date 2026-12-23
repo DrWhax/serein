@@ -36,7 +36,7 @@ Packages/SignalCodecs/Sources/ContainerMP4/MP4Grammar.swift  Codecs
 
 Packages/SignalCodecs/Sources/ImageTIFF/TIFFDecoder.swift  Codecs
 
-Packages/SignalCore/Sources/MessageParsing/BackupStreaming.swift  - ParserSecurityTests LinkAndSyncTests
+Packages/SignalCore/Sources/MessageParsing/BackupStreaming.swift  System
 Packages/SignalCore/Sources/MessageParsing/LinuxParserChild.swift  ! the parser child on Linux: exercised by Tools/linux only
 Packages/SignalCore/Sources/MessageParsing/MessageParser.swift  System
 Packages/SignalCore/Sources/MessageParsing/ParserChild.swift  System
@@ -84,8 +84,8 @@ Packages/SignalCore/Sources/SignalCore/Contacts/ContactDiscovery.swift  - Contac
 Packages/SignalCore/Sources/SignalCore/Contacts/ContactSync.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Database/DatabaseKeyStore.swift  - ConnectedSurfacesTests SignalClientTests
-Packages/SignalCore/Sources/SignalCore/Database/KeychainKeyStore.swift  ! Keychain access needs the signed app; not run by the tests
-Packages/SignalCore/Sources/SignalCore/Database/SecretServiceKeyStore.swift  - ContactDiscoveryTests CryptoConformanceTests
+Packages/SignalCore/Sources/SignalCore/Database/KeychainKeyStore.swift  System
+Packages/SignalCore/Sources/SignalCore/Database/SecretServiceKeyStore.swift  - DatabaseTests
 Packages/SignalCore/Sources/SignalCore/Database/ResourceAccounting.swift  System
 Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift  System
 Packages/SignalCore/Sources/SignalCore/Database/UpstreamSchema.generated.swift  ! generated from upstream (Tools/gen-db-schema.py)
@@ -101,7 +101,7 @@ Packages/SignalCore/Sources/SignalCore/Groups/GroupModel.swift  Group Receive
 Packages/SignalCore/Sources/SignalCore/Groups/GroupSendEndorsements.swift  System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupStore.swift  Group Receive System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupsAPI.swift  - GroupTests CallingTests
-Packages/SignalCore/Sources/SignalCore/Groups/GroupsService+Modify.swift  - ConnectedSurfacesTests GroupTests
+Packages/SignalCore/Sources/SignalCore/Groups/GroupsService+Modify.swift  System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupsService.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Identity/Identity.swift  Identity
@@ -155,7 +155,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/UploadGrant.swift  System
 Packages/SignalCore/Sources/SignalCore/Net/HTTPClient.swift  Attachments
 Packages/SignalCore/Sources/SignalCore/Net/LinuxHTTPSession.swift  - ReceiveConformanceTests SignalClientTests
 Packages/SignalCore/Sources/SignalCore/Net/SignalEnvironment.swift  - UpstreamVectorTests AttachmentConformanceTests
-Packages/SignalCore/Sources/SignalCore/Net/SocketManager+Profiles.swift  ! profile requests over the sockets; no test names it
+Packages/SignalCore/Sources/SignalCore/Net/SocketManager+Profiles.swift  System
 Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift  Send
 
 Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift  Receive System
@@ -294,7 +294,7 @@ Packages/SignalRingRTC/Sources/SwiftCalling/GroupFrameCrypto.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SwiftCalling/GroupMediaSession.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/EndpointGroupRoom.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/EndpointVoiceLeg.swift  - ChatFolderTests CryptoTests
-Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupHTTP.swift  ! inside the calling service, behind CallBoundary; no test names it
+Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupHTTP.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupRoom+Control.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupRoom+Participants.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/SwiftVoiceEndpoint.swift  - LiveVoicePairTests EndpointChecksTests

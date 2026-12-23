@@ -90,6 +90,14 @@ def fingerprint():
     paths += [GENERATED, CORE.parent.parent / "Package.swift", ROOT / "Tools/check-policy-arm64.py"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity", "PolicyArm64")]
     paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]
+    paths += [SYSTEM/"System/Production.lean", TESTS/"ProductionTests.swift", CORE/"Net/SocketManager+Profiles.swift",
+              CORE/"Profiles/ProfilesV2.swift", CORE/"Groups/GroupsService+Modify.swift", CORE/"Groups/GroupLinks.swift",
+              CORE/"Database/KeychainKeyStore.swift", CORE.parent/"MessageParsing/BackupStreaming.swift",
+              CORE/"Attachments/AttachmentStore.swift", CORE/"Backups/LinkAndSync+Client.swift",
+              TESTS.parent/"KeychainLifecycle/KeychainLifecycleTests.swift", ROOT/"Tools/check-keychain.sh",
+              ROOT/"Tools/upstream-group-retries.mjs", ROOT/"Verification/CallBoundary/CallBoundary/Poll.lean",
+              ROOT/"Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupHTTP.swift",
+              ROOT/"Packages/SignalRingRTC/Tests/SignalRingRTCTests/GroupHTTPConformanceTests.swift"]
     paths += [SYSTEM / "Independent.lean", SYSTEM / "arm64-reference.json", ROOT / "Tools/check-independent-isa.py"]
     paths += [SYSTEM / name for name in ("Frames.lean", "TimerPaths.lean", "TracePaths.lean")]
     paths += [ROOT / "Tools/arm64-bundle.py", ROOT / "Tools/verify-release.py"]

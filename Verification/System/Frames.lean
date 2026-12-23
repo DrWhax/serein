@@ -84,7 +84,7 @@ abbrev Range := Nat × List (BitVec 32)
 def roots : List (Range × Nat) := [
   (fitsAdapter,3), (muteAdapter,2), (fromFlagAdapter,2), (toFlagAdapter,1), (noticeAdapter,3),
   (transcriptAdapter,2), (visibleAdapter,3), (acceptAdapter,4), (mirrorAdapter,3), (retryAdapter,3), (publishAdapter,3),
-  (deletionCaller,4), (reactionCaller,6), (receiptCaller,3), (profileCaller,5),
+  (deletionCaller,4), (reactionCaller,6), (receiptCaller,3), (profileCaller,5), (responseCaller,1),
   (acceptsTimer,2),
   (acceptsTimerBody,2),
   (storageSharing,2),
@@ -342,7 +342,7 @@ def audit := auditFor (fun pc => lookup pc roots)
 
 def checks (r : Range × Nat) := audit 64 r.1.1 (initial r.2)
 
-theorem all_entries : roots.length = 66 ∧ roots.all checks = true := by decide +kernel
+theorem all_entries : roots.length = 67 ∧ roots.all checks = true := by decide +kernel
 #print axioms all_entries
 -- Relate the wrapper to the actual stack instructions at both ends.
 set_option exponentiation.threshold 2048
@@ -412,7 +412,7 @@ def exercise (entry : Range) (arity sample seed : Nat) : IO (X × X) := do
   let timer := entry.1 == remoteTimer.1 || entry.1 == remoteTimerBody.1 ||
                entry.1 == localTimer.1 || entry.1 == localTimerBody.1
   let arg (i : Nat) : X :=
-    if entry.1 == response.1 || entry.1 == responseBody.1 then BitVec.ofNat 64 (sample % 6)
+    if entry.1 == response.1 || entry.1 == responseBody.1 || entry.1 == responseCaller.1 then BitVec.ofNat 64 (sample % 6)
     else if entry.1 == toFlagAdapter.1 then BitVec.ofNat 64 (sample % 3)
     else if entry.1 == fromFlagAdapter.1 then
       if sample % 4 == 3 then (if i == 0 then vary sample i else 0)

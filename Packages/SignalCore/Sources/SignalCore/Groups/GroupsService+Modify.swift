@@ -16,6 +16,60 @@ extension GroupsService {
 
     public static let maxModifyAttempts = 5
 
+    static func modificationBase(stored: GroupV2State?, known: GroupV2State?) -> GroupV2State? {
+        guard let known, known.revision > (stored?.revision ?? -1) else { return stored }
+        return known
+    }
+
+    /// Desktop modifyGroupV2 gives conflicts one minute and invalidates
+    /// profile credentials at most once across all five attempts. Keep local
+    /// application and delivery outside the loop after a successful PATCH.
+    static func modifyAttempts<T: Sendable>(
+        isolation: isolated (any Actor)? = #isolation,
+        start: Int64, now: () -> Int64,
+        patch: () async throws -> T?,
+        refresh: () async throws -> Void,
+        renew: () async throws -> Void,
+        expired: () -> Void
+    ) async throws -> T? {
+        var renewed = false
+        for _ in 0..<maxModifyAttempts {
+            try Task.checkCancellation()
+            do {
+                return try await patch()
+            } catch let error as HTTPError {
+                guard case .status(let status, _) = error else { throw error }
+                if status == 409 {
+                    guard now() <= start + 60_000 else {
+                        expired()
+                        throw error
+                    }
+                    try await refresh()
+                } else if status == 400 && !renewed {
+                    try await renew()
+                    renewed = true
+                } else {
+                    throw error
+                }
+            }
+        }
+        // Desktop exits the bounded loop without applying or announcing a change.
+        return nil
+    }
+
+    static func invalidateCredentials(_ db: Database, peers: [String], owner: String) throws {
+        for peer in Set(peers) {
+            if peer == owner {
+                try Items.remove(db, "profileKeyCredential")
+            } else if let id = try String.fetchOne(db, sql: "SELECT id FROM conversations WHERE serviceId = ? AND type = 'private'", arguments: [peer]) {
+                try MessageStore.updateConversationJSON(db, conversationId: id) {
+                    $0["profileKeyCredential"] = nil
+                    $0["profileKeyCredentialExpiration"] = nil
+                }
+            }
+        }
+    }
+
     /// Wires the member-credential source (ProfileService.expiringCredential) and the sender.
     public func configure(credentials: @escaping CredentialProvider, sender: GroupSender) {
         credentialProvider = credentials
@@ -31,33 +85,46 @@ extension GroupsService {
     /// `modifyGroupV2`
     @discardableResult
     public func modify(_ keys: GroupKeys, inviteLinkPassword: Data? = nil, knownState: GroupV2State? = nil, syncOnly: Bool = false,
-                       deleteData: GroupDeleteData? = nil,
+                       deleteData: GroupDeleteData? = nil, usingCredentialsFrom peers: [String] = [],
                        build: @escaping @Sendable (GroupActionBuilder) async throws -> GroupActions?) async throws -> [String] {
         try await serialized(keys.groupIdBase64) {
             try await self.modifyNow(keys, inviteLinkPassword: inviteLinkPassword, knownState: knownState, syncOnly: syncOnly, deleteData: deleteData,
-                                     build: build)
+                                     peers: peers, build: build)
         }
     }
 
     func modifyNow(_ keys: GroupKeys, inviteLinkPassword: Data?, knownState: GroupV2State?, syncOnly: Bool = false,
-                   deleteData: GroupDeleteData? = nil,
+                   deleteData: GroupDeleteData? = nil, peers: [String],
                    build: @escaping @Sendable (GroupActionBuilder) async throws -> GroupActions?) async throws -> [String] {
-        for attempt in 0..<Self.maxModifyAttempts {
-            if knownState == nil || attempt > 0 { _ = try? await updateNow(keys, newRevision: nil, groupChange: nil, timestamp: nil) }
+        let start = MessageStore.now()
+        if knownState == nil {
+            _ = try? await updateNow(keys, newRevision: nil, groupChange: nil, timestamp: nil)
+        }
+        let change = try await Self.modifyAttempts(start: start, now: { MessageStore.now() }, patch: {
+            () async throws -> (Signalservice_GroupChangeResponse, GroupV2State, GroupStore.Stored)? in
             let stored = try await database.pool.write { try GroupStore.conversation($0, keys: keys) }
-            guard let state = knownState.flatMap({ s in (stored.state?.revision ?? -1) >= s.revision ? nil : s }) ?? stored.state else {
+            guard let state = Self.modificationBase(stored: stored.state, known: knownState) else {
                 throw GroupsServiceError.notFound
             }
-            guard let actions = try await build(try builder(keys, state)) else { return [] }
-            let response: Signalservice_GroupChangeResponse
-            do {
-                response = try await api.modify(actions, keys: keys, inviteLinkPassword: inviteLinkPassword)
-            } catch HTTPError.status(409, _) where attempt + 1 < Self.maxModifyAttempts {
-                continue
+            guard let actions = try await build(try builder(keys, state)) else { return nil }
+            guard GroupChangeApply.follows(state.revision, Int(actions.version)) else {
+                throw GroupsServiceError.badChange("revision mismatch")
             }
-            return try await applyOwnChange(response, keys: keys, before: state, stored: stored, syncOnly: syncOnly, deleteData: deleteData)
-        }
-        throw GroupsServiceError.badChange("conflict")
+            let response = try await api.modify(actions, keys: keys, inviteLinkPassword: inviteLinkPassword)
+            return (response, state, stored)
+        }, refresh: {
+            _ = try await updateNow(keys, newRevision: nil, groupChange: nil, timestamp: nil)
+        }, renew: {
+            let owner = ourAci
+            try await database.pool.write { db in
+                try Self.invalidateCredentials(db, peers: peers, owner: owner)
+            }
+        }, expired: {
+            Task { [weak self] in _ = try? await self?.update(keys) }
+        })
+        guard let (response, state, stored) = change else { return [] }
+        return try await applyOwnChange(response, keys: keys, before: state, stored: stored,
+                                        syncOnly: syncOnly, deleteData: deleteData)
     }
 
     /// Applies the signed change from our own PATCH, then announces it.
@@ -191,10 +258,11 @@ extension GroupsService {
     // MARK: operations
 
     public func addMembers(_ keys: GroupKeys, _ acis: [String]) async throws {
-        var credentials: [(String, ExpiringProfileKeyCredential?)] = []
-        for aci in acis { credentials.append((aci, try? await credential(aci))) }
-        let list = credentials
-        try await modify(keys) { b in try b.addMembers(list, now: MessageStore.now()) }
+        try await modify(keys, usingCredentialsFrom: acis) { b in
+            var credentials: [(String, ExpiringProfileKeyCredential?)] = []
+            for aci in acis { credentials.append((aci, try? await self.credential(aci))) }
+            return try b.addMembers(credentials, now: MessageStore.now())
+        }
     }
 
     /// `removeFromGroupV2`; with `deleteData` the member's devices delete the group's messages.
@@ -272,9 +340,9 @@ extension GroupsService {
 
     /// Accept an invite to our ACI or PNI (`buildPromoteMemberChange`).
     public func acceptInvite(_ keys: GroupKeys) async throws {
-        guard let ours = try await credential(ourAci) else { throw GroupsServiceError.badChange("no profile key credential for us") }
         let ourAci = self.ourAci, ourPni = self.ourPni
-        try await modify(keys) { b in
+        try await modify(keys, usingCredentialsFrom: [ourAci]) { b in
+            guard let ours = try await self.credential(ourAci) else { throw GroupsServiceError.badChange("no profile key credential for us") }
             if b.state.isPending(ourAci) { return try b.acceptInvite(ours, invitedPni: nil) }
             if let ourPni, b.state.isPending(ourPni) { return try b.acceptInvite(ours, invitedPni: ourPni) }
             return nil
@@ -283,8 +351,10 @@ extension GroupsService {
 
     /// Our new profile key for every group we are in (`buildModifyMemberProfileKeyChange`).
     public func shareProfileKey(_ keys: GroupKeys) async throws {
-        guard let ours = try await credential(ourAci) else { return }
-        try await modify(keys) { try $0.modifyOurProfileKey(ours) }
+        try await modify(keys, usingCredentialsFrom: [ourAci]) { b in
+            guard let ours = try await self.credential(b.ourAci) else { return nil }
+            return try b.modifyOurProfileKey(ours)
+        }
     }
 }
 

@@ -552,5 +552,39 @@
     "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/LinkedTranscript.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift"
+  ],
+  "CallBoundary.poll": [
+    "Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupHTTP.swift"
+  ],
+  "System.profile-transport": [
+    "Packages/SignalCore/Sources/SignalCore/Net/SocketManager+Profiles.swift",
+    "Packages/SignalCore/Sources/SignalCore/Profiles/ProfilesV2.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift"
+  ],
+  "System.group-retries": [
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupsService+Modify.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupLinks.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupChange.swift"
+  ],
+  "System.response-transaction": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift"
+  ],
+  "System.stream-retry": [
+    "Packages/SignalCore/Sources/MessageParsing/BackupStreaming.swift",
+    "Packages/SignalCore/Sources/SignalCore/Backups/LinkAndSync+Client.swift"
+  ],
+  "System.upload-retention": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/UploadGrant.swift",
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentStore.swift"
+  ],
+  "System.keychain-lifecycle": [
+    "Packages/SignalCore/Sources/SignalCore/Database/KeychainKeyStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift"
+  ],
+  "System.response-caller": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
   ]
 }

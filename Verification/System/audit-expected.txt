@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-2080 definitions
+2119 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -1591,6 +1591,45 @@ SereinSystem.Notice 3931117990 7696818442099610339
 SereinSystem.Notice.live 3495555132 2911979654
 SereinSystem.Notice.mk 1330962311 -
 SereinSystem.Notice.serial 1971537214 1167088919
+SereinSystem.Production.Action 3931117990 4626192552560937284
+SereinSystem.Production.Action.casesOn 2930416027 317589245
+SereinSystem.Production.Action.expired 2772849329 -
+SereinSystem.Production.Action.fail 2772849329 -
+SereinSystem.Production.Action.rec 1544073800 -
+SereinSystem.Production.Action.refresh 2772849329 -
+SereinSystem.Production.Action.renew 2772849329 -
+SereinSystem.Production.File 3931117990 3697354797814696870
+SereinSystem.Production.File.mk 3289861178 -
+SereinSystem.Production.File.owner 4118058115 3920956990
+SereinSystem.Production.File.present 4118058115 2112774271
+SereinSystem.Production.File.queued 4118058115 611845087
+SereinSystem.Production.Keys 3931117990 3794991455
+SereinSystem.Production.Row 3931117990 10761251035842842093
+SereinSystem.Production.Row.blocked 3448536460 2284656438
+SereinSystem.Production.Row.deleted 3448536460 3445897078
+SereinSystem.Production.Row.mk 406679986 -
+SereinSystem.Production.Row.sharing 3448536460 1041439529
+SereinSystem.Production.Row.spam 3448536460 118497178
+SereinSystem.Production.Row.staged 3448536460 3349873755
+SereinSystem.Production.access 663193010 3827257166
+SereinSystem.Production.attempts 80854905 1252229506
+SereinSystem.Production.attempts._f 1526009912 4068551439
+SereinSystem.Production.attempts.match_1 1820043189 4211570326
+SereinSystem.Production.attempts.match_3 413685589 1344119661
+SereinSystem.Production.base 2587647147 3994586648
+SereinSystem.Production.base.match_1 2007905997 1001367169
+SereinSystem.Production.complete 394517922 2042101176
+SereinSystem.Production.consume 3980871363 3176734936
+SereinSystem.Production.erase 2900640889 749584427
+SereinSystem.Production.failure 3745207119 2139591575
+SereinSystem.Production.field 367956594 732808518
+SereinSystem.Production.finish 900367042 1619833293
+SereinSystem.Production.load 1196708172 1591509261
+SereinSystem.Production.persist 4130629970 3601707191
+SereinSystem.Production.response 3035306559 1134568868
+SereinSystem.Production.spec 1449695201 2649521193
+SereinSystem.Production.sweep 3085418769 303169699
+SereinSystem.Production.version 4009821971 297761653
 SereinSystem.Queries.Contact 3931117990 11082434732920359915
 SereinSystem.Queries.Contact.direct 1765742127 1749847545
 SereinSystem.Queries.Contact.hidden 1765742127 2513481995
@@ -2212,6 +2251,36 @@ SereinSystem.submitNotice 157666406 2858021598
 SereinSystem.write 2661974275 197755746
 _private.System.Transitions.0.SereinSystem.Transitions.decisionTag 2687754174 3346425085
 _private.System.Transitions.0.SereinSystem.Transitions.requestTag 3031356421 902435065
+Production.anonymous_target : ∀ (x y : Nat) (retry : Bool), Production.access x y retry = true ↔ x ≠ y ∧ retry = false
+Production.conditioned : ∀ (r k s v : Nat) (e : Bool), Production.version r k e = some (s, v) ↔ e = true ∧ r = s ∧ k = v
+Production.revoked : ∀ (sameOwner sameKey allowed blocked hidden : Bool),
+  sameOwner = false ∨ sameKey = false ∨ allowed = false ∨ blocked = true ∨ hidden = true →
+    Disclosure.profile sameOwner sameKey allowed blocked hidden = false
+Production.newest : ∀ (s k : Nat), Production.base (some s) (some k) = some (max s k, decide (s < k))
+Production.retry_bound : ∀ (n fuel : Nat) (r : Bool), (Production.attempts n r fuel).length ≤ fuel
+Production.deadline : ∀ (s t : Nat) (r : Bool),
+  Production.failure s t r = Production.Action.refresh ↔ s = 409 ∧ t ≤ 60000
+Production.once : ∀ (s t : Nat), Production.failure s t true ≠ Production.Action.renew
+Production.caller : ∀ (row : Production.Row) (r : Transitions.Request),
+  Production.response row r = some (Production.spec row r)
+Production.transaction : ∀ (row : Production.Row) (r : Transitions.Request) (save commit : Bool),
+  Production.persist row r save commit = if (save && commit) = true then Production.spec row r else row
+Production.aborted : ∀ (row : Production.Row) (r : Transitions.Request) (save commit : Bool),
+  save = false ∨ commit = false → Production.persist row r save commit = row
+Production.incomplete : ∀ (d : Recovery.Disk) (a : Recovery.Attempt) (g : Bool) (n m : Nat),
+  g = false ∨ n ≠ 0 ∨ m = 0 → Production.finish d a g n m = d
+Production.resume : ∀ (d : Recovery.Disk) (a b : Recovery.Attempt) (g : Bool) (n m : Nat),
+  g = false ∨ n ≠ 0 ∨ m = 0 → Production.finish (Production.finish d a g n m) b true 0 1 = Recovery.restore d b
+Production.wrong_owner : ∀ (d : Recovery.Disk) (a : Recovery.Attempt) (g : Bool) (n m : Nat),
+  d.owner ≠ a.owner ∨ d.pending ≠ some a.transfer → Production.finish d a g n m = d
+Production.retained : ∀ (f : Production.File) (io commit : Bool),
+  f.owner = true → (Production.sweep f io commit).present = f.present
+Production.retry_unlink : ∀ (f : Production.File) (io commit : Bool),
+  Production.sweep (Production.sweep f io commit) true true = Production.sweep f true true
+Production.isolation : ∀ (keys : Production.Keys) (a b fresh : Nat),
+  a ≠ b → Production.load (Production.erase keys a) b fresh = Production.load keys b fresh
+Production.replacement : ∀ (keys : Production.Keys) (a fresh old : Nat),
+  fresh ≠ old → Production.load (Production.erase (Production.erase keys a) a) a fresh ≠ old
 ResultABI.optional : ∀ (x : Option Bool), BitVec.toNat (Representation.optBool x) = TypedArm64.byte x
 ResultABI.response : ∀ (i : Transitions.Inputs),
   TypedArm64.runResponse (BitVec.toNat (Representation.requestCode i.request)) TypedArm64.responseWrapper
@@ -3377,6 +3446,23 @@ progress : ∀ (s : State),
       have t := s.token + 1;
       have final := run s [Event.begin, Event.decoded t true, Event.write t Result.committed, Event.present t];
       final.stage = Stage.visible ∧ final.shown = s.shown + 1
+SereinSystem.Production.anonymous_target depends on axioms: [Quot.sound, propext]
+SereinSystem.Production.conditioned depends on axioms: [propext]
+SereinSystem.Production.revoked depends on axioms: [propext]
+SereinSystem.Production.newest depends on axioms: [propext]
+SereinSystem.Production.retry_bound depends on axioms: [Quot.sound, propext]
+SereinSystem.Production.deadline depends on axioms: [propext]
+SereinSystem.Production.once depends on axioms: [propext]
+SereinSystem.Production.caller depends on axioms: [propext]
+SereinSystem.Production.transaction depends on axioms: [propext]
+SereinSystem.Production.aborted depends on axioms: [propext]
+SereinSystem.Production.incomplete depends on axioms: [Quot.sound, propext]
+SereinSystem.Production.resume depends on axioms: [Quot.sound, propext]
+SereinSystem.Production.wrong_owner depends on axioms: [Quot.sound, propext]
+SereinSystem.Production.retained depends on axioms: [propext]
+SereinSystem.Production.retry_unlink depends on axioms: []
+SereinSystem.Production.isolation depends on axioms: [propext]
+SereinSystem.Production.replacement depends on axioms: [propext]
 SereinSystem.ResultABI.optional depends on axioms: []
 SereinSystem.ResultABI.response depends on axioms: [propext]
 SereinSystem.ResultABI.decision depends on axioms: [propext]

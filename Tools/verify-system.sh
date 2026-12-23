@@ -45,6 +45,7 @@ if [ "${SKIP_SWIFT:-}" = 1 ]; then echo "== 5. Swift: skipped"; exit 0; fi
 echo "== 5. Swift: recovery, permissions, resource limits and viewer lifecycle"
 export SEREIN_SYSTEM_ORACLE="$dir/.lake/build/bin/oracle"
 sh "$root/Tools/check-bindings.sh"
+if [ "$(uname -s)" = Darwin ]; then sh "$root/Tools/check-keychain.sh"; fi
 sh "$root/Tools/extract-decisions.sh"
 sh "$root/Tools/check-rich-text.sh"
 python3 "$root/Tools/check-policy.py" --mutations
@@ -54,18 +55,20 @@ else
   echo "PolicyCore object comparison requires Darwin arm64"
 fi
 if [ -e "$root/Signal-Desktop/.git" ]; then
+  export SEREIN_GROUP_RETRIES="$tmp/group-retries.txt"
   export SEREIN_DESKTOP_HISTORIES="$tmp/histories.json"
   node "$root/Tools/upstream-storage-merge.mjs"
   test -s "$SEREIN_DESKTOP_HISTORIES"
+  test -s "$SEREIN_GROUP_RETRIES"
 else
-  unset SEREIN_DESKTOP_HISTORIES
+  unset SEREIN_DESKTOP_HISTORIES SEREIN_GROUP_RETRIES
   echo "No Desktop reference checkout. Checking the pinned storage merge fixture in Swift."
 fi
-swift test --package-path "$root/Packages/SignalCore" --filter 'LinkedSyncTests|syncTranscriptAndReceipts|AcknowledgementTests|DeliveryTests|SessionChecksTests|BoundaryChecksTests|sourceEpochs|IncomingTests|DispatchTests|reconnectScopes|RecipientTests|AuthorityTests|WorkflowTests|QueryBoundaryTests|PersistentReplayTests|MembershipLifecycleTests|ComposedSubmissionTests|DesktopScenarioTests|DesktopDecisionTests|InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
+swift test --package-path "$root/Packages/SignalCore" --filter 'ProductionTests|LinkedSyncTests|syncTranscriptAndReceipts|AcknowledgementTests|DeliveryTests|SessionChecksTests|BoundaryChecksTests|sourceEpochs|IncomingTests|DispatchTests|reconnectScopes|RecipientTests|AuthorityTests|WorkflowTests|QueryBoundaryTests|PersistentReplayTests|MembershipLifecycleTests|ComposedSubmissionTests|DesktopScenarioTests|DesktopDecisionTests|InterleavingTests|SystemStoreConformanceTests|ViewOnceGrantTests|SystemLifecycleTests|AsyncBoundaryMigrationTests|ContinuityConformanceTests|GroupSendTokenTests|historyArrivesBeforeTheSessionStarts|aBadFrameIsSkipped|changeMadeWhileAnUploadIsOnItsWayIsNotLost|exportsAccountRecipientsChatsAndMessages|sameGroupConflictUsesPhoneRecord|conflictWithPhoneWriteIsMergedAndRetried' > "$tmp/store" 2>&1 ||
   { tail -80 "$tmp/store" >&2; exit 1; }
 swift test --package-path "$root/App/SignalSafe" --filter 'SystemViewerTests|notificationDisclosureHistory' > "$tmp/viewer" 2>&1 ||
   { tail -80 "$tmp/viewer" >&2; exit 1; }
-for name in parserOwnership serviceIdentity channelReplacement scheduleHistory passwordRestart relinkInterrupt inviteLifecycle publishUpload uploadSubmission arrayExtraction adapterRegisters linkedResultEncoding groupUploadAudience deliveryRules deliveryRestart deliveryStories deliveryEdit deliveryCleanup deliveryDesktop deliveryCopies acknowledgementFlags acknowledgementCrash partialAcceptance legacyDeliveryMigration transcriptProjection acknowledgementHistories linkedPredicates linkedReplicaHistories linkedMetadata linkedEditChain linkedUpdateFlag linkedRetirement syncTranscriptAndReceipts sourceEpochs typedReplies parserReplyBudget nestedProjection extractedBoundaries groupActionHistories independentWriteBack retainedJobs persistedRetry previewRoute previewAssociation targetWire revisionIdentity contactOrdering notificationDisclosureHistory checkpointMatrix restoreAfterExit linkDevicePlan cumulativeRecords concurrentReservations requestProjection groupProjection transcriptCarriers transportCuts sharedPathOwnership interruptedSweep concurrentFileTransfer reconnectScopes reviewedCommit encryptionContinuity generationRetirement rosterHistories audienceHistories overlappingManifests writerIsolation delayedDisclosure boundAttempt responseHistories restoredMarkers retirementFence linkedSyncAuthority competingTimers profileCarriers durableRetry terminalHistory sendLogJoin receiptTransactions profileQueryRows swiftFieldLayout durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingleUse concurrentPublicOpens closeDropsViewer viewerHandoff committedGrantToViewer refusedVideoIsUnloaded clockAgainstLean sleepRollbackAndRestart quitDeadlineWhileDraining generatedLifecycle interruptedLeaseMigration \
+for name in profileTransport modificationConflicts modificationRetries credentialRefreshScope responseTransactions streamTermination restoreRetry uploadRetention parserOwnership serviceIdentity channelReplacement scheduleHistory passwordRestart relinkInterrupt inviteLifecycle publishUpload uploadSubmission arrayExtraction adapterRegisters linkedResultEncoding groupUploadAudience deliveryRules deliveryRestart deliveryStories deliveryEdit deliveryCleanup deliveryDesktop deliveryCopies acknowledgementFlags acknowledgementCrash partialAcceptance legacyDeliveryMigration transcriptProjection acknowledgementHistories linkedPredicates linkedReplicaHistories linkedMetadata linkedEditChain linkedUpdateFlag linkedRetirement syncTranscriptAndReceipts sourceEpochs typedReplies parserReplyBudget nestedProjection extractedBoundaries groupActionHistories independentWriteBack retainedJobs persistedRetry previewRoute previewAssociation targetWire revisionIdentity contactOrdering notificationDisclosureHistory checkpointMatrix restoreAfterExit linkDevicePlan cumulativeRecords concurrentReservations requestProjection groupProjection transcriptCarriers transportCuts sharedPathOwnership interruptedSweep concurrentFileTransfer reconnectScopes reviewedCommit encryptionContinuity generationRetirement rosterHistories audienceHistories overlappingManifests writerIsolation delayedDisclosure boundAttempt responseHistories restoredMarkers retirementFence linkedSyncAuthority competingTimers profileCarriers durableRetry terminalHistory sendLogJoin receiptTransactions profileQueryRows swiftFieldLayout durableHandoffs abruptRecovery claimUsesCurrentRow finalReadAndSingleUse concurrentPublicOpens closeDropsViewer viewerHandoff committedGrantToViewer refusedVideoIsUnloaded clockAgainstLean sleepRollbackAndRestart quitDeadlineWhileDraining generatedLifecycle interruptedLeaseMigration \
     restoreAtCommit linkHoldsDelivery storageConflicts rosterTransitions profileAndStoryChanges profileResultAfterRotation exportPublication persistentLimits \
     tokensVerifyForExactlyTheRecipientsTheyWereBuiltFor historyArrivesBeforeTheSessionStarts aBadFrameIsSkipped \
     changeMadeWhileAnUploadIsOnItsWayIsNotLost exportsAccountRecipientsChatsAndMessages \
@@ -81,6 +84,7 @@ for name in parserOwnership serviceIdentity channelReplacement scheduleHistory p
   fi
 done
 if [ -n "${SEREIN_DESKTOP_HISTORIES:-}" ]; then
+  grep -Fx 'Desktop modification histories matched 3125 schedules' "$tmp/store" || { echo 'missing group retries' >&2; exit 1; }
   grep -Fq 'randomizedDesktopHistories() passed' "$tmp/store" || { echo 'missing randomized Desktop replay' >&2; exit 1; }
   grep -Fq 'persistentDesktopHistories() passed' "$tmp/store" || { echo 'missing SQLCipher Desktop replay' >&2; exit 1; }
 fi

@@ -3,6 +3,15 @@
 import PolicyCore
 
 enum PolicyAdapter {
+    /// Keep removal of the staged marker tied to the same sharing decision.
+    @inline(never)
+    static func response(_ request: Transitions.Request)
+        -> (blocked: Bool?, sharing: Bool?, remove: Bool, report: Bool, clearStage: Bool)
+    {
+        let decision = Transitions.response(request)
+        return (decision.blocked, decision.sharing, decision.remove, decision.report, decision.sharing == true)
+    }
+
     @inline(never)
     static func deletion(terminated: Bool?, admin: Bool, isAdmin: Bool?, author: Bool) -> Bool {
         Transitions.deletion(terminated: terminated == true, admin: admin, isAdmin: isAdmin == true, author: author)
