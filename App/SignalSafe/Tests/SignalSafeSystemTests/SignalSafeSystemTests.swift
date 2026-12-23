@@ -29,6 +29,10 @@ import Testing
 import SignalCore
 import SignalI18n
 
+private let notificationOracle = ProcessInfo.processInfo.environment["SEREIN_SYSTEM_ORACLE"] ??
+    URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../Verification/System/.lake/build/bin/oracle").standardized.path
+
 @MainActor
 @Suite struct NotificationContentTests {
     let i18n = Localizer(locale: "en")
@@ -58,6 +62,56 @@ import SignalI18n
         n.flush()
         #expect(!n.isEnabled)
         n.setBadgeCount(3)
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: notificationOracle),
+                   "build the oracle: Tools/verify-system.sh"))
+    func notificationDisclosureHistory() throws {
+        let process = Process(), input = Pipe(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: notificationOracle)
+        process.arguments = ["incoming"]
+        process.standardInput = input
+        process.standardOutput = output
+        try process.run()
+        let cases = (0..<128).map { "notice \($0)\n" }.joined()
+        try input.fileHandleForWriting.write(contentsOf: Data(cases.utf8))
+        try input.fileHandleForWriting.close()
+        let bytes = try output.fileHandleForReading.readToEnd() ?? Data()
+        process.waitUntilExit()
+        let expected = String(decoding: bytes, as: UTF8.self).split(separator: "\n")
+        try #require(process.terminationStatus == 0 && expected.count == 128)
+        final class Policy { var current = true }
+        for mask in 0..<128 {
+            let setting: NotificationSetting = [.off,.count,.name,.message][mask % 4]
+            let item = pending(expiring: mask & 4 != 0, story: mask & 16 == 0 ? nil : "story")
+            let rendered = NotificationContent.content(item, setting: setting, i18n: i18n,
+                                                       hideExpiringMessageBody: mask & 8 != 0)
+            let policy = Policy()
+            let notifications = SystemNotifications(i18n: i18n, center: nil)
+            var settings = NotificationSettings()
+            settings.setting = setting
+            let destination = NotificationClick(conversationId: item.conversationId,
+                                                messageId: item.messageId, storyId: item.storyId)
+            let prior = NotificationClick(conversationId: "old", messageId: "old", storyId: nil)
+            var opened: NotificationClick?, second: NotificationClick?
+            if let rendered {
+                notifications.add(item, settings: settings, valid: { policy.current })
+                notifications.post(title: "old", body: "old", sound: nil, click: prior)
+                let old = try #require(notifications.lastShown?.id)
+                notifications.post(title: rendered.title, body: rendered.body, sound: nil, click: destination)
+                let id = try #require(notifications.lastShown?.id)
+                policy.current = mask & 64 == 0
+                opened = notifications.takeClick(mask & 32 != 0 ? old : id)
+                second = notifications.takeClick(id)
+                #expect(notifications.takeClick(id) == nil)
+                if let opened { #expect(opened == destination) }
+                if let second { #expect(second == destination) }
+            }
+            let title = rendered?.title.contains("Alice") == true
+            let body = rendered?.body.contains("hello there") == true
+            let result = "\(rendered != nil) \(title) \(body) \(opened != nil) \(second != nil)"
+            try #require(result == expected[mask], "notice \(mask)")
+        }
     }
 
     @Test func notificationRetirement() async throws {

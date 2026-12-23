@@ -38,19 +38,25 @@ final class Bindings: SyntaxVisitor {
             let call = text(node.calledExpression)
             let member = node.calledExpression.as(MemberAccessExprSyntax.self)
             let name = member?.declName.baseName.text ?? call
+            if path == "Calling/CallingService+Group.swift" && name != "sendCallLink" { return .visitChildren }
             if path == "SignalClient.swift" && functions.last == "stopWorkers" && name == "stopAndWait",
                let receiver = member?.base.map(text), receiver.hasPrefix("session . ") {
                 joins.insert(String(receiver.dropFirst("session . ".count)))
             }
             let tracked: Set<String> = [
                 "DirectAttempt", "GroupAttempt", "authorization", "authorizeSubmission",
-                "submit", "sendMultiRecipient", "consume", "decryptAndDispatch", "stopAndWait",
+                "submit", "sendMultiRecipient", "callLinkAudience", "sendCallLink", "sealedSenderMultiRecipientEncrypt",
+                "consume", "decryptAndDispatch", "stopAndWait",
                 "stopWorkers", "JobQueue", "SessionWork", "MessageReceiver", "Task.detached"
             ]
             if tracked.contains(name) || call == "Task . detached" || call == "Task" ||
+                (path == "Messaging/GroupSender+CallLinks.swift" && ["scope","addresses","send"].contains(name)) ||
                 call.hasSuffix("followUps . start") || call == "work . start" ||
                 node.arguments.contains(where: { $0.label?.text == "authorize" }) {
-                let inputs = node.arguments.map { ($0.label?.text ?? "_") + " = " + text($0.expression) }
+                var inputs = node.arguments.map { ($0.label?.text ?? "_") + " = " + text($0.expression) }
+                if name == "sendMultiRecipient", let closure = node.trailingClosure {
+                    inputs.append("authorize = " + text(closure))
+                }
                 let heading = path + " / " + functions.joined(separator: ".") + " / " + call
                 calls.append(([heading] + inputs).joined(separator: "\n    "))
             }
@@ -94,7 +100,8 @@ for case let file as String in paths where file.hasSuffix(".swift") && !file.has
     let raw = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
     if visitor.handoffs {
         guard ["SignalClient.swift", "Messaging/MessageReceiver.swift", "Messaging/MessageSender.swift",
-               "Messaging/GroupSender.swift", "Net/SocketManager.swift", "Attachments/PendingFileDeleter.swift"].contains(file)
+               "Messaging/GroupSender.swift", "Messaging/GroupSender+CallLinks.swift", "Calling/CallingService+Group.swift",
+               "Net/SocketManager.swift", "Attachments/PendingFileDeleter.swift"].contains(file)
         else { continue }
     } else {
         guard raw.contains("VerifiedPolicy") || raw.contains("Transitions") || raw.contains("Self.mayPost") || raw.contains("PolicyAdapter")

@@ -2,6 +2,53 @@ Attachments/PendingFileDeleter.swift / databaseDidCommit / work . start
 
 Attachments/PendingFileDeleter.swift / install / SessionWork
 
+Calling/CallingService+Group.swift / sendCallLinkMessage / service . messenger . groupSender . sendCallLink
+    _ = payload
+    recipients = ids
+    token = token
+    expiration = expiration
+    distributionId = linkDistributionId
+    scope = scope
+
+Messaging/GroupSender+CallLinks.swift / sendCallLink / Self . callLinkAudience
+    _ = recipients
+    distributed = devices
+
+Messaging/GroupSender+CallLinks.swift / sendCallLink / audience . addresses
+
+Messaging/GroupSender+CallLinks.swift / sendCallLink / scope
+
+Messaging/GroupSender+CallLinks.swift / sendCallLink / scope
+
+Messaging/GroupSender+CallLinks.swift / sendCallLink / scope
+
+Messaging/GroupSender+CallLinks.swift / sendCallLink / sealedSenderMultiRecipientEncrypt
+    _ = message
+    for = addresses
+    identityStore = sender . store
+    sessionStore = sender . store
+    context = ctx
+
+Messaging/GroupSender+CallLinks.swift / sendCallLink / sender . authorization
+    to = $0
+    groupId = Data ( )
+    messageIds = [ ]
+    encryptedIdentity = identities [ $0 ]
+
+Messaging/GroupSender+CallLinks.swift / sendCallLink / sender . send
+    _ = distribution
+    to = id
+    logged = false
+    scope = scope
+
+Messaging/GroupSender+CallLinks.swift / sendCallLink / socket . sendMultiRecipient
+    _ = sealed
+    timestamp = payload . timestamp
+    token = token
+    online = payload . online
+    urgent = payload . urgent
+    authorize = { for check in checks { try check ( ) } guard expiration > Date ( ) else { throw CallLinkSendError . invalidEndorsements } try scope ( ) }
+
 Messaging/GroupSender.swift / send / sender . authorization
     to = nil
     groupId = keys . groupId
@@ -20,6 +67,13 @@ Messaging/GroupSender.swift / sendViaSenderKey / GroupAttempt
 Messaging/GroupSender.swift / sendViaSenderKey / attempt . submit
     sender = sender
     socket = socket
+
+Messaging/GroupSender.swift / sendViaSenderKey / sealedSenderMultiRecipientEncrypt
+    _ = usmc
+    for = addresses
+    identityStore = sender . store
+    sessionStore = sender . store
+    context = ctx
 
 Messaging/GroupSender.swift / submit / sender . authorization
     to = nil

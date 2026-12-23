@@ -305,6 +305,8 @@ class ReleaseQATests(unittest.TestCase):
             log.write_text(log.read_text() + gate.HANDOFFS + "\n")
             self.assertIn("SwiftSyntax", gate.evidence("lean:system", log))
             log.write_text(log.read_text() + gate.EXTRACTION + "\n")
+            self.assertIn("handwritten adapter", gate.evidence("lean:system", log))
+            log.write_text(log.read_text() + gate.ADAPTERS + "\n")
             self.assertIsNone(gate.evidence("lean:system", log))
 
     def test_linked_and_native_evidence(self):

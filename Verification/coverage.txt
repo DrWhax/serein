@@ -38,7 +38,7 @@ Packages/SignalCodecs/Sources/ImageTIFF/TIFFDecoder.swift  Codecs
 
 Packages/SignalCore/Sources/MessageParsing/BackupStreaming.swift  - ParserSecurityTests LinkAndSyncTests
 Packages/SignalCore/Sources/MessageParsing/LinuxParserChild.swift  ! the parser child on Linux: exercised by Tools/linux only
-Packages/SignalCore/Sources/MessageParsing/MessageParser.swift  - MessageParserTests ParserSecurityTests
+Packages/SignalCore/Sources/MessageParsing/MessageParser.swift  System
 Packages/SignalCore/Sources/MessageParsing/ParserChild.swift  - MessageParserTests ParserSecurityTests
 Packages/SignalCore/Sources/MessageParsing/ProtoTree.swift  - MessageParserTests ParserSecurityTests
 Packages/SignalCore/Sources/MessageParsing/TreeDecoder.swift  ! reads the parser's checked reply back; every parser test goes through it
@@ -81,7 +81,7 @@ Packages/SignalCore/Sources/SignalCore/Calling/OptionalResources.swift  - Callin
 Packages/SignalCore/Sources/SignalCore/ChatFolders/ChatFolderStore.swift  - ChatFolderTests PlaintextExportTests
 
 Packages/SignalCore/Sources/SignalCore/Contacts/ContactDiscovery.swift  - ContactDiscoveryTests
-Packages/SignalCore/Sources/SignalCore/Contacts/ContactSync.swift  - ChatEventNoticeTests StorageReadTests
+Packages/SignalCore/Sources/SignalCore/Contacts/ContactSync.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Database/DatabaseKeyStore.swift  - ConnectedSurfacesTests SignalClientTests
 Packages/SignalCore/Sources/SignalCore/Database/KeychainKeyStore.swift  ! Keychain access needs the signed app; not run by the tests
@@ -124,9 +124,9 @@ Packages/SignalCore/Sources/SignalCore/Messaging/ConversationQueries.swift  - Me
 Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift  Receive Send Media System
 Packages/SignalCore/Sources/SignalCore/Messaging/DeleteForMe.swift  Modifiers Media
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupMessageGate.swift  Receive System
-Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender+CallLinks.swift  - CallLinkEndorsementTests
+Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender+CallLinks.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift  Group Send Resend System
-Packages/SignalCore/Sources/SignalCore/Messaging/InboundTimestamps.swift  - ParserSemanticSecurityTests
+Packages/SignalCore/Sources/SignalCore/Messaging/InboundTimestamps.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift  Modifiers Media System
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver+GroupCallUpdate.swift  - CallingTests GroupCallUpdateTests
 Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift  Receive Crypto Identity CallBoundary System
@@ -140,7 +140,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift  Modifiers
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift  Identity
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+LongText.swift  - AttachmentTests Upstream839RuleTests
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift  System
-Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Quotes.swift  - MessageActionsTests
+Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Quotes.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+RetryRequests.swift  Resend
 Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift  Media
 Packages/SignalCore/Sources/SignalCore/Messaging/ReceiveEvent.swift  CallBoundary

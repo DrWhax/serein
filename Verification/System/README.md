@@ -78,6 +78,32 @@ compares the decisions with Swift and SQLCipher.
   version write. StorageWriteTests covers edits during a real upload to the
   mock service.
 
+## Incoming messages and recovery
+
+[Incoming.lean](System/Incoming.lean) and [IncomingTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/IncomingTests.swift)
+compare inbound decisions with Swift using the System oracle's `incoming`
+mode. Run `Tools/qa.sh models lean:system test:core test:app` from the root.
+
+| Boundary | What the tests check |
+| --- | --- |
+| Protobuf and timestamp validation | Lean emits 136 canonical target-only edit, reaction, deletion and quote messages. SwiftProtobuf and the structured parser agree on the decoded field and its presence, including zero. Swift re-encodes the same bytes and runs the signed storage check. |
+| Message occurrence | Two senders have the same original and revision timestamps. In 96 cases, the writer selects by author and timestamp, applies each modifier in the right chat, and quotes by message ID. Erasure removes edit aliases and suppresses the quoted text. |
+| Contacts | 256 phone and storage updates vary the arrival order, identity match, trust and sharing state. Phone sync updates the address-book name while preserving the existing timer. Storage records control blocking, sharing and verification. |
+| Notifications | 128 histories compare the actual title and body, suppression, story destination and single-use click with Lean. A replaced request cannot consume the current destination. OS rendering and callback delivery remain external. |
+| History transfer | 32 combinations vary the owner, key, archive, account frame and cancellation. A child exits after processing the archive inside the writer. Reopening rolls back the partial import. Retrying once retains sender and administrator deletion markers. Replaying the completed checkpoint is refused. |
+| Call-link audience | 128 device maps and orderings compare the actual Signal addresses against the accounts with successful key distributions. The account scope is rechecked after distribution and before submission. Room demux IDs are distinct from Signal delivery device IDs. |
+| Logical capacity | 32 writers compete for eight automatic downloads with inbox, job and temporary bytes already charged. Reopen and rollback preserve the cap. A separate comparison checks 49 cumulative backup record boundaries and two negative inputs. |
+
+The protobuf proofs cover the canonical encoding of the four timestamp
+fields, including varint and length boundaries. They leave general parsing,
+unknown fields, framing outside this subset and the actual parser process
+outside the proof. The row argument assumes an unambiguous occurrence. The
+contact model projects independent fields and leaves authenticated record
+selection to the application. The call-link theorem assumes live scopes
+for the recipients and accurate per-device send results. Accounting bounds
+the modeled commitments and record count. It does not measure physical
+memory or the disk space in use.
+
 ## Transport, cleanup and reconnects
 
 [Dispatch.lean](System/Dispatch.lean) models the decoded request and its
@@ -329,6 +355,17 @@ compares the extracted body with its Lean decision for all inputs.
 new profile-key paths and a changed decision are detected. The proof starts
 at the translated expression. SwiftSyntax, overload resolution and the
 translation remain trusted. The generated code ships as ordinary Swift.
+
+[ExtractAdapters.swift](../../Tools/ExtractAdapters.swift) also translates
+five handwritten methods to [Adapters.lean](System/Adapters.lean). It checks
+parameter types, argument labels, call targets and the form of an early
+return. The fragment includes optional Boolean equality and defaulting,
+UInt8 comparisons, the notification setting enum and Boolean conditions.
+[Incoming.lean](System/Incoming.lean) states the equivalence claims separately
+from the extractor. The profile call is interpreted by the existing
+`Disclosure.profile` contract. The checks change the receipt comparison
+and the notification guard in temporary Swift copies to confirm that the
+translation changes. No Lean runtime is linked into the application.
 
 [Swift.lean](System/Swift.lean) specializes small finite functions by evaluating
 both choices of each Boolean input. It emits the resulting decisions as ordinary

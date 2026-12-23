@@ -3,6 +3,17 @@ import LibSignalClient
 import SignalProtos
 
 extension GroupSender {
+    // SFU demux IDs identify participants in this room. Signal device IDs
+    // come exclusively from the successful per-account distribution sends.
+    static func callLinkAudience(_ recipients: [String], distributed: [String: [UInt32]]) throws -> Audience {
+        guard !recipients.isEmpty, recipients.count == distributed.count,
+              Set(recipients) == Set(distributed.keys) else { throw CallingError.noRecipient }
+        return try Audience(devices: recipients.map { peer in
+            guard let ids = distributed[peer], !ids.isEmpty else { throw CallingError.noRecipient }
+            return (peer, ids)
+        })
+    }
+
     /// A call link has no persistent Signal group or sender-key generation. Distribute a
     /// fresh key for this signaling payload and address the sealed envelope to exactly the
     /// devices that received its distribution. Reusing the per-room distribution ID keeps
@@ -27,22 +38,22 @@ extension GroupSender {
             guard !result.devices.isEmpty else { throw CallingError.noRecipient }
             devices[id] = result.devices
         }
-        let targets = devices
+        let audience = try Self.callLinkAudience(recipients, distributed: devices)
+        let addresses = try audience.addresses()
+        try scope()
         let (sealed, identities) = try await database.pool.read { db -> (Data, [String: Data]) in
-            let ctx = DatabaseStoreContext(db)
-            var identities: [String: Data] = [:]
-            var addresses: [ProtocolAddress] = []
-            for id in recipients {
-                guard let key = try ProtocolStore.identityRow(db, serviceId: id)?.key,
-                      try !ProtocolStore.needsApproval(db, serviceId: id) else { throw SendError.untrustedIdentities([id]) }
-                identities[id] = key
-                addresses += try (targets[id] ?? []).map { try ProtocolAddress(name: id, deviceId: $0) }
-            }
+            let capture = OutboundIdentities()
+            let ctx = DatabaseStoreContext(db, outbound: capture)
             let message = try UnidentifiedSenderMessageContent(bytes: envelope)
             let sealed = try sealedSenderMultiRecipientEncrypt(message, for: addresses, identityStore: sender.store, sessionStore: sender.store, context: ctx)
+            var identities: [String: Data] = [:]
+            for id in audience.peers {
+                guard try !ProtocolStore.needsApproval(db, serviceId: id) else { throw SendError.untrustedIdentities([id]) }
+                identities[id] = try capture.checked(db, peer: id)
+            }
             return (sealed, identities)
         }
-        let checks = recipients.map { sender.authorization(to: $0, groupId: Data(), messageIds: [], encryptedIdentity: identities[$0]) }
+        let checks = audience.peers.map { sender.authorization(to: $0, groupId: Data(), messageIds: [], encryptedIdentity: identities[$0]) }
         let gone = try await socket.sendMultiRecipient(sealed, timestamp: payload.timestamp, token: token, online: payload.online, urgent: payload.urgent) {
             for check in checks { try check() }
             guard expiration > Date() else { throw CallLinkSendError.invalidEndorsements }

@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1703 definitions
+1787 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -709,6 +709,22 @@ Send.instDecidableEqMsg._proof_1 234877471 -
 Send.instDecidableEqMsg._proof_2 716259446 -
 Send.instReprTarget.repr.match_1 1825975017 4098646864
 SereinSystem.Account 3931117990 3744442406
+SereinSystem.Adapters.Privacy 3931117990 5067606421336322158
+SereinSystem.Adapters.Privacy.casesOn 3865876580 68399846
+SereinSystem.Adapters.Privacy.count 4048619228 -
+SereinSystem.Adapters.Privacy.ctorIdx 3070194030 2035021355
+SereinSystem.Adapters.Privacy.message 4048619228 -
+SereinSystem.Adapters.Privacy.name 4048619228 -
+SereinSystem.Adapters.Privacy.off 4048619228 -
+SereinSystem.Adapters.Privacy.rec 3104424703 -
+SereinSystem.Adapters.deletion 3648143563 4242313667
+SereinSystem.Adapters.instDecidableEqPrivacy 2282775850 1342432065
+SereinSystem.Adapters.instDecidableEqPrivacy._proof_1 131997571 -
+SereinSystem.Adapters.instDecidableEqPrivacy._proof_2 1470175702 -
+SereinSystem.Adapters.profile 4077171915 568930386
+SereinSystem.Adapters.reaction 2834421201 996017435
+SereinSystem.Adapters.receipt 2400265523 1856086378
+SereinSystem.Adapters.showsBody 383088180 1220597943
 SereinSystem.Authority.Attempt 3931117990 13120992701109859554
 SereinSystem.Authority.Attempt.generation 1636680703 669951880
 SereinSystem.Authority.Attempt.mk 3673828044 -
@@ -736,7 +752,10 @@ SereinSystem.Authority.Event.finish 135282878 -
 SereinSystem.Authority.Event.rec 4196421464 -
 SereinSystem.Authority.Imported 3931117990 3739927086526231926
 SereinSystem.Authority.Imported.absent 3015978604 -
+SereinSystem.Authority.Imported.casesOn 1766548224 1180869672
+SereinSystem.Authority.Imported.ctorIdx 3012127104 1631949687
 SereinSystem.Authority.Imported.erased 3015978604 -
+SereinSystem.Authority.Imported.rec 2430176140 -
 SereinSystem.Authority.Imported.text 3015978604 -
 SereinSystem.Authority.Inbox 3931117990 15478518339700777348
 SereinSystem.Authority.Inbox.mk 3365280225 -
@@ -801,6 +820,9 @@ SereinSystem.Authority.consume 2640098364 1791114749
 SereinSystem.Authority.current 406186526 4108934892
 SereinSystem.Authority.deliver 78755205 1434418411
 SereinSystem.Authority.durable 1317381916 3323195418
+SereinSystem.Authority.instDecidableEqImported 3398662988 1072226448
+SereinSystem.Authority.instDecidableEqImported._proof_1 3562962120 -
+SereinSystem.Authority.instDecidableEqImported._proof_2 1854932172 -
 SereinSystem.Authority.instDecidableEqItem 2354604578 2509565610
 SereinSystem.Authority.instDecidableEqItem._proof_1 1143736075 -
 SereinSystem.Authority.instDecidableEqItem._proof_2 2256296831 -
@@ -1046,6 +1068,68 @@ SereinSystem.Extracted.reviewIdentity 4235785499 2586232317
 SereinSystem.Extracted.senderGeneration 1590092559 3507094500
 SereinSystem.Extracted.storyAudience 1108503965 886864289
 SereinSystem.Extracted.submitIdentity 1590092559 1528014565
+SereinSystem.Incoming.Checkpoint 3931117990 4865310281802809016
+SereinSystem.Incoming.Checkpoint.casesOn 1521408490 881420609
+SereinSystem.Incoming.Checkpoint.mk 2417829585 -
+SereinSystem.Incoming.Checkpoint.rec 2673564454 -
+SereinSystem.Incoming.Kind 3931117990 17048722181425238649
+SereinSystem.Incoming.Kind.casesOn 2211169161 1621095173
+SereinSystem.Incoming.Kind.deletion 3207309946 -
+SereinSystem.Incoming.Kind.edit 3207309946 -
+SereinSystem.Incoming.Kind.quote 3207309946 -
+SereinSystem.Incoming.Kind.reaction 3207309946 -
+SereinSystem.Incoming.Kind.rec 2965349689 -
+SereinSystem.Incoming.Notice 3931117990 10955374027184646092
+SereinSystem.Incoming.Notice.mk 2433565543 -
+SereinSystem.Incoming.Notice.request 176134555 3874849644
+SereinSystem.Incoming.Person 3931117990 7317095475463717933
+SereinSystem.Incoming.Person.label 52717962 122345360
+SereinSystem.Incoming.Person.mk 64129853 -
+SereinSystem.Incoming.Person.permissions 1567408648 3512964532
+SereinSystem.Incoming.Person.timer 52717962 1047390686
+SereinSystem.Incoming.Restore 3931117990 441703675279783803
+SereinSystem.Incoming.Restore.mk 3085355000 -
+SereinSystem.Incoming.Restore.pending 3247726856 2422263888
+SereinSystem.Incoming.Restore.rows 2160036518 1053694409
+SereinSystem.Incoming.Row 3931117990 13110624787116631164
+SereinSystem.Incoming.Row.author 2215168136 2804959585
+SereinSystem.Incoming.Row.chat 2215168136 963798008
+SereinSystem.Incoming.Row.deleted 2048320511 3947085256
+SereinSystem.Incoming.Row.edits 1194465713 1072952945
+SereinSystem.Incoming.Row.id 2215168136 3433721864
+SereinSystem.Incoming.Row.mk 1543105177 -
+SereinSystem.Incoming.Row.original 2215168136 97176002
+SereinSystem.Incoming.accepts 3126727057 380126013
+SereinSystem.Incoming.charge 3512939730 1085705821
+SereinSystem.Incoming.click 2717974943 1824730478
+SereinSystem.Incoming.count 727683038 3430212728
+SereinSystem.Incoming.erase 2853962537 3710810916
+SereinSystem.Incoming.finish 171299197 3206340448
+SereinSystem.Incoming.frame 2394878782 4061466103
+SereinSystem.Incoming.frame.match_1 2602793673 935545582
+SereinSystem.Incoming.instDecidableEqCheckpoint 1708364431 1002981298
+SereinSystem.Incoming.instDecidableEqCheckpoint.decEq 3795728222 1884510012
+SereinSystem.Incoming.instDecidableEqCheckpoint.decEq._proof_1 18882037 -
+SereinSystem.Incoming.instDecidableEqCheckpoint.decEq._proof_2 1223404322 -
+SereinSystem.Incoming.instDecidableEqCheckpoint.decEq._proof_3 3640288208 -
+SereinSystem.Incoming.instDecidableEqCheckpoint.decEq._proof_4 72095349 -
+SereinSystem.Incoming.instDecidableEqCheckpoint.decEq.match_1 3894504004 1602034820
+SereinSystem.Incoming.names 1351736072 2455723194
+SereinSystem.Incoming.phone 1077207687 95283495
+SereinSystem.Incoming.plan 1661109295 1409272102
+SereinSystem.Incoming.quote 710750896 206405609
+SereinSystem.Incoming.readFrame 760930249 4004585786
+SereinSystem.Incoming.readFrame._sparseCasesOn_1 232071730 1208867370
+SereinSystem.Incoming.readFrame.match_1 477331938 3854736410
+SereinSystem.Incoming.readVar 434822048 3938803261
+SereinSystem.Incoming.readVar._f 1809726962 3961950249
+SereinSystem.Incoming.readVar.match_1 171869156 3809820392
+SereinSystem.Incoming.ready 411091230 2074287926
+SereinSystem.Incoming.storable 722437228 1446781312
+SereinSystem.Incoming.storage 2452818092 2783532072
+SereinSystem.Incoming.varint 711861451 3413843764
+SereinSystem.Incoming.varint._f 1083623986 227859011
+SereinSystem.Incoming.varint.match_1 3515700703 1372243868
 SereinSystem.Interleaving.Arm64.Input 3931117990 370874285930575935
 SereinSystem.Interleaving.Arm64.Input.a 1516158605 2431168961
 SereinSystem.Interleaving.Arm64.Input.b 1516158605 450262765
@@ -2268,6 +2352,102 @@ Dispatch.retirement : ∀ (s : Dispatch.Session) (xs : List Bool),
   (List.foldl Dispatch.rotate s xs).epoch = s.epoch + (List.filter id xs).length
 Dispatch.reconnect : ∀ (s : Dispatch.Session) (xs : List Bool),
   true ∈ xs → ∀ (start now : Nat), Dispatch.scope s (List.foldl Dispatch.rotate s xs) start now = false
+Incoming.deletion : ∀ (t : Option Bool) (admin : Bool) (isAdmin : Option Bool) (author : Bool),
+  Adapters.deletion t admin isAdmin author = Decisions.deletion (t.getD false) admin (isAdmin.getD false) author
+Incoming.reaction : ∀ (deleted : Bool) (single : Option Bool) (own same member blocked : Bool),
+  Adapters.reaction deleted single own same member blocked =
+    Decisions.reaction deleted (single.getD false) own same member blocked
+Incoming.receipt : ∀ (skipped : Bool) (current incoming : UInt8),
+  Adapters.receipt skipped current incoming = true ↔ ¬skipped = true ∧ current < incoming
+Incoming.profile : ∀ (o k : Bool) (sharing : Option Bool) (blocked hidden : Bool),
+  Adapters.profile o k sharing blocked hidden = true ↔
+    o = true ∧ k = true ∧ sharing = some true ∧ ¬blocked = true ∧ ¬hidden = true
+Incoming.preview : ∀ (s : Adapters.Privacy) (expiring hide : Bool),
+  Adapters.showsBody s expiring hide = true ↔ s = Adapters.Privacy.message ∧ ¬(expiring = true ∧ hide = true)
+Incoming.roundtrip : ∀ (fuel n : Nat), n < 128 ^ (fuel + 1) → Incoming.readVar (Incoming.varint fuel n) = n
+Incoming.byte_range : ∀ (fuel n : Nat), n < 128 ^ (fuel + 1) → ∀ (b : Nat), b ∈ Incoming.varint fuel n → b < 256
+Incoming.varint_bound : ∀ (fuel n : Nat), (Incoming.varint fuel n).length ≤ fuel + 1
+Incoming.target_frame : ∀ (k : Incoming.Kind) (n : UInt64),
+  Incoming.readFrame (Incoming.frame k (Incoming.varint 9 n.toNat)) = some (k, n.toNat) ∧
+    ∀ (b : Nat), b ∈ Incoming.varint 9 n.toNat → b < 256
+Incoming.canonical_bytes : ∀ (k : Incoming.Kind) (n : UInt64) (b : Nat),
+  b ∈ Incoming.frame k (Incoming.varint 9 n.toNat) → b < 256
+Incoming.interval : ∀ (n seconds : Nat), Incoming.storable n = true → seconds < 2 ^ 32 → n + 1000 * seconds < 2 ^ 63
+Incoming.occurrence : ∀ (r : Incoming.Row) (c a t : Nat),
+  Incoming.accepts r c a t = true ↔ r.author = a ∧ (r.original = t ∨ t ∈ r.edits) ∧ r.chat = c ∧ ¬r.deleted = true
+Incoming.erased : ∀ (r : Incoming.Row) (c a t : Nat),
+  (Incoming.names (Incoming.erase r) a t = true ↔ r.author = a ∧ r.original = t) ∧
+    Incoming.accepts (Incoming.erase r) c a t = false ∧ Incoming.quote (Incoming.erase r) = none
+Incoming.same_original : ∀ (rows : List Incoming.Row) (r s : Incoming.Row) (c a t : Nat),
+  r ∈ rows →
+    s ∈ rows →
+      Incoming.accepts r c a t = true →
+        s.id = r.id →
+          (∀ (x : Incoming.Row), x ∈ rows → ∀ (y : Incoming.Row), y ∈ rows → x.id = y.id → x = y) →
+            Incoming.quote s = some (r.id, a, r.original)
+Incoming.alias : ∀ (r : Incoming.Row) (t c a u : Nat),
+  Incoming.accepts r c a t = true →
+    Incoming.accepts
+          { id := r.id, chat := r.chat, author := r.author, original := r.original, edits := u :: r.edits,
+            deleted := r.deleted }
+          c a t =
+        true ∧
+      Incoming.accepts
+          { id := r.id, chat := r.chat, author := r.author, original := r.original, edits := u :: r.edits,
+            deleted := r.deleted }
+          c a u =
+        true
+Incoming.independent : ∀ (p : Incoming.Person) (label : Option Nat) (same : Bool) (r : Recovery.Contact),
+  Incoming.phone (Incoming.storage p same r) label = Incoming.storage (Incoming.phone p label) same r ∧
+    (Incoming.phone p label).permissions = p.permissions ∧ (Incoming.phone p label).timer = p.timer
+Incoming.conflicting : ∀ (p : Incoming.Person) (label : Option Nat) (first second : Recovery.Contact),
+  have last := Incoming.storage (Incoming.phone (Incoming.storage p true first) label) false second;
+  last.permissions.trusted = first.trusted ∧
+    last.permissions.blocked = second.blocked ∧
+      last.permissions.sharing = (!second.blocked && second.sharing) ∧ last.timer = p.timer
+Incoming.click_once : ∀ (s : Option Incoming.Notice) (id : Nat) (ok : Bool) (result : Incoming.Notice),
+  (Incoming.click s id ok).fst = some result →
+    s = some result ∧ id = result.request ∧ ok = true ∧ (Incoming.click s id ok).snd = none
+Incoming.replaced : ∀ (live : Incoming.Notice) (id : Nat) (ok : Bool),
+  live.request ≠ id → Incoming.click (some live) id ok = (none, some live)
+Incoming.atomic : ∀ (s : Incoming.Restore) (held : Incoming.Checkpoint) (records : List Nat) (done cancel : Bool),
+  Incoming.finish s held records done cancel =
+    if s.pending = some held ∧ done = true ∧ ¬cancel = true then { pending := none, rows := s.rows ++ records } else s
+Incoming.restart : ∀ (s : Incoming.Restore) (held : Incoming.Checkpoint) (a b : List Nat),
+  s.pending = some held →
+    Incoming.finish (Incoming.finish s held a false false) held b true false =
+        { pending := none, rows := s.rows ++ b } ∧
+      Incoming.finish (Incoming.finish s held a true true) held b true false =
+          { pending := none, rows := s.rows ++ b } ∧
+        Incoming.finish (Incoming.finish s held a true false) held b true false =
+          { pending := none, rows := s.rows ++ a }
+Incoming.restored_marker : ∀ (s : Incoming.Restore) (held : Incoming.Checkpoint) (staged : List Nat),
+  s.pending = some held →
+    ∀ (item : Authority.Item),
+      item ≠ Authority.Item.body →
+        ∀ (now : Nat) (expiry : Option Nat),
+          have visible := decide (Authority.restore item now expiry = Authority.Imported.text);
+          have interrupted := Incoming.finish s held staged true true;
+          (Incoming.finish interrupted held [visible.toNat] true false).rows = s.rows ++ [0]
+Incoming.exact_devices : ∀ (peers : List Nat) (devices : Nat → List Nat) (p d : Nat),
+  (p, d) ∈ Dispatch.addresses (Incoming.plan peers devices) ↔ p ∈ peers ∧ d ∈ devices p
+Incoming.complete_distribution : ∀ (peers : List Nat) (devices : Nat → List Nat),
+  Incoming.ready peers devices = true →
+    ∀ (p : Nat), p ∈ peers → ∃ d, (p, d) ∈ Dispatch.addresses (Incoming.plan peers devices)
+Incoming.scoped_devices : ∀ (peers : List Nat) (devices : Nat → List Nat) (held live : Nat → Dispatch.Session)
+  (start now : Nat),
+  (∀ (p : Nat), p ∈ peers → Dispatch.scope (held p) (live p) start now = true) →
+    ∀ (p d : Nat),
+      (p, d) ∈ Dispatch.addresses (Incoming.plan peers devices) →
+        d ∈ devices p ∧ (held p).room = (live p).room ∧ (held p).epoch = (live p).epoch ∧ now < start + 15
+Incoming.bounded : ∀ (cap total : Nat) (costs : List Nat),
+  total ≤ cap → List.foldl (Incoming.charge cap) total costs ≤ cap
+Incoming.conserved : ∀ (cap total cost : Nat),
+  total ≤ cap →
+    Incoming.charge cap total cost - total ≤ cap - total ∧
+      (Incoming.charge cap total cost = total + cost ↔ total + cost ≤ cap)
+Incoming.counted : ∀ (used adding n : Nat),
+  Incoming.count used adding = some n ↔ used + adding ≤ 67108864 ∧ n = used + adding
 Authority.wire_projection : ∀ (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat)
   (target : List (Nat × Nat)) (key : Nat → Nat) (now : Authority.Live) (wire : Authority.Attempt),
   Authority.submit now (Authority.prepare produce payload generation rows target key) = some wire →
@@ -2848,3 +3028,31 @@ SereinSystem.Dispatch.last_owner depends on axioms: [propext]
 SereinSystem.Dispatch.scope_bound depends on axioms: [propext]
 SereinSystem.Dispatch.retirement depends on axioms: [Quot.sound, propext]
 SereinSystem.Dispatch.reconnect depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.deletion depends on axioms: [propext]
+SereinSystem.Incoming.reaction depends on axioms: []
+SereinSystem.Incoming.receipt depends on axioms: [propext]
+SereinSystem.Incoming.profile depends on axioms: [propext]
+SereinSystem.Incoming.preview depends on axioms: [propext]
+SereinSystem.Incoming.roundtrip depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.byte_range depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.varint_bound depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.target_frame depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.canonical_bytes depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Incoming.interval depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.occurrence depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.erased depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.same_original depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.alias depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Incoming.independent depends on axioms: []
+SereinSystem.Incoming.conflicting depends on axioms: []
+SereinSystem.Incoming.click_once depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Incoming.replaced depends on axioms: [Quot.sound, propext]
+SereinSystem.Incoming.atomic depends on axioms: [propext]
+SereinSystem.Incoming.restart depends on axioms: [propext]
+SereinSystem.Incoming.restored_marker depends on axioms: [propext]
+SereinSystem.Incoming.exact_devices depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Incoming.complete_distribution depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Incoming.scoped_devices depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Incoming.bounded depends on axioms: []
+SereinSystem.Incoming.conserved depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Incoming.counted depends on axioms: [Classical.choice, Quot.sound, propext]

@@ -98,7 +98,8 @@
     "test": "InterleavingTests",
     "disposition": "assumption",
     "basis": [
-      "SereinSystem.Interleaving.combined"
+      "SereinSystem.Interleaving.combined",
+      "SereinSystem.Incoming.conserved"
     ],
     "residual": "The counters must include all relevant logical allocations and the measured lengths must be accurate."
   },
@@ -113,7 +114,8 @@
     "basis": [
       "SereinSystem.Interleaving.disagreement",
       "SereinSystem.Dispatch.scope_bound",
-      "SereinSystem.Dispatch.reconnect"
+      "SereinSystem.Dispatch.reconnect",
+      "SereinSystem.Incoming.scoped_devices"
     ],
     "residual": "Roster and witness observations must refer to the same room, generation and device."
   },
@@ -457,7 +459,8 @@
     "disposition": "assumption",
     "basis": [
       "SereinSystem.Recovery.atomic",
-      "SereinSystem.Recovery.rollback"
+      "SereinSystem.Recovery.rollback",
+      "SereinSystem.Incoming.restored_marker"
     ],
     "residual": "The importer and transaction manager must report fatal errors and cancellation before commit."
   },
@@ -470,7 +473,9 @@
     "test": "ContinuityConformanceTests",
     "disposition": "assumption",
     "basis": [
-      "SereinSystem.Recovery.held"
+      "SereinSystem.Recovery.held",
+      "SereinSystem.Incoming.atomic",
+      "SereinSystem.Incoming.restart"
     ],
     "residual": "The resumed checkpoint must preserve the correct archive and account identity."
   },
@@ -486,7 +491,9 @@
       "SereinSystem.Recovery.stale",
       "SereinSystem.Workflows.group_convergence",
       "SereinSystem.Recipients.current_iff",
-      "SereinSystem.Recipients.delayed"
+      "SereinSystem.Recipients.delayed",
+      "SereinSystem.Incoming.independent",
+      "SereinSystem.Incoming.conflicting"
     ],
     "residual": "The manifest base and identity fields must match the remote response being reconciled."
   },
@@ -587,7 +594,9 @@
     "test": "ContinuityConformanceTests",
     "disposition": "assumption",
     "basis": [
-      "SereinSystem.Interleaving.queue_exact"
+      "SereinSystem.Interleaving.queue_exact",
+      "SereinSystem.Incoming.bounded",
+      "SereinSystem.Incoming.counted"
     ],
     "residual": "Counters must include all relevant persisted jobs and use the same byte estimates."
   },
@@ -1328,6 +1337,131 @@
       "SereinSystem.Extracted.deletion_eq",
       "SereinSystem.Extracted.reaction_eq",
       "SereinSystem.Extracted.receipt_eq"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.target-wire",
+    "model": "System",
+    "owner": "InboundTimestamps",
+    "claim": "The canonical target-only encoding of an edit, reaction, delete or quote round-trips its kind and UInt64 timestamp. The modeled storage range leaves room for a UInt32 interval.",
+    "enforcement": "Compare 136 Lean byte sequences with both SwiftProtobuf and the structured parser, re-encode each and apply the timestamp visitor.",
+    "test": "IncomingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Incoming.roundtrip",
+      "SereinSystem.Incoming.byte_range",
+      "SereinSystem.Incoming.varint_bound",
+      "SereinSystem.Incoming.target_frame",
+      "SereinSystem.Incoming.canonical_bytes",
+      "SereinSystem.Incoming.interval"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.revision-target",
+    "model": "System",
+    "owner": "MessageModifiers",
+    "claim": "For a uniquely identified incoming row, a revision and a quote resolve to the same original author and timestamp. Erasure retires the edit aliases.",
+    "enforcement": "Use two authors with matching timestamps, two chats, live and erased rows, and three modifier kinds. Inspect both the selected row and the other conversation.",
+    "test": "IncomingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Incoming.occurrence",
+      "SereinSystem.Incoming.same_original",
+      "SereinSystem.Incoming.alias",
+      "SereinSystem.Incoming.erased"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.contact-order",
+    "model": "System",
+    "owner": "ContactSync",
+    "claim": "Updating the modeled address-book label commutes with a storage permission change and preserves the timer. A mismatched identity leaves the prior trust decision intact.",
+    "enforcement": "Replay 256 combinations of initial and incoming permissions, identity equality and order through the contact and storage writers.",
+    "test": "IncomingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Incoming.independent",
+      "SereinSystem.Incoming.conflicting"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.notification-history",
+    "model": "System",
+    "owner": "SystemNotifications",
+    "claim": "A modeled message preview requires message mode and no expiring-body suppression. Successful clicks consume the current request once. A stale click cannot consume the replacement.",
+    "enforcement": "Compare 128 render and click histories using an in-memory notification center substitute, including invalidation and story destinations.",
+    "test": "SignalSafeSystemTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Incoming.preview",
+      "SereinSystem.Incoming.click_once",
+      "SereinSystem.Incoming.replaced"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.import-restart",
+    "model": "System",
+    "owner": "LinkAndSync",
+    "claim": "A modeled checkpoint requires the same owner, archive and key. Cancellation leaves it pending, successful retry appends once and deletion markers remain without text.",
+    "enforcement": "Exercise 32 checkpoint and interruption combinations, then exit a process inside a real import and retry with remote and administrator deletion markers.",
+    "test": "IncomingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Incoming.atomic",
+      "SereinSystem.Incoming.restart",
+      "SereinSystem.Incoming.restored_marker"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.call-link-devices",
+    "model": "System",
+    "owner": "GroupSender",
+    "claim": "The modeled address expansion contains exactly the distributed Signal devices for the selected accounts. Each targeted account requires a device and a live grant binds its room and epoch.",
+    "enforcement": "Compare 128 distribution maps and two recipient orders. Exercise the separate scope and two-peer sealed signaling fixtures.",
+    "test": "IncomingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Incoming.exact_devices",
+      "SereinSystem.Incoming.complete_distribution",
+      "SereinSystem.Incoming.scoped_devices"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.reservations",
+    "model": "System",
+    "owner": "ResourceAccounting",
+    "claim": "For initially bounded usage, no history of modeled admission decisions exceeds the cap. The record gate accepts exactly the sums within its cumulative limit.",
+    "enforcement": "Compare 49 record boundaries and run 32 writers against capacity for eight automatic jobs, including persistent inbox and job costs, reopen and rollback.",
+    "test": "IncomingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Incoming.bounded",
+      "SereinSystem.Incoming.conserved",
+      "SereinSystem.Incoming.counted"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.handwritten-adapters",
+    "model": "System",
+    "owner": "PolicyAdapter",
+    "claim": "Five extracted Swift expressions agree with the modeled deletion, reaction, receipt, sharing and notification preview rules.",
+    "enforcement": "Check signatures, call labels, operator folding and guard translation. Runtime tests exercise the callers.",
+    "test": "IncomingTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Incoming.deletion",
+      "SereinSystem.Incoming.reaction",
+      "SereinSystem.Incoming.receipt",
+      "SereinSystem.Incoming.profile",
+      "SereinSystem.Incoming.preview"
     ],
     "residual": null
   }

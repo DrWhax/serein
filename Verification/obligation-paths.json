@@ -352,5 +352,44 @@
   ],
   "System.swift-extraction": [
     "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
+  ],
+  "System.target-wire": [
+    "Packages/SignalCore/Sources/SignalProtos/SignalService.pb.swift",
+    "Packages/SignalCore/Sources/MessageParsing/MessageParser.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/InboundTimestamps.swift"
+  ],
+  "System.revision-target": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Quotes.swift"
+  ],
+  "System.contact-order": [
+    "Packages/SignalCore/Sources/SignalCore/Contacts/ContactSync.swift",
+    "Packages/SignalCore/Sources/SignalCore/StorageService/StorageRecords+Conversations.swift"
+  ],
+  "System.notification-history": [
+    "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift",
+    "Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift"
+  ],
+  "System.import-restart": [
+    "Packages/SignalCore/Sources/SignalCore/Backups/LinkAndSync+Client.swift",
+    "Packages/SignalCore/Sources/SignalCore/Backups/BackupImport.swift"
+  ],
+  "System.call-link-devices": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender+CallLinks.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallLinkRoster.swift",
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallingService+Group.swift"
+  ],
+  "System.reservations": [
+    "Packages/SignalCore/Sources/SignalCore/Database/ResourceAccounting.swift",
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentDownloadManager.swift",
+    "Packages/SignalCore/Sources/SignalCore/Backups/LinkAndSync+Client.swift",
+    "Packages/SignalCore/Sources/MessageParsing/MessageParser.swift"
+  ],
+  "System.handwritten-adapters": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift",
+    "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift",
+    "Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift"
   ]
 }

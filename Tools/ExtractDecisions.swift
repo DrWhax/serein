@@ -126,6 +126,10 @@ func profilePaths(_ file: SourceFileSyntax) throws -> [String] {
 }
 
 do {
+    if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--adapters" {
+        print(try extractAdapters(parse(CommandLine.arguments[2]), parse(CommandLine.arguments[3])))
+        exit(0)
+    }
     let source = try parse(CommandLine.arguments[1])
     let result = try extract(source)
     let paths = try profilePaths(parse(CommandLine.arguments[2]))

@@ -43,6 +43,7 @@ struct BackupFixture {
     let base: UInt64 = 1_700_000_000_000
     /// More incoming messages in Alice's chat (a history of several megabytes).
     var extraMessages = 0
+    var includeDeletionMarkers = false
     /// The media tier's root key, which must be the one the link gave (the phone's, against the
     /// mock server).
     var mediaRootBackupKey = Data(SignalCrypto.randomBytes(32))
@@ -116,6 +117,10 @@ struct BackupFixture {
                 set(&i)
                 f.chatItem = i
             }
+        }
+        if includeDeletionMarkers {
+            out.append(item(1, 2, base + 9101, incoming: true) { $0.remoteDeletedMessage = .init() })
+            out.append(item(2, 2, base + 9102, incoming: true) { $0.adminDeletedMessage.adminID = 2 })
         }
         func text(_ body: String) -> BackupProto_StandardMessage {
             var m = BackupProto_StandardMessage(); var t = BackupProto_Text(); t.body = body; m.text = t; return m

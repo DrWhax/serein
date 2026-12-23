@@ -36,6 +36,12 @@ SOURCES = [
 
 def fingerprint():
     paths = [CORE / (name + ".swift") for name in SOURCES]
+    paths += [SYSTEM/"System/Incoming.lean", SYSTEM/"System/Adapters.lean",
+              ROOT/"Tools/ExtractAdapters.swift", CORE/"Messaging/GroupSender+CallLinks.swift",
+              CORE/"Messaging/InboundTimestamps.swift", CORE/"Messaging/Messenger+Quotes.swift",
+              CORE.parent/"MessageParsing/MessageParser.swift", CORE/"Backups/LinkAndSync+Client.swift",
+              TESTS/"IncomingTests.swift", TESTS/"LinkAndSyncTests.swift", TESTS/"CallLinkEndorsementTests.swift",
+              ROOT/"App/SignalSafe/Tests/SignalSafeSystemTests/SignalSafeSystemTests.swift"]
     paths += [SYSTEM/"System/Dispatch.lean", SYSTEM/"System/Extracted.lean",
               ROOT/"Tools/ExtractDecisions.swift", ROOT/"Tools/extract-decisions.sh",
               CORE.parent/"SignalProtos/SignalService.pb.swift", CORE/"Attachments/AttachmentStore.swift",

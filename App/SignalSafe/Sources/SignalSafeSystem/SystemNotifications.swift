@@ -18,6 +18,11 @@ public enum NotificationContent {
     /// With names hidden: the app's name (upstream "Signal").
     public static let fallbackTitle = "Serein"
 
+    static func showsBody(setting: NotificationSetting, expiring: Bool, hideExpiring: Bool) -> Bool {
+        guard setting == .message else { return false }
+        return !(expiring && hideExpiring)
+    }
+
     /// `redactMessageNotificationContent`: title and body for the setting (nil when off).
     public static func content(_ p: PendingNotification, setting: NotificationSetting, i18n: Localizer,
                                hideExpiringMessageBody: Bool = false) -> (title: String, body: String)? {
@@ -28,7 +33,7 @@ public enum NotificationContent {
             let sender = p.senderName ?? i18n("icu:unknownContact")
             let title = p.groupTitle.map { i18n("icu:notificationSenderInGroup", ["sender": .string(sender), "group": .string($0)]) } ?? sender
             let body: String
-            if (p.isExpiringMessage && hideExpiringMessageBody) || setting == .name {
+            if !showsBody(setting: setting, expiring: p.isExpiringMessage, hideExpiring: hideExpiringMessageBody) {
                 body = i18n("icu:newMessage")
             } else if let key = p.noticeTextKey {
                 body = i18n(key)
