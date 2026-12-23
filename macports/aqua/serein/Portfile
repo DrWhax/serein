@@ -2,7 +2,6 @@
 
 PortSystem          1.0
 PortGroup           github 1.0
-PortGroup           metal 1.0
 
 github.setup        DrWhax serein 0.2.11 v
 revision            0
@@ -29,6 +28,7 @@ depends_build       port:cmake \
                     port:python313 \
                     port:rustup
 
+use_xcode           yes
 universal_variant   no
 
 pre-fetch {
@@ -79,6 +79,29 @@ configure.args      -y --no-modify-path --profile minimal \
 configure.env       {*}${build_env} RUSTUP_INIT_SKIP_PATH_CHECK=yes
 pre-configure {
     xinstall -d ${build_home} ${cargo_home} ${rustup_home}
+
+    # Refresh stale xcrun lookups in the same SDK environment as the build.
+    set xcrun [list /usr/bin/env SDKROOT=${configure.sdkroot} /usr/bin/xcrun]
+    if {[catch {exec {*}$xcrun metal --version 2>@1}] &&
+        [catch {exec {*}$xcrun --no-cache metal --version 2>@1} reason]} {
+        # The build account may not see a component mounted by the login user.
+        # Only accept a single system mount matching the selected Xcode version.
+        set mounts /var/run/com.apple.security.cryptexd/mnt
+        set compilers [glob -nocomplain -types {f x} \
+            ${mounts}/com.apple.MobileAsset.MetalToolchain-v${xcodeversion}.*/Metal.xctoolchain/usr/bin/metal]
+        if {[llength ${compilers}] != 1} {
+            return -code error "Metal is unavailable to ${macportsuser}. Found [llength ${compilers}] matching system compilers for Xcode ${xcodeversion}. ${reason}"
+        }
+
+        # Compile SignalUI's only shader and supply the same bundle resource as SwiftPM.
+        set metal [lindex ${compilers} 0]
+        set ui ${worksrcpath}/Packages/SignalUI
+        ui_notice "Compiling SignalUI's shader with ${metal}"
+        system -W ${ui}/Sources/SignalUI "[shellescape ${metal}] -target air64-apple-macos27.0 \
+            -isysroot [shellescape ${configure.sdkroot}] -fmetal-math-mode=fast -fmetal-math-fp32-functions=fast \
+            -fmodules-cache-path=[shellescape ${workpath}/metal-cache] Theme/PixelImage.metal -o Resources/default.metallib"
+        reinplace -q {s|resources: \[\.copy("Resources/Fonts")|exclude: ["Theme/PixelImage.metal"], resources: [.copy("Resources/default.metallib"), .copy("Resources/Fonts")|} ${ui}/Package.swift
+    }
 }
 
 # Preserve upstream's bundle assembly, ad-hoc signing and shipping-code audits.
