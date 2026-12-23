@@ -9,6 +9,7 @@ import System.Decisions
 import System.Representation
 import System.BoundarySyntax
 import System.Adapters
+import System.CollectionSyntax
 
 namespace SereinISA
 open Arm64 SereinSystem LinkedImage
@@ -468,6 +469,20 @@ theorem toFlagAdapter_ok (value : Option Bool) :
     returned s v ∧ s.regs.read 1 = t := by
   rcases value with _|(_|_) <;> exact ⟨⟨⟨rfl,rfl,rfl⟩,rfl⟩,rfl⟩
 #print axioms toFlagAdapter_ok
+
+theorem retryAdapter_ok (a b c : Bool) :
+    returned (run [retryAdapter] 64
+      (boot (BitVec.ofNat 64 retryAdapter.1) (bit a) (bit b) (bit c) 0 0))
+      (bit (CollectionSyntax.retry a b c)) := by
+  cases a <;> cases b <;> cases c <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms retryAdapter_ok
+
+theorem publishAdapter_ok (a b c : Bool) :
+    returned (run [publishAdapter] 64
+      (boot (BitVec.ofNat 64 publishAdapter.1) (bit a) (bit b) (bit c) 0 0))
+      (bit (CollectionSyntax.publish a b c)) := by
+  cases a <;> cases b <;> cases c <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms publishAdapter_ok
 
 def privacyTag : Adapters.Privacy → X
   | .off => 0

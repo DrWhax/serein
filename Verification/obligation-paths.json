@@ -474,5 +474,31 @@
   ],
   "System.extracted-budget": [
     "Packages/SignalCore/Sources/SignalCore/Database/ResourceAccounting.swift"
+  ],
+  "System.delivery": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+LongText.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/UploadGrant.swift"
+  ],
+  "System.delivery-lists": [
+    "Packages/SignalCore/Sources/SignalCore/Stories/Messenger+Stories.swift",
+    "Packages/SignalCore/Sources/SignalCore/Stories/StoryStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift"
+  ],
+  "System.upload-retirement": [
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/UploadGrant.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+LongText.swift"
+  ],
+  "System.delivery-inputs": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationJob.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+Modifiers.swift",
+    "Packages/SignalCore/Sources/SignalCore/Stories/Messenger+Stories.swift"
   ]
 }

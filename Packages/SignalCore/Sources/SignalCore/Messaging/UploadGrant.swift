@@ -3,7 +3,7 @@ import GRDB
 import SignalProtos
 
 /// The message occurrence that owns an outgoing local attachment.
-struct UploadParent: Sendable, Equatable {
+struct UploadParent: Sendable, Equatable, Codable {
     let owner: Account.Registration
     let id: String
     let chat: String
@@ -35,11 +35,12 @@ struct PendingUpload: Sendable {
     let attachment: MessageAttachment
 
     func publish(_ db: Database, _ result: MessageAttachment) throws {
+        let live = try UploadParent(db, id: parent.id, owner: parent.owner) == parent
+        let same = try MessageAttachments.fetch(db, location) == attachment &&
+            result.path == attachment.path && result.localKey == attachment.localKey &&
+            result.plaintextHash == attachment.plaintextHash && result.size == attachment.size
         guard location.messageId == parent.id, location.editHistoryIndex == -1,
-              try UploadParent(db, id: parent.id, owner: parent.owner) == parent,
-              try MessageAttachments.fetch(db, location) == attachment,
-              result.path == attachment.path, result.localKey == attachment.localKey,
-              result.plaintextHash == attachment.plaintextHash, result.size == attachment.size else {
+              DeliveryRules.publish(same: same, live: live, cancelled: Task.isCancelled) else {
             throw JobError.permanent("upload source changed")
         }
         try MessageAttachments.upsert(db, location, conversationId: parent.chat, sentAt: parent.sent,
@@ -96,8 +97,9 @@ struct UploadGrant: Sendable {
         func pointers(_ type: MessageAttachmentType) -> [Pointer] {
             rows.compactMap { loc,a in loc.type == type ? a.pointer() : nil }
         }
-        let ordered = pointers(.longMessage) + pointers(.attachment)
-        guard AttachmentPolicy.limitingIncrementalMacs(ordered) == attachments,
+        let ordered = DeliveryRules.ordered(pointers(.longMessage).first, pointers(.attachment))
+        guard pointers(.longMessage).count <= 1,
+              DeliveryRules.matches(AttachmentPolicy.limitingIncrementalMacs(ordered), attachments),
               embedded.allSatisfy({ pointers($0.key).first == $0.value }) else {
             throw JobError.permanent("message attachment changed")
         }

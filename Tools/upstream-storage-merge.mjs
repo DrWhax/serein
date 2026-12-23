@@ -7,6 +7,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { compareRanges } from './upstream-ranges.mjs';
+import { compareDelivery } from './upstream-delivery.mjs';
 import { compareProfiles } from './upstream-profiles.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -21,6 +22,8 @@ function git(...args) {
 const commit = candidate ? git('rev-parse', tag + '^{commit}').trim() : '6f9c4d712cef2cce9058d0427c1cf782a5e2953e';
 assert.equal(git('rev-parse', tag + '^{commit}').trim(), commit, 'Review the Desktop pin before refreshing the fixture');
 const ops = git('show', commit + ':ts/services/storageRecordOps.preload.ts');
+compareDelivery({ git, tag, commit, root, candidate });
+if (process.argv[2] === '--write-delivery') process.exit(0);
 compareRanges({ git, tag, commit, root, candidate });
 if (process.argv[2] === '--write-ranges') process.exit(0);
 compareProfiles({ git, tag, commit, root, candidate });

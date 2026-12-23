@@ -10,6 +10,55 @@ Calling/CallingService+Group.swift / sendCallLinkMessage / service . messenger .
     distributionId = linkDistributionId
     scope = scope
 
+Messaging/DeliveryPlan.swift /  / UploadParent
+    _ = db
+    id = id
+    owner = . init ( account )
+
+Messaging/DeliveryPlan.swift / acknowledge / UploadParent
+    _ = db
+    id = parent . id
+    owner = parent . owner
+
+Messaging/DeliveryPlan.swift / checkFiles / DeliveryRules . matches
+    _ = expected
+    _ = pointers
+
+Messaging/DeliveryPlan.swift / checkFiles / DeliveryRules . ordered
+    _ = first
+    _ = files
+
+Messaging/DeliveryPlan.swift / queued / DeliveryPlan
+    _ = db
+    account = account
+    id = messageId
+
+Messaging/DeliveryPlan.swift / targets / DeliveryRules . retry
+    planned = expected == peer
+    current = members . contains ( peer )
+    sent = status . rank >= SendStatus . sent . rank
+
+Messaging/DeliveryPlan.swift / targets / UploadParent
+    _ = db
+    id = parent . id
+    owner = owner
+
+Messaging/DeliveryPlan.swift / validate / . queued
+    _ = let plan
+    _ = let files
+
+Messaging/DeliveryPlan.swift / validate / UploadParent
+    _ = db
+    id = row . id
+    owner = row . owner
+
+Messaging/DeliveryPlan.swift / validate / plan . targets
+    _ = db
+    owner = . init ( account )
+    chat = plan . parent . chat
+    groupId = groupId
+    checking = Set ( targets )
+
 Messaging/GroupSender+CallLinks.swift / sendCallLink / Self . callLinkAudience
     _ = recipients
     distributed = devices
@@ -84,6 +133,7 @@ Messaging/GroupSender.swift / submit / sender . authorization
     senderKey = authorization
     profileKey = payload . attachedProfileKey
     media = payload . media
+    delivery = payload . delivery
 
 Messaging/GroupSender.swift / submit / socket . sendMultiRecipient
     _ = bytes
@@ -115,6 +165,7 @@ Messaging/MessageSender.swift / authorization / sender . authorization
     resendTargets = devices
     profileKey = payload . attachedProfileKey
     media = payload . media
+    delivery = payload . delivery
 
 Messaging/MessageSender.swift / request / Request
     path = path
@@ -147,6 +198,7 @@ Messaging/MessageSender.swift / send / authorization
     resend = payload . resendAuthorization
     profileKey = keyUpdate
     media = payload . media
+    delivery = payload . delivery
 
 Messaging/MessageSender.swift / submit / sender . socket . authenticatedRequest
     _ = " PUT "
@@ -161,9 +213,94 @@ Messaging/MessageSender.swift / submit / sender . socket . unauthenticatedReques
     headers = headers
     authorize = wire . authorize
 
+Messaging/Messenger+LongText.swift / outgoingBody / UploadParent
+    _ = db
+    id = messageId
+    owner = . init ( self . account )
+
+Messaging/Messenger+LongText.swift / outgoingBody / UploadParent
+    _ = db
+    id = messageId
+    owner = parent . owner
+
+Messaging/Messenger+LongText.swift / outgoingBody / uploadAttachments
+    messageId = messageId
+    type = . longMessage
+
+Messaging/Messenger+Modifiers.swift / createPoll / ConversationJob . queued
+    _ = db
+    account = self . account
+    conversationId = conversationId
+    messageId = messageId
+
+Messaging/Messenger+Modifiers.swift / edit / DeliveryPlan
+    _ = db
+    account = self . account
+    id = messageId
+    edit = editTimestamp
+    wire = payload
+
+Messaging/Messenger+Modifiers.swift / edit / UploadParent
+    _ = db
+    id = messageId
+    owner = . init ( self . account )
+
+Messaging/Messenger+Modifiers.swift / edit / UploadParent
+    _ = db
+    id = messageId
+    owner = original . owner
+
+Messaging/Messenger+Modifiers.swift / edit / plan . checkEdit
+    _ = db
+    content = Signalservice_Content ( serializedBytes : payload )
+    bytes = payload
+    timestamp = editTimestamp
+
+Messaging/Messenger+Modifiers.swift / edit / uploadAttachments
+    messageId = messageId
+
+Messaging/Messenger+Modifiers.swift / sendModifier / . queued
+    _ = plan
+    editFiles = content . editMessage . dataMessage . attachments
+
+Messaging/Messenger+Modifiers.swift / sendModifier / DeliveryPlan
+    _ = db
+    account = self . account
+    id = id
+    edit = timestamp
+    wire = bytes
+
+Messaging/Messenger+Modifiers.swift / sendModifier / plan . checkEdit
+    _ = db
+    content = content
+    bytes = bytes
+    timestamp = timestamp
+
+Messaging/Messenger+Modifiers.swift / sendModifier / plan . targets
+    _ = db
+    owner = . init ( self . account )
+    chat = conversationId
+    groupId = groupId
+
 Messaging/Messenger.swift / contactProto / uploadAttachments
     messageId = messageId
     type = . contact
+
+Messaging/Messenger.swift / retrySend / ConversationJob . queued
+    _ = db
+    account = self . account
+    conversationId = conversationId
+    messageId = messageId
+
+Messaging/Messenger.swift / sendGroupMessage / ConversationJob . queued
+    _ = db
+    account = self . account
+    conversationId = group . conversationId
+    messageId = messageId
+
+Messaging/Messenger.swift / sendGroupNormalMessage / . queued
+    _ = plan
+    editFiles = nil
 
 Messaging/Messenger.swift / sendGroupNormalMessage / UploadGrant
     data = data
@@ -172,8 +309,34 @@ Messaging/Messenger.swift / sendGroupNormalMessage / UploadGrant
     peers = recipients
     group = group . keys . groupId
 
+Messaging/Messenger.swift / sendGroupNormalMessage / UploadParent
+    _ = db
+    id = messageId
+    owner = plan . parent . owner
+
+Messaging/Messenger.swift / sendGroupNormalMessage / plan . targets
+    _ = db
+    owner = . init ( self . account )
+    chat = group . conversationId
+    groupId = group . keys . groupId
+
 Messaging/Messenger.swift / sendGroupNormalMessage / uploadAttachments
     messageId = messageId
+
+Messaging/Messenger.swift / sendMessage / ConversationJob . queued
+    _ = db
+    account = self . account
+    conversationId = conversationId
+    messageId = messageId
+
+Messaging/Messenger.swift / sendNormalMessage / . queued
+    _ = plan
+    editFiles = nil
+
+Messaging/Messenger.swift / sendNormalMessage / DeliveryPlan
+    _ = db
+    account = self . account
+    id = messageId
 
 Messaging/Messenger.swift / sendNormalMessage / UploadGrant
     data = data
@@ -182,7 +345,18 @@ Messaging/Messenger.swift / sendNormalMessage / UploadGrant
     peers = [ serviceId ]
     group = Data ( )
 
+Messaging/Messenger.swift / sendNormalMessage / UploadParent
+    _ = db
+    id = messageId
+    owner = plan . parent . owner
+
 Messaging/Messenger.swift / sendNormalMessage / uploadAttachments
+    messageId = messageId
+
+Messaging/Messenger.swift / sendSticker / ConversationJob . queued
+    _ = db
+    account = self . account
+    conversationId = conversationId
     messageId = messageId
 
 Messaging/Messenger.swift / uploadAttachments / PendingUpload
@@ -206,6 +380,29 @@ Messaging/Messenger.swift / uploadPreviews / uploadAttachments
 Messaging/Messenger.swift / uploadSticker / uploadAttachments
     messageId = messageId
     type = . sticker
+
+Messaging/UploadGrant.swift / publish / DeliveryRules . publish
+    same = same
+    live = live
+    cancelled = Task . isCancelled
+
+Messaging/UploadGrant.swift / publish / UploadParent
+    _ = db
+    id = parent . id
+    owner = parent . owner
+
+Messaging/UploadGrant.swift / validate / DeliveryRules . matches
+    _ = AttachmentPolicy . limitingIncrementalMacs ( ordered )
+    _ = attachments
+
+Messaging/UploadGrant.swift / validate / DeliveryRules . ordered
+    _ = pointers ( . longMessage ) . first
+    _ = pointers ( . attachment )
+
+Messaging/UploadGrant.swift / validate / UploadParent
+    _ = db
+    id = id
+    owner = owner
 
 Net/SocketManager.swift / authenticatedRequest / Self . authorizeSubmission
     _ = authorize
@@ -292,3 +489,38 @@ SignalClient.swift / stopWorkers / session . stickerJobs . stopAndWait
 SignalClient.swift / unlinkAndDisconnect / stopWorkers
 
 SignalClient.swift / watchForUnlink / Task
+
+Stories/Messenger+Stories.swift / sendStory / PendingUpload
+    parent = parent
+    location = loc
+    attachment = copy
+
+Stories/Messenger+Stories.swift / sendStory / PendingUpload ( parent : parent , location : loc , attachment : copy ) . publish
+    _ = db
+    _ = uploaded
+
+Stories/Messenger+Stories.swift / sendStory / StoryGrant
+    parents = [ parent ]
+    peers = Set ( entry . members )
+    group = entry . group . keys . groupId
+    lists = [ ]
+    story = s
+
+Stories/Messenger+Stories.swift / sendStory / StoryGrant
+    parents = grants . compactMap { plan . parents [ $0 . id ] }
+    peers = [ r ]
+    group = Data ( )
+    lists = grants . map ( \ . list )
+    story = s
+
+Stories/Messenger+Stories.swift / sendStory / uploadAttachments
+    messageId = firstId
+
+Stories/Messenger+Stories.swift / sendStory / uploadAttachments
+    messageId = firstId
+    type = . preview
+
+Stories/Messenger+Stories.swift / sendStory.addAttachment / UploadParent
+    _ = db
+    id = id
+    owner = . init ( self . account )

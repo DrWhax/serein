@@ -335,7 +335,7 @@ public struct GroupSender: Sendable {
         func submit(sender: MessageSender, socket: SocketManager) async throws -> [String] {
             let check = sender.authorization(to: nil, groupId: groupId, messageIds: ids,
                 retracting: payload.onlyRetracts, recipients: audience.peers, senderKey: authorization,
-                profileKey: payload.attachedProfileKey, media: payload.media)
+                profileKey: payload.attachedProfileKey, media: payload.media, delivery: payload.delivery)
             return try await socket.sendMultiRecipient(bytes, timestamp: payload.timestamp, token: token,
                 online: payload.online, urgent: payload.urgent, authorize: check).map { $0.serviceIdString.lowercased() }
         }

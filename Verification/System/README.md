@@ -26,8 +26,8 @@ compare the following decisions with the System oracle's `sessions` mode.
   tests compare 512 publication combinations, 256 direct submissions and
   a group preview before and after membership changes. Publishing the CDN
   pointer and delivering a message are distinct operations. The checks
-  cannot recall bytes already uploaded. Stories and edits retain separate
-  submission rules.
+  cannot recall bytes already uploaded. The next section covers queued
+  retries, stories and edits.
 * Group-link joins recheck membership after preview and on each action
   build. A pending administrator request avoids a duplicate submission.
   The 32 local cases model an obsolete password as rejected by the service.
@@ -48,6 +48,40 @@ compare the following decisions with the System oracle's `sessions` mode.
   Conversation IDs are equality tokens and set membership is represented
   by list membership. The extractor rejects unsupported syntax and checks
   the exact method signatures.
+
+## Outgoing attachments and delivery
+
+[Delivery.lean](System/Delivery.lean) composes the session plan, membership
+at the current revision, submitted identity, approval and block checks. The
+proof treats each pointer as an equality token after incremental MAC limiting.
+A revision change can leave permission intact. The current roster decides.
+The retry induction keeps the original audience across any number of attempts
+and excludes peers with saved success, even if others leave and rejoin.
+
+[DeliveryTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/DeliveryTests.swift)
+runs the oracle’s delivery mode. A SQLCipher restart test changes the recipient
+states, account, message occurrence and group membership. Each new edit takes a
+fresh audience and stores its own send states in edit history. A retry uses the
+same edit timestamp, serialized content digest and stored files. The long body
+of a one-shot edit lives in that serialized revision. Its temporary local file
+is removed after upload. A story can share an upload across multiple rows.
+Each copy must still own its pointer. At least one originally selected list
+must still allow the peer and the requested reply permission together.
+
+The Desktop comparison runs the pinned normal and story recipient selectors
+on 896 inputs with a simulated conversation store. It uses Desktop’s timestamp
+lookup, status ordering, duplicate-list flag and current membership. Swift
+compares the corresponding policy inputs. The separate 128 overlapping-list
+cases exercise Serein’s live database checks. They do not establish parity
+for Desktop’s entire asynchronous story workflow.
+
+Legacy jobs can reconstruct only the audience still represented by the store.
+The proofs assume faithful SQL reads, distinct registration and occurrence
+identifiers, pointer encoding and complete reference tracking. They stop at
+the submission read. A network success followed by a crash before persistence
+can lead to another attempt. There is no guarantee of exactly-once delivery.
+The cleanup model covers local pending removals and assumes a functioning
+filesystem. It cannot retract an already uploaded CDN object.
 
 ## Group replies across asynchronous work
 
@@ -294,10 +328,11 @@ satisfy the result checks.
 | Compiled edit caller | The public MessageEditPolicy.allowed entry, including the call into the generated edit routine, for every Boolean combination just below, at and above the 24-hour cutoff |
 | Compiled row adapters | Four entry proofs cover deletion, reactions, profile sharing and receipts, including each optional Bool tag and ranks zero through three |
 | Handwritten storage, text and notification adapters | Five entry proofs check all 16 notification settings and flag combinations, the three ordinary optional Boolean values in both directions, seven unknown enum payloads, 343 signed range triples and 20 mute-date cases |
-| Register and stack effects | A conservative frame certificate over 60 entry ranges, arithmetic and conditional flag refinement, stack-store and reload lemmas and 3,840 reference executions with varied initial registers and memory |
+| Retry and upload publication | Two entry proofs cover all eight canonical Boolean triples each against the SwiftSyntax translations |
+| Register and stack effects | A conservative frame certificate over 62 entry ranges, arithmetic and conditional flag refinement, stack-store and reload lemmas and 3,968 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 57 entry proofs, 20 symbolic timer statements, twelve frame results,
+The 59 entry proofs, 20 symbolic timer statements, twelve frame results,
 four simulation results, twelve execution results and five stack, field
 and return results are audited separately
 from the static System model. The runner accepts only the standard axioms
@@ -357,7 +392,7 @@ and read/write permission for the five 16-byte slots. The entry's argument
 registers agree. All other registers, flags and stack bytes may differ.
 The edit caller takes a nonnegative millisecond clock in X7. Its signed
 subtraction is proved safe under that precondition. The other entries
-cannot reach the edit trap. All 60 ranges return within 64 steps and agree
+cannot reach the edit trap. All 62 ranges return within 64 steps and agree
 on X0 and, for timer results, X1. Each restores its own return target.
 These results concern modeled execution. Timing, speculative execution,
 and host OS or hardware failures are outside the theorem.

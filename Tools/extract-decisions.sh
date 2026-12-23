@@ -6,10 +6,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp Tools/ExtractDecisions.swift "$tmp/main.swift"
 swiftc -I "$host" -L "$host" -Xlinker -rpath -Xlinker "$host" "$tmp/main.swift" Tools/ExtractAdapters.swift Tools/ExtractBoundaries.swift Tools/ExtractCollections.swift -o "$tmp/extract"
+delivery=Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift
 collections=Verification/System/System/CollectionSyntax.lean
 profiles=Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfiles.swift
 resources=Packages/SignalCore/Sources/SignalCore/Database/ResourceAccounting.swift
-"$tmp/extract" --collections "$profiles" "$resources" > "$tmp/collections"
+"$tmp/extract" --collections "$profiles" "$resources" "$delivery" > "$tmp/collections"
 src=Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift
 schema=Packages/SignalCore/Sources/SignalProtos/SignalService.pb.swift
 out=Verification/System/System/Extracted.lean
@@ -26,11 +27,17 @@ case "${1:---check}" in
   --write) cp "$tmp/current" "$out"; cp "$tmp/adapters" "$adapters"; cp "$tmp/boundaries" "$boundaries"; cp "$tmp/collections" "$collections" ;;
   --check)
     diff -u "$collections" "$tmp/collections"
+    sed 's/compactMap { $0 }/compactMap { _ in nil }/' "$delivery" > "$tmp/drop.swift"
+    if "$tmp/extract" --collections "$profiles" "$resources" "$tmp/drop.swift" > /dev/null 2>"$tmp/err"; then exit 1; fi
+    grep -q 'unsupported collection term' "$tmp/err"
+    sed 's/return stored == wire/return wire == wire/' "$delivery" > "$tmp/wrong.swift"
+    "$tmp/extract" --collections "$profiles" "$resources" "$tmp/wrong.swift" > "$tmp/wrong"
+    grep -q 'wire == wire' "$tmp/wrong"
     sed 's/left -= cost/left += cost/' "$resources" > "$tmp/bad-cost.swift"
-    if "$tmp/extract" --collections "$profiles" "$tmp/bad-cost.swift" >/dev/null 2>"$tmp/err"; then exit 1; fi
+    if "$tmp/extract" --collections "$profiles" "$tmp/bad-cost.swift" "$delivery" >/dev/null 2>"$tmp/err"; then exit 1; fi
     grep -q 'guarded subtraction' "$tmp/err"
     sed 's/isCall \&\& p.allowAllCalls/isCall \&\& p.allowAllMentions/' "$profiles" > "$tmp/bad-field.swift"
-    "$tmp/extract" --collections "$tmp/bad-field.swift" "$resources" > "$tmp/bad-field"
+    "$tmp/extract" --collections "$tmp/bad-field.swift" "$resources" "$delivery" > "$tmp/bad-field"
     grep -q 'call && p.mentions' "$tmp/bad-field"
     diff -u "$out" "$tmp/current"
     diff -u "$adapters" "$tmp/adapters"

@@ -79,6 +79,7 @@ extension Messenger {
 
         // Rows, recipients per list, group members.
         struct Plan {
+            var parents = [String: UploadParent]()
             var listStories: [(id: String, list: StoryDistributionLists.List, recipients: [String])] = []
             var groupStories: [(id: String, group: GroupStore.Stored, members: [String])] = []
         }
@@ -88,7 +89,9 @@ extension Messenger {
             let connections = try StoryDistributionLists.signalConnections(db)
             let ours = try MessageStore.privateConversation(db, serviceId: ourAci)
             func addAttachment(_ id: String, conversationId: String) throws {
-                let receivedAt = try Int64.fetchOne(db, sql: "SELECT received_at FROM messages WHERE id = ?", arguments: [id]) ?? MessageStore.now()
+                let parent = try UploadParent(db, id: id, owner: .init(self.account))
+                plan.parents[id] = parent
+                let receivedAt = parent.received
                 if let attachment {
                     try MessageAttachments.upsert(db, .init(messageId: id, type: .attachment, order: 0), conversationId: conversationId, sentAt: Int64(sentAt),
                                                   receivedAt: receivedAt, messageType: "story", attachment)
@@ -145,6 +148,21 @@ extension Messenger {
             story.textAttachment.preview.image = pointer
         }
 
+        // Record the single upload on every copy that still owns this file.
+        if let firstId, let source = attachment ?? previewImage {
+            let kind: MessageAttachmentType = attachment != nil ? .attachment : .preview
+            try await database.pool.write { db in
+                guard let uploaded = try MessageAttachments.fetch(db, .init(messageId: firstId, type: kind, order: 0)),
+                      uploaded.path == source.path, uploaded.localKey == source.localKey,
+                      uploaded.plaintextHash == source.plaintextHash else { throw JobError.permanent("story source changed") }
+                for (id, parent) in plan.parents where id != firstId {
+                    let loc = MessageAttachments.Location(messageId: id, type: kind, order: 0)
+                    guard let copy = try MessageAttachments.fetch(db, loc) else { throw JobError.permanent("story copy retired") }
+                    try PendingUpload(parent: parent, location: loc, attachment: copy).publish(db, uploaded)
+                }
+            }
+        }
+
         // Distribution lists: each recipient once.
         if !plan.listStories.isEmpty {
             var lists: [String: [String]] = [:]
@@ -164,13 +182,10 @@ extension Messenger {
                 c.storyMessage = s
                 do {
                     let grants = plan.listStories.filter { $0.recipients.contains(r) }.map { (id: $0.id, list: $0.list.id) }
-                    let replies = s.allowsReplies
-                    _ = try await sender.send(OutgoingPayload(content: c, timestamp: sentAt, contentHint: .implicit, urgent: false, story: true), to: r,
-                                              messageIds: grants.map(\.id), scope: { [account, database] in
-                        try database.pool.read { db in
-                            try StoryDistributionLists.authorizeStory(db, account: account, recipient: r, plans: grants, replies: replies)
-                        }
-                    })
+                    var outgoing = OutgoingPayload(content: c, timestamp: sentAt, contentHint: .implicit, urgent: false, story: true)
+                    outgoing.delivery = .story(StoryGrant(parents: grants.compactMap { plan.parents[$0.id] }, peers: [r],
+                                                          group: Data(), lists: grants.map(\.list), story: s))
+                    _ = try await sender.send(outgoing, to: r, messageIds: grants.map(\.id))
                     delivered.insert(r)
                 } catch SendError.unregistered {
                     unregistered.insert(r)
@@ -206,8 +221,11 @@ extension Messenger {
             s.group = context
             var c = Signalservice_Content()
             c.storyMessage = s
-            let result = try await groupSender.send(OutgoingPayload(content: c, timestamp: sentAt, contentHint: .implicit, urgent: false, story: true),
-                                                    keys: entry.group.keys, recipients: entry.members, messageIds: [entry.id])
+            guard let parent = plan.parents[entry.id] else { throw JobError.permanent("missing story") }
+            var outgoing = OutgoingPayload(content: c, timestamp: sentAt, contentHint: .implicit, urgent: false, story: true)
+            outgoing.delivery = .story(StoryGrant(parents: [parent], peers: Set(entry.members),
+                                                  group: entry.group.keys.groupId, lists: [], story: s))
+            let result = try await groupSender.send(outgoing, keys: entry.group.keys, recipients: entry.members, messageIds: [entry.id])
             let delivered = Set(result.senderKeyRecipients + result.normalRecipients).subtracting(result.unregistered)
             try await markStorySent([(entry.id, entry.members)], delivered: delivered, unregistered: Set(result.unregistered))
             var sent = Signalservice_SyncMessage.Sent()

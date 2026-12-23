@@ -142,7 +142,7 @@ public final class Messenger: Sendable {
             if let preview { try Self.storeOutgoingPreview(db, messageId: messageId, conversationId: conversationId, sentAt: Int64(sentAt), preview, previewImage) }
             try Self.storeQuoteThumbnail(db, quoteThumbnail, messageId: messageId, conversationId: conversationId, sentAt: sentAt)
             try MessageStore.setProfileSharing(db, conversationId: conversationId)
-            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.normalMessage(conversationId: conversationId, messageId: messageId))
+            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.queued(db, account: self.account, conversationId: conversationId, messageId: messageId))
             return messageId
         }
         jobs.poke()
@@ -289,7 +289,7 @@ public final class Messenger: Sendable {
                 json["sendStateByConversationId"] = states
                 json["errors"] = nil
             }
-            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.normalMessage(conversationId: conversationId, messageId: messageId))
+            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.queued(db, account: self.account, conversationId: conversationId, messageId: messageId))
         }
         jobs.poke()
     }
@@ -398,14 +398,14 @@ public final class Messenger: Sendable {
             }
             try Self.storeQuoteThumbnail(db, quoteThumbnail, messageId: messageId, conversationId: group.conversationId, sentAt: sentAt)
             try JobQueue.insert(db, queueType: ConversationJob.queueType,
-                                payload: ConversationJob.normalMessage(conversationId: group.conversationId, messageId: messageId))
+                                payload: ConversationJob.queued(db, account: self.account, conversationId: group.conversationId, messageId: messageId))
             return messageId
         }
         jobs.poke()
         return (id, sentAt)
     }
 
-    func sendGroupNormalMessage(messageId: String, group: GroupStore.Stored) async throws {
+    func sendGroupNormalMessage(messageId: String, group: GroupStore.Stored, plan: DeliveryPlan) async throws {
         try sender.authorization(to: nil, groupId: group.keys.groupId, messageIds: [messageId])()
         guard let state = group.state else { throw JobError.permanent("group without state") }
         let fetched = try await database.pool.read { db -> (String, Int64)? in
@@ -438,10 +438,14 @@ public final class Messenger: Sendable {
         var content = Signalservice_Content()
         content.dataMessage = data
         let ourAci = account.aci
-        let recipients = state.membersV2.map(\.aci).filter { $0 != ourAci }
+        let allowed = try await database.pool.read { db in
+            try plan.targets(db, owner: .init(self.account), chat: group.conversationId, groupId: group.keys.groupId)
+        }
+        let recipients = state.membersV2.map(\.aci).filter { $0 != ourAci && allowed.contains($0) }
         let result: GroupSendResult
         do {
             var payload = OutgoingPayload(content: content, timestamp: sentAt)
+            payload.delivery = .queued(plan, editFiles: nil)
             payload.media = UploadGrant(data: data, messageId: messageId, chat: group.conversationId,
                                         peers: recipients, group: group.keys.groupId)
             result = try await groupSender.send(payload, keys: group.keys, recipients: recipients,
@@ -451,6 +455,9 @@ public final class Messenger: Sendable {
         }
         let delivered = Set(result.senderKeyRecipients + result.normalRecipients).subtracting(result.unregistered)
         try await database.pool.write { db in
+            guard try UploadParent(db, id: messageId, owner: plan.parent.owner) == plan.parent else {
+                throw JobError.permanent("group delivery retired")
+            }
             try MessageStore.updateJSON(db, messageId: messageId) { json in
                 for aci in delivered {
                     if let cid = try? MessageStore.privateConversation(db, serviceId: aci) { MessageStore.setSendStatus(&json, conversationId: cid, .sent) }
@@ -496,8 +503,16 @@ public final class Messenger: Sendable {
 
     func sendNormalMessage(_ job: ConversationJob) async throws {
         guard let messageId = job.messageId, let conversationId = job.conversationId else { throw JobError.permanent("malformed job") }
-        if let group = try await database.pool.read({ db in try GroupStore.load(db, conversationId: conversationId) }) {
-            return try await sendGroupNormalMessage(messageId: messageId, group: group)
+        let (plan, group) = try await database.pool.read { db in
+            // Pre-upgrade jobs have only the persisted send states.
+            let plan = try job.delivery ?? DeliveryPlan(db, account: self.account, id: messageId)
+            guard plan.parent.id == messageId, plan.parent.chat == conversationId, plan.edit == nil else {
+                throw JobError.permanent("wrong message job")
+            }
+            return (plan, try GroupStore.load(db, conversationId: conversationId))
+        }
+        if let group {
+            return try await sendGroupNormalMessage(messageId: messageId, group: group, plan: plan)
         }
         guard let (body, sentAt, serviceId) = try await database.pool.read({ db in try MessageStore.outgoingText(db, messageId: messageId) }) else {
             throw JobError.permanent("message \(messageId) gone")
@@ -526,6 +541,7 @@ public final class Messenger: Sendable {
         let result: SendResult
         do {
             var payload = OutgoingPayload(content: content, timestamp: sentAt)
+            payload.delivery = .queued(plan, editFiles: nil)
             payload.media = UploadGrant(data: data, messageId: messageId, chat: conversationId, peers: [serviceId], group: Data())
             result = try await sender.send(payload, to: serviceId, messageIds: [messageId])
         } catch SendError.untrustedIdentities(let ids) {
@@ -534,6 +550,9 @@ public final class Messenger: Sendable {
             throw JobError.permanent("\(e)")
         }
         try await database.pool.write { db in
+            guard try UploadParent(db, id: messageId, owner: plan.parent.owner) == plan.parent else {
+                throw JobError.permanent("direct delivery retired")
+            }
             try MessageStore.markSent(db, messageId: messageId, conversationId: conversationId, unidentified: result.sealed ? [serviceId] : [])
         }
         // The recipient has it: a failed transcript to our other devices must not fail (and
@@ -693,7 +712,7 @@ public final class Messenger: Sendable {
             let messageId = try MessageStore.insert(db, .init(
                 conversationId: conversationId, type: "outgoing", body: "", sentAt: sentAt, source: ourAci, sourceDevice: ourDevice, serverGuid: nil,
                 serverTimestamp: nil, unidentified: false,
-                extra: ["sticker": sticker, "sendStateByConversationId": [conversationId: ["status": "Pending", "updatedAt": MessageStore.now()]]]))
+                extra: ["sticker": sticker, "sendStateByConversationId": try Self.pendingSendStates(db, conversationId: conversationId, ourAci: ourAci)]))
             let receivedAt = try Int64.fetchOne(db, sql: "SELECT received_at FROM messages WHERE id = ?", arguments: [messageId]) ?? MessageStore.now()
             try MessageAttachments.upsert(db, .init(messageId: messageId, type: .sticker, order: 0), conversationId: conversationId, sentAt: Int64(sentAt),
                                           receivedAt: receivedAt, messageType: "outgoing", prepared)
@@ -703,7 +722,7 @@ public final class Messenger: Sendable {
             try db.execute(sql: "UPDATE stickers SET lastUsed = ? WHERE packId = ? AND id = ?", arguments: [MessageStore.now(), packId, stickerId])
             try db.execute(sql: "UPDATE sticker_packs SET lastUsed = ? WHERE id = ?", arguments: [MessageStore.now(), packId])
             if masterKey == nil { try MessageStore.setProfileSharing(db, conversationId: conversationId) }
-            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.normalMessage(conversationId: conversationId, messageId: messageId))
+            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.queued(db, account: self.account, conversationId: conversationId, messageId: messageId))
             return messageId
         }
         jobs.poke()

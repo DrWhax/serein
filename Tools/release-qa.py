@@ -41,7 +41,8 @@ AUTHORITY = "Desktop authority requests=144 restores=9"
 SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "durableRetry", "terminalHistory",
                   "parserOwnership", "serviceIdentity", "channelReplacement", "scheduleHistory", "passwordRestart",
                   "relinkInterrupt", "inviteLifecycle", "publishUpload", "uploadSubmission", "arrayExtraction",
-                  "adapterRegisters", "groupUploadAudience",
+                  "adapterRegisters", "groupUploadAudience", "deliveryRules", "deliveryRestart", "deliveryStories",
+                  "deliveryEdit", "deliveryCleanup", "deliveryDesktop", "deliveryCopies",
                   "sourceEpochs", "typedReplies", "parserReplyBudget", "nestedProjection", "extractedBoundaries",
                   "groupActionHistories", "independentWriteBack", "retainedJobs", "persistedRetry",
                   "previewRoute", "previewAssociation",
@@ -59,22 +60,23 @@ SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "
                   "desktopTimers", "desktopRequests", "desktopEdits", "desktopEditOrder", "desktopDeletes",
                   "desktopIdentity", "desktopStorageMerge", "sameGroupConflictUsesPhoneRecord")
 TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
-ISA_EVIDENCE = "Independent ARM64: 57 kernel proofs, 33858 timer executions"
+ISA_EVIDENCE = "Independent ARM64: 59 kernel proofs, 33858 timer executions"
 ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
 ISA_OBLIGATIONS = ("Reconstructed timer paths: 20 audited symbolic theorems",
-                   "Frame simulation: 4 kernel results across 60 linked ranges",
-                   "Fault freedom and data independence: 12 kernel results across 60 linked ranges",
+                   "Frame simulation: 4 kernel results across 62 linked ranges",
+                   "Fault freedom and data independence: 12 kernel results across 62 linked ranges",
                    "Timer entry through return: 5 kernel results",
                    "Swift -Osize: identity, response and both symbolic timer cores checked by Lean",
-                   "Register and stack audit: 60 ranges, 12 kernel results, 3840 ABI executions",
+                   "Register and stack audit: 62 ranges, 12 kernel results, 3968 ABI executions",
                    "Apple Silicon: 15390 native timer results matched the reference CPU")
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
 BINDINGS = "Checked 31 Swift policy call sites"
-HANDOFFS = "Checked 72 Swift handoff call sites"
+HANDOFFS = "Checked 117 Swift handoff call sites"
 EXTRACTION = "Checked 13 SwiftSyntax decisions and 6 profile-key paths"
 ADAPTERS = "Checked 5 handwritten Swift adapters"
 BOUNDARIES = ("Checked 4 Swift switch, optional and range adapters",
               "Checked profile fields and the resource array loop",
+              "Desktop delivery: 896 recipient decisions",
               "Desktop profiles: 960 clock observations in 5 time zones",
               "Desktop rich text: 256 UTF-16 histories",
               "Rich text: 256 Desktop, Swift and Lean UTF-16 comparisons passed")
@@ -557,6 +559,10 @@ def report():
         docs = [json.loads((ROOT / f"Verification/System/{name}.json").read_text())
                 for name in ("desktop-decisions", "desktop-scenarios", "desktop-authority", "storage-merge")]
         cases = {k: len(v) for doc in docs[:3] for k, v in doc.items() if isinstance(v, list) and k != "schedules"}
+        delivery = json.loads((ROOT / "Verification/System/desktop-delivery.json").read_text())
+        if delivery["commit"] != docs[0]["commit"] or delivery["tag"] != docs[0]["tag"]:
+            raise ValueError("Desktop delivery pin mismatch")
+        cases["delivery"] = len(delivery["delivery"])
         schedules = docs[1]["schedules"]
         details = {
             "generated": generated,

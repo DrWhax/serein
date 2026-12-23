@@ -117,7 +117,7 @@ extension Account.KeyPairJSON {
 extension Account {
     // The password changes during an active session. Ownership follows
     // the device registration and public identity, including across rotation.
-    struct Registration: Sendable, Equatable {
+    struct Registration: Sendable, Equatable, Codable {
         let aci: String
         let device: UInt32
         let registration: UInt32

@@ -1725,5 +1725,64 @@
       "SereinSystem.SessionChecks.checked_sub"
     ],
     "residual": null
+  },
+  {
+    "id": "System.delivery",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "Every modeled submission preserves the occurrence, owner, group and ordered pointers. Each destination is planned, current and unsent with an approved, matching identity.",
+    "enforcement": "Extract the Swift ordering, equality and retry rules. Reopen SQLCipher across partial delivery and change the registration, occurrence and group roster. Exercise a queued long edit and one upload shared between two stories.",
+    "test": "DeliveryTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Delivery.order",
+      "SereinSystem.Delivery.exact_files",
+      "SereinSystem.Delivery.retry_rule",
+      "SereinSystem.Delivery.composed",
+      "SereinSystem.Delivery.retries",
+      "SereinSystem.Delivery.partial_success"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.delivery-lists",
+    "model": "System",
+    "owner": "StoryDistributionLists",
+    "claim": "One live list from the original plan must independently permit the recipient and requested reply capability.",
+    "enforcement": "Compare 128 overlapping list histories against Swift and 896 pending recipient cases across pinned Desktop, Swift policy inputs and Lean.",
+    "test": "DeliveryTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Delivery.overlap"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.upload-retirement",
+    "model": "System",
+    "owner": "AttachmentStore",
+    "claim": "The modeled publication requires an unchanged live source and no observed cancellation. A failed removal remains queued and a referenced path is preserved.",
+    "enforcement": "Compare cancellation and source conditions, interrupt deletion and drain the durable queue twice after reopening.",
+    "test": "DeliveryTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Delivery.publication_live",
+      "SereinSystem.Delivery.retained",
+      "SereinSystem.Delivery.recover"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.delivery-inputs",
+    "model": "System",
+    "owner": "Messenger",
+    "claim": "The planned registration, peer mapping, normalized pointer tokens and revision data must describe the same operation through the submission read.",
+    "enforcement": "Check real job encoding and restart, edit content digest, attachment ordering, list changes and acknowledgements. Compare selected pending-recipient decisions with pinned Desktop.",
+    "test": "DeliveryTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.Delivery.composed"
+    ],
+    "residual": "Legacy jobs reconstruct plans from available rows. The model assumes faithful SQL projections, stable identifiers, digest and protobuf equality, and complete file references. It excludes later network effects and delivery before an acknowledgement was saved."
   }
 ]

@@ -16,7 +16,7 @@ TYPED = runpy.run_path(str(ROOT / "Tools/check-transitions.py"))
 NAMES = {ARM["PREFIX"] + suffix: name for name, suffix in ARM["SYMBOLS"].items()}
 EDIT_CALLER = b"_$s10SignalCore17MessageEditPolicyO7allowed"
 ADAPTER = b"_$s10SignalCore13PolicyAdapterO"
-HANDWRITTEN_TYPES = (b"_$s10SignalCore12StorageLocalO", b"_$s10SignalCore16MessageBodyRangeV",
+HANDWRITTEN_TYPES = (b"_$s10SignalCore13DeliveryRulesO", b"_$s10SignalCore12StorageLocalO", b"_$s10SignalCore16MessageBodyRangeV",
                      b"_$s16SignalSafeSystem19NotificationContentO")
 
 

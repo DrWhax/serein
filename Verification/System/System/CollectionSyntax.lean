@@ -15,4 +15,9 @@ def fits (left : Int) : List Int → Bool
   | cost :: rest =>
     if (decide (cost >= 0)) && (decide (cost <= left)) then fits (left - cost) rest else false
 
+def retry (planned current sent : Bool) := ((planned && current) && (!sent))
+def publish (same live cancelled : Bool) := (((!cancelled) && same) && live)
+def ordered (long : Option Nat) (files : List Nat) := (([long].filterMap id) ++ files)
+def matchesWire (stored wire : List Nat) := (stored == wire)
+
 end SereinSystem.CollectionSyntax

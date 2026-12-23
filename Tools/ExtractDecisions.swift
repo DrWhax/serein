@@ -126,8 +126,8 @@ func profilePaths(_ file: SourceFileSyntax) throws -> [String] {
 }
 
 do {
-    if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--collections" {
-        print(try extractCollections(parse(CommandLine.arguments[2]),parse(CommandLine.arguments[3])))
+    if CommandLine.arguments.count == 5 && CommandLine.arguments[1] == "--collections" {
+        print(try extractCollections(parse(CommandLine.arguments[2]),parse(CommandLine.arguments[3]),parse(CommandLine.arguments[4])))
         exit(0)
     }
     if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--boundaries" {

@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1963 definitions
+1996 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -963,8 +963,12 @@ SereinSystem.CollectionSyntax.Profile.mk 2954257514 -
 SereinSystem.CollectionSyntax.fits 4294612003 653254988
 SereinSystem.CollectionSyntax.fits._f 2951761720 742633031
 SereinSystem.CollectionSyntax.fits.match_1 3668579771 111492693
+SereinSystem.CollectionSyntax.matchesWire 734219583 268630747
+SereinSystem.CollectionSyntax.ordered 361277592 3304612901
 SereinSystem.CollectionSyntax.permits 1447740269 369517854
 SereinSystem.CollectionSyntax.permits.match_1 2040206847 3189605157
+SereinSystem.CollectionSyntax.publish 1590092559 471144900
+SereinSystem.CollectionSyntax.retry 1590092559 2430040837
 SereinSystem.Composition.Event 3931117990 11983558812471638727
 SereinSystem.Composition.Event.authorize 368493414 -
 SereinSystem.Composition.Event.cancel 368493414 -
@@ -1059,6 +1063,35 @@ SereinSystem.Decisions.reviewIdentity 4235785499 2323204171
 SereinSystem.Decisions.senderGeneration 1590092559 2430040837
 SereinSystem.Decisions.storyAudience 1108503965 2619418169
 SereinSystem.Decisions.submitIdentity 1590092559 2590134332
+SereinSystem.Delivery.ListGrant 3931117990 6419343949662127967
+SereinSystem.Delivery.ListGrant.connection 2272926550 3329056200
+SereinSystem.Delivery.ListGrant.exclusions 2272926550 487424714
+SereinSystem.Delivery.ListGrant.id 224595006 3186781462
+SereinSystem.Delivery.ListGrant.listed 2272926550 2984362519
+SereinSystem.Delivery.ListGrant.live 2272926550 1692021235
+SereinSystem.Delivery.ListGrant.mine 2272926550 2391982635
+SereinSystem.Delivery.ListGrant.mk 2163888384 -
+SereinSystem.Delivery.ListGrant.replies 2272926550 662514386
+SereinSystem.Delivery.Read 3931117990 7202478185100393519
+SereinSystem.Delivery.Read.approval 2833407111 3392884940
+SereinSystem.Delivery.Read.blocked 2833407111 3240397394
+SereinSystem.Delivery.Read.key 1298395604 3382446954
+SereinSystem.Delivery.Read.live 938776439 1687814685
+SereinSystem.Delivery.Read.members 4217277755 320845453
+SereinSystem.Delivery.Read.mk 2829939346 -
+SereinSystem.Delivery.Read.occurrence 3244487788 4086833873
+SereinSystem.Delivery.Read.plan 3067527568 3030551923
+SereinSystem.Delivery.Read.revision 3244487788 1656219689
+SereinSystem.Delivery.Read.sent 2131270113 2817759406
+SereinSystem.Delivery.attempts 298586837 1797590434
+SereinSystem.Delivery.attempts._f 1056148437 1260435268
+SereinSystem.Delivery.attempts.match_1 3195282386 103892268
+SereinSystem.Delivery.commit 3298585048 449567239
+SereinSystem.Delivery.narrow 2174259370 3033523070
+SereinSystem.Delivery.permits 2386642674 1154910859
+SereinSystem.Delivery.story 3935810550 1209103757
+SereinSystem.Delivery.submit 2054397477 3771451391
+SereinSystem.Delivery.sweep 187891507 2740007049
 SereinSystem.Disclosure.ListGrant 3931117990 16468626003802955457
 SereinSystem.Disclosure.ListGrant.active 526767412 106118067
 SereinSystem.Disclosure.ListGrant.connected 526767412 1997743453
@@ -2773,6 +2806,42 @@ SessionChecks.budget : ∀ (left : Int) (costs : List Int),
   CollectionSyntax.fits left costs = true ↔ (∀ (cost : Int), cost ∈ costs → 0 ≤ cost) ∧ costs.sum ≤ left
 SessionChecks.checked_sub : ∀ (left cost : Int),
   left ≤ 9223372036854775807 → 0 ≤ cost ∧ cost ≤ left → 0 ≤ left - cost ∧ left - cost ≤ 9223372036854775807
+Delivery.order : ∀ (body : Option Nat) (files : List Nat), CollectionSyntax.ordered body files = body.toList ++ files
+Delivery.exact_files : ∀ (body : Option Nat) (files wire : List Nat),
+  CollectionSyntax.matchesWire (CollectionSyntax.ordered body files) wire = true ↔ body.toList ++ files = wire
+Delivery.retry_rule : ∀ (p c s : Bool), CollectionSyntax.retry p c s = true ↔ p = true ∧ c = true ∧ ¬s = true
+Delivery.composed : ∀ (held now : Delivery.Read),
+  Delivery.submit held now = true →
+    now.live = true ∧
+      held.plan.owner = now.plan.owner ∧
+        held.plan.id = now.plan.id ∧
+          held.plan.chat = now.plan.chat ∧
+            held.plan.sent = now.plan.sent ∧
+              held.plan.group = now.plan.group ∧
+                held.occurrence = now.occurrence ∧
+                  held.plan.pointers = now.plan.pointers ∧
+                    now.plan.peers ≠ [] ∧
+                      ∀ (p : Nat),
+                        p ∈ now.plan.peers →
+                          p ∈ held.plan.peers ∧
+                            p ∈ now.members now.revision ∧
+                              ¬p ∈ now.sent ∧ held.key p = now.key p ∧ ¬now.approval p = true ∧ ¬now.blocked p = true
+Delivery.retries : ∀ (peers sent : List Nat) (history : List (List Nat × List Nat)) (batch : List Nat),
+  batch ∈ Delivery.attempts peers sent history → ∀ (p : Nat), p ∈ batch → p ∈ peers ∧ ¬p ∈ sent
+Delivery.partial_success : Delivery.attempts [1, 2] [] [([1, 3], [1]), ([1, 2, 3], [])] = [[1], [2]]
+Delivery.overlap : ∀ (planned : List Nat) (reply : Bool) (lists : List Delivery.ListGrant),
+  Delivery.story planned reply lists = true ↔
+    ∃ g,
+      g ∈ lists ∧
+        g.id ∈ planned ∧
+          g.live = true ∧
+            (reply = true → g.replies = true) ∧
+              if g.mine = true ∧ g.exclusions = true then g.connection = true ∧ ¬g.listed = true else g.listed = true
+Delivery.publication_live : ∀ (a b : SessionChecks.Upload) (p r e s c : Bool),
+  Delivery.commit a b p r e s c = true → a = b ∧ p = true ∧ r = true ∧ ¬e = true ∧ s = true ∧ ¬c = true
+Delivery.retained : ∀ (q r : Bool), (Delivery.sweep q true r).fst = false
+Delivery.recover : Delivery.sweep true false false = (false, true) ∧
+  Delivery.sweep (Delivery.sweep true false false).snd false true = (true, false)
 Authority.wire_projection : ∀ (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat)
   (target : List (Nat × Nat)) (key : Nat → Nat) (now : Authority.Live) (wire : Authority.Attempt),
   Authority.submit now (Authority.prepare produce payload generation rows target key) = some wire →
@@ -3433,3 +3502,13 @@ SereinSystem.SessionChecks.without_profile depends on axioms: []
 SereinSystem.SessionChecks.nonnegative depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.SessionChecks.budget depends on axioms: [Classical.choice, Quot.sound, propext]
 SereinSystem.SessionChecks.checked_sub depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Delivery.order depends on axioms: []
+SereinSystem.Delivery.exact_files depends on axioms: [Quot.sound, propext]
+SereinSystem.Delivery.retry_rule depends on axioms: [propext]
+SereinSystem.Delivery.composed depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Delivery.retries depends on axioms: [Quot.sound, propext]
+SereinSystem.Delivery.partial_success depends on axioms: []
+SereinSystem.Delivery.overlap depends on axioms: [Quot.sound, propext]
+SereinSystem.Delivery.publication_live depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Delivery.retained depends on axioms: [propext]
+SereinSystem.Delivery.recover depends on axioms: []

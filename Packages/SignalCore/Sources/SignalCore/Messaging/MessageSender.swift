@@ -52,6 +52,7 @@ public struct OutgoingPayload: Sendable {
     public var groupId = Data()
     var resendAuthorization: SendLog.Authorization? = nil
     var media: UploadGrant? = nil
+    var delivery: DeliveryCheck? = nil
 
     // Sent transcripts copy the original payload to linked devices. They
     // can carry several keys and must never use a remote or group route.
@@ -233,9 +234,11 @@ public final class MessageSender: Sendable {
     func authorization(to serviceId: String?, groupId: Data, messageIds: [String], retracting: Bool = false, groupUpdate: Bool = false,
                        recipients: [String] = [], senderKey: SenderKeyAuthorization? = nil, encryptedIdentity: Data? = nil,
                        resend: SendLog.Authorization? = nil, resendTargets: [UInt32]? = nil,
-                       profileKey: Data? = nil, media: UploadGrant? = nil) -> @Sendable () throws -> Void {
+                       profileKey: Data? = nil, media: UploadGrant? = nil, delivery: DeliveryCheck? = nil) -> @Sendable () throws -> Void {
         { [database, account] in
             try database.pool.read { db in
+                try delivery?.validate(db, account: account, ids: messageIds, groupId: groupId,
+                                       targets: recipients + [serviceId].compactMap { $0 })
                 try media?.validate(db, owner: Account.Registration(account), ids: messageIds, groupId: groupId,
                                     targets: recipients + [serviceId].compactMap { $0 })
                 if !groupId.isEmpty {
@@ -313,7 +316,7 @@ public final class MessageSender: Sendable {
         let keyUpdate = payload.attachedProfileKey
         let authorize = authorization(to: serviceId, groupId: payload.groupId, messageIds: messageIds, retracting: payload.onlyRetracts,
                                       groupUpdate: payload.isGroupUpdateOnly, resend: payload.resendAuthorization, profileKey: keyUpdate,
-                                      media: payload.media)
+                                      media: payload.media, delivery: payload.delivery)
         try authorize()
         try await PreKeyMaintenance(account: account, database: database, socket: socket).ensureKeysCurrent()
         let isSelf = serviceId == account.aci
@@ -468,7 +471,7 @@ public final class MessageSender: Sendable {
             let check = sender.authorization(to: peer, groupId: payload.groupId, messageIds: ids,
                 retracting: payload.onlyRetracts, groupUpdate: payload.isGroupUpdateOnly, encryptedIdentity: identity,
                 resend: payload.resendAuthorization, resendTargets: devices, profileKey: payload.attachedProfileKey,
-                media: payload.media)
+                media: payload.media, delivery: payload.delivery)
             return { try check(); try scope?() }
         }
 

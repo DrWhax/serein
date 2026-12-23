@@ -44,16 +44,26 @@ extension Messenger {
     func outgoingBody(messageId: String, body: String) async throws -> (body: String, attachments: [Signalservice_AttachmentPointer]) {
         guard LongText.isTooLong(body) else { return (body, []) }
         let loc = MessageAttachments.Location(messageId: messageId, type: .longMessage, order: 0)
-        if try await database.pool.read({ db in try MessageAttachments.fetch(db, loc) }) == nil {
+        let (parent, existing) = try await database.pool.read { db in
+            (try UploadParent(db, id: messageId, owner: .init(self.account)), try MessageAttachments.fetch(db, loc))
+        }
+        if let existing {
+            guard existing.plaintextHash == SignalCrypto.sha256(Data(body.utf8)).hexString else {
+                throw JobError.permanent("long text changed")
+            }
+        } else {
             let a = try await prepareLongText(body)
             try await database.pool.write { db in
-                guard let row = try Row.fetchOne(db, sql: "SELECT conversationId, sent_at, received_at FROM messages WHERE id = ?", arguments: [messageId])
-                else { return }
-                try MessageAttachments.upsert(db, loc, conversationId: row["conversationId"], sentAt: row["sent_at"], receivedAt: row["received_at"],
+                try Task.checkCancellation()
+                guard try UploadParent(db, id: messageId, owner: parent.owner) == parent,
+                      try String.fetchOne(db, sql: "SELECT body FROM messages WHERE id=?", arguments: [messageId]) == body,
+                      try MessageAttachments.fetch(db, loc) == nil else { throw JobError.permanent("long text replaced") }
+                try MessageAttachments.upsert(db, loc, conversationId: parent.chat, sentAt: parent.sent, receivedAt: parent.received,
                                               messageType: "outgoing", a)
             }
         }
         let pointers = try await uploadAttachments(messageId: messageId, type: .longMessage)
+        guard pointers.count == 1 else { throw JobError.permanent("missing long text") }
         return (LongText.trim(body), pointers)
     }
 
@@ -62,7 +72,10 @@ extension Messenger {
     func outgoingBody(_ body: String) async throws -> (body: String, attachments: [Signalservice_AttachmentPointer]) {
         guard LongText.isTooLong(body) else { return (body, []) }
         guard let services = attachments else { throw JobError.permanent("no attachment services") }
-        let uploaded = try await services.upload(try await prepareLongText(body))
+        let temporary = try await prepareLongText(body)
+        defer { if let path = temporary.path { try? services.store.delete(path) } }
+        let uploaded = try await services.upload(temporary)
+        try Task.checkCancellation()
         return (LongText.trim(body), [uploaded.pointer()])
     }
 

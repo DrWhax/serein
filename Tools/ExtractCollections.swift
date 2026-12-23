@@ -1,18 +1,19 @@
 // Extract a projection of a Swift record and a left-to-right array loop.
 // Refuse unknown statements and calls. Only the names in the table below
 // become Lean identifiers, never text copied from an arbitrary expression.
+import Foundation
 import SwiftSyntax
 import SwiftOperators
 
 private func body(_ tree: SourceFileSyntax, _ owner: String, _ signature: String,
-                  _ modifiers: String) throws -> [CodeBlockItemSyntax] {
+                  _ modifiers: String, attributes: String = "") throws -> [CodeBlockItemSyntax] {
     let types = tree.statements.compactMap { $0.item.as(EnumDeclSyntax.self) }.filter { $0.name.text == owner }
     guard types.count == 1 else { throw Unsupported(owner) }
     let methods = types[0].memberBlock.members.compactMap { $0.decl.as(FunctionDeclSyntax.self) }.filter {
         $0.name.text == signature.prefix(while: { $0 != "(" })
     }
     guard methods.count == 1, let f = methods.first,
-          f.attributes.isEmpty, f.modifiers.trimmedDescription == modifiers,
+          f.attributes.trimmedDescription == attributes, f.modifiers.trimmedDescription == modifiers,
           f.genericParameterClause == nil, f.genericWhereClause == nil,
           f.name.text + f.signature.trimmedDescription == signature, let block = f.body else {
         throw Unsupported("review collection signature: \(signature)")
@@ -26,10 +27,13 @@ private func expression(_ e: ExprSyntax, names: [String:String]) throws -> Strin
     }
     func term(_ x: ExprSyntax) throws -> String {
         if let atom = names[x.trimmedDescription] { return atom }
+        if let prefix = x.as(PrefixOperatorExprSyntax.self), prefix.operator.text == "!" {
+            return "(!\(try term(prefix.expression)))"
+        }
         if let literal = x.as(BooleanLiteralExprSyntax.self) { return literal.literal.text }
         if let infix = x.as(InfixOperatorExprSyntax.self), let op = infix.operator.as(BinaryOperatorExprSyntax.self)?.operator.text {
             let a = try term(infix.leftOperand), b = try term(infix.rightOperand)
-            if ["&&","||"].contains(op) { return "(\(a) \(op) \(b))" }
+            if ["&&","||","==","+"].contains(op) { return "(\(a) \(op) \(b))" }
             if [">",">=","<","<="].contains(op) { return "(decide (\(a) \(op) \(b)))" }
         }
         throw Unsupported("unsupported collection term \(x)")
@@ -115,7 +119,30 @@ private func budget(_ file: SourceFileSyntax) throws -> String {
     """
 }
 
-func extractCollections(_ profiles: SourceFileSyntax, _ resources: SourceFileSyntax) throws -> String {
+private func delivery(_ tree: SourceFileSyntax) throws -> String {
+    let pointer = "Signalservice_AttachmentPointer"
+    let array = "[\(pointer)]"
+    func method(_ signature: String, _ names: [String:String], leaf: Bool = false) throws -> String {
+        let statements = try body(tree, "DeliveryRules", signature, "static", attributes: leaf ? "@inline(never)" : "")
+        return try result(CodeBlockItemListSyntax(statements), names)
+    }
+    let retry = try method("retry(planned: Bool, current: Bool, sent: Bool) -> Bool",
+        ["planned":"planned","current":"current","sent":"sent"], leaf: true)
+    let publish = try method("publish(same: Bool, live: Bool, cancelled: Bool) -> Bool",
+        ["same":"same","live":"live","cancelled":"cancelled"], leaf: true)
+    let order = try method("ordered(_ long: \(pointer)?, _ files: \(array)) -> \(array)",
+        ["[long].compactMap { $0 }":"([long].filterMap id)", "files":"files"])
+    let matches = try method("matches(_ stored: \(array), _ wire: \(array)) -> Bool",
+        ["stored":"stored","wire":"wire"])
+    return """
+    def retry (planned current sent : Bool) := \(retry)
+    def publish (same live cancelled : Bool) := \(publish)
+    def ordered (long : Option Nat) (files : List Nat) := \(order.replacingOccurrences(of: " + ", with: " ++ "))
+    def matchesWire (stored wire : List Nat) := \(matches)
+    """
+}
+
+func extractCollections(_ profiles: SourceFileSyntax, _ resources: SourceFileSyntax, _ plan: SourceFileSyntax) throws -> String {
     try ["-- Generated from Swift by Tools/extract-decisions.sh.", "namespace SereinSystem.CollectionSyntax","",
-         profile(profiles),"",budget(resources),"","end SereinSystem.CollectionSyntax"].joined(separator:"\n")
+         profile(profiles),"",budget(resources),"",delivery(plan),"","end SereinSystem.CollectionSyntax"].joined(separator:"\n")
 }

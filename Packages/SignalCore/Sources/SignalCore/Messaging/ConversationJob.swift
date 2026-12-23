@@ -55,6 +55,7 @@ public struct ConversationJob: Codable, Sendable {
     public var stickerPack: StickerPackOperation?
     // ModifierSend: a serialized Content
     public var content: String?
+    var delivery: DeliveryPlan?
     // ResendRequest (we could not decrypt `requester`'s message at `timestamp`): the serialized
     // PlaintextContent carrying our DecryptionErrorMessage, the failed message's content hint
     // and group, and when it arrived.

@@ -36,6 +36,9 @@ SOURCES = [
 
 def fingerprint():
     paths = [CORE / (name + ".swift") for name in SOURCES]
+    paths += [SYSTEM/"System/Delivery.lean", CORE/"Messaging/DeliveryPlan.swift",
+              CORE/"Messaging/Messenger+LongText.swift", CORE/"Messaging/SharedContacts.swift",
+              TESTS/"DeliveryTests.swift", SYSTEM/"desktop-delivery.json", ROOT/"Tools/upstream-delivery.mjs"]
     paths += [SYSTEM/"System/SessionChecks.lean", SYSTEM/"System/CollectionSyntax.lean",
               SYSTEM/"desktop-profiles.json", ROOT/"Tools/ExtractCollections.swift",
               ROOT/"Tools/upstream-profiles.mjs", ROOT/"Tools/sandbox-probe/host/main.swift",

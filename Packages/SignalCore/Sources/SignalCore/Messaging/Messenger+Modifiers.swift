@@ -250,7 +250,7 @@ extension Messenger {
         let t = try await targetInfo(messageId)
         guard t.author == account.aci, t.type == "outgoing" else { throw ModifierError.notAllowed("edit someone else's message") }
         let ourAci = account.aci
-        try await database.pool.read { db in
+        let original = try await database.pool.read { db in
             let note = try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ?", arguments: [t.conversationId]) == ourAci
             guard let row = try Row.fetchOne(db, sql: "SELECT body, json FROM messages WHERE id = ?", arguments: [messageId])
             else { throw ModifierError.notFound }
@@ -263,6 +263,7 @@ extension Messenger {
             else { throw ModifierError.notAllowed("message cannot be edited") }
             guard MessageEditPolicy.withinLimit((j["editHistory"] as? [Any])?.count ?? 0, noteToSelf: note)
             else { throw ModifierError.notAllowed("edited too many times") }
+            return try UploadParent(db, id: messageId, owner: .init(self.account))
         }
         var data = baseDataMessage(t, timestamp: timestamp ?? UInt64(MessageStore.now()))
         data.body = newBody
@@ -282,10 +283,24 @@ extension Messenger {
         try await database.pool.write { db in
             let ctx = ModifierContext(sender: ourAci, timestamp: editTimestamp, serverTimestamp: UInt64(MessageStore.now()), conversationId: t.conversationId,
                                       source: .thisDevice)
-            try MessageModifiers.apply(db, PendingModifier(kind: .edit, targetAuthor: ourAci, targetSentAt: t.sentAt, context: ctx,
-                                                           payload: editBytes, storedAt: MessageStore.now()), ourAci: ourAci, keepIfMissing: false)
-            try JobQueue.insert(db, queueType: ConversationJob.queueType,
-                                payload: ConversationJob.modifierSend(conversationId: t.conversationId, content: payload, timestamp: editTimestamp))
+            try Task.checkCancellation()
+            guard try UploadParent(db, id: messageId, owner: original.owner) == original, original.chat == t.conversationId,
+                  try MessageModifiers.apply(db, PendingModifier(kind: .edit, targetAuthor: ourAci, targetSentAt: t.sentAt, context: ctx,
+                      payload: editBytes, storedAt: MessageStore.now()), ourAci: ourAci, keepIfMissing: false) == messageId
+            else { throw ModifierError.notFound }
+            let states = try Self.pendingSendStates(db, conversationId: original.chat, ourAci: ourAci)
+            try MessageStore.updateJSON(db, messageId: messageId) { json in
+                guard var history = json["editHistory"] as? [[String: Any]],
+                      let index = history.firstIndex(where: { ($0["timestamp"] as? NSNumber)?.uint64Value == editTimestamp })
+                else { throw ModifierError.notFound }
+                history[index]["sendStateByConversationId"] = states
+                json["editHistory"] = history
+            }
+            let plan = try DeliveryPlan(db, account: self.account, id: messageId, edit: editTimestamp, wire: payload)
+            try plan.checkEdit(db, content: Signalservice_Content(serializedBytes: payload), bytes: payload, timestamp: editTimestamp)
+            var job = ConversationJob.modifierSend(conversationId: t.conversationId, content: payload, timestamp: editTimestamp)
+            job.delivery = plan
+            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: job)
         }
         jobs.poke()
     }
@@ -309,7 +324,7 @@ extension Messenger {
             let messageId = try MessageStore.insert(db, .init(conversationId: conversationId, type: "outgoing", body: "", sentAt: sentAt, source: ourAci,
                                                               sourceDevice: device, serverGuid: nil, serverTimestamp: nil, unidentified: false,
                                                               extra: ["poll": poll, "sendStateByConversationId": states]))
-            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.normalMessage(conversationId: conversationId, messageId: messageId))
+            try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: ConversationJob.queued(db, account: self.account, conversationId: conversationId, messageId: messageId))
             return messageId
         }
         jobs.poke()
@@ -532,12 +547,36 @@ extension Messenger {
             return (try GroupStore.load(db, conversationId: conversationId),
                     try String.fetchOne(db, sql: "SELECT serviceId FROM conversations WHERE id = ?", arguments: [conversationId]))
         }
+        var outgoing = OutgoingPayload(content: content, timestamp: timestamp)
+        var ids = [String]()
+        var allowed: Set<String>?
+        var revisionPlan: DeliveryPlan?
+        if case .editMessage? = content.content {
+            let groupId = target.group?.keys.groupId ?? Data()
+            let plan = try await database.pool.read { db in
+                if let plan = job.delivery { return plan }
+                // Legacy edit jobs carry the target timestamp in the serialized message.
+                guard let id = try MessageStore.find(db, author: ourAci, sentAt: content.editMessage.targetSentTimestamp)
+                else { throw ModifierError.notFound }
+                return try DeliveryPlan(db, account: self.account, id: id, edit: timestamp, wire: bytes)
+            }
+            allowed = try await database.pool.read { db in
+                try plan.checkEdit(db, content: content, bytes: bytes, timestamp: timestamp)
+                return try plan.targets(db, owner: .init(self.account), chat: conversationId, groupId: groupId)
+            }
+            revisionPlan = plan
+            ids = [plan.parent.id]
+            outgoing.delivery = .queued(plan, editFiles: content.editMessage.dataMessage.attachments)
+        } else if job.delivery != nil { throw JobError.permanent("missing edit") }
         var sent = Signalservice_SyncMessage.Sent()
         sent.timestamp = timestamp
         if let group = target.group, let state = group.state {
-            let recipients = state.membersV2.map(\.aci).filter { $0 != ourAci }
-            let result = try await groupSender.send(OutgoingPayload(content: content, timestamp: timestamp), keys: group.keys, recipients: recipients, messageIds: [])
+            let recipients = state.membersV2.map(\.aci).filter { $0 != ourAci && (allowed?.contains($0) ?? true) }
+            let result = try await groupSender.send(outgoing, keys: group.keys, recipients: recipients, messageIds: ids)
             let delivered = Set(result.senderKeyRecipients + result.normalRecipients).subtracting(result.unregistered)
+            if let revisionPlan {
+                try await database.pool.write { try revisionPlan.acknowledge($0, delivered: delivered) }
+            }
             sent.unidentifiedStatus = delivered.compactMap { aci in
                 var st = Signalservice_SyncMessage.Sent.UnidentifiedDeliveryStatus()
                 guard let b = try? ServiceId.parseFrom(serviceIdString: aci).serviceIdBinary else { return nil }
@@ -546,13 +585,19 @@ extension Messenger {
                 return st
             }
         } else if let serviceId = target.serviceId {
-            if serviceId != ourAci {
+            if let revisionPlan, revisionPlan.recipients[conversationId] != serviceId {
+                throw JobError.permanent("edit recipient changed")
+            }
+            if serviceId != ourAci && (allowed?.contains(serviceId) ?? true) {
                 let result: SendResult
                 do {
-                    result = try await sender.send(OutgoingPayload(content: content, timestamp: timestamp), to: serviceId, messageIds: [])
+                    result = try await sender.send(outgoing, to: serviceId, messageIds: ids)
                 } catch let e as SendError {
                     if case .untrustedIdentities = e { throw e }   // handled by `run`
                     throw JobError.permanent("\(e)")
+                }
+                if let revisionPlan {
+                    try await database.pool.write { try revisionPlan.acknowledge($0, delivered: [serviceId]) }
                 }
                 var st = Signalservice_SyncMessage.Sent.UnidentifiedDeliveryStatus()
                 st.destinationServiceIDBinary = try ServiceId.parseFrom(serviceIdString: serviceId).serviceIdBinary
@@ -570,6 +615,6 @@ extension Messenger {
         }
         var sync = Self.syncMessage()
         sync.sent = sent
-        try await sendToSelf(sync, timestamp: timestamp, urgent: false, messageIds: [])
+        try await sendToSelf(sync, timestamp: timestamp, urgent: false, messageIds: ids)
     }
 }
