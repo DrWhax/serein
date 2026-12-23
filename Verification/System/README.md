@@ -1,5 +1,54 @@
 # System verification
 
+## Session ownership and asynchronous work
+
+[SessionChecks.lean](System/SessionChecks.lean) and
+[SessionChecksTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/SessionChecksTests.swift)
+compare the following decisions with the System oracle's `sessions` mode.
+
+* The caller generates an opaque source-session ID and a fresh request ID
+  for each parser attempt. The bounded tree reply echoes both IDs and the
+  parse kind. The caller checks them before accepting a result and discards
+  mismatched sessions. These are correlation checks. A helper that knows the
+  IDs could still produce incorrect content. Service authentication relies
+  on the macOS signing and XPC requirements. Tests include cancellation,
+  wrong IDs and kind, late channel loss, and the first terminal result.
+* The device registration combines the ACI, device ID, registration ID and
+  public identity. It remains stable during password rotation. The tests
+  reopen the database between steps in 36 rotation histories, interrupt
+  relinking on either side of commit, and try to finish the old job against
+  an identical row under a replacement registration.
+* A completed upload may publish only into its original, live message
+  occurrence and attachment slot. Ordinary direct and group DataMessages
+  retain an upload grant. The submission read compares ordered attachment
+  pointers and embedded media, rejects recipients outside the planned set
+  and applies the existing current-membership and identity checks. The
+  tests compare 512 publication combinations, 256 direct submissions and
+  a group preview before and after membership changes. Publishing the CDN
+  pointer and delivering a message are distinct operations. The checks
+  cannot recall bytes already uploaded. Stories and edits retain separate
+  submission rules.
+* Group-link joins recheck membership after preview and on each action
+  build. A pending administrator request avoids a duplicate submission.
+  The 32 local cases model an obsolete password as rejected by the service.
+  The mock service tests separately cover open and approval-required links.
+  The server remains responsible for checking the current password.
+* The [Desktop scheduler comparison](../../Tools/upstream-profiles.mjs)
+  evaluates 960 observations in five time zones. It includes both sides
+  of daylight-saving changes, exact endpoints, overnight schedules, clock
+  rollback and jumps past scheduled transitions. Lean uses the supplied
+  midnight and weekday anchors. Swift computes them independently and
+  also compares the next event times with Desktop. Clock delivery while
+  the OS sleeps and the time-zone database are external assumptions.
+* [ExtractCollections.swift](../../Tools/ExtractCollections.swift) translates
+  the stored Boolean and membership fields of a notification profile, the
+  early returns in `shouldNotify` and the guarded loop in
+  `ResourceAccounting.fits`. The kernel checks the result against a
+  nonnegative sum for lists of arbitrary length. Swift compares 512 inputs.
+  Conversation IDs are equality tokens and set membership is represented
+  by list membership. The extractor rejects unsupported syntax and checks
+  the exact method signatures.
+
 ## Group replies across asynchronous work
 
 [Composition.lean](System/Composition.lean) connects Receive, Queue, Identity,
@@ -244,10 +293,11 @@ satisfy the result checks.
 | Local and remote timers | Symbolic core proofs over all UInt32 inputs, two complete-entry boundary theorems, 1,782 local and 32,076 remote executions |
 | Compiled edit caller | The public MessageEditPolicy.allowed entry, including the call into the generated edit routine, for every Boolean combination just below, at and above the 24-hour cutoff |
 | Compiled row adapters | Four entry proofs cover deletion, reactions, profile sharing and receipts, including each optional Bool tag and ranks zero through three |
-| Register and stack effects | A conservative frame certificate over 55 entry ranges, arithmetic write refinement, stack-store and reload lemmas and 3,520 reference executions with varied initial registers and memory |
+| Handwritten storage, text and notification adapters | Five entry proofs check all 16 notification settings and flag combinations, the three ordinary optional Boolean values in both directions, seven unknown enum payloads, 343 signed range triples and 20 mute-date cases |
+| Register and stack effects | A conservative frame certificate over 60 entry ranges, arithmetic and conditional flag refinement, stack-store and reload lemmas and 3,840 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 52 entry proofs, 20 symbolic timer statements, twelve frame results,
+The 57 entry proofs, 20 symbolic timer statements, twelve frame results,
 four simulation results, twelve execution results and five stack, field
 and return results are audited separately
 from the static System model. The runner accepts only the standard axioms
@@ -307,7 +357,7 @@ and read/write permission for the five 16-byte slots. The entry's argument
 registers agree. All other registers, flags and stack bytes may differ.
 The edit caller takes a nonnegative millisecond clock in X7. Its signed
 subtraction is proved safe under that precondition. The other entries
-cannot reach the edit trap. All 55 ranges return within 64 steps and agree
+cannot reach the edit trap. All 60 ranges return within 64 steps and agree
 on X0 and, for timer results, X1. Each restores its own return target.
 These results concern modeled execution. Timing, speculative execution,
 and host OS or hardware failures are outside the theorem.

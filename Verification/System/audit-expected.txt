@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-1894 definitions
+1963 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -955,6 +955,16 @@ SereinSystem.BoundarySyntax.muteToProto.match_1 2529311572 4150857648
 SereinSystem.BoundarySyntax.rangeGuard 100698617 4037834672
 SereinSystem.BoundarySyntax.toOptionalBool 1983592283 1744579400
 SereinSystem.BoundarySyntax.toOptionalBool.match_1 1383769827 1958684821
+SereinSystem.CollectionSyntax.Profile 3931117990 6654723666272762478
+SereinSystem.CollectionSyntax.Profile.calls 2172767198 2415488529
+SereinSystem.CollectionSyntax.Profile.members 2390562570 1659974381
+SereinSystem.CollectionSyntax.Profile.mentions 2172767198 3326214544
+SereinSystem.CollectionSyntax.Profile.mk 2954257514 -
+SereinSystem.CollectionSyntax.fits 4294612003 653254988
+SereinSystem.CollectionSyntax.fits._f 2951761720 742633031
+SereinSystem.CollectionSyntax.fits.match_1 3668579771 111492693
+SereinSystem.CollectionSyntax.permits 1447740269 369517854
+SereinSystem.CollectionSyntax.permits.match_1 2040206847 3189605157
 SereinSystem.Composition.Event 3931117990 11983558812471638727
 SereinSystem.Composition.Event.authorize 368493414 -
 SereinSystem.Composition.Event.cancel 368493414 -
@@ -1751,6 +1761,65 @@ SereinSystem.SQL.joinOn 2414311712 2995947625
 SereinSystem.SQL.keep 1802977403 1516211114
 SereinSystem.SQL.project 11971866 4016823055
 SereinSystem.Safe 3237812542 2784162469
+SereinSystem.SessionChecks.End 3931117990 12444780918944760917
+SereinSystem.SessionChecks.End.cancel 2510603441 -
+SereinSystem.SessionChecks.End.lost 2510603441 -
+SereinSystem.SessionChecks.End.reply 2510603441 -
+SereinSystem.SessionChecks.End.timeout 2510603441 -
+SereinSystem.SessionChecks.Join 3931117990 529543322046037060
+SereinSystem.SessionChecks.Join.add 3149182261 -
+SereinSystem.SessionChecks.Join.deny 3149182261 -
+SereinSystem.SessionChecks.Join.existing 3149182261 -
+SereinSystem.SessionChecks.Join.request 3149182261 -
+SereinSystem.SessionChecks.Passwords 3931117990 16894122207212687743
+SereinSystem.SessionChecks.Passwords.active 2900786582 2024615189
+SereinSystem.SessionChecks.Passwords.fallback 1566231343 3381080441
+SereinSystem.SessionChecks.Passwords.mk 3357111230 -
+SereinSystem.SessionChecks.Passwords.refused 1566231343 4134735064
+SereinSystem.SessionChecks.Plan 3931117990 9394351515834858565
+SereinSystem.SessionChecks.Plan.chat 2630009612 3163956506
+SereinSystem.SessionChecks.Plan.group 2499663527 2939138020
+SereinSystem.SessionChecks.Plan.id 2630009612 2443750062
+SereinSystem.SessionChecks.Plan.mk 1417230571 -
+SereinSystem.SessionChecks.Plan.owner 2630009612 1084661741
+SereinSystem.SessionChecks.Plan.peers 3969479463 1459311616
+SereinSystem.SessionChecks.Plan.pointers 3969479463 2789276328
+SereinSystem.SessionChecks.Plan.sent 2630009612 3679979973
+SereinSystem.SessionChecks.Ticket 3931117990 3945568784777722146
+SereinSystem.SessionChecks.Ticket.kind 359415299 788999187
+SereinSystem.SessionChecks.Ticket.mk 275430646 -
+SereinSystem.SessionChecks.Ticket.request 359415299 718519444
+SereinSystem.SessionChecks.Ticket.source 359415299 1199486245
+SereinSystem.SessionChecks.Upload 3931117990 3855109340631890221
+SereinSystem.SessionChecks.Upload.casesOn 3195443986 730440879
+SereinSystem.SessionChecks.Upload.mk 3230059478 -
+SereinSystem.SessionChecks.Upload.rec 2320162701 -
+SereinSystem.SessionChecks.atTime 9906956 1871739927
+SereinSystem.SessionChecks.authorized 1734377622 3080269273
+SereinSystem.SessionChecks.begin 2547605726 230690883
+SereinSystem.SessionChecks.cancel 2547605726 2231885156
+SereinSystem.SessionChecks.cancel.match_1 2549865312 3610645720
+SereinSystem.SessionChecks.drop 2673008619 3018026713
+SereinSystem.SessionChecks.finish 3967621410 3742579873
+SereinSystem.SessionChecks.instDecidableEqUpload 1385644038 344607175
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq 967194312 1423062646
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq._proof_1 4094904568 -
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq._proof_2 2417689820 -
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq._proof_3 3418462773 -
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq._proof_4 44382141 -
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq._proof_5 2185861252 -
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq._proof_6 3513191757 -
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq._proof_7 3513592013 -
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq._proof_8 949281072 -
+SereinSystem.SessionChecks.instDecidableEqUpload.decEq.match_1 4176335272 389070733
+SereinSystem.SessionChecks.join 1535607915 3867653601
+SereinSystem.SessionChecks.peer 2577704646 1403523658
+SereinSystem.SessionChecks.publish 3658111434 3359357624
+SereinSystem.SessionChecks.refuse 2547605726 1663004434
+SereinSystem.SessionChecks.relink 2173501586 1709921305
+SereinSystem.SessionChecks.reply 2855027107 2529678643
+SereinSystem.SessionChecks.success 2547605726 213119644
+SereinSystem.SessionChecks.window 1224722820 497420343
 SereinSystem.Stage 3931117990 16590556022147877840
 SereinSystem.Stage.casesOn 1041098384 3553121458
 SereinSystem.Stage.ctorIdx 2179400125 924128575
@@ -2641,6 +2710,69 @@ BoundaryChecks.cancelled : ∀ (h l : BoundaryChecks.Job) (n m : Nat),
   BoundaryChecks.settle h l BoundaryChecks.Outcome.stopped n m = some l
 BoundaryChecks.backoff : ∀ (h : BoundaryChecks.Job) (n m : Nat),
   BoundaryChecks.settle h h BoundaryChecks.Outcome.retry n m = none ↔ n + 1 ≥ m
+SessionChecks.provenance : ∀ (a b : SessionChecks.Ticket) (c : Bool),
+  SessionChecks.reply a b c = true ↔ ¬c = true ∧ a = b
+SessionChecks.service : ∀ (a b : Nat) (s : Option Bool),
+  SessionChecks.peer a b s = true ↔ a = b ∧ (s = none ∨ s = some true)
+SessionChecks.first : ∀ (e : SessionChecks.End) (events : List SessionChecks.End),
+  List.foldl SessionChecks.finish (SessionChecks.finish none e) events = some e
+SessionChecks.replacement : ∀ (a b : Nat),
+  a ≠ b → SessionChecks.drop (some a) b = some a ∧ SessionChecks.drop (some a) a = none
+SessionChecks.pending : ∀ (s : SessionChecks.Passwords) (new other : Nat),
+  s.fallback = none →
+    have t := SessionChecks.begin s new;
+    t.active = new ∧
+      t.fallback = some s.active ∧
+        SessionChecks.begin t other = t ∧
+          (SessionChecks.cancel t new).active = s.active ∧ (SessionChecks.success t new).fallback = none
+SessionChecks.late : ∀ (s : SessionChecks.Passwords) (other : Nat),
+  s.active ≠ other →
+    SessionChecks.success s other = s ∧ SessionChecks.refuse s other = s ∧ SessionChecks.cancel s other = s
+SessionChecks.recovery : ∀ (s : SessionChecks.Passwords) (new : Nat),
+  s.fallback = none →
+    have t := SessionChecks.refuse (SessionChecks.begin s new) new;
+    t.active = s.active ∧ t.refused = some new ∧ (SessionChecks.refuse t s.active).active = new
+SessionChecks.retired : ∀ (job : BoundaryChecks.Job) (owner : Nat),
+  owner ≠ job.owner →
+    ∀ (outcome : BoundaryChecks.Outcome) (n m : Nat),
+      have live := SessionChecks.relink job owner true;
+      BoundaryChecks.settle job live outcome n m = some live
+SessionChecks.publication : ∀ (held live : SessionChecks.Upload) (a b c d : Bool),
+  SessionChecks.publish held live a b c d = true → held = live ∧ a = true ∧ b = true ∧ ¬c = true ∧ d = true
+SessionChecks.destination : ∀ (a b : SessionChecks.Plan) (live : Bool),
+  SessionChecks.authorized a b live = true →
+    live = true ∧
+      a.id = b.id ∧
+        a.owner = b.owner ∧
+          a.chat = b.chat ∧
+            a.sent = b.sent ∧
+              a.group = b.group ∧ a.pointers = b.pointers ∧ b.peers ≠ [] ∧ ∀ (p : Nat), p ∈ b.peers → p ∈ a.peers
+SessionChecks.no_widening : ∀ (a b : SessionChecks.Plan) (live : Bool),
+  (∃ p, p ∈ b.peers ∧ ¬p ∈ a.peers) → SessionChecks.authorized a b live = false
+SessionChecks.revoked : ∀ (k current access : Nat) (member pending : Bool),
+  k ≠ current → SessionChecks.join k current access member pending = SessionChecks.Join.deny
+SessionChecks.approval : ∀ (k : Nat) (pending : Bool),
+  SessionChecks.join k k 3 false pending =
+    if pending = true then SessionChecks.Join.existing else SessionChecks.Join.request
+SessionChecks.open_link : ∀ (k : Nat) (pending : Bool),
+  SessionChecks.join k k 1 false pending = SessionChecks.Join.add ∧
+    SessionChecks.join k k 1 true pending = SessionChecks.Join.existing
+SessionChecks.disabled : ∀ (k access : Nat) (m p : Bool),
+  access ≠ 1 → access ≠ 3 → SessionChecks.join k k access m p = SessionChecks.Join.deny
+SessionChecks.overnight : ∀ (m start stop : Nat),
+  SessionChecks.atTime m stop ≤ SessionChecks.atTime m start →
+    SessionChecks.atTime m start ≤ SessionChecks.atTime m stop + 86400000 →
+      have last := SessionChecks.atTime m stop + 86400000;
+      SessionChecks.window last m start stop = true ∧ ¬SessionChecks.window (last + 1) m start stop = true
+SessionChecks.profile : ∀ (a b : Bool) (chat : Nat) (p : CollectionSyntax.Profile),
+  CollectionSyntax.permits a b chat (some p) = true ↔
+    a = true ∧ p.calls = true ∨ b = true ∧ p.mentions = true ∨ chat ∈ p.members
+SessionChecks.without_profile : ∀ (a b : Bool) (chat : Nat), CollectionSyntax.permits a b chat none = true
+SessionChecks.nonnegative : ∀ (xs : List Int), (∀ (c : Int), c ∈ xs → 0 ≤ c) → 0 ≤ xs.sum
+SessionChecks.budget : ∀ (left : Int) (costs : List Int),
+  CollectionSyntax.fits left costs = true ↔ (∀ (cost : Int), cost ∈ costs → 0 ≤ cost) ∧ costs.sum ≤ left
+SessionChecks.checked_sub : ∀ (left cost : Int),
+  left ≤ 9223372036854775807 → 0 ≤ cost ∧ cost ≤ left → 0 ≤ left - cost ∧ left - cost ≤ 9223372036854775807
 Authority.wire_projection : ∀ (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat)
   (target : List (Nat × Nat)) (key : Nat → Nat) (now : Authority.Live) (wire : Authority.Attempt),
   Authority.submit now (Authority.prepare produce payload generation rows target key) = some wire →
@@ -3280,3 +3412,24 @@ SereinSystem.BoundaryChecks.retirement depends on axioms: [Classical.choice, Quo
 SereinSystem.BoundaryChecks.keep depends on axioms: [propext]
 SereinSystem.BoundaryChecks.cancelled depends on axioms: [propext]
 SereinSystem.BoundaryChecks.backoff depends on axioms: [propext]
+SereinSystem.SessionChecks.provenance depends on axioms: [Quot.sound, propext]
+SereinSystem.SessionChecks.service depends on axioms: [Quot.sound, propext]
+SereinSystem.SessionChecks.first depends on axioms: []
+SereinSystem.SessionChecks.replacement depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.pending depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.late depends on axioms: [Quot.sound, propext]
+SereinSystem.SessionChecks.recovery depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.retired depends on axioms: [propext]
+SereinSystem.SessionChecks.publication depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.destination depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.no_widening depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.revoked depends on axioms: [Quot.sound, propext]
+SereinSystem.SessionChecks.approval depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.open_link depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.disabled depends on axioms: [Quot.sound, propext]
+SereinSystem.SessionChecks.overnight depends on axioms: [Quot.sound, propext]
+SereinSystem.SessionChecks.profile depends on axioms: [Quot.sound, propext]
+SereinSystem.SessionChecks.without_profile depends on axioms: []
+SereinSystem.SessionChecks.nonnegative depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.budget depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.SessionChecks.checked_sub depends on axioms: [Classical.choice, Quot.sound, propext]

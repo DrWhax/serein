@@ -201,10 +201,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 28 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 281 | 106 tests in 3 runs with the Desktop checkout, plus 256 UTF-16 comparisons | |
+| `lean:system` | 302 | 118 tests in 3 runs with the Desktop checkout, plus 256 UTF-16 and 960 schedule comparisons | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 618 tests including the SFU fixture and generated histories | 2.5 min |
+| `test:core` | | 630 tests including the SFU fixture and generated histories | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -341,6 +341,13 @@ includes compiler and dependency identities. These checks detect stale local
 artifacts. They assume a trusted build machine and do not promise identical
 signatures or bitwise reproducibility across machines.
 
+The System step checks notification profiles against 960 observations from
+five time zones in the pinned Desktop implementation. The profile fixture
+includes the previous and current calendar anchors, scheduled eligibility,
+notification decision and next scheduled start and end. When reviewing a
+new pin, use `node Tools/upstream-storage-merge.mjs --write-profiles` and
+inspect the changes before updating the reviewed fingerprints.
+
 The System step compares the shipping Swift body-range renderer with Lean
 and a pinned Signal Desktop fixture. Run `sh Tools/check-rich-text.sh` after
 building the System oracle to repeat just that comparison. The Desktop job
@@ -391,7 +398,10 @@ The required step checks both pins before and after the Swift vector tests and
 RingRTC lifecycle, audio coding and video recovery tests. The release gate
 checks both hashes and the named test results. RingRTC remains a test reference.
 
-After building the app, `Tools/check-sandbox-profile.sh --peers-only` checks
+Pass an isolated signed app as the second argument to
+`sh Tools/check-sandbox-profile.sh --peers-only /path/to/Serein.app` to
+exercise its parser with temporary hosts. With the default app build,
+`Tools/check-sandbox-profile.sh --peers-only` checks
 the signed profiles, peer maps and local message parser handshake. The narrow
 run skips audio, camera and web services. Release QA uses the full sandbox step.
 

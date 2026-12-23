@@ -7,6 +7,8 @@ import System.Swift
 import System.Transitions
 import System.Decisions
 import System.Representation
+import System.BoundarySyntax
+import System.Adapters
 
 namespace SereinISA
 open Arm64 SereinSystem LinkedImage
@@ -434,6 +436,67 @@ theorem manifestBaseBody_ok (arg0 arg1 arg2 : Bool) :
 -- Swift encodes nil in the spare Bool tag. All three cases pass through
 -- the actual adapter and its linked tail call.
 def optionalBit (v : Option Bool) : X := (Representation.optBool v).zeroExtend 64
+
+def adapter (entry : Nat × List W) (a b c : X) : S :=
+  run [entry] 64 (boot (BitVec.ofNat 64 entry.1) a b c 0 0)
+
+def okReturn (s : S) (v : X) :=
+  s.status == .Running && s.pc == 0x8000 && s.sp == 0x4000 && out s == v
+
+def encodeFlag : BoundarySyntax.Flag → X × X
+  | .enabled => (1,1)
+  | .disabled => (2,1)
+  | .unset => (0,1)
+  | .unknown n => (BitVec.ofInt 64 n,0)
+
+-- Swift's imported protobuf enum has a payload word (or the empty-case
+-- index) and a tag. The complete empty-case domain and representative
+-- signed unknown payloads are run against the actual linked function.
+def flagInputs : List BoundarySyntax.Flag :=
+  [.enabled,.disabled,.unset,.unknown (-9223372036854775808),.unknown (-1),
+   .unknown 0,.unknown 1,.unknown 2,.unknown 71,.unknown 9223372036854775807]
+
+theorem fromFlagAdapter_ok : (flagInputs.all fun value =>
+    let (v,t) := encodeFlag value
+    okReturn (adapter fromFlagAdapter v t 0)
+      (optionalBit (BoundarySyntax.fromOptionalBool value))) = true := by decide +kernel
+#print axioms fromFlagAdapter_ok
+
+theorem toFlagAdapter_ok (value : Option Bool) :
+    let (v,t) := encodeFlag (BoundarySyntax.toOptionalBool value)
+    let s := run [toFlagAdapter] 64 (boot (BitVec.ofNat 64 toFlagAdapter.1) (optionalBit value) 0 0 0 0)
+    returned s v ∧ s.regs.read 1 = t := by
+  rcases value with _|(_|_) <;> exact ⟨⟨⟨rfl,rfl,rfl⟩,rfl⟩,rfl⟩
+#print axioms toFlagAdapter_ok
+
+def privacyTag : Adapters.Privacy → X
+  | .off => 0
+  | .count => 1
+  | .name => 2
+  | .message => 3
+
+theorem noticeAdapter_ok (setting : Adapters.Privacy) (e h : Bool) :
+    returned (run [noticeAdapter] 64
+      (boot (BitVec.ofNat 64 noticeAdapter.1) (privacyTag setting) (bit e) (bit h) 0 0))
+      (bit (Adapters.showsBody setting e h)) := by
+  cases setting <;> cases e <;> cases h <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms noticeAdapter_ok
+
+def bounds : List Int := [-9223372036854775808, -1, 0, 1, 6, 11, 9223372036854775807]
+def signed (x : Int) : X := BitVec.ofInt 64 x
+
+theorem fitsAdapter_ok : (bounds.all fun s => bounds.all fun l => bounds.all fun n =>
+    okReturn (adapter fitsAdapter (signed s) (signed l) (signed n))
+      (bit (BoundarySyntax.fits s l n))) = true := by decide +kernel
+#print axioms fitsAdapter_ok
+
+def muteCases : List Int := bounds ++ [8639999999999999,8640000000000000,8640000000000001]
+
+theorem muteAdapter_ok : (muteCases.all fun v => [false,true].all fun absent =>
+    okReturn (adapter muteAdapter (signed v) (bit absent) 0)
+      (BitVec.ofNat 64 (BoundarySyntax.muteToProto (if absent then none else some v)))) = true := by
+  decide +kernel
+#print axioms muteAdapter_ok
 
 theorem deletionCaller_ok (a c : Option Bool) (b d : Bool) :
     returned (run [deletionCaller, deletion, deletionBody] 64

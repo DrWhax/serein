@@ -36,6 +36,15 @@ SOURCES = [
 
 def fingerprint():
     paths = [CORE / (name + ".swift") for name in SOURCES]
+    paths += [SYSTEM/"System/SessionChecks.lean", SYSTEM/"System/CollectionSyntax.lean",
+              SYSTEM/"desktop-profiles.json", ROOT/"Tools/ExtractCollections.swift",
+              ROOT/"Tools/upstream-profiles.mjs", ROOT/"Tools/sandbox-probe/host/main.swift",
+              ROOT/"Tools/check-sandbox-profile.sh", CORE.parent/"MessageParsing/ParserChild.swift",
+              CORE/"Messaging/UploadGrant.swift", CORE/"Account/PasswordRotation.swift",
+              CORE/"Groups/GroupLinks.swift", CORE/"Notifications/NotificationProfiles.swift",
+              CORE/"Attachments/AttachmentServices.swift", TESTS/"SessionChecksTests.swift"]
+    paths += [ROOT/"Packages/SignalMediaService/Sources/MediaXPCInterface"/(name+".swift")
+              for name in ("ChannelReply","XPCPeer","XPCTransport","Wire")]
     paths += [SYSTEM/"System/BoundaryChecks.lean", SYSTEM/"System/BoundarySyntax.lean",
               ROOT/"Tools/ExtractBoundaries.swift", ROOT/"Tools/check-rich-text.sh",
               ROOT/"Tools/RichTextProbe.swift", ROOT/"Tools/upstream-ranges.mjs", SYSTEM/"desktop-ranges.json",

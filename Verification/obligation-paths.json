@@ -439,5 +439,40 @@
   ],
   "System.switch-conversion": [
     "Packages/SignalCore/Sources/SignalCore/StorageService/StorageLocal.swift"
+  ],
+  "System.parser-ownership": [
+    "Packages/SignalCore/Sources/MessageParsing/MessageParser.swift",
+    "Packages/SignalCore/Sources/MessageParsing/ParserChild.swift"
+  ],
+  "System.channel-ownership": [
+    "Packages/SignalMediaService/Sources/MediaXPCInterface/ChannelReply.swift",
+    "Packages/SignalMediaService/Sources/MediaXPCInterface/XPCTransport.swift",
+    "Packages/SignalMediaService/Sources/MediaXPCInterface/XPCPeer.swift"
+  ],
+  "System.rotation-relink": [
+    "Packages/SignalCore/Sources/SignalCore/Account/Account.swift",
+    "Packages/SignalCore/Sources/SignalCore/Account/PasswordRotation.swift",
+    "Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift",
+    "Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift"
+  ],
+  "System.published-upload": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/UploadGrant.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Attachments/AttachmentServices.swift"
+  ],
+  "System.group-link": [
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupLinks.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupsService+Modify.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupActions.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupChange.swift"
+  ],
+  "System.scheduled-notices": [
+    "Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfiles.swift",
+    "Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift"
+  ],
+  "System.extracted-budget": [
+    "Packages/SignalCore/Sources/SignalCore/Database/ResourceAccounting.swift"
   ]
 }

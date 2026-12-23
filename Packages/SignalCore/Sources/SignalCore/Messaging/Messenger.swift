@@ -441,7 +441,10 @@ public final class Messenger: Sendable {
         let recipients = state.membersV2.map(\.aci).filter { $0 != ourAci }
         let result: GroupSendResult
         do {
-            result = try await groupSender.send(OutgoingPayload(content: content, timestamp: sentAt), keys: group.keys, recipients: recipients,
+            var payload = OutgoingPayload(content: content, timestamp: sentAt)
+            payload.media = UploadGrant(data: data, messageId: messageId, chat: group.conversationId,
+                                        peers: recipients, group: group.keys.groupId)
+            result = try await groupSender.send(payload, keys: group.keys, recipients: recipients,
                                                 messageIds: [messageId])
         } catch SendError.untrustedIdentities(let ids) {
             throw try await stoppedByIdentity(ids, conversationId: group.conversationId, messageId: messageId)
@@ -522,7 +525,9 @@ public final class Messenger: Sendable {
         content.dataMessage = data
         let result: SendResult
         do {
-            result = try await sender.send(OutgoingPayload(content: content, timestamp: sentAt), to: serviceId, messageIds: [messageId])
+            var payload = OutgoingPayload(content: content, timestamp: sentAt)
+            payload.media = UploadGrant(data: data, messageId: messageId, chat: conversationId, peers: [serviceId], group: Data())
+            result = try await sender.send(payload, to: serviceId, messageIds: [messageId])
         } catch SendError.untrustedIdentities(let ids) {
             throw try await stoppedByIdentity(ids, conversationId: conversationId, messageId: messageId)
         } catch let e as SendError {
@@ -544,24 +549,27 @@ public final class Messenger: Sendable {
     /// `uploadAttachment` for every attachment of an outgoing message that has no usable CDN
     /// pointer yet (pointers stay reusable for 3 days); returns the pointers in order.
     func uploadAttachments(messageId: String, type: MessageAttachmentType = .attachment) async throws -> [Signalservice_AttachmentPointer] {
-        let rows = try await database.pool.read { db in
-            try MessageAttachments.fetch(db, messageId: messageId).filter { $0.0.type == type && $0.0.editHistoryIndex == -1 }
+        let rows = try await database.pool.read { db -> [PendingUpload] in
+            let attachments = try MessageAttachments.fetch(db, messageId: messageId)
+                .filter { $0.0.type == type && $0.0.editHistoryIndex == -1 }
+            guard !attachments.isEmpty else { return [] }
+            let parent = try UploadParent(db, id: messageId, owner: Account.Registration(self.account))
+            return attachments.map { PendingUpload(parent: parent, location: $0.0, attachment: $0.1) }
         }
         guard !rows.isEmpty else { return [] }
         guard let services = attachments else { throw JobError.permanent("no attachment services") }
         var pointers: [Signalservice_AttachmentPointer] = []
         let now = UInt64(MessageStore.now())
-        for (loc, a) in rows {
-            if let ts = a.uploadTimestamp, a.cdnKey != nil, now - ts < AttachmentServices.reuseWindow {
+        for pending in rows {
+            let a = pending.attachment
+            if let ts = a.uploadTimestamp, a.cdnKey != nil, ts <= now, now - ts < AttachmentServices.reuseWindow {
                 pointers.append(a.pointer())
                 continue
             }
             let uploaded = try await services.upload(a)
+            try Task.checkCancellation()
             try await database.pool.write { db in
-                guard let row = try Row.fetchOne(db, sql: "SELECT conversationId, sent_at, received_at FROM messages WHERE id = ?", arguments: [messageId])
-                else { return }
-                try MessageAttachments.upsert(db, loc, conversationId: row["conversationId"], sentAt: row["sent_at"], receivedAt: row["received_at"],
-                                              messageType: "outgoing", uploaded)
+                try pending.publish(db, uploaded)
             }
             pointers.append(uploaded.pointer())
         }

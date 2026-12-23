@@ -5,7 +5,11 @@ host=$(dirname "$(xcrun --find swiftc)")/../lib/swift/host
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp Tools/ExtractDecisions.swift "$tmp/main.swift"
-swiftc -I "$host" -L "$host" -Xlinker -rpath -Xlinker "$host" "$tmp/main.swift" Tools/ExtractAdapters.swift Tools/ExtractBoundaries.swift -o "$tmp/extract"
+swiftc -I "$host" -L "$host" -Xlinker -rpath -Xlinker "$host" "$tmp/main.swift" Tools/ExtractAdapters.swift Tools/ExtractBoundaries.swift Tools/ExtractCollections.swift -o "$tmp/extract"
+collections=Verification/System/System/CollectionSyntax.lean
+profiles=Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfiles.swift
+resources=Packages/SignalCore/Sources/SignalCore/Database/ResourceAccounting.swift
+"$tmp/extract" --collections "$profiles" "$resources" > "$tmp/collections"
 src=Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift
 schema=Packages/SignalCore/Sources/SignalProtos/SignalService.pb.swift
 out=Verification/System/System/Extracted.lean
@@ -19,8 +23,15 @@ notices=App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift
 "$tmp/extract" --adapters "$policy" "$notices" > "$tmp/adapters"
 "$tmp/extract" "$src" "$schema" > "$tmp/current"
 case "${1:---check}" in
-  --write) cp "$tmp/current" "$out"; cp "$tmp/adapters" "$adapters"; cp "$tmp/boundaries" "$boundaries" ;;
+  --write) cp "$tmp/current" "$out"; cp "$tmp/adapters" "$adapters"; cp "$tmp/boundaries" "$boundaries"; cp "$tmp/collections" "$collections" ;;
   --check)
+    diff -u "$collections" "$tmp/collections"
+    sed 's/left -= cost/left += cost/' "$resources" > "$tmp/bad-cost.swift"
+    if "$tmp/extract" --collections "$profiles" "$tmp/bad-cost.swift" >/dev/null 2>"$tmp/err"; then exit 1; fi
+    grep -q 'guarded subtraction' "$tmp/err"
+    sed 's/isCall \&\& p.allowAllCalls/isCall \&\& p.allowAllMentions/' "$profiles" > "$tmp/bad-field.swift"
+    "$tmp/extract" --collections "$tmp/bad-field.swift" "$resources" > "$tmp/bad-field"
+    grep -q 'call && p.mentions' "$tmp/bad-field"
     diff -u "$out" "$tmp/current"
     diff -u "$adapters" "$tmp/adapters"
     diff -u "$boundaries" "$tmp/boundaries"
@@ -59,3 +70,4 @@ esac
 echo "Checked 13 SwiftSyntax decisions and 6 profile-key paths"
 echo "Checked 5 handwritten Swift adapters"
 echo "Checked 4 Swift switch, optional and range adapters"
+echo "Checked profile fields and the resource array loop"

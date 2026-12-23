@@ -935,7 +935,7 @@
     "model": "System",
     "owner": "SignalSafe",
     "claim": "The checked entry points and calling convention identify the intended Boolean decisions and typed state transitions.",
-    "enforcement": "Check all linked entry proofs, the frame simulation and two-run execution certificates. Replay the original words independently.",
+    "enforcement": "Check all linked entry proofs, the frame simulation and two-run execution certificates. Replay the original words independently. Check the five handwritten storage, range and notification entries and the second result register of the storage enum.",
     "test": null,
     "disposition": "assumption",
     "basis": [
@@ -1505,7 +1505,7 @@
     "model": "System",
     "owner": "MessageParsing",
     "claim": "A child session must represent the source the caller assigned and project the intended known protobuf fields.",
-    "enforcement": "Run the XPC session and typed protobuf round trips. Keep service and caller inventories tied to the audited Swift files.",
+    "enforcement": "Echo the request ID, parse kind and opaque source session in bounded parser replies. Exercise the XPC source handoff, real child relay and schema projection.",
     "test": "MessageParserTests",
     "disposition": "assumption",
     "basis": [
@@ -1513,7 +1513,7 @@
       "SereinSystem.BoundaryChecks.single",
       "SereinSystem.BoundaryChecks.drop_extra"
     ],
-    "residual": "Source labels, helper lifecycle and schema interpretation depend on the caller, XPC, SwiftProtobuf and the generated decoders. A well-typed reply alone cannot establish that its values came from the original bytes."
+    "residual": "The caller must label the source correctly, issue distinct IDs and authenticate its helper. Echoed IDs correlate replies but do not establish that the decoded fields came from the input."
   },
   {
     "id": "System.utf16",
@@ -1618,6 +1618,111 @@
       "SereinSystem.BoundaryChecks.flag_roundtrip",
       "SereinSystem.BoundaryChecks.unknown",
       "SereinSystem.BoundaryChecks.mute"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.parser-ownership",
+    "model": "System",
+    "owner": "XPCMessageParser",
+    "claim": "A modeled parser delivery requires the same opaque session, request ID and parse kind, and an uncancelled operation.",
+    "enforcement": "Exercise anonymous XPC replies under 16 combinations of session, request, kind and cancellation. Check a sequence of original and replacement sources.",
+    "test": "SessionChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionChecks.provenance"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.channel-ownership",
+    "model": "System",
+    "owner": "XPCChannel",
+    "claim": "The first terminal result wins. Losing an earlier channel cannot drop its replacement. The modeled peer policy requires the designated service identifier and a valid signing mode.",
+    "enforcement": "Check peer policy selection, reordered completions, replacement sessions and signed parser host selection.",
+    "test": "SessionChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionChecks.service",
+      "SereinSystem.SessionChecks.first",
+      "SereinSystem.SessionChecks.replacement"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.rotation-relink",
+    "model": "System",
+    "owner": "DevicePasswords",
+    "claim": "A pending change keeps its fallback, stale responses leave it alone and a refusal retains the other candidate. A replacement registration cannot be retired by the previous job.",
+    "enforcement": "Reopen SQLCipher between events in 36 histories and interrupt relinking in a separate process before and after commit. Exercise the same job tuple on a new registration.",
+    "test": "SessionChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionChecks.pending",
+      "SereinSystem.SessionChecks.late",
+      "SereinSystem.SessionChecks.recovery",
+      "SereinSystem.SessionChecks.retired"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.published-upload",
+    "model": "System",
+    "owner": "Messenger",
+    "claim": "A modeled upload completion needs its original live owner, message occurrence, attachment slot and source. A permitted ordinary send preserves its ordered pointers and cannot widen the original audience.",
+    "enforcement": "Check 512 publication combinations, 256 direct submissions, and a group preview across audience narrowing, attempted expansion and member removal.",
+    "test": "SessionChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionChecks.publication",
+      "SereinSystem.SessionChecks.destination",
+      "SereinSystem.SessionChecks.no_widening"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.group-link",
+    "model": "System",
+    "owner": "GroupsService",
+    "claim": "For the modeled join decision, replacing the link password or disabling access revokes the old invitation. Approval gates admission and an existing member or requester avoids a duplicate action.",
+    "enforcement": "Round-trip invitation changes through GroupActionBuilder and GroupChangeApply. Compare 32 client and server decisions. Exercise direct admission and administrator requests against the mock service.",
+    "test": "SessionChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionChecks.revoked",
+      "SereinSystem.SessionChecks.disabled",
+      "SereinSystem.SessionChecks.approval",
+      "SereinSystem.SessionChecks.open_link"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.scheduled-notices",
+    "model": "System",
+    "owner": "NotificationProfiles",
+    "claim": "The extracted profile rule permits the configured calls, mentions or conversations. An overnight schedule includes its end and excludes the next millisecond.",
+    "enforcement": "Compare 960 clock observations with pinned Desktop, checking both midnight anchors, weekday, active state, notification rule and the next scheduled start and end.",
+    "test": "SessionChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionChecks.profile",
+      "SereinSystem.SessionChecks.without_profile",
+      "SereinSystem.SessionChecks.overnight"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.extracted-budget",
+    "model": "System",
+    "owner": "ResourceAccounting",
+    "claim": "The extracted array loop succeeds exactly when the costs are nonnegative and their sum fits the budget. On the guarded path subtraction stays in signed range.",
+    "enforcement": "Check the extracted loop, change its update in a temporary copy and compare 512 array inputs with Swift.",
+    "test": "SessionChecksTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionChecks.nonnegative",
+      "SereinSystem.SessionChecks.budget",
+      "SereinSystem.SessionChecks.checked_sub"
     ],
     "residual": null
   }

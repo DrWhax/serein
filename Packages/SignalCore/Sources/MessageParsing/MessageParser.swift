@@ -34,9 +34,21 @@ public enum MessageParseKind: String, Codable, Sendable {
 public struct MessageParseRequest: Codable, Sendable {
     public var kind: MessageParseKind
     public var bytes: Data
-    public init(kind: MessageParseKind, bytes: Data) {
+    let requestID: String
+    let sourceID: String
+    public init(kind: MessageParseKind, bytes: Data, sourceID: String = UUID().uuidString) {
         self.kind = kind
         self.bytes = bytes
+        self.requestID = UUID().uuidString
+        self.sourceID = sourceID
+    }
+
+    func checkedReply(_ data: Data) throws -> [ProtoTree] {
+        let reply = try Wire.decode(MessageParseReply.self, data, maxBytes: MessageParserLimits.maxReplyBytes)
+        guard reply.kind == kind, reply.requestID == requestID, reply.sourceID == sourceID else {
+            throw MessageParserError.unavailable("reply for another parser request")
+        }
+        return reply.trees
     }
 }
 
@@ -88,11 +100,26 @@ public enum MessageParserError: Error, Equatable, CustomStringConvertible {
     }
 }
 
-/// Same wire shape as [ProtoTree], with aggregate limits enforced during decoding.
-struct MessageParseReply: Decodable {
+/// The opaque source ID is local to a parser session. No sender name is sent.
+struct MessageParseReply: Codable, Sendable {
+    let kind: MessageParseKind
+    let requestID: String
+    let sourceID: String
     let trees: [ProtoTree]
+
+    init(_ request: MessageParseRequest, trees: [ProtoTree]) {
+        self.kind = request.kind
+        self.requestID = request.requestID
+        self.sourceID = request.sourceID
+        self.trees = trees
+    }
+
     init(from decoder: any Swift.Decoder) throws {
-        var input = try decoder.unkeyedContainer()
+        let envelope = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try envelope.decode(MessageParseKind.self, forKey: .kind)
+        requestID = try envelope.decode(String.self, forKey: .requestID)
+        sourceID = try envelope.decode(String.self, forKey: .sourceID)
+        var input = try envelope.nestedUnkeyedContainer(forKey: .trees)
         var trees: [ProtoTree] = []
         var budget = ProtoTree.Budget()
         while !input.isAtEnd {
@@ -131,7 +158,9 @@ public final class MessageParserXPCHandler: XPCMessageHandler, Sendable {
 
     public func reply(to request: XPCMessage) async throws -> XPCMessage {
         let r = try Wire.decode(MessageParseRequest.self, try request.requirePayload(), maxBytes: MessageParserLimits.maxRequestBytes)
-        return XPCMessage(payload: try await gate.run(budget: budget(r.kind)) { try Wire.encode(try self.parse(r)) })
+        return XPCMessage(payload: try await gate.run(budget: budget(r.kind)) {
+            try Wire.encode(MessageParseReply(r, trees: self.parse(r)))
+        })
     }
 
     /// The trees for one request (what the service does).
@@ -272,12 +301,13 @@ public struct InProcessMessageParser: StructuredMessageParser {
     public init(inflater: (@Sendable () -> any BackupInflater)? = nil) { handler = MessageParserXPCHandler(inflater: inflater) }
     public func trees(_ kind: MessageParseKind, _ bytes: Data, source: String) throws -> [ProtoTree] {
         let trees: [ProtoTree]
-        do { trees = try handler.parse(MessageParseRequest(kind: kind, bytes: bytes)) } catch let e as MessageParserError {
+        let request = MessageParseRequest(kind: kind, bytes: bytes)
+        do { trees = try handler.parse(request) } catch let e as MessageParserError {
             throw e
         } catch {
             throw MessageParserError.malformed(String(describing: error))
         }
-        return try Wire.decode(MessageParseReply.self, try Wire.encode(trees), maxBytes: MessageParserLimits.maxReplyBytes).trees
+        return try request.checkedReply(Wire.encode(MessageParseReply(request, trees: trees)))
     }
 }
 
@@ -287,7 +317,7 @@ public final class XPCMessageParser: StructuredMessageParser {
 
     let channel: XPCChannel
     /// The source the open session has parsed for.
-    let source = Mutex<String?>(nil)
+    let source = Mutex<(label: String, id: String)?>(nil)
     /// Requests run one at a time, so a session never sees two sources.
     let serial = Mutex<Void>(())
     /// How long a request of a kind may take (its budget and a second more).
@@ -312,30 +342,44 @@ public final class XPCMessageParser: StructuredMessageParser {
 
     public func trees(_ kind: MessageParseKind, _ bytes: Data, source: String) throws -> [ProtoTree] {
         guard bytes.count <= MessageParserLimits.maxInput(kind) else { throw MessageParserError.malformed("too large") }
-        let request = try Wire.encode(MessageParseRequest(kind: kind, bytes: bytes))
         return try serial.withLock { _ in
             // Another source: the child that parsed for the last one ends with its session.
-            if self.source.withLock({ $0 }) != source {
+            if self.source.withLock({ $0?.label }) != source {
                 channel.reset()
-                self.source.withLock { $0 = source }
+                self.source.withLock { $0 = (source, UUID().uuidString) }
             }
             var lastError = ""
             // A session the service refused, or one lost on the way (the service restarting): a
             // few tries, each on a session of its own.
             for attempt in 0..<5 {
                 if attempt > 0 { Thread.sleep(forTimeInterval: 0.01 * Double(1 << attempt)) }
+                try Task.checkCancellation()
+                let session = self.source.withLock { $0?.id } ?? UUID().uuidString
+                let request = MessageParseRequest(kind: kind, bytes: bytes, sourceID: session)
+                let payload = try Wire.encode(request)
                 do {
-                    let reply = try channel.sendSync(request, timeout: deadline(kind), maxReply: MessageParserLimits.maxReplyBytes)
-                    do { return try Wire.decode(MessageParseReply.self, reply, maxBytes: MessageParserLimits.maxReplyBytes).trees } catch {
+                    let reply = try channel.sendSync(payload, timeout: deadline(kind), maxReply: MessageParserLimits.maxReplyBytes)
+                    try Task.checkCancellation()
+                    do { return try request.checkedReply(reply) } catch let error as MessageParserError {
+                        throw error
+                    } catch {
                         throw MessageParserError.malformed("reply: \(error)")
                     }
+                } catch is CancellationError {
+                    channel.reset()
+                    self.source.withLock { $0 = nil }
+                    throw CancellationError()
                 } catch let e as MediaProcessingError where e == ParserChildSession.expired {
                     // The child ended itself at the deadline, just before ours.
+                    channel.reset()
+                    self.source.withLock { $0 = nil }
                     throw MessageParserError.timedOut
                 } catch let e as MediaProcessingError {
                     // The service's own answer: the bytes are not a message of this kind.
                     throw MessageParserError.malformed(String(describing: e))
                 } catch let e as MessageParserError {
+                    channel.reset()
+                    self.source.withLock { $0 = nil }
                     throw e
                 } catch XPCServiceError.timedOut {
                     // Still parsing past its budget. Not again now: the caller may, later.
@@ -345,6 +389,7 @@ public final class XPCMessageParser: StructuredMessageParser {
                 } catch {
                     lastError = String(describing: error)
                     channel.reset()
+                    self.source.withLock { $0 = (source, UUID().uuidString) }
                 }
             }
             self.source.withLock { $0 = nil }

@@ -1,0 +1,18 @@
+-- Generated from Swift by Tools/extract-decisions.sh.
+namespace SereinSystem.CollectionSyntax
+
+structure Profile where
+  calls : Bool
+  mentions : Bool
+  members : List Nat
+
+def permits (call mention : Bool) (chat : Nat) : Option Profile → Bool
+  | none => true
+  | some p => if (call && p.calls) then true else if (mention && p.mentions) then true else (p.members.contains chat)
+
+def fits (left : Int) : List Int → Bool
+  | [] => (decide (left >= 0))
+  | cost :: rest =>
+    if (decide (cost >= 0)) && (decide (cost <= left)) then fits (left - cost) rest else false
+
+end SereinSystem.CollectionSyntax

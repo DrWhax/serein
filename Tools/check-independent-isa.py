@@ -48,10 +48,19 @@ FINITE = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "vie
           "attachment", "identity", "response", *EXTRA)
 TIMERS = ("localTimer", "remoteTimer")
 ADAPTERS = ("deletion", "reaction", "receipt", "profile")
+HANDWRITTEN = {
+    "fitsAdapter": b"_$s10SignalCore16MessageBodyRangeV4fits",
+    "muteAdapter": b"_$s10SignalCore12StorageLocalO11muteToProto",
+    "fromFlagAdapter": b"_$s10SignalCore12StorageLocalO16fromOptionalBool",
+    "toFlagAdapter": b"_$s10SignalCore12StorageLocalO14toOptionalBool",
+    "noticeAdapter": b"_$s16SignalSafeSystem19NotificationContentO9showsBody",
+}
 ENTRIES = {n + s for n in (*FINITE, *TIMERS) for s in ("", "Body")} | {"editCopy","shared","editCaller"}
 ENTRIES.update(n + "Caller" for n in ADAPTERS)
+ENTRIES.update(HANDWRITTEN)
 ROOTS = {n + s + "_ok" for n in FINITE for s in ("", "Body")} | {"editCopy_ok","local_edges","remote_edges","caller_ok"}
 ROOTS.update(n + "Caller_ok" for n in ADAPTERS)
+ROOTS.update(n + "_ok" for n in HANDWRITTEN)
 COUNTS = {"localTimer": 1782, "remoteTimer": 32076}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
@@ -127,6 +136,14 @@ def extract(image, layout, functions, transitions):
         if pc not in end or not 0 < end[pc]-pc <= 256 or (end[pc]-pc) % 4:
             raise ValueError(f"unknown adapter extent {name}")
         add(name + "Caller", pc, (end[pc]-pc)//4)
+    for name, prefix in HANDWRITTEN.items():
+        matches = [pc for label, pc in symbols if label.startswith(prefix)]
+        if len(matches) != 1 or matches[0] not in end:
+            raise ValueError(f"missing or ambiguous handwritten adapter {name}")
+        pc = matches[0]
+        if not 0 < end[pc]-pc <= 256 or (end[pc]-pc) % 4:
+            raise ValueError(f"unexpected handwritten adapter extent {name}")
+        add(name,pc,(end[pc]-pc)//4)
     for name in EXTRA:
         prefix = f"_$s10SignalCore11TransitionsO{len(name)}{name}".encode()
         for label, pc in sorted(symbols):
@@ -280,7 +297,7 @@ def validate(evidence, segments):
             any(not isinstance(a, list) or not a or not set(a) <= AXIOMS for a in roots.values())):
         raise ValueError("unexpected ISA theorem or axiom")
     frame = evidence.get("frame", {})
-    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 3520
+    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 3840
             or frame.get("theorems", {}).keys() != FRAME_ROOTS
             or any(not a or not set(a) <= AXIOMS for a in frame["theorems"].values())):
         raise ValueError("missing register or stack evidence")
@@ -419,6 +436,12 @@ def incremental_source(old, segments, hardware):
             deps = TIMER_CODE
         elif name == "caller_ok":
             deps = {"editCaller","edit","editBody","editCopy"}
+        elif name.removesuffix("_ok") in HANDWRITTEN:
+            # The boundary tables call adapter(entry,...), which fetches
+            # only from [entry]. Reject cache reuse on an unfamiliar shape.
+            entry = name.removesuffix("_ok")
+            if deps != {entry} or not (f"run [{entry}]" in body or f"adapter {entry} " in body):
+                deps = set()
         elif "run [" not in body:
             deps = set()
         if deps and deps.isdisjoint(changed) and name in old.get("theorems",{}):
@@ -495,7 +518,7 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
         frame = subprocess.run(["lake","env","lean","-s","65536","-o", Path(env["LEAN_PATH"])/"Frames.olean",
                                 FRAMES.name],cwd=SYSTEM,env=env,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
-        if frame.returncode or "ABI executions 3520" not in frame.stdout.splitlines():
+        if frame.returncode or "ABI executions 3840" not in frame.stdout.splitlines():
             raise ValueError(f"frame check failed: {frame.stdout[-1600:]}")
         frame_proofs = proof_roots(frame.stdout, "Frames", FRAME_ROOTS)
         sim = subprocess.run(["lake","env","lean","-s","65536","-o",Path(env["LEAN_PATH"])/"Simulation.olean",
@@ -504,14 +527,14 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
         if sim.returncode:
             raise ValueError(f"simulation proof failed: {sim.stdout[-1800:]}")
         sim_proofs = proof_roots(sim.stdout, "Simulation", SIM_ROOTS)
-        print("Frame simulation: 4 kernel results across 55 linked ranges")
+        print("Frame simulation: 4 kernel results across 60 linked ranges")
         execution = subprocess.run(["lake","env","lean","-s","65536",EXECUTION.name],cwd=SYSTEM,env=env,
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=300)
         if execution.returncode:
             raise ValueError(f"execution proof failed: {execution.stdout[-1800:]}")
         exec_proofs = proof_roots(execution.stdout,"Execution",EXEC_ROOTS)
-        print("Fault freedom and data independence: 12 kernel results across 55 linked ranges")
-        print("Register and stack audit: 55 ranges, 12 kernel results, 3520 ABI executions")
+        print("Fault freedom and data independence: 12 kernel results across 60 linked ranges")
+        print("Register and stack audit: 60 ranges, 12 kernel results, 3840 ABI executions")
         if timers:
             returns = old["complete"]["theorems"]
         else:
@@ -554,7 +577,7 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
                 raise ValueError(f"unexpected result for altered helper: {test.stdout[-1000:]}")
             print("Independent ARM64: altered shared helper rejected by Lean")
     report = {"commit": PIN["commit"], "manifest_sha256": sha(LOCK.read_bytes()), "proof_sha256": sha(PROOF.read_bytes()),
-            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=3520, theorems=frame_proofs),
+            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=3840, theorems=frame_proofs),
             "simulation":dict(source_sha256=sha(SIMULATION.read_bytes()), theorems=sim_proofs),
             "execution":dict(source_sha256=sha(EXECUTION.read_bytes()), theorems=exec_proofs),
             "complete":dict(source_sha256=sha(COMPLETE.read_bytes()), theorems=returns),

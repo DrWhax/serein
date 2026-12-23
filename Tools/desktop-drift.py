@@ -38,7 +38,8 @@ def diff(left, right, *, examples=False):
 
 def read(directory):
     result = {}
-    for name in ("storage-merge", "desktop-decisions", "desktop-scenarios", "desktop-authority", "desktop-ranges"):
+    for name in ("storage-merge", "desktop-decisions", "desktop-scenarios", "desktop-authority", "desktop-ranges",
+                 "desktop-profiles"):
         data = json.loads((directory / (name + ".json")).read_text())
         result.update({k:rows for k,rows in data.items() if k not in ("tag","commit")})
     return result
@@ -71,7 +72,8 @@ def inspect_tag(tag):
         sources.update("ts/"+p for p in re.findall(r"source\('([^']+\.ts)'\)",path.read_text()))
     sources.update(["ts/models/conversations.preload.ts","ts/services/storageRecordOps.preload.ts"])
     changed = git("diff", "--name-only", PIN, tag, "--", *sorted(sources)).splitlines()
-    changed += git("diff", "--name-only", PIN, tag, "--", "ts/types/BodyRange.std.ts", "protos/SignalService.proto").splitlines()
+    changed += git("diff", "--name-only", PIN, tag, "--", "ts/types/BodyRange.std.ts", "protos/SignalService.proto",
+                   "ts/types/NotificationProfile.std.ts").splitlines()
     changes = compare(tag)
     print("Changed decision sources", json.dumps(changed))
     print("Changed decisions", json.dumps(changes,sort_keys=True))

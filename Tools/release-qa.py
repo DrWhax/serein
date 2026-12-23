@@ -39,6 +39,9 @@ CONTRACT_TESTS = ("safetyNumbers", "hashesAndKDF", "attachmentsV2", "provisionin
 SCENARIOS = "Desktop scenarios groups=32 reactions=112 receipts=21 attachments=384 stories=16 sync=6 schedules=12"
 AUTHORITY = "Desktop authority requests=144 restores=9"
 SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "durableRetry", "terminalHistory",
+                  "parserOwnership", "serviceIdentity", "channelReplacement", "scheduleHistory", "passwordRestart",
+                  "relinkInterrupt", "inviteLifecycle", "publishUpload", "uploadSubmission", "arrayExtraction",
+                  "adapterRegisters", "groupUploadAudience",
                   "sourceEpochs", "typedReplies", "parserReplyBudget", "nestedProjection", "extractedBoundaries",
                   "groupActionHistories", "independentWriteBack", "retainedJobs", "persistedRetry",
                   "previewRoute", "previewAssociation",
@@ -56,21 +59,23 @@ SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "
                   "desktopTimers", "desktopRequests", "desktopEdits", "desktopEditOrder", "desktopDeletes",
                   "desktopIdentity", "desktopStorageMerge", "sameGroupConflictUsesPhoneRecord")
 TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
-ISA_EVIDENCE = "Independent ARM64: 52 kernel proofs, 33858 timer executions"
+ISA_EVIDENCE = "Independent ARM64: 57 kernel proofs, 33858 timer executions"
 ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
 ISA_OBLIGATIONS = ("Reconstructed timer paths: 20 audited symbolic theorems",
-                   "Frame simulation: 4 kernel results across 55 linked ranges",
-                   "Fault freedom and data independence: 12 kernel results across 55 linked ranges",
+                   "Frame simulation: 4 kernel results across 60 linked ranges",
+                   "Fault freedom and data independence: 12 kernel results across 60 linked ranges",
                    "Timer entry through return: 5 kernel results",
                    "Swift -Osize: identity, response and both symbolic timer cores checked by Lean",
-                   "Register and stack audit: 55 ranges, 12 kernel results, 3520 ABI executions",
+                   "Register and stack audit: 60 ranges, 12 kernel results, 3840 ABI executions",
                    "Apple Silicon: 15390 native timer results matched the reference CPU")
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
 BINDINGS = "Checked 31 Swift policy call sites"
-HANDOFFS = "Checked 62 Swift handoff call sites"
+HANDOFFS = "Checked 72 Swift handoff call sites"
 EXTRACTION = "Checked 13 SwiftSyntax decisions and 6 profile-key paths"
 ADAPTERS = "Checked 5 handwritten Swift adapters"
 BOUNDARIES = ("Checked 4 Swift switch, optional and range adapters",
+              "Checked profile fields and the resource array loop",
+              "Desktop profiles: 960 clock observations in 5 time zones",
               "Desktop rich text: 256 UTF-16 histories",
               "Rich text: 256 Desktop, Swift and Lean UTF-16 comparisons passed")
 POLICY_LEAVES = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce", "attachment")

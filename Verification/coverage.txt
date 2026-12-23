@@ -39,14 +39,14 @@ Packages/SignalCodecs/Sources/ImageTIFF/TIFFDecoder.swift  Codecs
 Packages/SignalCore/Sources/MessageParsing/BackupStreaming.swift  - ParserSecurityTests LinkAndSyncTests
 Packages/SignalCore/Sources/MessageParsing/LinuxParserChild.swift  ! the parser child on Linux: exercised by Tools/linux only
 Packages/SignalCore/Sources/MessageParsing/MessageParser.swift  System
-Packages/SignalCore/Sources/MessageParsing/ParserChild.swift  - MessageParserTests ParserSecurityTests
+Packages/SignalCore/Sources/MessageParsing/ParserChild.swift  System
 Packages/SignalCore/Sources/MessageParsing/ProtoTree.swift  System
 Packages/SignalCore/Sources/MessageParsing/TreeDecoder.swift  System
 Packages/SignalCore/Sources/MessageParsing/TreeVisitor.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Account/Account.swift  System
 Packages/SignalCore/Sources/SignalCore/Account/AccountSettings.swift  - DataUsageSettingsTests IdentityTests
-Packages/SignalCore/Sources/SignalCore/Account/PasswordRotation.swift  - PasswordRotationTests LinkAndSealedSenderRuleTests
+Packages/SignalCore/Sources/SignalCore/Account/PasswordRotation.swift  System
 Packages/SignalCore/Sources/SignalCore/Account/ServerAlerts.swift  - AnnouncementTests SocketRecoveryTests
 Packages/SignalCore/Sources/SignalCore/Account/Unlinking.swift  Queue Identity Attachments System
 
@@ -96,7 +96,7 @@ Packages/SignalCore/Sources/SignalCore/Groups/GroupActions.swift  System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupChange.swift  System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupCredentials.swift  - GroupTests
 Packages/SignalCore/Sources/SignalCore/Groups/GroupDeleteData.swift  - GroupDeleteDataTests
-Packages/SignalCore/Sources/SignalCore/Groups/GroupLinks.swift  - GroupTests LinkPreviewTests
+Packages/SignalCore/Sources/SignalCore/Groups/GroupLinks.swift  System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupModel.swift  Group Receive
 Packages/SignalCore/Sources/SignalCore/Groups/GroupSendEndorsements.swift  System
 Packages/SignalCore/Sources/SignalCore/Groups/GroupStore.swift  Group Receive System
@@ -147,6 +147,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/ReceiveEvent.swift  CallBoundar
 Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift  Resend Send System
 Packages/SignalCore/Sources/SignalCore/Messaging/SenderCertificates.swift  - SendMessageTests
 Packages/SignalCore/Sources/SignalCore/Messaging/SharedContacts.swift  - ShareContactCandidatesTests SharedContactTests
+Packages/SignalCore/Sources/SignalCore/Messaging/UploadGrant.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Net/HTTPClient.swift  Attachments
 Packages/SignalCore/Sources/SignalCore/Net/LinuxHTTPSession.swift  - ReceiveConformanceTests SignalClientTests
@@ -156,7 +157,7 @@ Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift  Send
 
 Packages/SignalCore/Sources/SignalCore/Notifications/NotificationPolicy.swift  Receive System
 Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfileEditing.swift  - BoundaryReviewRegressionTests
-Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfiles.swift  - NotificationTests MessageActionsTests
+Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfiles.swift  System
 Packages/SignalCore/Sources/SignalCore/Notifications/ReleaseNotes.swift  - AnnouncementTests IdentityTrustTests
 
 Packages/SignalCore/Sources/SignalCore/Profiles/ProfileAvatarURL.swift  - Upstream839RuleTests
@@ -211,7 +212,7 @@ Packages/SignalMediaService/Sources/LinuxServiceTransport/LinuxParserChannel.swi
 Packages/SignalMediaService/Sources/LinuxServiceTransport/LinuxServiceTransport.swift  ! Linux only: exercised by Tools/linux
 
 Packages/SignalMediaService/Sources/MediaXPCInterface/Audio.swift  - WireTests AudioTests
-Packages/SignalMediaService/Sources/MediaXPCInterface/ChannelReply.swift  - QueueConformanceTests
+Packages/SignalMediaService/Sources/MediaXPCInterface/ChannelReply.swift  System
 Packages/SignalMediaService/Sources/MediaXPCInterface/Containment.swift  Broker
 Packages/SignalMediaService/Sources/MediaXPCInterface/LinkPreviewXPC.swift  - LinkPreviewParserTests WireTests
 
@@ -225,8 +226,8 @@ Packages/SignalMediaService/Sources/MediaXPCInterface/ServiceSandbox.swift  ! en
 Packages/SignalMediaService/Sources/MediaXPCInterface/Video.swift  - VideoTests VideoScalingTests
 Packages/SignalMediaService/Sources/MediaXPCInterface/WebServices.swift  Broker
 Packages/SignalMediaService/Sources/MediaXPCInterface/Wire.swift  - BrokerConformanceTests ContainmentTests
-Packages/SignalMediaService/Sources/MediaXPCInterface/XPCPeer.swift  - BrokerConformanceTests
-Packages/SignalMediaService/Sources/MediaXPCInterface/XPCTransport.swift  Broker
+Packages/SignalMediaService/Sources/MediaXPCInterface/XPCPeer.swift  System
+Packages/SignalMediaService/Sources/MediaXPCInterface/XPCTransport.swift  Broker System
 
 Packages/SignalMediaService/Sources/SignalGifSearchService/main.swift  ! service start and containment: app:sandbox
 

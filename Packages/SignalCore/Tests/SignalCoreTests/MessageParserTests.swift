@@ -367,8 +367,9 @@ import XPC
     @Test func aSessionRelaysToItsChild() async throws {
         let session = ParserChildSession(child: Self.inProcessChild(), start: { Self.inProcessChild() })
         defer { session.sessionEnded() }
-        let reply = try await session.reply(to: Self.request(.content, try Self.richContent().serializedData()))
-        let trees = try Wire.decode([ProtoTree].self, try reply.result(), maxBytes: 1 << 20)
+        let request = MessageParseRequest(kind: .content, bytes: try Self.richContent().serializedData())
+        let reply = try await session.reply(to: XPCMessage(payload: try Wire.encode(request)))
+        let trees = try request.checkedReply(reply.result())
         let content: Signalservice_Content = try trees[0].validated().decode()
         #expect(content == Self.richContent())
         // The child's verdict on bad bytes comes back as the reply's reason, as from the service before.

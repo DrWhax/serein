@@ -58,7 +58,7 @@ private struct Adapter {
         let args = f.signature.parameterClause.parameters
         guard f.modifiers.map({ $0.name.text }) == ["static"], f.signature.effectSpecifiers == nil,
               f.genericParameterClause == nil, f.genericWhereClause == nil,
-              f.attributes.trimmedDescription == (callee.isEmpty ? "" : "@inline(never)"),
+              f.attributes.trimmedDescription == "@inline(never)",
               f.signature.returnClause?.type.trimmedDescription == "Bool",
               args.map({ [$0.firstName.text, $0.type.trimmedDescription] }) == params,
               args.allSatisfy({ $0.secondName == nil && $0.defaultValue == nil && $0.ellipsis == nil &&

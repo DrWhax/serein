@@ -82,6 +82,7 @@ of the independently decoded words. Both successors of each conditional
 are checked, even for flag combinations that cannot arise at runtime. -/
 abbrev Range := Nat × List (BitVec 32)
 def roots : List (Range × Nat) := [
+  (fitsAdapter,3), (muteAdapter,2), (fromFlagAdapter,2), (toFlagAdapter,1), (noticeAdapter,3),
   (deletionCaller,4), (reactionCaller,6), (receiptCaller,3), (profileCaller,5),
   (acceptsTimer,2),
   (acceptsTimerBody,2),
@@ -213,6 +214,8 @@ def alu (s : Machine) : Instr → Option (Reg × Bool)
     if known s x && known s y then some (rd, op == .ADDS || op == .SUBS) else none
   | .condSelect _ _ rd x y _ =>
     if s.flags && known s x && known s y then some (rd, false) else none
+  | .condCompareImm _ _ x _ _ _ =>
+    if s.flags && known s x then some (.xzr, true) else none
   | _ => none
 
 def arithmetic (s : Machine) (op : Instr) : Option Machine :=
@@ -239,8 +242,12 @@ theorem alu_writes (s : Machine) (cpu : S) (op : Instr) (rd : Reg) (f : Bool)
     unfold writesOnly
     simp only [execInstPure, execLogicalShift, execLogicalImm, execMoveWide, execBitfield,
       execAddSubImm, execAddSubShift, execAddSubExt, execCondSelect]
-    rw [hr]
-    cases rd <;> try contradiction
+    first
+    | simp only [execCondCompare]
+      repeat' split
+      all_goals simp [CpuState.advancePC,CpuState.setPState]
+    | rw [hr]
+    all_goals cases rd <;> try contradiction
     all_goals
       simp only [CpuState.writeReg, CpuState.writeReg64, CpuState.advancePC, CpuState.setPState,
         RegFile.read, RegFile.write]
@@ -334,7 +341,7 @@ def audit := auditFor (fun pc => lookup pc roots)
 
 def checks (r : Range × Nat) := audit 64 r.1.1 (initial r.2)
 
-theorem all_entries : roots.length = 55 ∧ roots.all checks = true := by decide +kernel
+theorem all_entries : roots.length = 60 ∧ roots.all checks = true := by decide +kernel
 #print axioms all_entries
 -- Relate the wrapper to the actual stack instructions at both ends.
 set_option exponentiation.threshold 2048
@@ -405,6 +412,12 @@ def exercise (entry : Range) (arity sample seed : Nat) : IO (X × X) := do
                entry.1 == localTimer.1 || entry.1 == localTimerBody.1
   let arg (i : Nat) : X :=
     if entry.1 == response.1 || entry.1 == responseBody.1 then BitVec.ofNat 64 (sample % 6)
+    else if entry.1 == toFlagAdapter.1 then BitVec.ofNat 64 (sample % 3)
+    else if entry.1 == fromFlagAdapter.1 then
+      if sample % 4 == 3 then (if i == 0 then vary sample i else 0)
+      else if i == 0 then BitVec.ofNat 64 (sample % 4) else 1
+    else if entry.1 == noticeAdapter.1 && i == 0 then BitVec.ofNat 64 (sample % 4)
+    else if entry.1 == fitsAdapter.1 || (entry.1 == muteAdapter.1 && i == 0) then vary sample i
     else if timer then
       if i == 4 then BitVec.ofNat 64 (sample % 2)
       else if i == 1 && sample % 3 == 0 then 0x100000000
@@ -423,7 +436,7 @@ def exercise (entry : Range) (arity sample seed : Nat) : IO (X × X) := do
   unless s.pc == ret && s.sp == init.sp &&
       (List.range 12).all (fun i => s.regs.read (BitVec.ofNat 5 (18+i)) == regs.read (BitVec.ofNat 5 (18+i))) do
     throw (IO.userError s!"frame mismatch at {entry.1}")
-  return (s.regs.read 0, if timer then s.regs.read 1 else 0)
+  return (s.regs.read 0, if timer || entry.1 == toFlagAdapter.1 then s.regs.read 1 else 0)
 
 #eval show IO Unit from do
   let mut count := 0
@@ -443,7 +456,15 @@ set_option maxHeartbeats 3000000
 
 -- Extract the NZCV write as an option. A non-writing operation preserves
 -- the incoming flags. Only a real producer may initialize unknown flags.
+def compareFlags (w : Width) (sub : Bool) (x : X) (imm : BitVec 5)
+    (fallback : BitVec 4) (cond : CondCode) (flags : PState) : PState :=
+  if ConditionHolds cond flags then
+    (evalAddSub w (if sub then .SUBS else .ADDS) x (imm.zeroExtend 64) none).2.getD flags
+  else PState.ofBits4 fallback
+
 def nzcv (s : S) : Instr → Option PState
+  | .condCompareImm w sub x imm flags cc =>
+    some (compareFlags w sub (s.readReg w x) imm flags cc s.pstate)
   | .logicalShift w op _ x y shift n =>
     (evalLogical w op (s.readReg w x) (shiftVal w (s.readReg w y) shift n) s.pstate).2
   | .logicalImm w op _ x imm =>
@@ -464,6 +485,15 @@ theorem add (w : Width) (op : AddSubOp) (x y : X) :
     (evalAddSub w op x y).2.isSome = (op == .ADDS || op == .SUBS) := by
   cases w <;> cases op <;> rfl
 
+theorem compare_state (cpu : S) (w : Width) (sub : Bool) (rn : Reg)
+    (imm : BitVec 5) (flags : BitVec 4) (cc : CondCode) :
+    (execInstPure (.condCompareImm w sub rn imm flags cc) cpu).pstate =
+      compareFlags w sub (cpu.readReg w rn) imm flags cc cpu.pstate := by
+  simp only [execInstPure,execCondCompare,compareFlags]
+  split
+  · cases w <;> cases sub <;> rfl
+  · rfl
+
 theorem flag_effect (s : Machine) (cpu : S) (op : Instr) (rd : Reg) (f : Bool)
     (h : alu s op = some (rd,f)) :
     (nzcv cpu op).isSome = f ∧
@@ -478,6 +508,7 @@ theorem flag_effect (s : Machine) (cpu : S) (op : Instr) (rd : Reg) (f : Bool)
     · simp only [nzcv,logic,add] <;> rfl
     · first
       | rfl
+      | exact compare_state ..
       | simp only [execInstPure,nzcv,execLogicalImm,execLogicalShift,execAddSubImm,
           execAddSubShift,execAddSubExt]
         split <;> rename_i heq <;> rw [heq] <;> rfl

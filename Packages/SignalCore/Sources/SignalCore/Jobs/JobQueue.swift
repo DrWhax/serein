@@ -46,26 +46,7 @@ public actor JobQueue {
     public typealias FailureHandler = @Sendable (Job, any Error) async -> Void
 
     let database: SignalDatabase
-    // The password changes during an active session. Queue ownership follows
-    // the device registration and public identity, including across rotation.
-    private struct Owner: Sendable, Equatable {
-        let aci: String
-        let device: UInt32
-        let registration: UInt32
-        let identity: Data
-
-        init(_ account: Account) {
-            aci = account.aci
-            device = account.deviceId
-            registration = account.aciRegistrationId
-            identity = account.aciIdentity.identityKey.serialize()
-        }
-
-        func current(_ db: Database) throws -> Bool {
-            try Account.load(db).map(Owner.init) == self
-        }
-    }
-    private let owner: Owner?
+    private let owner: Account.Registration?
     let policy: RetryPolicy
     let onPoke: (@Sendable () -> Void)?
     var handlers: [String: Handler] = [:]
@@ -82,7 +63,7 @@ public actor JobQueue {
 
     public init(database: SignalDatabase, owner: Account? = nil, policy: RetryPolicy = RetryPolicy(), onPoke: (@Sendable () -> Void)? = nil) {
         self.database = database
-        self.owner = owner.map(Owner.init)
+        self.owner = owner.map(Account.Registration.init)
         self.policy = policy
         self.onPoke = onPoke
         (events, sink) = AsyncStream.makeStream(bufferingPolicy: .unbounded)

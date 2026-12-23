@@ -83,6 +83,7 @@ Messaging/GroupSender.swift / submit / sender . authorization
     recipients = audience . peers
     senderKey = authorization
     profileKey = payload . attachedProfileKey
+    media = payload . media
 
 Messaging/GroupSender.swift / submit / socket . sendMultiRecipient
     _ = bytes
@@ -113,6 +114,7 @@ Messaging/MessageSender.swift / authorization / sender . authorization
     resend = payload . resendAuthorization
     resendTargets = devices
     profileKey = payload . attachedProfileKey
+    media = payload . media
 
 Messaging/MessageSender.swift / request / Request
     path = path
@@ -144,6 +146,7 @@ Messaging/MessageSender.swift / send / authorization
     groupUpdate = payload . isGroupUpdateOnly
     resend = payload . resendAuthorization
     profileKey = keyUpdate
+    media = payload . media
 
 Messaging/MessageSender.swift / submit / sender . socket . authenticatedRequest
     _ = " PUT "
@@ -157,6 +160,52 @@ Messaging/MessageSender.swift / submit / sender . socket . unauthenticatedReques
     json = wire . body
     headers = headers
     authorize = wire . authorize
+
+Messaging/Messenger.swift / contactProto / uploadAttachments
+    messageId = messageId
+    type = . contact
+
+Messaging/Messenger.swift / sendGroupNormalMessage / UploadGrant
+    data = data
+    messageId = messageId
+    chat = group . conversationId
+    peers = recipients
+    group = group . keys . groupId
+
+Messaging/Messenger.swift / sendGroupNormalMessage / uploadAttachments
+    messageId = messageId
+
+Messaging/Messenger.swift / sendNormalMessage / UploadGrant
+    data = data
+    messageId = messageId
+    chat = conversationId
+    peers = [ serviceId ]
+    group = Data ( )
+
+Messaging/Messenger.swift / sendNormalMessage / uploadAttachments
+    messageId = messageId
+
+Messaging/Messenger.swift / uploadAttachments / PendingUpload
+    parent = parent
+    location = $0 . 0
+    attachment = $0 . 1
+
+Messaging/Messenger.swift / uploadAttachments / UploadParent
+    _ = db
+    id = messageId
+    owner = Account . Registration ( self . account )
+
+Messaging/Messenger.swift / uploadAttachments / pending . publish
+    _ = db
+    _ = uploaded
+
+Messaging/Messenger.swift / uploadPreviews / uploadAttachments
+    messageId = messageId
+    type = . preview
+
+Messaging/Messenger.swift / uploadSticker / uploadAttachments
+    messageId = messageId
+    type = . sticker
 
 Net/SocketManager.swift / authenticatedRequest / Self . authorizeSubmission
     _ = authorize

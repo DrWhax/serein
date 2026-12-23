@@ -73,7 +73,7 @@ enum StorageLocal {
         return Int64(v)
     }
 
-    static func muteToProto(_ v: Int64?) -> UInt64 {
+    @inline(never) static func muteToProto(_ v: Int64?) -> UInt64 {
         guard let v, v > 0 else { return 0 }
         if v >= Int64(maxSafeDate) { return UInt64(Int64.max) }
         return UInt64(v)
@@ -81,7 +81,7 @@ enum StorageLocal {
 
     // MARK: OptionalBool
 
-    static func fromOptionalBool(_ v: Signalservice_OptionalBool) -> Bool? {
+    @inline(never) static func fromOptionalBool(_ v: Signalservice_OptionalBool) -> Bool? {
         switch v {
         case .enabled: return true
         case .disabled: return false
@@ -89,7 +89,7 @@ enum StorageLocal {
         }
     }
 
-    static func toOptionalBool(_ v: Bool?) -> Signalservice_OptionalBool {
+    @inline(never) static func toOptionalBool(_ v: Bool?) -> Signalservice_OptionalBool {
         switch v {
         case true?: return .enabled
         case false?: return .disabled

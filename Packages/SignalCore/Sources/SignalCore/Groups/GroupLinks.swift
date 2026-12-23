@@ -64,6 +64,13 @@ public struct PreJoinGroupInfo: Sendable, Equatable {
 }
 
 extension GroupsService {
+    // Desktop's second check after the join dialog: another device may
+    // already have joined or requested membership while the preview was open.
+    static func alreadyJoining(_ state: GroupV2State?, ourAci: String, approval: Bool) -> Bool {
+        guard let state else { return false }
+        return state.isMember(ourAci) || (approval && state.isPendingApproval(ourAci))
+    }
+
     public func groupLink(_ keys: GroupKeys) async throws -> GroupLink? {
         let state = try await database.pool.read { try GroupStore.find($0, groupId: keys.groupId)?.state }
         guard let pw = state?.groupInviteLinkPassword.flatMap({ Data(base64Encoded: $0) }) else { return nil }
@@ -100,16 +107,20 @@ extension GroupsService {
         known.description = info.description
         known.accessControl.addFromInviteLink = info.addFromInviteLink
         let approval = info.approvalRequired
-        try await database.pool.write { db in
+        let proceed = try await database.pool.write { db in
             let stored = try GroupStore.conversation(db, keys: keys)
+            if Self.alreadyJoining(stored.state, ourAci: self.ourAci, approval: approval) { return false }
             try MessageStore.updateConversationJSON(db, conversationId: stored.conversationId) { json in
                 if json["name"] == nil { json["name"] = info.title }
                 json["profileSharing"] = true
                 json["groupInviteLinkPassword"] = link.inviteLinkPassword.base64EncodedString()
             }
+            return true
         }
+        guard proceed else { return keys }
         try await modify(keys, inviteLinkPassword: link.inviteLinkPassword, knownState: known, syncOnly: approval) { b in
-            approval ? try b.requestToJoin(ours) : try b.joinFromLink(ours)
+            if Self.alreadyJoining(b.state, ourAci: b.ourAci, approval: approval) { return nil }
+            return approval ? try b.requestToJoin(ours) : try b.joinFromLink(ours)
         }
         if !approval {
             try await resync(keys)

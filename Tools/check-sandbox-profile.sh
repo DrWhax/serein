@@ -32,9 +32,12 @@
 # The host is compiled with MediaXPCInterface's sources, so it calls them as the app does.
 # Usage: Tools/check-sandbox-profile.sh   (after Tools/build-app.sh; same SIGNALSAFE_SIGN_IDENTITY)
 set -eu
-case "${1:-}" in ""|--peers-only) ;; *) echo "usage: $0 [--peers-only]" >&2; exit 2 ;; esac
+case "${1:-}" in ""|--peers-only) ;; *) echo "usage: $0 [--peers-only [Serein.app]]" >&2; exit 2 ;; esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/App/SignalSafe/.build/Serein.app"
+if [ "${1:-}" = --peers-only ] && [ -n "${2:-}" ]; then
+  app=$(cd "$2" && pwd)
+fi
 python3 "$root/Tools/check-xpc-bundles.py" "$app"
 services="SignalMediaDecoder SignalLinkPreviewParser SignalLinkPreviewFetcher SignalGifSearch SignalVoiceNoteEncoder SignalCalling SignalMessageParser"
 for s in $services; do
@@ -45,6 +48,10 @@ sign="${SIGNALSAFE_SIGN_IDENTITY:--}"
 # so hosts rebuilt at a path used before get the earlier run's services (or none). Only the
 # previous run is kept.
 runs="$root/App/SignalSafe/.build/sandbox-probe"
+if [ "${1:-}" = --peers-only ] && [ -n "${2:-}" ]; then
+  runs=$(mktemp -d)
+  trap 'rm -rf "$runs"' EXIT
+fi
 mkdir -p "$runs"
 last=$(ls -t "$runs" | head -1)
 for old in "$runs"/*; do [ -e "$old" ] && [ "$(basename "$old")" != "$last" ] && rm -rf "$old"; done

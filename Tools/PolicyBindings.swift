@@ -39,6 +39,10 @@ final class Bindings: SyntaxVisitor {
             let member = node.calledExpression.as(MemberAccessExprSyntax.self)
             let name = member?.declName.baseName.text ?? call
             if path == "Calling/CallingService+Group.swift" && name != "sendCallLink" { return .visitChildren }
+            if path == "Messaging/Messenger.swift" &&
+                !["UploadGrant","UploadParent","PendingUpload","publish","uploadAttachments"].contains(name) {
+                return .visitChildren
+            }
             if path == "SignalClient.swift" && functions.last == "stopWorkers" && name == "stopAndWait",
                let receiver = member?.base.map(text), receiver.hasPrefix("session . ") {
                 joins.insert(String(receiver.dropFirst("session . ".count)))
@@ -46,6 +50,7 @@ final class Bindings: SyntaxVisitor {
             let tracked: Set<String> = [
                 "DirectAttempt", "GroupAttempt", "authorization", "authorizeSubmission",
                 "submit", "sendMultiRecipient", "callLinkAudience", "sendCallLink", "sealedSenderMultiRecipientEncrypt",
+                "UploadGrant", "UploadParent", "PendingUpload", "publish", "uploadAttachments",
                 "consume", "decryptAndDispatch", "stopAndWait",
                 "stopWorkers", "JobQueue", "SessionWork", "MessageReceiver", "Task.detached"
             ]
@@ -99,7 +104,7 @@ let paths = FileManager.default.enumerator(atPath: root.path)!
 for case let file as String in paths where file.hasSuffix(".swift") && !file.hasSuffix(".generated.swift") {
     let raw = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
     if visitor.handoffs {
-        guard ["SignalClient.swift", "Messaging/MessageReceiver.swift", "Messaging/MessageSender.swift",
+        guard ["SignalClient.swift", "Messaging/MessageReceiver.swift", "Messaging/MessageSender.swift", "Messaging/Messenger.swift",
                "Messaging/GroupSender.swift", "Messaging/GroupSender+CallLinks.swift", "Calling/CallingService+Group.swift",
                "Net/SocketManager.swift", "Attachments/PendingFileDeleter.swift"].contains(file)
         else { continue }

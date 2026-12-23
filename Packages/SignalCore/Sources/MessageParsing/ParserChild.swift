@@ -85,7 +85,7 @@ public enum ParserChild {
                 let request = try Wire.decode(MessageParseRequest.self, frame, maxBytes: MessageParserLimits.maxRequestBytes)
                 let watch = watchdog.begin(MessageParserLimits.deadline(handler.budget(request.kind)))
                 defer { watchdog.end(watch) }
-                reply.append(try Wire.encode(try handler.parse(request)))
+                reply.append(try Wire.encode(MessageParseReply(request, trees: handler.parse(request))))
             } catch {
                 reply = Data([1])
                 reply.append(Data(String(describing: error).utf8))

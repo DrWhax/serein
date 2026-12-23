@@ -113,3 +113,25 @@ extension Account.KeyPairJSON {
         return IdentityKeyPair(publicKey: try PublicKey(pub), privateKey: try PrivateKey(priv))
     }
 }
+
+extension Account {
+    // The password changes during an active session. Ownership follows
+    // the device registration and public identity, including across rotation.
+    struct Registration: Sendable, Equatable {
+        let aci: String
+        let device: UInt32
+        let registration: UInt32
+        let identity: Data
+
+        init(_ account: Account) {
+            aci = account.aci
+            device = account.deviceId
+            registration = account.aciRegistrationId
+            identity = account.aciIdentity.identityKey.serialize()
+        }
+
+        func current(_ db: Database) throws -> Bool {
+            try Account.load(db).map(Registration.init) == self
+        }
+    }
+}

@@ -56,7 +56,7 @@ public struct MessageBodyRange: Sendable, Equatable {
         ranges.filter { fits(start: $0.start, length: $0.length, bodyLength: bodyLength) }
     }
 
-    static func fits(start: Int, length: Int, bodyLength: Int) -> Bool {
+    @inline(never) static func fits(start: Int, length: Int, bodyLength: Int) -> Bool {
         guard start >= 0, length > 0, start <= bodyLength else { return false }
         return length <= bodyLength - start
     }

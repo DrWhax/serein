@@ -8,7 +8,7 @@ private func method(_ members: MemberBlockItemListSyntax, _ signature: String) t
     let matches = members.compactMap { $0.decl.as(FunctionDeclSyntax.self) }.filter {
         $0.name.text == signature.prefix(while: { $0 != "(" })
     }
-    guard matches.count == 1, let f = matches.first, f.attributes.isEmpty,
+    guard matches.count == 1, let f = matches.first, f.attributes.trimmedDescription == "@inline(never)",
           f.modifiers.trimmedDescription == "static", f.genericParameterClause == nil,
           f.genericWhereClause == nil, f.name.text + f.signature.trimmedDescription == signature,
           let body = f.body else { throw Unsupported("expected exact signature: \(signature)") }

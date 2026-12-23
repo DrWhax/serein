@@ -27,7 +27,18 @@ func probe(_ name: String) async -> String {
 
 /// Mirrors of MessageParsing's request and tree (the wire format goes by field names and types).
 enum MessageParseKind: String, Codable { case content, contactDetails, stickerManifest, backupData, backupEnd }
-struct MessageParseRequest: Codable { var kind: MessageParseKind; var bytes: Data }
+struct MessageParseRequest: Codable {
+    var kind: MessageParseKind
+    var bytes: Data
+    var requestID = UUID().uuidString
+    var sourceID = UUID().uuidString
+}
+struct MessageParseReply: Decodable {
+    let kind: MessageParseKind
+    let requestID: String
+    let sourceID: String
+    let trees: [ProtoTree]
+}
 struct ProtoTree: Codable {
     enum Kind: UInt8, Codable { case message = 0, varint, fixed32, fixed64, bytes }
     struct Node: Codable, Equatable { var p: UInt32; var f: UInt32; var k: Kind; var v: UInt64; var d: Data }
@@ -39,8 +50,12 @@ func parseMessage(_ channel: XPCChannel) async throws -> [ProtoTree] {
     try await parse(channel, .content, Data([0x0A, 0x04, 0x0A, 0x02, 0x68, 0x69]))
 }
 func parse(_ channel: XPCChannel, _ kind: MessageParseKind, _ bytes: Data) async throws -> [ProtoTree] {
-    let request = try Wire.encode(MessageParseRequest(kind: kind, bytes: bytes))
-    return try Wire.decode([ProtoTree].self, try await channel.send(request, maxReply: 1 << 20), maxBytes: 1 << 20)
+    let request = MessageParseRequest(kind: kind, bytes: bytes)
+    let reply = try Wire.decode(MessageParseReply.self, try await channel.send(Wire.encode(request), maxReply: 1 << 20), maxBytes: 1 << 20)
+    guard reply.kind == kind, reply.requestID == request.requestID, reply.sourceID == request.sourceID else {
+        throw MediaProcessingError.invalidResult
+    }
+    return reply.trees
 }
 /// gzip(BackupInfo { version: 1 }, Frame { chat { id: 7 } }), delimited (Python's gzip, mtime 0).
 let backupGzip = Data([0x1F, 0x8B, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xFF, 0x63, 0xE2, 0x60, 0x64, 0x91, 0x62, 0xE2, 0x60, 0x07, 0x00,

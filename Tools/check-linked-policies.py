@@ -16,6 +16,8 @@ TYPED = runpy.run_path(str(ROOT / "Tools/check-transitions.py"))
 NAMES = {ARM["PREFIX"] + suffix: name for name, suffix in ARM["SYMBOLS"].items()}
 EDIT_CALLER = b"_$s10SignalCore17MessageEditPolicyO7allowed"
 ADAPTER = b"_$s10SignalCore13PolicyAdapterO"
+HANDWRITTEN_TYPES = (b"_$s10SignalCore12StorageLocalO", b"_$s10SignalCore16MessageBodyRangeV",
+                     b"_$s16SignalSafeSystem19NotificationContentO")
 
 
 def function_starts(raw, base):
@@ -68,9 +70,9 @@ def layout(binary, *, extra_symbols=None):
         key, kind, num, _, value = struct.unpack_from("<IBBHQ", binary, syms+16*i)
         if num != section or kind & 0xe0 or kind & 0x0e != 0x0e:
             continue
-        if key < sz and binary.startswith((ARM["PREFIX"], TYPED["PREFIX"], EDIT_CALLER, ADAPTER), strings+key):
+        if key < sz and binary.startswith((ARM["PREFIX"], TYPED["PREFIX"], EDIT_CALLER, ADAPTER, *HANDWRITTEN_TYPES), strings+key):
             label = bytes(binary[strings+key:binary.index(b"\0", strings+key, strings+sz)])
-            if label.startswith((EDIT_CALLER, ADAPTER)):
+            if label.startswith((EDIT_CALLER, ADAPTER, *HANDWRITTEN_TYPES)):
                 if extra_symbols is not None:
                     extra_symbols.add((label,value))
                 continue

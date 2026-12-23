@@ -156,7 +156,8 @@ def check(path, replay, review=None, baseline=None):
         env = os.environ.copy()
         env.pop("LEAN_PATH",None)
         env["PATH"] += os.pathsep + str(Path.home()/".elan/bin")
-        subprocess.run(["lake","build","System.Transitions","System.Decisions","System.Representation"],
+        subprocess.run(["lake","build","System.Transitions","System.Decisions","System.Representation",
+                        "System.BoundarySyntax","System.Adapters"],
                        cwd=work/"Verification/System",env=env,check=True,timeout=480)
         compilers = linked["compilers"] if replay else []
         if replay:

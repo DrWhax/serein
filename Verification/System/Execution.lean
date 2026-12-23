@@ -117,6 +117,8 @@ theorem read (s : Machine) (a b : S) (sp : a.sp = b.sp) (h : Same s a b)
 -- Compare the value assigned and the optional NZCV write. Unknown
 -- destinations may start different, including the UBFM destination.
 def effect (a : S) : Instr → X × Option PState
+  | .condCompareImm w sub x imm flags cc =>
+      (0,some (compareFlags w sub (a.readReg w x) imm flags cc a.pstate))
   | .logicalShift w op _ x y shift n =>
       evalLogical w op (a.readReg w x) (shiftVal w (a.readReg w y) shift n) default
   | .logicalImm w op _ x m => evalLogical w op (a.readReg w x) m default
@@ -159,6 +161,7 @@ theorem computed (s : Machine) (a b : S) (op : Instr) (rd : Reg) (f : Bool)
     | simp only [effect,rr _ _ k.1,rr _ _ k.2,rr64 _ k.2]
     | simp only [effect,rr _ _ k]
     | simp only [effect,rr _ _ k.1.2,rr _ _ k.2,h.flags k.1.1]
+    | simp only [effect,rr _ _ k.2,h.flags k.1]
     | rename_i w op rd imm hw
       cases op <;> try rfl
       have hk := k.resolve_left (by decide)
@@ -182,6 +185,9 @@ theorem implements (s : Machine) (c : S) (op : Instr) (rd : Reg) (f : Bool)
     constructor
     · first
       | rfl
+      | simp only [execInstPure,execCondCompare]
+        repeat' split
+        all_goals rfl
       | simp only [execInstPure,execLogicalImm,execLogicalShift,execAddSubImm,execAddSubExt,execAddSubShift]
         split <;> rfl
     · rfl
@@ -351,7 +357,7 @@ def verify (code : Nat → Option Instr) (wide trap : Bool) : Nat → Nat → Ma
     checkAt (verify code wide trap n) pc s action && required wide trap s action
 
 def image (pc : Nat) := lookup pc roots
-def wideAt (pc : Nat) := [localTimer.1,localTimerBody.1,remoteTimer.1,remoteTimerBody.1].contains pc
+def wideAt (pc : Nat) := [localTimer.1,localTimerBody.1,remoteTimer.1,remoteTimerBody.1,toFlagAdapter.1].contains pc
 def audited (entry : Frames.Range × Nat) :=
   verify image (wideAt entry.1.1) (entry.1.1 == editCaller.1) 64 entry.1.1 (initial entry.2)
 

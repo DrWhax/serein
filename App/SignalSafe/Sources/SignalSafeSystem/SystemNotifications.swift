@@ -18,7 +18,7 @@ public enum NotificationContent {
     /// With names hidden: the app's name (upstream "Signal").
     public static let fallbackTitle = "Serein"
 
-    static func showsBody(setting: NotificationSetting, expiring: Bool, hideExpiring: Bool) -> Bool {
+    @inline(never) static func showsBody(setting: NotificationSetting, expiring: Bool, hideExpiring: Bool) -> Bool {
         guard setting == .message else { return false }
         return !(expiring && hideExpiring)
     }
