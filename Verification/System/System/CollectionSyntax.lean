@@ -15,6 +15,8 @@ def fits (left : Int) : List Int → Bool
   | cost :: rest =>
     if (decide (cost >= 0)) && (decide (cost <= left)) then fits (left - cost) rest else false
 
+def transcript (update present : Bool) := (update == present)
+def visible (erased deleted expired : Bool) := (((!erased) && (!deleted)) && (!expired))
 def mirror (edited latest original : Bool) := (latest || ((!edited) && original))
 def accept (owner occurrence revision peer : Bool) := (((owner && occurrence) && revision) && peer)
 def retry (planned current sent : Bool) := ((planned && current) && (!sent))

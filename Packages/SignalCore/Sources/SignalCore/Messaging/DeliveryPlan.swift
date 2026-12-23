@@ -3,6 +3,17 @@ import GRDB
 import SignalProtos
 
 enum DeliveryRules {
+    /// A first transcript inserts. An update needs its original.
+    @inline(never)
+    static func transcript(update: Bool, exists: Bool) -> Bool {
+        return update == exists
+    }
+
+    @inline(never)
+    static func visible(erased: Bool, deleted: Bool, expired: Bool) -> Bool {
+        return !erased && !deleted && !expired
+    }
+
     @inline(never)
     static func mirror(edited: Bool, latest: Bool, original: Bool) -> Bool {
         return latest || (!edited && original)

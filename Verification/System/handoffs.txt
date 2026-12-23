@@ -231,6 +231,44 @@ Messaging/GroupSender.swift / submit / socket . sendMultiRecipient
     urgent = payload . urgent
     authorize = check
 
+Messaging/LinkedTranscript.swift / visibleBody / DeliveryRules . visible
+    erased = erased
+    deleted = row [ " deleted " ] ?? false
+    expired = ( row [ " expiresAt " ] as Int64 ? ) . map { $0 <= now } ?? false
+
+Messaging/MessageReceiver.swift / handleSyncMessage / DeliveryRules . transcript
+    update = sent . isRecipientUpdate
+    exists = existing != nil
+
+Messaging/MessageReceiver.swift / handleSyncMessage / LinkedRecipients
+    _ = db
+    sent = sent
+    ourAci = account . aci
+
+Messaging/MessageReceiver.swift / handleSyncMessage / LinkedRecipients
+    _ = db
+    sent = sent
+    ourAci = account . aci
+
+Messaging/MessageReceiver.swift / handleSyncMessage / LinkedRecipients . expired
+    start = start
+    seconds = m . expireTimer
+    now = now
+
+Messaging/MessageReceiver.swift / handleSyncMessage / LinkedRecipients . merge
+    _ = db
+    id = existing
+    sent = sent
+
+Messaging/MessageReceiver.swift / handleSyncMessage / LinkedRecipients . start
+    _ = sent
+    now = now
+
+Messaging/MessageReceiver.swift / handleSyncMessage / LinkedRecipients . visibleBody
+    _ = db
+    id = id
+    now = MessageStore . now ( )
+
 Messaging/MessageReceiver.swift / process / Self . consume
     _ = database . pool
     id = id

@@ -5,12 +5,18 @@ One command runs everything, one step after another, and prints a table:
 ```
 Tools/qa.sh                          # everything (see the baseline below)
 Tools/qa.sh lean:broker test:media   # only these steps
+Tools/qa.sh --serial test:core test:app  # run package tests one at a time
 Tools/qa.sh --list                   # the steps
 ```
 
 Each step's full output goes to `.build/qa/<step>.log`. The run exits 1 if any step failed,
 and its last line says `QA: ok` or `QA: FAILED`. Run it on an otherwise idle machine: some tests
 use the real clock (the audio and video playback engines, the animated-image test).
+
+`--serial` passes `--no-parallel` to SwiftPM in the selected `test:` steps.
+It leaves test selection, deadlines and concurrency inside individual tests
+unchanged. Use it when the parser and identity timing tests contend with
+other suites. Lean slice scripts keep their normal conformance settings.
 
 ## 1. What "everything passes" means
 
@@ -26,6 +32,14 @@ pass:
    The broker keeps one deliberately false property, `never-refused`, and the crypto
    slice keeps four limits. CallBoundary now requires `message-to-app-known` to hold.
 5. the Swift conformance rig: production runs against the model's oracle.
+
+The inventory requires at least **705 distinct audited Lean statements**.
+Duplicate names and axiom lists outside the three permitted axioms fail the
+model check. The independent signed-image verifier requires at least **116
+ARM64 results** across its entry, path, frame, simulation, execution and
+end-to-end proofs. It also checks the exact roots of each module. Instruction
+ranges, test cases and repeated executions do not count toward either minimum.
+The linked dashboard reports the actual totals alongside both thresholds.
 
 **The models themselves** (`models`, `Tools/release-qa.py models`): none is missing or stale, and
 every security-relevant source file is in [Verification/coverage.txt](Verification/coverage.txt).
@@ -201,10 +215,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 43 | 28 tests in 2 runs | |
 | `lean:resend` | 11 | 5 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 327 | 131 tests in 3 runs with the Desktop checkout, plus 256 UTF-16, 960 schedule and 896 recipient comparisons | |
+| `lean:system` | 346 | 138 tests in 3 runs with the Desktop checkout, plus 256 UTF-16, 960 schedule and 896 recipient comparisons | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 643 tests including optional comparisons | 2.5 min |
+| `test:core` | | 649 tests including optional comparisons | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -341,6 +355,11 @@ includes compiler and dependency identities. These checks detect stale local
 artifacts. They assume a trusted build machine and do not promise identical
 signatures or bitwise reproducibility across machines.
 
+Use `node Tools/upstream-storage-merge.mjs --write-linked-sync` to regenerate
+the linked-device histories after a Desktop pin change. Review 32 schedules
+on three replicas with 1,440 total observations. In addition to the recipient
+states, check duplicate handling, early edits and the displayed revision.
+
 Use `node Tools/upstream-storage-merge.mjs --write-acks` to refresh the
 acknowledgement fixture when reviewing a new Desktop pin. Check the original
 and edited recipient states and the visible status after each event. The
@@ -422,13 +441,12 @@ It needs the pinned dependencies and Lean. The local test issues real test
 endorsements with libsignal and runs without a calling backend. The optional
 `calling:sfu` run separately checks real upstream admission responses.
 
-To reproduce the upstream admission check alone, run the following from the
-repository root. The first run downloads the pinned source and Rust dependencies.
+Run the upstream admission check from the repository root. The first run
+downloads the pinned source and Rust dependencies.
 It requires the project's normal Swift prerequisites, rustup and protoc.
 
 ```sh
 sh Tools/check-sfu-admission.sh
-SEREIN_TEST_SFU_ENDORSEMENTS="$PWD/.build/qa/sfu-admission-verified.json" Tools/qa.sh test:core
 ```
 
 By default the script builds Signal Calling Service at
@@ -438,6 +456,22 @@ delivery. To use an existing patched binary set `SEREIN_TEST_SFU_ENDORSEMENT_BIN
 The backend runs on loopback. The fixture checks local admission and signed
 issuance using test credentials. Rerun it to replace expired responses.
 This additional integration check is separate from the 30 release steps.
+
+To include both optional fixtures in package QA, use the fresh endorsement file
+from that run and generate histories from the pinned Desktop checkout.
+
+```sh
+(
+  set -e
+  export SEREIN_DESKTOP_HISTORIES="$PWD/.build/qa/histories.json"
+  node Tools/upstream-storage-merge.mjs
+  export SEREIN_TEST_SFU_ENDORSEMENTS="$PWD/.build/qa/sfu-admission-verified.json"
+  Tools/qa.sh --serial test:core test:app
+)
+```
+
+Check `.build/qa/test:core.log` for passes from `randomizedDesktopHistories`,
+`persistentDesktopHistories` and `verifiesUpstreamSFUAdmissionEndorsements`.
 
 The `models` step checks the assumption IDs, responsible components, statements,
 enforcement descriptions and Swift test references. Every model needs at least one entry.

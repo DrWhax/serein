@@ -525,5 +525,29 @@
     "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationJob.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
     "Packages/SignalCore/Sources/SignalCore/Jobs/JobQueue.swift"
+  ],
+  "System.linked-recipients": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/LinkedTranscript.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Acknowledgement.swift"
+  ],
+  "System.linked-edits": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/LinkedTranscript.swift"
+  ],
+  "System.linked-retirement": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/LinkedTranscript.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift"
+  ],
+  "System.linked-retirement-inputs": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/LinkedTranscript.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageStore.swift"
   ]
 }

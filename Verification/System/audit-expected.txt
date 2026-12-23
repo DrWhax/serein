@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-2042 definitions
+2079 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -1015,6 +1015,8 @@ SereinSystem.CollectionSyntax.permits 1447740269 369517854
 SereinSystem.CollectionSyntax.permits.match_1 2040206847 3189605157
 SereinSystem.CollectionSyntax.publish 1590092559 471144900
 SereinSystem.CollectionSyntax.retry 1590092559 2430040837
+SereinSystem.CollectionSyntax.transcript 603921427 741953079
+SereinSystem.CollectionSyntax.visible 1590092559 895952036
 SereinSystem.Composition.Event 3931117990 11983558812471638727
 SereinSystem.Composition.Event.authorize 368493414 -
 SereinSystem.Composition.Event.cancel 368493414 -
@@ -1503,6 +1505,41 @@ SereinSystem.Lifecycle.instReprEvent.repr.match_1 1590649443 2571423093
 SereinSystem.Lifecycle.revoked 1669280124 222781974
 SereinSystem.Lifecycle.start 2521286991 1082407997
 SereinSystem.Lifecycle.step 1599072278 2181706951
+SereinSystem.LinkedSync.Closed 1757135093 2144374364
+SereinSystem.LinkedSync.Event 3931117990 11845753227339173855
+SereinSystem.LinkedSync.Event.casesOn 3936822364 327119340
+SereinSystem.LinkedSync.Event.expire 4193583894 -
+SereinSystem.LinkedSync.Event.original 2012817802 -
+SereinSystem.LinkedSync.Event.read 4193583894 -
+SereinSystem.LinkedSync.Event.rec 476663723 -
+SereinSystem.LinkedSync.Event.remove 4193583894 -
+SereinSystem.LinkedSync.Event.reopen 4193583894 -
+SereinSystem.LinkedSync.Event.revision 1891841831 -
+SereinSystem.LinkedSync.Event.update 429924980 -
+SereinSystem.LinkedSync.Peer 3931117990 9591368771596030500
+SereinSystem.LinkedSync.Peer.mk 2337011290 -
+SereinSystem.LinkedSync.Peer.rank 2695448787 3746692649
+SereinSystem.LinkedSync.Peer.sealed 509090919 743297478
+SereinSystem.LinkedSync.Replica 3931117990 17605108071201667512
+SereinSystem.LinkedSync.Replica.mk 3283475361 -
+SereinSystem.LinkedSync.Replica.pending 1317418754 3263079895
+SereinSystem.LinkedSync.Replica.row 2047648335 3321875423
+SereinSystem.LinkedSync.Row 3931117990 11485793905199387542
+SereinSystem.LinkedSync.Row.a 3906978128 3151214098
+SereinSystem.LinkedSync.Row.b 3906978128 3665062053
+SereinSystem.LinkedSync.Row.body 878735294 3339427251
+SereinSystem.LinkedSync.Row.deleted 2395748230 4235601725
+SereinSystem.LinkedSync.Row.erased 2395748230 284868535
+SereinSystem.LinkedSync.Row.expired 2395748230 1867859932
+SereinSystem.LinkedSync.Row.mk 2321435713 -
+SereinSystem.LinkedSync.Row.revisions 2792990385 2228433644
+SereinSystem.LinkedSync.edit 2130535507 612377054
+SereinSystem.LinkedSync.join 3939961838 3341740957
+SereinSystem.LinkedSync.live 2395748230 3542208969
+SereinSystem.LinkedSync.mark 2061103701 3898628997
+SereinSystem.LinkedSync.step 2363105509 217500063
+SereinSystem.LinkedSync.step.match_1 2123529317 1801308194
+SereinSystem.LinkedSync.step.match_3 4136718291 379439003
 SereinSystem.Membership.State 3931117990 8800230763657140581
 SereinSystem.Membership.State.announce 2194376944 1982907980
 SereinSystem.Membership.State.banned 2194376944 3481433978
@@ -2932,6 +2969,47 @@ Acknowledgements.lifecycle : ∀ (held now : Delivery.Read) (i c : Acknowledgeme
                       ¬now.approval c.peer = true ∧
                         ¬now.blocked c.peer = true ∧
                           2 ≤ (List.foldl Acknowledgements.update (Acknowledgements.write state i c true c) events).rank
+LinkedSync.route : ∀ (update existsRow : Bool), CollectionSyntax.transcript update existsRow = true ↔ update = existsRow
+LinkedSync.can_show : ∀ (a b c : Bool), CollectionSyntax.visible a b c = true ↔ ¬a = true ∧ ¬b = true ∧ ¬c = true
+LinkedSync.progressive : ∀ (a b : LinkedSync.Peer),
+  a.rank ≤ (LinkedSync.join a b).rank ∧ (a.sealed = true → (LinkedSync.join a b).sealed = true)
+LinkedSync.repeat_update : ∀ (a b : LinkedSync.Peer), LinkedSync.join (LinkedSync.join a b) b = LinkedSync.join a b
+LinkedSync.commute : ∀ (a b c : LinkedSync.Peer),
+  LinkedSync.join (LinkedSync.join a b) c = LinkedSync.join (LinkedSync.join a c) b
+LinkedSync.permutation : ∀ (a : LinkedSync.Peer) {xs ys : List LinkedSync.Peer},
+  xs.Perm ys → List.foldl LinkedSync.join a xs = List.foldl LinkedSync.join a ys
+LinkedSync.three_replicas : ∀ (initial : LinkedSync.Peer) (a b c : List LinkedSync.Peer),
+  a.Perm b →
+    b.Perm c →
+      List.foldl LinkedSync.join initial a = List.foldl LinkedSync.join initial b ∧
+        List.foldl LinkedSync.join initial b = List.foldl LinkedSync.join initial c
+LinkedSync.metadata_only : ∀ (r : LinkedSync.Row) (first : Bool) (info : LinkedSync.Peer),
+  (LinkedSync.mark r first info).body = r.body ∧
+    (LinkedSync.mark r first info).revisions = r.revisions ∧
+      LinkedSync.live (LinkedSync.mark r first info) = LinkedSync.live r
+LinkedSync.duplicate_edit : ∀ (r : LinkedSync.Row) (i : Nat),
+  LinkedSync.edit (LinkedSync.edit r i) i = LinkedSync.edit r i
+LinkedSync.missing_update : ∀ (p : List Nat) (a : Bool),
+  LinkedSync.step { pending := p } (LinkedSync.Event.update a) = { pending := p }
+LinkedSync.duplicate_original : ∀ (r : LinkedSync.Row) (p : List Nat) (v t : Bool),
+  LinkedSync.step { row := some r, pending := p } (LinkedSync.Event.original v t) = { row := some r, pending := p }
+LinkedSync.expired_replay : ∀ (s : LinkedSync.Replica) (v : Bool),
+  LinkedSync.step s (LinkedSync.Event.original v true) = s
+LinkedSync.pending_order : ∀ (p : List Nat),
+  LinkedSync.step { pending := p } (LinkedSync.Event.original false false) =
+    { row := some (List.foldl LinkedSync.edit { } p) }
+LinkedSync.competing : (List.foldl LinkedSync.edit { } [2, 3]).body = 3 ∧
+  (List.foldl LinkedSync.edit { } [3, 2]).body = 2
+LinkedSync.closed_step : ∀ (s : LinkedSync.Replica) (e : LinkedSync.Event),
+  LinkedSync.Closed s → LinkedSync.Closed (LinkedSync.step s e)
+LinkedSync.retained : ∀ (s : LinkedSync.Replica) (events : List LinkedSync.Event),
+  LinkedSync.Closed s → LinkedSync.Closed (List.foldl LinkedSync.step s events)
+LinkedSync.view_once : ∀ (p : List Nat),
+  LinkedSync.Closed (LinkedSync.step { pending := p } (LinkedSync.Event.original true false))
+LinkedSync.deletion : ∀ (r : LinkedSync.Row),
+  LinkedSync.Closed (LinkedSync.step { row := some r } LinkedSync.Event.remove)
+LinkedSync.expiration : ∀ (r : LinkedSync.Row),
+  LinkedSync.Closed (LinkedSync.step { row := some r } LinkedSync.Event.expire)
 Authority.wire_projection : ∀ (produce : Nat → Nat → Nat → Nat → Nat) (payload generation : Nat) (rows : List Nat)
   (target : List (Nat × Nat)) (key : Nat → Nat) (now : Authority.Live) (wire : Authority.Attempt),
   Authority.submit now (Authority.prepare produce payload generation rows target key) = some wire →
@@ -3617,3 +3695,22 @@ SereinSystem.Acknowledgements.migration_stable depends on axioms: []
 SereinSystem.Acknowledgements.audience depends on axioms: [propext]
 SereinSystem.Acknowledgements.local_only depends on axioms: [Quot.sound, propext]
 SereinSystem.Acknowledgements.lifecycle depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.LinkedSync.route depends on axioms: [propext]
+SereinSystem.LinkedSync.can_show depends on axioms: [propext]
+SereinSystem.LinkedSync.progressive depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.LinkedSync.repeat_update depends on axioms: [Quot.sound, propext]
+SereinSystem.LinkedSync.commute depends on axioms: [propext]
+SereinSystem.LinkedSync.permutation depends on axioms: [propext]
+SereinSystem.LinkedSync.three_replicas depends on axioms: [propext]
+SereinSystem.LinkedSync.metadata_only depends on axioms: []
+SereinSystem.LinkedSync.duplicate_edit depends on axioms: [Quot.sound, propext]
+SereinSystem.LinkedSync.missing_update depends on axioms: []
+SereinSystem.LinkedSync.duplicate_original depends on axioms: []
+SereinSystem.LinkedSync.expired_replay depends on axioms: [propext]
+SereinSystem.LinkedSync.pending_order depends on axioms: []
+SereinSystem.LinkedSync.competing depends on axioms: []
+SereinSystem.LinkedSync.closed_step depends on axioms: [Quot.sound, propext]
+SereinSystem.LinkedSync.retained depends on axioms: [Quot.sound, propext]
+SereinSystem.LinkedSync.view_once depends on axioms: []
+SereinSystem.LinkedSync.deletion depends on axioms: [propext]
+SereinSystem.LinkedSync.expiration depends on axioms: [propext]

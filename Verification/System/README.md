@@ -126,6 +126,49 @@ with the saved recipient mapping and registration in one writer transaction.
 It preserves unknown fields and leaves existing plans intact. Old jobs can
 only recover the information still present in the database.
 
+## Receiving linked-device transcripts
+
+[LinkedSync.lean](System/LinkedSync.lean) and
+[LinkedSyncTests.swift](../../Packages/SignalCore/Tests/SignalCoreTests/LinkedSyncTests.swift)
+exercise ordinary sent transcripts after the existing same-account and
+different-device checks. Story sync retains its separate distribution-list
+path. The original initializes our own send state and each resolved recipient.
+An empty status list supplies no remote recipients, even in a direct chat.
+Sealed-sender metadata is retained. A recipient update can resolve new
+recipients and advances their status to at least Sent. The update changes
+the top-level projection without replacing message content or edit history.
+An ordinary duplicate is ignored, as is an update with no original.
+After a successful ordinary sync, subsequent syncs of that message carry
+the update flag. Edit syncs never set that flag.
+
+The three-replica theorem assumes a common original, equal starting recipient
+states and the same multiset of later recipient updates and receipt advances
+for one peer. Ranks combine by maximum and sealed delivery by Boolean union.
+The theorem makes no convergence claim for an update dropped before the
+original, missing deliveries, or concurrent edits. Each distinct edit is
+applied in arrival order, including linked edits queued before the original.
+The latest processed edit wins, even if its timestamp is lower. A duplicate
+edit cannot overwrite a later revision.
+
+The Desktop fixture runs the pinned initial send-state projection, duplicate
+and update branches, pending edit matching, revision checks and receipt
+reducer with simulated storage and scheduling. Each of 32 schedules delivers
+15 events to each of three SQLCipher stores, reopening each store once.
+At each step Swift dispatches decoded messages or applies a read receipt
+and compares the body, recipient ranks, sealed set and revision count with
+Desktop and Lean. The test requires agreement after the final recipient
+updates and witnesses different displayed edits. A separate encrypted
+mock-server test exercises a phone transcript and actual receipts.
+
+The erasure proof covers retained deletion, expiration and view-once markers.
+Swift checks an expired original before inserting it, omits view-once content,
+and reads the final visible body after pending edits or deletions. A physically
+removed row cannot be recreated by a recipient update. No permanent deletion
+ledger is introduced. As in Desktop, a full unexpired original arriving after
+physical removal cannot be distinguished by this lookup from a first delivery.
+Transport deduplication, timestamp accuracy, entity resolution and actual
+delivery remain external assumptions.
+
 ## Group replies across asynchronous work
 
 [Composition.lean](System/Composition.lean) connects Receive, Queue, Identity,
@@ -371,12 +414,13 @@ satisfy the result checks.
 | Compiled edit caller | The public MessageEditPolicy.allowed entry, including the call into the generated edit routine, for every Boolean combination just below, at and above the 24-hour cutoff |
 | Compiled row adapters | Four entry proofs cover deletion, reactions, profile sharing and receipts, including each optional Bool tag and ranks zero through three |
 | Handwritten storage, text and notification adapters | Five entry proofs check all 16 notification settings and flag combinations, the three ordinary optional Boolean values in both directions, seven unknown enum payloads, 343 signed range triples and 20 mute-date cases |
+| Linked transcript and visibility | All four original/update cases and eight combinations of erasure, deletion and expiration against the SwiftSyntax translations |
 | Acknowledgement and revision | All 16 combinations of ownership inputs and eight combinations of revision visibility against the SwiftSyntax translations |
 | Retry and upload publication | Two entry proofs cover all eight canonical Boolean triples each against the SwiftSyntax translations |
-| Register and stack effects | A conservative frame certificate over 64 entry ranges, arithmetic and conditional flag refinement, stack-store and reload lemmas and 4,096 reference executions with varied initial registers and memory |
+| Register and stack effects | A conservative frame certificate over 66 entry ranges, arithmetic and conditional flag refinement, stack-store and reload lemmas and 4,224 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 61 entry proofs, 20 symbolic timer statements, twelve frame results,
+The 63 entry proofs, 20 symbolic timer statements, twelve frame results,
 four simulation results, twelve execution results and five stack, field
 and return results are audited separately
 from the static System model. The runner accepts only the standard axioms
@@ -436,7 +480,7 @@ and read/write permission for the five 16-byte slots. The entry's argument
 registers agree. All other registers, flags and stack bytes may differ.
 The edit caller takes a nonnegative millisecond clock in X7. Its signed
 subtraction is proved safe under that precondition. The other entries
-cannot reach the edit trap. All 64 ranges return within 64 steps and agree
+cannot reach the edit trap. All 66 ranges return within 64 steps and agree
 on X0 and, for timer results, X1. Each restores its own return target.
 These results concern modeled execution. Timing, speculative execution,
 and host OS or hardware failures are outside the theorem.

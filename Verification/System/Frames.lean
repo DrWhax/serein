@@ -83,7 +83,7 @@ are checked, even for flag combinations that cannot arise at runtime. -/
 abbrev Range := Nat × List (BitVec 32)
 def roots : List (Range × Nat) := [
   (fitsAdapter,3), (muteAdapter,2), (fromFlagAdapter,2), (toFlagAdapter,1), (noticeAdapter,3),
-  (acceptAdapter,4), (mirrorAdapter,3), (retryAdapter,3), (publishAdapter,3),
+  (transcriptAdapter,2), (visibleAdapter,3), (acceptAdapter,4), (mirrorAdapter,3), (retryAdapter,3), (publishAdapter,3),
   (deletionCaller,4), (reactionCaller,6), (receiptCaller,3), (profileCaller,5),
   (acceptsTimer,2),
   (acceptsTimerBody,2),
@@ -342,7 +342,7 @@ def audit := auditFor (fun pc => lookup pc roots)
 
 def checks (r : Range × Nat) := audit 64 r.1.1 (initial r.2)
 
-theorem all_entries : roots.length = 64 ∧ roots.all checks = true := by decide +kernel
+theorem all_entries : roots.length = 66 ∧ roots.all checks = true := by decide +kernel
 #print axioms all_entries
 -- Relate the wrapper to the actual stack instructions at both ends.
 set_option exponentiation.threshold 2048

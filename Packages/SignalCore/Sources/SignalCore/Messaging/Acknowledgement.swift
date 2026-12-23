@@ -36,8 +36,26 @@ enum RevisionState {
     }
 
     static func receive(_ json: inout JSON, timestamp: UInt64, cid: String, status: String) -> Change {
-        guard var row = read(json, timestamp), var states = row["sendStateByConversationId"] as? States,
-              var state = states[cid], let raw = state["status"] as? String,
+        guard var row = read(json, timestamp) else { return .unchanged }
+        let outcome = advance(&row, cid: cid, status: status)
+        guard outcome != .unchanged else { return outcome }
+        // A linked update can add peers to the visible message after an
+        // edit. Desktop reduces that projection independently of history.
+        if mirrors(json, timestamp), var history = json["editHistory"] as? [JSON],
+           let i = history.firstIndex(where: { ($0["timestamp"] as? NSNumber)?.uint64Value == timestamp }) {
+            history[i] = row
+            json["editHistory"] = history
+            _ = advance(&json, cid: cid, status: status, includeMissing: true)
+        } else {
+            save(&json, timestamp, row)
+        }
+        return outcome
+    }
+
+    private static func advance(_ row: inout JSON, cid: String, status: String, includeMissing: Bool = false) -> Change {
+        var states = row["sendStateByConversationId"] as? States ?? [:]
+        if includeMissing && states[cid] == nil { states[cid] = ["status": "Sent"] }
+        guard var state = states[cid], let raw = state["status"] as? String,
               let next = SendStatus(rawValue: status), next.rank > SendStatus.sent.rank else { return .unchanged }
         let old = SendStatus(rawValue: raw) ?? .sent
         let early = old.rank < SendStatus.sent.rank
@@ -55,7 +73,6 @@ enum RevisionState {
         }
         states[cid] = state
         row["sendStateByConversationId"] = states
-        save(&json, timestamp, row)
         return early ? .deferred : .advanced
     }
 
@@ -144,6 +161,9 @@ extension DeliveryCheck {
             }
         case .transcript(let snapshot):
             try snapshot.validate(db, account: account)
+            if snapshot.plan.edit == nil {
+                try MessageStore.updateJSON(db, messageId: snapshot.plan.parent.id) { $0["synced"] = true }
+            }
         }
     }
 }
@@ -198,6 +218,10 @@ struct TranscriptSnapshot: Sendable {
         }
         var value = Signalservice_SyncMessage.Sent()
         value.timestamp = plan.timestamp
+        if plan.edit == nil {
+            value.isRecipientUpdate = try Bool.fetchOne(db, sql: "SELECT json ->> '$.synced' FROM messages WHERE id=?",
+                                                       arguments: [plan.parent.id]) ?? false
+        }
         if plan.group.isEmpty {
             guard let peer = plan.recipients[plan.parent.chat] else { throw JobError.permanent("missing direct peer") }
             value.destinationServiceIDBinary = try ServiceId.parseFrom(serviceIdString: peer).serviceIdBinary

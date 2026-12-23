@@ -426,7 +426,9 @@ const commands = {
         adminPasskey: callLinkUpdate.adminPasskey ? Buffer.from(callLinkUpdate.adminPasskey, 'base64') : null, type: 0 } };
     } else if (sent) {
       const s = { destinationServiceId: null, destinationServiceIdBinary: sent.destination ? aciBin(sent.destination) : null, timestamp: BigInt(sent.timestamp),
-        expirationStartTimestamp: null, unidentifiedStatus: [], isRecipientUpdate: false, storyMessage: null, storyMessageRecipients: [], destinationE164: null };
+        expirationStartTimestamp: null, unidentifiedStatus: (sent.recipients ?? []).map(r => ({
+          destinationServiceIdBinary: aciBin(r.id), destinationServiceId: null, unidentified: Boolean(r.sealed), destinationPniIdentityKey: null
+        })), isRecipientUpdate: Boolean(sent.isRecipientUpdate), storyMessage: null, storyMessageRecipients: [], destinationE164: null };
       if (sent.editTarget != null) s.editMessage = { targetSentTimestamp: BigInt(sent.editTarget), dataMessage: buildDataMessage(sent.message, sent.timestamp) };
       else s.message = buildDataMessage(sent.message, sent.timestamp);
       content = { sent: s };

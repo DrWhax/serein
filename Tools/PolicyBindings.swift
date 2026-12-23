@@ -56,7 +56,9 @@ final class Bindings: SyntaxVisitor {
                 "consume", "decryptAndDispatch", "stopAndWait",
                 "stopWorkers", "JobQueue", "SessionWork", "MessageReceiver", "Task.detached"
             ]
-            if tracked.contains(name) || call == "Task . detached" || call == "Task" ||
+            if call.hasPrefix("LinkedRecipients . ") || call == "LinkedRecipients" ||
+                call == "DeliveryRules . transcript" || call == "DeliveryRules . visible" ||
+                tracked.contains(name) || call == "Task . detached" || call == "Task" ||
                 (path == "Messaging/GroupSender+CallLinks.swift" && ["scope","addresses","send"].contains(name)) ||
                 call.hasSuffix("followUps . start") || call == "work . start" ||
                 node.arguments.contains(where: { $0.label?.text == "authorize" }) {
@@ -107,7 +109,7 @@ for case let file as String in paths where file.hasSuffix(".swift") && !file.has
     let raw = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
     if visitor.handoffs {
         guard ["SignalClient.swift", "Messaging/MessageReceiver.swift", "Messaging/MessageSender.swift", "Messaging/Messenger.swift",
-               "Messaging/Acknowledgement.swift", "Messaging/DeliveryPlan.swift", "Messaging/UploadGrant.swift", "Messaging/Messenger+LongText.swift",
+               "Messaging/Acknowledgement.swift", "Messaging/DeliveryPlan.swift", "Messaging/LinkedTranscript.swift", "Messaging/UploadGrant.swift", "Messaging/Messenger+LongText.swift",
                "Messaging/Messenger+Modifiers.swift", "Stories/Messenger+Stories.swift",
                "Messaging/GroupSender.swift", "Messaging/GroupSender+CallLinks.swift", "Calling/CallingService+Group.swift",
                "Net/SocketManager.swift", "Attachments/PendingFileDeleter.swift"].contains(file)

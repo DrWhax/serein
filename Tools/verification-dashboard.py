@@ -153,7 +153,12 @@ def dashboard(d):
            '<div class="tiles">']
     for number, label in totals:
         out.append(f'<article><strong>{number:,}</strong>{label}</article>')
-    out.append('</div><nav><a href="#scope">Implementation</a><a href="#models">Models &amp; assumptions</a>'
+    out.append('</div>')
+    if "proof_baseline" in d:
+        counts = d["proof_baseline"]
+        out.append(f'<p>Minimums met · {statements:,} audited statements (minimum {counts["min_statements"]})'
+                   f' · {counts["arm64_results"]} signed ARM64 results (minimum {counts["min_arm64_results"]})</p>')
+    out.append('<nav><a href="#scope">Implementation</a><a href="#models">Models &amp; assumptions</a>'
                '<a href="#gate">Release checks</a></nav>')
     delta = d.get("changes")
     if delta:
@@ -188,6 +193,8 @@ def dashboard(d):
                    + tags([f"{k} · {n}" for k,n in cases.items()])
                    + f'<p>{desktop["schedules"]} SQLCipher schedules · {desktop["replica_checks"]} replica comparisons. '
                    + f'{desktop["random_histories"]:,} seeded histories · {desktop["random_replica_checks"]:,} comparisons each in memory and SQLCipher. '
+                   'Linked-device sync covers 32 schedules on three encrypted stores with 1,440 comparisons. '
+                   'Recipient states converge after the same updates, while competing edits can arrive in different orders. '
                    'Persistent replay includes 64 snapshot restores and eight process exits during writes. '
                    'The harness runs selected methods with simulated I/O.</p></section>')
         out.append(f'<section>{badge("dependency:contracts")}<h3>Dependency contracts</h3>')
@@ -204,7 +211,7 @@ def dashboard(d):
                    '<p>All Boolean and enum inputs are covered for 22 functions with canonical register arguments. '
                    'The compiled edit caller is checked at three timestamp boundaries across all six Boolean arguments.</p>'
                    '<p>Deletion, reaction, receipt and profile adapters include optional tags and receipt ranks. '
-                   'Four delivery adapters cover all retry, publication, acknowledgement and revision flags. '
+                   'Six delivery adapters cover retry, publication, acknowledgement, revision, transcript routing and visibility flags. '
                    'The notification adapter covers all 16 setting and privacy combinations. '
                    'Storage conversion covers every ordinary optional Boolean and seven unknown payloads. '
                    'Numeric comparisons cover 343 UTF-16 range triples and 20 mute-date inputs.</p><p>'
@@ -213,7 +220,7 @@ def dashboard(d):
                    'including 15,390 results compared with native Swift on Apple Silicon.</p>'
                    '<p>The decoded frame analysis tracks initial register dependencies, return addresses, '
                    'stack slots and saved registers across all branches. Register writes, flags and control '
-                   'transfers are checked against the independent evaluator. All 64 entries return without faults '
+                   'transfers are checked against the independent evaluator. All 66 entries return without faults '
                    'and agree on results for equal arguments at canonical SP with a readable and writable stack. '
                    'The edit caller requires a nonnegative clock. Both timer proofs allow any aligned SP. '
                    f'{isa["frame"]["runs"]:,} additional CPU executions vary scratch registers and stack data.</p>'
@@ -368,6 +375,12 @@ def main():
                 or {f["name"] for f in linked["functions"]} != set(d["linked_check"]["policies"])):
             raise SystemExit("Incomplete linked policy evidence")
         d["linked_binary"] = linked
+        d["proof_baseline"] = {
+            "min_statements": QA["MIN_AUDITED_STATEMENTS"],
+            "statements": sum(len(m["audited_statements"]) for m in d["models"].values()),
+            "min_arm64_results": architecture["MIN_ARM64_RESULTS"],
+            "arm64_results": architecture["proof_count"](linked["independent_isa"]),
+        }
         if args.release:
             if not args.installer:
                 raise SystemExit("Missing release installer")

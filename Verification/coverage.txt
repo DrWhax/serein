@@ -149,6 +149,7 @@ Packages/SignalCore/Sources/SignalCore/Messaging/SenderCertificates.swift  - Sen
 Packages/SignalCore/Sources/SignalCore/Messaging/SharedContacts.swift  - ShareContactCandidatesTests SharedContactTests
 Packages/SignalCore/Sources/SignalCore/Messaging/Acknowledgement.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift  System
+Packages/SignalCore/Sources/SignalCore/Messaging/LinkedTranscript.swift  System
 Packages/SignalCore/Sources/SignalCore/Messaging/UploadGrant.swift  System
 
 Packages/SignalCore/Sources/SignalCore/Net/HTTPClient.swift  Attachments

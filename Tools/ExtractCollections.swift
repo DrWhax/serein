@@ -130,6 +130,10 @@ private func delivery(_ tree: SourceFileSyntax) throws -> String {
         let statements = try body(tree, "DeliveryRules", signature, "static", attributes: leaf ? "@inline(never)" : "")
         return try result(CodeBlockItemListSyntax(statements), names)
     }
+    let transcript = try method("transcript(update: Bool, exists: Bool) -> Bool",
+        ["update":"update","exists":"present"], leaf: true)
+    let visible = try method("visible(erased: Bool, deleted: Bool, expired: Bool) -> Bool",
+        ["erased":"erased","deleted":"deleted","expired":"expired"], leaf: true)
     let mirror = try method("mirror(edited: Bool, latest: Bool, original: Bool) -> Bool",
         ["edited":"edited","latest":"latest","original":"original"], leaf: true)
     let accept = try method("accept(owner: Bool, occurrence: Bool, revision: Bool, peer: Bool) -> Bool",
@@ -143,6 +147,8 @@ private func delivery(_ tree: SourceFileSyntax) throws -> String {
     let matches = try method("matches(_ stored: \(array), _ wire: \(array)) -> Bool",
         ["stored":"stored","wire":"wire"])
     return """
+    def transcript (update present : Bool) := \(transcript)
+    def visible (erased deleted expired : Bool) := \(visible)
     def mirror (edited latest original : Bool) := \(mirror)
     def accept (owner occurrence revision peer : Bool) := \(accept)
     def retry (planned current sent : Bool) := \(retry)

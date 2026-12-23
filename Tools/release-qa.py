@@ -31,6 +31,8 @@ import time
 
 ROOT = Path(os.environ.get("SEREIN_QA_ROOT") or Path(__file__).resolve().parent.parent)
 RECORDS = ROOT / ".build/qa/records"
+MIN_AUDITED_STATEMENTS = 705
+PERMITTED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 # What ships from vendor/; the rest is reference material for tests.
 SHIPPED = ["vendor/libsignal", "vendor/GRDB.swift"]
 CONTRACT_PINS = ("libsignal", "ringrtc")
@@ -44,6 +46,7 @@ SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "
                   "adapterRegisters", "groupUploadAudience", "deliveryRules", "deliveryRestart", "deliveryStories",
                   "deliveryEdit", "deliveryCleanup", "deliveryDesktop", "deliveryCopies",
                   "acknowledgementFlags", "acknowledgementCrash", "partialAcceptance", "legacyDeliveryMigration", "transcriptProjection", "acknowledgementHistories",
+                  "linkedPredicates", "linkedReplicaHistories", "linkedMetadata", "linkedEditChain", "linkedUpdateFlag", "linkedRetirement", "syncTranscriptAndReceipts",
                   "sourceEpochs", "typedReplies", "parserReplyBudget", "nestedProjection", "extractedBoundaries",
                   "groupActionHistories", "independentWriteBack", "retainedJobs", "persistedRetry",
                   "previewRoute", "previewAssociation",
@@ -61,24 +64,25 @@ SCENARIO_TESTS = ("linkedSyncAuthority", "competingTimers", "profileCarriers", "
                   "desktopTimers", "desktopRequests", "desktopEdits", "desktopEditOrder", "desktopDeletes",
                   "desktopIdentity", "desktopStorageMerge", "sameGroupConflictUsesPhoneRecord")
 TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
-ISA_EVIDENCE = "Independent ARM64: 61 kernel proofs, 33858 timer executions"
+ISA_EVIDENCE = "Independent ARM64: 63 kernel proofs, 33858 timer executions"
 ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
 ISA_OBLIGATIONS = ("Reconstructed timer paths: 20 audited symbolic theorems",
-                   "Frame simulation: 4 kernel results across 64 linked ranges",
-                   "Fault freedom and data independence: 12 kernel results across 64 linked ranges",
+                   "Frame simulation: 4 kernel results across 66 linked ranges",
+                   "Fault freedom and data independence: 12 kernel results across 66 linked ranges",
                    "Timer entry through return: 5 kernel results",
                    "Swift -Osize: identity, response and both symbolic timer cores checked by Lean",
-                   "Register and stack audit: 64 ranges, 12 kernel results, 4096 ABI executions",
+                   "Register and stack audit: 66 ranges, 12 kernel results, 4224 ABI executions",
                    "Apple Silicon: 15390 native timer results matched the reference CPU")
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
 BINDINGS = "Checked 31 Swift policy call sites"
-HANDOFFS = "Checked 142 Swift handoff call sites"
+HANDOFFS = "Checked 150 Swift handoff call sites"
 EXTRACTION = "Checked 13 SwiftSyntax decisions and 6 profile-key paths"
 ADAPTERS = "Checked 5 handwritten Swift adapters"
 BOUNDARIES = ("Checked 4 Swift switch, optional and range adapters",
               "Checked profile fields and the resource array loop",
               "Desktop delivery: 896 recipient decisions",
               "Desktop acknowledgements: 128 histories, 2304 transitions",
+              "Desktop linked sync: 32 schedules, 3 replicas, 1440 transitions",
               "Desktop profiles: 960 clock observations in 5 time zones",
               "Desktop rich text: 256 UTF-16 histories",
               "Rich text: 256 Desktop, Swift and Lean UTF-16 comparisons passed")
@@ -260,6 +264,30 @@ def assumptions(slices, tests):
     return rows if not problems else [], problems
 
 
+def audit_inventory(files):
+    """Count distinct, fully qualified roots. Each slice still checks its live Lean output."""
+    names, errors = set(), []
+    for path in files:
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            if " depends on axioms: " not in line:
+                continue
+            where = f"{path.parent.name}/{path.name}:{number}"
+            match = re.fullmatch(r"(\S+) depends on axioms: \[([^\]]*)\]", line)
+            if not match:
+                errors.append(f"{where}: malformed axiom list")
+                continue
+            name, raw = match.groups()
+            axioms = {a.strip() for a in raw.split(",")} if raw else set()
+            if not axioms <= PERMITTED_AXIOMS:
+                errors.append(f"{where}: unexpected axioms for {name}: {sorted(axioms - PERMITTED_AXIOMS)}")
+            if name in names:
+                errors.append(f"{where}: duplicate audited statement {name}")
+            names.add(name)
+    if len(names) < MIN_AUDITED_STATEMENTS:
+        errors.append(f"Only {len(names)} distinct audited statements, minimum {MIN_AUDITED_STATEMENTS}")
+    return errors
+
+
 def check_models():
     problems = []
     say = problems.append
@@ -270,6 +298,7 @@ def check_models():
             say(f"Verification/{p.name} has Lean files but no lakefile.toml")
     by_slice = scripts()
     if "System" in slices:
+        problems += audit_inventory(verification.glob("*/audit-expected.txt"))
         boundary = subprocess.run([sys.executable, str(ROOT / "Tools/check-policy.py")],
                                   cwd=ROOT, capture_output=True, text=True)
         if boundary.returncode:
@@ -569,6 +598,10 @@ def report():
         if (acks["commit"], acks["tag"]) != (docs[0]["commit"], docs[0]["tag"]):
             raise ValueError("Desktop acknowledgement pin mismatch")
         cases["acknowledgements"] = sum(len(h["trace"]) for h in acks["acknowledgements"])
+        linked = json.loads((ROOT / "Verification/System/desktop-linked-sync.json").read_text())
+        if (linked["commit"], linked["tag"]) != (docs[0]["commit"], docs[0]["tag"]):
+            raise ValueError("Desktop linked sync pin mismatch")
+        cases["linkedSync"] = sum(len(replica["trace"]) for schedule in linked["linkedSync"] for replica in schedule)
         schedules = docs[1]["schedules"]
         details = {
             "generated": generated,

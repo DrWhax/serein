@@ -81,7 +81,8 @@ import Testing
             try await c.setReadReceipts(true)
             let alice = c.server.ready.alice.aci.lowercased()
             let t = TestClock.next()
-            try await c.server.call("sendSyncSent", ["text": "sent from my phone", "timestamp": t, "destination": "alice"])
+            try await c.server.callJSON("phoneSync", ["timestamp": t, "sent": ["timestamp": t, "destination": alice,
+                "message": ["body": "sent from my phone"], "recipients": [["id": alice, "sealed": true]]]])
             let e = try await c.log.waitFor("sent transcript") { if case .sentTranscript(_, _, _, t, _) = $0 { true } else { false } }
             guard case .sentTranscript(let id, _, let destination, _, let body) = e else { return }
             #expect(destination == alice && body == "sent from my phone")

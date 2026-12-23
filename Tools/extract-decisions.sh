@@ -27,6 +27,12 @@ case "${1:---check}" in
   --write) cp "$tmp/current" "$out"; cp "$tmp/adapters" "$adapters"; cp "$tmp/boundaries" "$boundaries"; cp "$tmp/collections" "$collections" ;;
   --check)
     diff -u "$collections" "$tmp/collections"
+    sed 's/update == exists/update || exists/' "$delivery" > "$tmp/insert.swift"
+    "$tmp/extract" --collections "$profiles" "$resources" "$tmp/insert.swift" > "$tmp/insert"
+    grep -q 'update || present' "$tmp/insert"
+    sed 's/!deleted && !expired/!deleted \&\& expired/' "$delivery" > "$tmp/show.swift"
+    "$tmp/extract" --collections "$profiles" "$resources" "$tmp/show.swift" > "$tmp/show"
+    grep -q '(!deleted)) && expired' "$tmp/show"
     sed 's/revision && peer/revision || peer/' "$delivery" > "$tmp/ack.swift"
     "$tmp/extract" --collections "$profiles" "$resources" "$tmp/ack.swift" > "$tmp/ack"
     grep -q 'revision) || peer' "$tmp/ack"

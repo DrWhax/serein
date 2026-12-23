@@ -30,6 +30,7 @@ struct ModifierContext: Codable, Sendable {
     /// sync's destination).
     var conversationId: String
     var source: ModifierSource
+    var linked: LinkedRecipients? = nil
 }
 
 struct PendingModifier: Codable, Sendable {
@@ -106,8 +107,11 @@ enum MessageModifiers {
         // votes and ends come after, in the order they were received: a vote that arrived after
         // the poll's end does not count, whatever its timestamp says.
         let isPoll = { (p: PendingModifier) in p.kind == .pollVote || p.kind == .pollTerminate }
-        let ordered = matching.filter { !isPoll($0) }.enumerated()
-            .sorted { ($0.element.context.timestamp, $0.offset) < ($1.element.context.timestamp, $1.offset) }.map(\.element) + matching.filter(isPoll)
+        // Desktop queues early linked edits in arrival order after saving
+        // the original. The ordinary modifier queue keeps its existing order.
+        let linked = matching.filter { $0.context.linked != nil }
+        let ordered = matching.filter { !isPoll($0) && $0.context.linked == nil }.enumerated()
+            .sorted { ($0.element.context.timestamp, $0.offset) < ($1.element.context.timestamp, $1.offset) }.map(\.element) + matching.filter(isPoll) + linked
         for p in ordered {
             _ = try apply(db, p, ourAci: ourAci, keepIfMissing: false)
         }
@@ -324,12 +328,17 @@ enum MessageModifiers {
         else { return false }
         // Not for a blocked group (or from a blocked contact), also when it waited for its target.
         if c.source == .someoneElse, try isBlocked(db, conversationId: t.conversationId, sender: c.sender) { return false }
+        if c.linked != nil, try LinkedRecipients.visibleBody(db, id: t.id, now: MessageStore.now()) == nil { return false }
         let m = edit.dataMessage
         guard !hasRevision(t, m.timestamp) else { return false }
         guard try MessageStore.applyEdit(db, author: c.sender, targetSentAt: UInt64(t.sentAt), newBody: m.body, editSentAt: m.timestamp) != nil else { return false }
         let ranges = MessageReceiver.bodyRangesJSON(m.bodyRanges)
         try MessageStore.updateJSON(db, messageId: t.id) { json in
             json["preview"] = nil
+            if let linked = c.linked, var history = json["editHistory"] as? [[String: Any]], !history.isEmpty {
+                history[0]["sendStateByConversationId"] = linked.states
+                json["editHistory"] = history
+            }
             // The edit's mentions and styles replace the previous revision's.
             json["bodyRanges"] = ranges.isEmpty ? nil : ranges
             if c.source != .someoneElse { json["readStatus"] = ReadStatus.read.rawValue }

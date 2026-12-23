@@ -953,7 +953,8 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                 if InboundLimits.bodyTooLong(em.body) { return [.sync(kind: "sentEdit", senderDevice: d.senderDevice)] }
                 let conv = em.hasGroupV2 && em.groupV2.hasMasterKey ? try MessageStore.groupConversation(db, masterKey: em.groupV2.masterKey).id
                     : try destination.map { try MessageStore.privateConversation(db, serviceId: $0) } ?? ""
-                let ctx = ModifierContext(sender: account.aci, timestamp: em.timestamp, serverTimestamp: 0, conversationId: conv, source: .sync)
+                let ctx = ModifierContext(sender: account.aci, timestamp: em.timestamp, serverTimestamp: 0, conversationId: conv,
+                                          source: .sync, linked: try LinkedRecipients(db, sent: sent, ourAci: account.aci))
                 try MessageModifiers.apply(db, PendingModifier(kind: .edit, targetAuthor: account.aci, targetSentAt: sent.editMessage.targetSentTimestamp,
                                                                context: ctx, payload: try sent.editMessage.serializedBytes(), storedAt: MessageStore.now()),
                                            ourAci: account.aci)
@@ -965,6 +966,12 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                 return try handleSentStory(sent, d, db)
             }
             guard sent.hasMessage else { return [.sync(kind: "sent", senderDevice: d.senderDevice)] }
+            let existing = try MessageStore.find(db, author: account.aci, sentAt: sent.timestamp)
+            guard DeliveryRules.transcript(update: sent.isRecipientUpdate, exists: existing != nil) else { return [] }
+            if let existing {
+                try LinkedRecipients.merge(db, id: existing, sent: sent)
+                return [.sync(kind: "sentRecipientUpdate", senderDevice: d.senderDevice)]
+            }
             var m = sent.message
             if m.hasQuote, !Self.mayQuote(m.quote, author: destination, inGroup: m.hasGroupV2) { m.clearQuote() }
             let conversation: String
@@ -975,7 +982,6 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
             } else {
                 throw ReceiveError.invalidEnvelope("sent transcript without destination")
             }
-            if try MessageStore.find(db, author: account.aci, sentAt: sent.timestamp) != nil { return [] }
             // Our other device changed the group: no message of ours either.
             if Self.isGroupUpdateOnly(m) {
                 return [Self.groupContext(m, sender: account.aci, timestamp: sent.timestamp), .sync(kind: "sentGroupUpdate", senderDevice: d.senderDevice)]
@@ -997,46 +1003,57 @@ public final class MessageReceiver: ChatConnectionListener, @unchecked Sendable 
                 for mod in syncMods { try MessageModifiers.apply(db, mod, ourAci: account.aci) }
                 return [.sync(kind: "sentModifier", senderDevice: d.senderDevice)]
             }
-            var sendState: [String: Any] = [:]
-            if let destination, !(m.hasGroupV2) {
-                sendState[conversation] = ["status": "Sent", "updatedAt": MessageStore.now()]
-                _ = destination
-            }
+            let now = MessageStore.now()
+            let start = LinkedRecipients.start(sent, now: now)
+            guard !LinkedRecipients.expired(start: start, seconds: m.expireTimer, now: now) else { return [] }
+            let recipients = try LinkedRecipients(db, sent: sent, ourAci: account.aci)
             let ranges = Self.bodyRangesJSON(m.bodyRanges)
             let sentRanges: [String: Any] = ranges.isEmpty ? [:] : ["bodyRanges": ranges]
             let id = try MessageStore.insert(db, .init(conversationId: conversation, type: "outgoing", body: m.body, sentAt: sent.timestamp,
                                                        source: account.aci, sourceDevice: d.senderDevice, serverGuid: nil, serverTimestamp: nil,
                                                        unidentified: false,
-                                                       extra: ["sendStateByConversationId": sendState,
-                                                               "expirationStartTimestamp": sent.hasExpirationStartTimestamp ? sent.expirationStartTimestamp : sent.timestamp]
+                                                       extra: ["sendStateByConversationId": recipients.states,
+                                                               "unidentifiedDeliveries": recipients.sealed,
+                                                               "expirationStartTimestamp": start]
                                                            .merging(m.isViewOnce ? ["isViewOnce": true, "isErased": true] : [:]) { a, _ in a }
                                                            .merging(sentRanges) { a, _ in a }
                                                            .merging(m.hasPollCreate ? ["poll": MessageModifiers.pollJSON(m.pollCreate) as Any] : [:]) { a, _ in a }
                                                            .merging(m.hasQuote ? Self.quoteJSON(m.quote).map { ["quote": $0] } ?? [:] : [:]) { a, _ in a }
                                                            .merging(m.contact.first.map { ["contact": [SharedContacts.json($0)]] } ?? [:]) { a, _ in a }))
-            if m.hasSticker {
-                try MessageStore.storeSticker(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp), messageType: "outgoing", m.sticker)
+            if m.isViewOnce {
+                try MessageModifiers.erase(db, id)
+            } else {
+                try storeTranscriptMedia(db, id: id, conversation: conversation, timestamp: sent.timestamp, message: m)
             }
-            try MessageStore.storePreviews(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp), messageType: "outgoing",
-                                           body: m.body, m.preview)
-            try MessageStore.storeIncomingBodyAndAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp),
-                                                          attachments: m.isViewOnce ? [] : m.attachments)
-            if let contact = m.contact.first, contact.hasAvatar, contact.avatar.hasAvatar {
-                try MessageStore.storeIncomingAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp),
-                                                          attachments: [contact.avatar.avatar], type: .contact)
-            }
-            if m.hasQuote {
-                try MessageStore.storeIncomingAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(sent.timestamp),
-                                                          attachments: Self.quoteThumbnails(m.quote), type: .quote)
-            }
-            try ConversationState.setMessageTimer(db, messageId: id, seconds: m.expireTimer,
-                                                  startedAt: Int64(sent.hasExpirationStartTimestamp ? sent.expirationStartTimestamp : sent.timestamp))
+            try ConversationState.setMessageTimer(db, messageId: id, seconds: m.expireTimer, startedAt: start)
             try MessageModifiers.applyPending(db, author: account.aci, sentAt: sent.timestamp, ourAci: account.aci)
-            return [.sentTranscript(messageId: id, conversationId: conversation, destination: destination ?? "", timestamp: sent.timestamp, body: m.body)]
+            guard let body = try LinkedRecipients.visibleBody(db, id: id, now: MessageStore.now()) else {
+                return [.sync(kind: "sent", senderDevice: d.senderDevice)]
+            }
+            return [.sentTranscript(messageId: id, conversationId: conversation, destination: destination ?? "", timestamp: sent.timestamp, body: body)]
         case .some(let other):
             return events + [.sync(kind: String(describing: other).components(separatedBy: "(").first ?? "unknown", senderDevice: d.senderDevice)]
         case .none:
             return events.isEmpty ? [.sync(kind: "empty", senderDevice: d.senderDevice)] : events
+        }
+    }
+
+    private func storeTranscriptMedia(_ db: Database, id: String, conversation: String, timestamp: UInt64,
+                                      message m: Signalservice_DataMessage) throws {
+        if m.hasSticker {
+            try MessageStore.storeSticker(db, messageId: id, conversationId: conversation, sentAt: Int64(timestamp), messageType: "outgoing", m.sticker)
+        }
+        try MessageStore.storePreviews(db, messageId: id, conversationId: conversation, sentAt: Int64(timestamp), messageType: "outgoing",
+                                       body: m.body, m.preview)
+        try MessageStore.storeIncomingBodyAndAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(timestamp),
+                                                      attachments: m.attachments)
+        if let contact = m.contact.first, contact.hasAvatar, contact.avatar.hasAvatar {
+            try MessageStore.storeIncomingAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(timestamp),
+                                                      attachments: [contact.avatar.avatar], type: .contact)
+        }
+        if m.hasQuote {
+            try MessageStore.storeIncomingAttachments(db, messageId: id, conversationId: conversation, sentAt: Int64(timestamp),
+                                                      attachments: Self.quoteThumbnails(m.quote), type: .quote)
         }
     }
 }

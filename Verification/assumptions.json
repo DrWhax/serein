@@ -1848,5 +1848,74 @@
       "SereinSystem.Acknowledgements.uncertain"
     ],
     "residual": "Service acceptance before a durable reply can lead to duplicate attempts. Recovery assumes SQLite atomicity, faithful protobuf encoding and digest equality. Legacy jobs cannot recover unknown prior recipient mappings. A pruned log can prevent transcript reconstruction."
+  },
+  {
+    "id": "System.linked-recipients",
+    "model": "System",
+    "owner": "MessageReceiver",
+    "claim": "For the same original and equal sets of later rank advances and sealed-sender evidence, all three modeled replicas agree on each recipient. A duplicate original or an update before the original does nothing.",
+    "enforcement": "Replay 32 schedules through three SQLCipher stores and compare the 1,440 observations with pinned Desktop and Lean. Test ordinary and edit update flags separately.",
+    "test": "LinkedSyncTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.LinkedSync.route",
+      "SereinSystem.LinkedSync.progressive",
+      "SereinSystem.LinkedSync.repeat_update",
+      "SereinSystem.LinkedSync.commute",
+      "SereinSystem.LinkedSync.permutation",
+      "SereinSystem.LinkedSync.three_replicas",
+      "SereinSystem.LinkedSync.metadata_only",
+      "SereinSystem.LinkedSync.missing_update",
+      "SereinSystem.LinkedSync.duplicate_original"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.linked-edits",
+    "model": "System",
+    "owner": "MessageModifiers",
+    "claim": "The model preserves waiting edit order, ignores duplicate revisions and permits different visible bodies for two different arrival orders.",
+    "enforcement": "Check linked edits before their target, an edit of an edit, duplicate delivery and restarts. Require the final audience to agree even in a schedule with differing bodies.",
+    "test": "LinkedSyncTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.LinkedSync.pending_order",
+      "SereinSystem.LinkedSync.duplicate_edit",
+      "SereinSystem.LinkedSync.competing"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.linked-retirement",
+    "model": "System",
+    "owner": "MessageReceiver",
+    "claim": "Retained deletion, expiration and view-once markers preserve content erasure under any modeled suffix. A full transcript that is already expired cannot insert a row.",
+    "enforcement": "Check a waiting deletion, a linked view-once copy, expired replays and a recipient update after physical deletion. Inspect both storage and emitted events.",
+    "test": "LinkedSyncTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.LinkedSync.can_show",
+      "SereinSystem.LinkedSync.closed_step",
+      "SereinSystem.LinkedSync.retained",
+      "SereinSystem.LinkedSync.view_once",
+      "SereinSystem.LinkedSync.deletion",
+      "SereinSystem.LinkedSync.expiration",
+      "SereinSystem.LinkedSync.expired_replay"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.linked-retirement-inputs",
+    "model": "System",
+    "owner": "MessageReceiver",
+    "claim": "The local author and timestamp identify the intended message, peer identifiers resolve consistently, and timestamps and retained markers describe actual visibility.",
+    "enforcement": "Compare the extracted gates with the linked code and exercise missing rows, different devices and repeated recipient updates.",
+    "test": "LinkedSyncTests",
+    "disposition": "assumption",
+    "basis": [
+      "SereinSystem.LinkedSync.route",
+      "SereinSystem.LinkedSync.retained"
+    ],
+    "residual": "A fresh full original after physical removal has no retained marker. Delivery, transport deduplication, clock accuracy, storage durability and the mapping of service IDs to conversations are assumed."
   }
 ]

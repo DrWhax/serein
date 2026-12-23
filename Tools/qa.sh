@@ -5,6 +5,7 @@
 #
 #   Tools/qa.sh                        # everything
 #   Tools/qa.sh lean:broker test:media # only these steps
+#   Tools/qa.sh --serial test:core test:app  # also serialize tests within each package
 #   Tools/qa.sh --list
 #   Tools/qa.sh --for-release          # the steps a release needs that have not passed on this commit
 #   Tools/qa.sh --release              # list those a release needs
@@ -32,6 +33,8 @@ for s in $all; do
   case "$s" in calling:staged) release="$release $s" ;; calling:*) ;; *) release="$release $s" ;; esac
 done
 
+serial=false
+if [ "${1:-}" = --serial ]; then serial=true; shift; fi
 case "${1:-}" in
   --list) for s in $all; do echo "$s"; done; exit 0 ;;
   --release) for s in $release; do echo "$s"; done; exit 0 ;;
@@ -73,7 +76,10 @@ run() {
       # The models as they are now: an oracle built before a change would test the old one.
       if [ -f "$HOME/.elan/env" ]; then . "$HOME/.elan/env"; fi
       for m in Verification/*/lakefile.toml; do (cd "$(dirname "$m")" && lake build) || return 1; done
-      (cd "$(package "${step#test:}")" && swift test) || return 1
+      (
+        cd "$(package "${step#test:}")" || exit 1
+        if [ "$serial" = true ]; then swift test --no-parallel; else swift test; fi
+      ) || return 1
       # A conformance suite whose oracle is missing is skipped, not failed: count that as failing.
       if grep -q "build the oracle" "$logs/$step.log"; then
         echo "error: conformance suites skipped (oracle not built): run the lean: steps first" >&2

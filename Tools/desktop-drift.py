@@ -39,7 +39,7 @@ def diff(left, right, *, examples=False):
 def read(directory):
     result = {}
     for name in ("storage-merge", "desktop-decisions", "desktop-scenarios", "desktop-authority", "desktop-ranges",
-                 "desktop-profiles", "desktop-delivery", "desktop-acknowledgements"):
+                 "desktop-profiles", "desktop-delivery", "desktop-acknowledgements", "desktop-linked-sync"):
         data = json.loads((directory / (name + ".json")).read_text())
         result.update({k:rows for k,rows in data.items() if k not in ("tag","commit")})
     return result

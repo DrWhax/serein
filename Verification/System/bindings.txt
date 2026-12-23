@@ -23,7 +23,7 @@ Groups/GroupChange.swift / apply.canAcceptProfileKey / Transitions.profileKey
     known = ! selfSource && hasProfileKey ( aci )
     let selfSource = aci == d . sourceServiceId
 
-Messaging/Acknowledgement.swift / receive / PolicyAdapter.receipt
+Messaging/Acknowledgement.swift / advance / PolicyAdapter.receipt
     skipped = raw == " Skipped "
     current = UInt8 ( max ( 0 , current . rank - SendStatus . sent . rank ) )
     incoming = UInt8 ( next . rank - SendStatus . sent . rank )
