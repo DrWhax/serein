@@ -215,10 +215,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 46 | 29 tests in 2 runs | |
 | `lean:resend` | 14 | 7 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 366 | 147 tests in 3 runs with the Desktop checkout, plus signed Keychain checks, 3,125 modification histories, 256 UTF-16, 960 schedule and 896 recipient comparisons | |
+| `lean:system` | 388 | 153 tests in 3 runs with the Desktop checkout, plus signed Keychain checks, 3,125 modification histories, 256 UTF-16, 960 schedule and 896 recipient comparisons | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 663 tests including optional comparisons | 2.5 min |
+| `test:core` | | 669 tests including optional comparisons | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |

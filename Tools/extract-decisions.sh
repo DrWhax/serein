@@ -5,8 +5,13 @@ host=$(dirname "$(xcrun --find swiftc)")/../lib/swift/host
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp Tools/ExtractDecisions.swift "$tmp/main.swift"
-swiftc -I "$host" -L "$host" -Xlinker -rpath -Xlinker "$host" "$tmp/main.swift" Tools/ExtractAdapters.swift Tools/ExtractBoundaries.swift Tools/ExtractCollections.swift -o "$tmp/extract"
+swiftc -I "$host" -L "$host" -Xlinker -rpath -Xlinker "$host" "$tmp/main.swift" Tools/ExtractAdapters.swift Tools/ExtractBoundaries.swift Tools/ExtractCollections.swift Tools/ExtractHandoffs.swift -o "$tmp/extract"
 delivery=Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift
+groups=Packages/SignalCore/Sources/SignalCore/Groups/GroupsService+Modify.swift
+linked=Packages/SignalCore/Sources/SignalCore/Messaging/LinkedTranscript.swift
+writer=Packages/SignalCore/Sources/SignalCore/Groups/GroupsService.swift
+handoffs=Verification/System/System/HandoffSyntax.lean
+"$tmp/extract" --handoffs "$groups" "$delivery" "$linked" "$writer" > "$tmp/handoffs"
 collections=Verification/System/System/CollectionSyntax.lean
 profiles=Packages/SignalCore/Sources/SignalCore/Notifications/NotificationProfiles.swift
 resources=Packages/SignalCore/Sources/SignalCore/Database/ResourceAccounting.swift
@@ -24,8 +29,36 @@ notices=App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift
 "$tmp/extract" --adapters "$policy" "$notices" > "$tmp/adapters"
 "$tmp/extract" "$src" "$schema" > "$tmp/current"
 case "${1:---check}" in
-  --write) cp "$tmp/current" "$out"; cp "$tmp/adapters" "$adapters"; cp "$tmp/boundaries" "$boundaries"; cp "$tmp/collections" "$collections" ;;
+  --write) cp "$tmp/handoffs" "$handoffs"; cp "$tmp/current" "$out"; cp "$tmp/adapters" "$adapters"; cp "$tmp/boundaries" "$boundaries"; cp "$tmp/collections" "$collections" ;;
   --check)
+    diff -u "$handoffs" "$tmp/handoffs"
+    # Each control changes a source copy. Compare a translated decision or
+    # require a specific parser rejection for an unmodelled operation.
+    sed '/recipients.remove(ourAci)/d' "$groups" > "$tmp/owner.swift"
+    "$tmp/extract" --handoffs "$tmp/owner.swift" "$delivery" "$linked" "$writer" > "$tmp/owner.lean"
+    if grep -q '&& !owner' "$tmp/owner.lean"; then exit 1; fi
+    sed 's/maxEmbeddedGroupChangeBytes = 2048/maxEmbeddedGroupChangeBytes = 2049/' "$groups" > "$tmp/limit.swift"
+    "$tmp/extract" --handoffs "$tmp/limit.swift" "$delivery" "$linked" "$writer" > "$tmp/limit.lean"
+    grep -Fq 'bytes ≤ 2049' "$tmp/limit.lean"
+    sed 's/if sharing, Self.areAllInGroup/if true, Self.areAllInGroup/' "$groups" > "$tmp/unchecked.swift"
+    if "$tmp/extract" --handoffs "$tmp/unchecked.swift" "$delivery" "$linked" "$writer" >/dev/null 2>"$tmp/err"; then exit 1; fi
+    grep -q 'announcement shape' "$tmp/err"
+    sed 's/sent.message = data/sent.message = Signalservice_DataMessage()/' "$groups" > "$tmp/other.swift"
+    if "$tmp/extract" --handoffs "$tmp/other.swift" "$delivery" "$linked" "$writer" >/dev/null 2>"$tmp/err"; then exit 1; fi
+    grep -q 'group persistence or announcement routing' "$tmp/err"
+    sed 's/!targets.isEmpty, targets.allSatisfy(current.contains)/targets.isEmpty, targets.allSatisfy(current.contains)/' "$delivery" > "$tmp/empty.swift"
+    "$tmp/extract" --handoffs "$groups" "$tmp/empty.swift" "$linked" "$writer" > "$tmp/empty.lean"
+    grep -Fq 'same && empty && eligible' "$tmp/empty.lean"
+    sed 's/targets == \[account.aci\]/targets.contains(account.aci)/' "$delivery" > "$tmp/extra.swift"
+    if "$tmp/extract" --handoffs "$groups" "$tmp/extra.swift" "$linked" "$writer" >/dev/null 2>"$tmp/err"; then exit 1; fi
+    grep -q 'unrecognized handoff expression' "$tmp/err"
+    sed 's/start <= now/start < now/' "$linked" "$writer" > "$tmp/expiry.swift"
+    "$tmp/extract" --handoffs "$groups" "$delivery" "$tmp/expiry.swift" "$writer" > "$tmp/expiry.lean"
+    grep -Fq 'start < (now -' "$tmp/expiry.lean"
+    sed 's/final.description == stored.state?.description/final.description != stored.state?.description/' "$writer" > "$tmp/conflict.swift"
+    "$tmp/extract" --handoffs "$groups" "$delivery" "$linked" "$tmp/conflict.swift" > "$tmp/conflict.lean"
+    grep -Fq 'let keep := (accepted != stored)' "$tmp/conflict.lean"
+    echo "Checked 8 group, delivery and linked projections with 8 negative controls"
     diff -u "$collections" "$tmp/collections"
     sed 's/update == exists/update || exists/' "$delivery" > "$tmp/insert.swift"
     "$tmp/extract" --collections "$profiles" "$resources" "$tmp/insert.swift" > "$tmp/insert"

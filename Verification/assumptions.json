@@ -2056,5 +2056,75 @@
       "SereinSystem.Production.caller"
     ],
     "residual": null
+  },
+  {
+    "id": "System.group-reconciliation",
+    "model": "System",
+    "owner": "GroupsService",
+    "claim": "With a matching group and otherwise stable base, an unrelated local description edit survives. Competing edits and stale group state prevent the modeled write.",
+    "enforcement": "Compare the extracted writer conditions against 16 GRDB updates and verify both the saved state and local notices.",
+    "test": "GroupPublicationTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Handoffs.concurrent_description",
+      "SereinSystem.Handoffs.stale_state",
+      "SereinSystem.Handoffs.competing_description",
+      "SereinSystem.Handoffs.publication_requires_commit"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.group-publication",
+    "model": "System",
+    "owner": "GroupsService",
+    "claim": "After a successful write both send attempts use the reread revision. Failed writes suppress publication. An outsider in the addressed set excludes the profile key.",
+    "enforcement": "Exercise a server-accepted rename, local rollback, two refreshes, linked-only notices, size limits and member removal with two local mock devices.",
+    "test": "GroupPublicationTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Handoffs.rollback",
+      "SereinSystem.Handoffs.same_revision",
+      "SereinSystem.Handoffs.order",
+      "SereinSystem.Handoffs.local_only",
+      "SereinSystem.Handoffs.recipient",
+      "SereinSystem.Handoffs.size",
+      "SereinSystem.Handoffs.disclosure",
+      "SereinSystem.Handoffs.removed"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.retry-after-acceptance",
+    "model": "System",
+    "owner": "DeliveryPlan",
+    "claim": "An accepted send without a durable reply can repeat. A committed acceptance excludes further submissions for that recipient and occurrence.",
+    "enforcement": "Observe a mock recipient across an aborted acknowledgement and replay both process exits and 128 three-attempt schedules with stored jobs.",
+    "test": "AcknowledgementTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Handoffs.queued",
+      "SereinSystem.Handoffs.destination",
+      "SereinSystem.Handoffs.no_retry",
+      "SereinSystem.Handoffs.consistent",
+      "SereinSystem.Handoffs.retry_after_loss",
+      "SereinSystem.Handoffs.no_third"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.restored-replicas",
+    "model": "System",
+    "owner": "LinkedRecipients",
+    "claim": "Restored replicas with an original row stay closed after a replayed deletion, including delayed edits, updates and duplicate originals.",
+    "enforcement": "Restore three encrypted snapshots and check 24 delivery orders apiece across restart. Compare the translated expiry decision at 36 boundaries.",
+    "test": "LinkedSyncTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.Handoffs.replay_delete",
+      "SereinSystem.Handoffs.restored",
+      "SereinSystem.Handoffs.deadline",
+      "SereinSystem.Handoffs.subtraction_fits"
+    ],
+    "residual": null
   }
 ]

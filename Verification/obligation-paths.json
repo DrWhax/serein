@@ -586,5 +586,26 @@
     "Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/ConversationState.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
+  ],
+  "System.group-reconciliation": [
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupsService.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupStore.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupsService+Modify.swift"
+  ],
+  "System.group-publication": [
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupsService+Modify.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupsService.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/GroupSender.swift"
+  ],
+  "System.retry-after-acceptance": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Acknowledgement.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/SendLog.swift"
+  ],
+  "System.restored-replicas": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/LinkedTranscript.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift"
   ]
 }

@@ -169,6 +169,43 @@ physical removal cannot be distinguished by this lookup from a first delivery.
 Transport deduplication, timestamp accuracy, entity resolution and actual
 delivery remain external assumptions.
 
+## From local writes to other devices
+
+[Handoffs.lean](System/Handoffs.lean) uses eight projections from the production
+Swift sources. [ExtractHandoffs.swift](../../Tools/ExtractHandoffs.swift) checks
+the declaration shapes and the ordering of the group write, reread and
+publication. It translates the supported set operations and expressions into
+[HandoffSyntax.lean](System/HandoffSyntax.lean). The extractor recognizes a
+small set of reviewed statements. The correspondence assumes Swift and GRDB
+implement the stated operations, including equality of opaque identifiers.
+Run `sh Tools/extract-decisions.sh --check` to compare generated code and
+exercise eight negative controls. The normal System gate runs this check.
+
+* **Groups.** The writer accepts a concurrent description edit if the
+  incoming change left the description alone. A changed key, another changed
+  field, or competing descriptions fail the comparison. Sixteen combinations
+  exercise this in GRDB. The group fixture checks two mock devices, including
+  a removed member, and both sides of the 2,048-byte embedding limit. A
+  rejected notice insert rolls back the local group after the service has
+  accepted the change. Two refreshes reconcile the state without duplicating
+  notices. Publication models the revision read after commit. A later write
+  can affect that read. The model covers send attempts and permits a failed
+  linked-device send.
+* **Delivery.** An interrupted acknowledgement can leave a recipient pending
+  even after delivery. A mock peer observes the duplicate. A successful
+  transaction excludes that peer on the next attempt. Two process exits and
+  128 three-round histories exercise the persisted jobs, recipient rebinding,
+  missing replies and rollback. The count in the model tracks service
+  acceptances. Physical receipt is observed separately in the mock fixture.
+* **Linked devices.** Three closed SQLCipher snapshots capture the original,
+  edited and deleted states. Each replays all 24 orders of an original, an
+  edit, a recipient update and a deletion, followed by restart and delayed
+  events. A retained deletion marker survives these steps. Restoring an older
+  snapshot requires replay of the deletion. This fixture restores whole test
+  databases and assumes the correct account and database key. It does not
+  model the backup archive importer. Expiry comparisons cover nonnegative
+  millisecond clocks in the Int64 range and UInt32 durations.
+
 ## Group replies across asynchronous work
 
 [Composition.lean](System/Composition.lean) connects Receive, Queue, Identity,

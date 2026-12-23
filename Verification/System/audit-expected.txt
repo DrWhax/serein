@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-2119 definitions
+2141 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -1266,6 +1266,28 @@ SereinSystem.Extracted.reviewIdentity 4235785499 2586232317
 SereinSystem.Extracted.senderGeneration 1590092559 3507094500
 SereinSystem.Extracted.storyAudience 1108503965 886864289
 SereinSystem.Extracted.submitIdentity 1590092559 1528014565
+SereinSystem.HandoffSyntax.expired 2850931909 2051102411
+SereinSystem.HandoffSyntax.groupEmbed 722437228 4210292414
+SereinSystem.HandoffSyntax.groupProfile 2740207018 1623126042
+SereinSystem.HandoffSyntax.groupRecipient 1108503965 2423748335
+SereinSystem.HandoffSyntax.groupRemote 3551570259 2151156505
+SereinSystem.HandoffSyntax.queuedRoute 4235785499 450918020
+SereinSystem.HandoffSyntax.reconcile 4201209917 377915692
+SereinSystem.HandoffSyntax.syncRoute 1590092559 586387310
+SereinSystem.Handoffs.Publication 3931117990 6421886297890290728
+SereinSystem.Handoffs.Publication.linked 1834950865 820607955
+SereinSystem.Handoffs.Publication.mk 3834064478 -
+SereinSystem.Handoffs.Publication.remote 1834950865 402858080
+SereinSystem.Handoffs.RecoveryState 3931117990 6424369891161883683
+SereinSystem.Handoffs.RecoveryState.count 191001491 3648497770
+SereinSystem.Handoffs.RecoveryState.journal 1534410 581130545
+SereinSystem.Handoffs.RecoveryState.mk 497704087 -
+SereinSystem.Handoffs.commitNotice 1837570347 2369862077
+SereinSystem.Handoffs.eligible 2824148088 159257241
+SereinSystem.Handoffs.initial 2076272039 497620687
+SereinSystem.Handoffs.publish 1029459777 2535546466
+SereinSystem.Handoffs.publish.match_1 3175174048 749409309
+SereinSystem.Handoffs.submit 1539209066 811708398
 SereinSystem.Incoming.Checkpoint 3931117990 4865310281802809016
 SereinSystem.Incoming.Checkpoint.casesOn 1521408490 881420609
 SereinSystem.Incoming.Checkpoint.mk 2417829585 -
@@ -2251,6 +2273,63 @@ SereinSystem.submitNotice 157666406 2858021598
 SereinSystem.write 2661974275 197755746
 _private.System.Transitions.0.SereinSystem.Transitions.decisionTag 2687754174 3346425085
 _private.System.Transitions.0.SereinSystem.Transitions.requestTag 3031356421 902435065
+Handoffs.rollback : ∀ (s ok : Bool), Handoffs.publish none s ok = { remote := none, linked := none }
+Handoffs.same_revision : ∀ (r : Option Nat) (s ok : Bool) (a b : Nat),
+  (Handoffs.publish r s ok).remote = some a → (Handoffs.publish r s ok).linked = some b → r = some a ∧ a = b ∧ ok = true
+Handoffs.order : ∀ (v : Nat), Handoffs.publish (some v) false false = { remote := some v, linked := none }
+Handoffs.local_only : ∀ (v : Nat) (ok : Bool), Handoffs.publish (some v) true ok = { remote := none, linked := some v }
+Handoffs.recipient : ∀ (c p i n q o : Bool),
+  HandoffSyntax.groupRecipient c p i n q o = true ↔ (c = true ∨ p = true ∨ i = true ∧ ¬n = true ∨ q = true) ∧ ¬o = true
+Handoffs.size : ∀ (n : Nat), HandoffSyntax.groupEmbed n = true ↔ n ≤ 2048
+Handoffs.disclosure : ∀ (sharing key : Bool) (targets members invited : List Nat),
+  HandoffSyntax.groupProfile sharing key targets members invited = true →
+    ∀ (p : Nat), p ∈ targets → sharing = true ∧ key = true ∧ (p ∈ members ∨ p ∈ invited)
+Handoffs.removed : ∀ (s k : Bool) (targets members invited : List Nat) (p : Nat),
+  p ∈ targets → ¬p ∈ members → ¬p ∈ invited → HandoffSyntax.groupProfile s k targets members invited = false
+Handoffs.queued : ∀ (s e a f r : Bool),
+  HandoffSyntax.queuedRoute s e a f r = true ↔ s = true ∧ ¬e = true ∧ a = true ∧ f = r
+Handoffs.destination : ∀ (o d i : Bool), HandoffSyntax.syncRoute o d i = true ↔ o = true ∧ d = true ∧ i = true
+Handoffs.concurrent_description : ∀ (stored live : Nat),
+  HandoffSyntax.reconcile true true stored live stored = some live
+Handoffs.stale_state : ∀ (k s : Bool) (old live server : Nat),
+  ¬k = true ∨ ¬s = true → HandoffSyntax.reconcile k s old live server = none
+Handoffs.competing_description : ∀ (old live server : Nat),
+  live ≠ old → server ≠ old → HandoffSyntax.reconcile true true old live server = none
+Handoffs.publication_requires_commit : ∀ (k s : Bool) (old live server rev : Nat) (localCopy sent : Bool),
+  Handoffs.commitNotice k s old live server rev localCopy sent ≠ { remote := none, linked := none } →
+    k = true ∧ s = true ∧ (server = old ∨ live = old)
+Handoffs.subtraction_fits : ∀ (seconds now : Int),
+  0 ≤ seconds →
+    seconds ≤ 4294967295 →
+      0 ≤ now →
+        now ≤ 9223372036854775807 →
+          -9223372036854775808 ≤ now - seconds * 1000 ∧ now - seconds * 1000 ≤ 9223372036854775807
+Handoffs.no_retry : ∀ (s : Handoffs.RecoveryState) (c a b d : Bool),
+  s.journal.sent = true ∨ ¬c = true → Handoffs.submit s c a b d = s
+Handoffs.consistent : ∀ (s : Handoffs.RecoveryState) (c a b d : Bool),
+  s.journal.logged = s.journal.sent →
+    (Handoffs.submit s c a b d).journal.logged = (Handoffs.submit s c a b d).journal.sent
+Handoffs.retry_after_loss : ∀ (reply commit : Bool),
+  ¬reply = true ∨ ¬commit = true →
+    Handoffs.submit (Handoffs.submit Handoffs.initial true true reply commit) true true true true =
+      { journal := { accepted := true, logged := true, sent := true }, count := 2 }
+Handoffs.no_third : ∀ (a b c d : Bool),
+  have s := Handoffs.submit (Handoffs.submit Handoffs.initial true true a b) true true true true;
+  Handoffs.submit s true c d true = s
+Handoffs.deadline : ∀ (start seconds now : Int),
+  HandoffSyntax.expired start seconds now = true ↔ 0 < seconds ∧ start + seconds * 1000 ≤ now
+Handoffs.replay_delete : ∀ (r : LinkedSync.Row) (earlier later : List LinkedSync.Event),
+  LinkedSync.Closed
+    (List.foldl LinkedSync.step
+      (LinkedSync.step (List.foldl LinkedSync.step { row := some r } earlier) LinkedSync.Event.remove) later)
+Handoffs.restored : ∀ (r : LinkedSync.Row) (a b c d e : List LinkedSync.Event),
+  LinkedSync.Closed
+      (List.foldl LinkedSync.step
+        (LinkedSync.step (List.foldl LinkedSync.step { row := some r } a) LinkedSync.Event.remove) b) ∧
+    LinkedSync.Closed
+        (List.foldl LinkedSync.step
+          (LinkedSync.step (List.foldl LinkedSync.step { row := some r } c) LinkedSync.Event.remove) d) ∧
+      LinkedSync.Closed (List.foldl LinkedSync.step (LinkedSync.step { row := some r } LinkedSync.Event.remove) e)
 Production.anonymous_target : ∀ (x y : Nat) (retry : Bool), Production.access x y retry = true ↔ x ≠ y ∧ retry = false
 Production.conditioned : ∀ (r k s v : Nat) (e : Bool), Production.version r k e = some (s, v) ↔ e = true ∧ r = s ∧ k = v
 Production.revoked : ∀ (sameOwner sameKey allowed blocked hidden : Bool),
@@ -3446,6 +3525,28 @@ progress : ∀ (s : State),
       have t := s.token + 1;
       have final := run s [Event.begin, Event.decoded t true, Event.write t Result.committed, Event.present t];
       final.stage = Stage.visible ∧ final.shown = s.shown + 1
+SereinSystem.Handoffs.rollback depends on axioms: []
+SereinSystem.Handoffs.same_revision depends on axioms: [propext]
+SereinSystem.Handoffs.order depends on axioms: []
+SereinSystem.Handoffs.local_only depends on axioms: []
+SereinSystem.Handoffs.recipient depends on axioms: [propext]
+SereinSystem.Handoffs.size depends on axioms: [propext]
+SereinSystem.Handoffs.disclosure depends on axioms: [Quot.sound, propext]
+SereinSystem.Handoffs.removed depends on axioms: [Quot.sound, propext]
+SereinSystem.Handoffs.queued depends on axioms: [propext]
+SereinSystem.Handoffs.destination depends on axioms: [propext]
+SereinSystem.Handoffs.concurrent_description depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Handoffs.stale_state depends on axioms: [propext]
+SereinSystem.Handoffs.competing_description depends on axioms: [Quot.sound, propext]
+SereinSystem.Handoffs.publication_requires_commit depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Handoffs.subtraction_fits depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Handoffs.no_retry depends on axioms: [Quot.sound, propext]
+SereinSystem.Handoffs.consistent depends on axioms: [propext]
+SereinSystem.Handoffs.retry_after_loss depends on axioms: [propext]
+SereinSystem.Handoffs.no_third depends on axioms: []
+SereinSystem.Handoffs.deadline depends on axioms: [Classical.choice, Quot.sound, propext]
+SereinSystem.Handoffs.replay_delete depends on axioms: [Quot.sound, propext]
+SereinSystem.Handoffs.restored depends on axioms: [Quot.sound, propext]
 SereinSystem.Production.anonymous_target depends on axioms: [Quot.sound, propext]
 SereinSystem.Production.conditioned depends on axioms: [propext]
 SereinSystem.Production.revoked depends on axioms: [propext]

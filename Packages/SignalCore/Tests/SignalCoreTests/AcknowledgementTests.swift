@@ -96,7 +96,161 @@ struct AcknowledgementTests {
                     #expect(snapshot.audience == [peer:true])
                 }
             }
+            // Resume after the actual process exit. Only the uncommitted
+            // attempt may be submitted again, even though both saw a reply.
+            let expected = try SystemOracle.replay([commit ? "retry 127" : "retry 123"], mode: "handoffs")
+            let trace = try await next.pool.write { db in
+                var submitted = 1
+                var trace = [try Self.observeRetry(db,plan,me,peer,submitted,body:"a")]
+                for _ in 0..<2 {
+                    if try plan.targets(db, owner: .init(me), chat: plan.parent.chat, groupId: Data()).contains(peer) {
+                        let bytes = try Self.content().serializedData()
+                        submitted += 1
+                        try plan.acknowledge(db, account: me, timestamp: 100, ids: [plan.parent.id],
+                                             groupId: Data(), peers: [peer], proto: bytes, sealed: true)
+                        try SendLog.record(db, timestamp: 100, contentHint: 0, proto: bytes, urgent: true,
+                                           recipient: peer, devices: [1], messageIds: [plan.parent.id], now: 100)
+                    }
+                    trace.append(try Self.observeRetry(db,plan,me,peer,submitted,body:"a"))
+                }
+                return trace.joined(separator: ",")
+            }
+            #expect(trace == expected[0])
         }
+    }
+
+    // The server can have delivered the ciphertext even if the local
+    // transaction aborts. Observe both sends at the other phone.
+    @Test func acceptedBeforeCommit() async throws {
+        let reference = try SystemOracle.replay(["retry 123"], mode: "handoffs")
+        try await LinkedClient.with { c in
+            _ = try await c.receiveFromAlice("session")
+            let peer = c.aliceAci, stamp = TestClock.next()
+            let plan = try await c.database.pool.write { db in
+                let chat = try MessageStore.privateConversation(db, serviceId: peer)
+                let id = try MessageStore.insert(db, .init(conversationId: chat, type: "outgoing", body: "retry",
+                    sentAt: stamp, source: c.account.aci, sourceDevice: c.account.deviceId, serverGuid: nil,
+                    serverTimestamp: nil, unidentified: false, extra: ["sendStateByConversationId":[chat:["status":"Pending"]]]))
+                let plan = try DeliveryPlan(db, account: c.account, id: id)
+                try db.execute(sql: """
+                    CREATE TRIGGER interruptAck BEFORE INSERT ON sendLogRecipients
+                    WHEN NEW.recipientServiceId = '\(peer)'
+                    BEGIN SELECT RAISE(ABORT,'fixture interrupted acknowledgement'); END
+                    """)
+                return plan
+            }
+            var content = Signalservice_Content()
+            content.dataMessage.timestamp = stamp
+            content.dataMessage.body = "retry"
+            var payload = OutgoingPayload(content: content, timestamp: stamp)
+            payload.delivery = .queued(plan, editFiles: nil)
+            let ids = [plan.parent.id]
+            var observations = [String](), delivered = 0
+            for round in 0..<3 {
+                do {
+                    _ = try await c.messenger.sender.send(payload, to: peer, sealed: false, messageIds: ids)
+                    try #require(round == 1)
+                } catch let error as DatabaseError {
+                    try #require(round == 0 && error.message == "fixture interrupted acknowledgement")
+                    try await c.database.pool.write { try $0.execute(sql: "DROP TRIGGER interruptAck") }
+                } catch JobError.permanent(let reason) {
+                    try #require(round == 2 && reason == "delivery changed")
+                }
+                if round < 2 {
+                    let seen = try await c.waitForMessage(to: "alice")
+                    try #require(seen.timestamp == stamp && seen.body == "retry")
+                    delivered += 1
+                }
+                let count = delivered
+                observations.append(try await c.database.pool.read { db in
+                    try Self.observeRetry(db, plan, c.account, peer, count)
+                })
+            }
+            #expect(observations.joined(separator: ",") == reference[0])
+            let pending = try await c.server.json("pendingMessages", ["account":"alice"])
+            #expect(pending["count"] as? Int == 0)
+        }
+    }
+
+    private static func observeRetry(_ db: Database, _ plan: DeliveryPlan, _ me: Account,
+                                     _ peer: String, _ count: Int, body expectedBody: String = "retry") throws -> String {
+        let state = try DeliveryPlan.states(db, plan.parent.id, edit: nil)
+        let sent = state[plan.parent.chat]?["status"] as? String == "Sent"
+        let logged = try SendLog.find(db, recipient: peer, deviceId: 1, timestamp: plan.timestamp, now: Int64(plan.timestamp))
+        let pending = try plan.targets(db, owner: .init(me), chat: plan.parent.chat, groupId: Data())
+        try #require(pending.isSubset(of: [peer]))
+        if let logged {
+            let body = try Signalservice_Content(serializedBytes: logged.proto)
+            try #require(body.dataMessage.timestamp == plan.timestamp && body.dataMessage.body == expectedBody)
+        }
+        return "\(count):\(sent):\(logged != nil):\(pending.contains(peer))"
+    }
+
+    @Test func durableRetryHistories() throws {
+        let reference = try SystemOracle.replay((0..<128).map { "retry \($0)" }, mode: "handoffs")
+        let dir = try TemporaryFile(Data())
+        defer { dir.remove() }
+        let url = dir.url.deletingLastPathComponent().appendingPathComponent("attempts.sqlite")
+        let key = SignalCrypto.randomBytes(32), me = LinkAndSyncUnitTests.account()
+        let initial = try SignalDatabase(url: url, key: key)
+        let jobs = try initial.pool.write { db in
+            try me.save(db)
+            return try reference.indices.map { n -> (String, DeliveryPlan) in
+                let peer = UUID().uuidString.lowercased()
+                let chat = try MessageStore.privateConversation(db, serviceId: peer)
+                let id = try MessageStore.insert(db, .init(conversationId: chat, type: "outgoing", body: "retry",
+                    sentAt: UInt64(100+n), source: me.aci, sourceDevice: me.deviceId, serverGuid: nil,
+                    serverTimestamp: nil, unidentified: false, extra: ["sendStateByConversationId":[chat:["status":"Pending"]]]))
+                let job = try ConversationJob.queued(db, account: me, conversationId: chat, messageId: id)
+                try JobQueue.insert(db, queueType: ConversationJob.queueType, payload: job)
+                return (peer,try #require(job.delivery))
+            }
+        }
+        try initial.pool.close()
+        var counts = Array(repeating: 0, count: jobs.count)
+        var traces = Array(repeating: [String](), count: jobs.count)
+        for round in 0..<3 {
+            let store = try SignalDatabase(url: url, key: key)
+            try store.pool.write { db in
+                let rows = try String.fetchAll(db, sql: "SELECT data FROM jobs WHERE queueType='conversation'")
+                let restored = try rows.map { try JSONDecoder().decode(ConversationJob.self, from: Data($0.utf8)) }
+                let byID = try Dictionary(uniqueKeysWithValues: restored.map { job in
+                    let plan = try #require(job.delivery)
+                    return (plan.parent.id,plan)
+                })
+                try #require(byID.count == jobs.count)
+                for (n,(peer,original)) in jobs.enumerated() {
+                    let plan = try #require(byID[original.parent.id])
+                    try #require(plan.parent == original.parent && plan.recipients == original.recipients)
+                    try #require(plan.group == original.group && plan.edit == original.edit && plan.wireHash == original.wireHash)
+                    let current = try plan.targets(db, owner: .init(me), chat: plan.parent.chat, groupId: Data())
+                    let mask = round == 0 ? n : (round == 1 ? n >> 4 : 7)
+                    if current.contains(peer) && mask & 1 != 0 {
+                        counts[n] += 1
+                        if mask & 2 != 0 {
+                            var content = Self.content()
+                            content.dataMessage.body = "retry"
+                            content.dataMessage.timestamp = plan.timestamp
+                            let bytes = try content.serializedData()
+                            try db.inSavepoint {
+                                try plan.acknowledge(db, account: me, timestamp: plan.timestamp, ids: [plan.parent.id],
+                                    groupId: Data(), peers: [peer], proto: bytes, sealed: false)
+                                try SendLog.record(db, timestamp: plan.timestamp, contentHint: 0, proto: bytes, urgent: true,
+                                    recipient: peer, devices: [1], messageIds: [plan.parent.id], now: Int64(plan.timestamp))
+                                return mask & 4 != 0 ? .commit : .rollback
+                            }
+                        }
+                    }
+                    if round == 0 && n & 8 == 0 {
+                        try db.execute(sql: "UPDATE conversations SET serviceId=? WHERE id=?",
+                                       arguments: [UUID().uuidString.lowercased(),plan.parent.chat])
+                    }
+                    traces[n].append(try Self.observeRetry(db, plan, me, peer, counts[n]))
+                }
+            }
+            try store.pool.close()
+        }
+        for i in jobs.indices { try #require(traces[i].joined(separator: ",") == reference[i], "retry \(i)") }
     }
 
     @Test func partialAcceptance() async throws {

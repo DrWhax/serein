@@ -143,6 +143,7 @@ const summarizeSync = (sync) => {
       destination: aciFromBinary(c.sent.destinationServiceIdBinary) ?? c.sent.destinationServiceId,
       timestamp: Number(c.sent.timestamp),
       body: c.sent.message?.body ?? null,
+      ...groupProjection(c.sent.message),
       isViewOnce: !!c.sent.message?.isViewOnce,
       attachmentCount: c.sent.message?.attachments?.length ?? 0,
       sticker: c.sent.message?.sticker ? { packId: Buffer.from(c.sent.message.sticker.packId).toString('hex'), stickerId: c.sent.message.sticker.stickerId } : null,
@@ -202,7 +203,15 @@ const contactSummary = (c) => ({ givenName: c.name?.givenName ?? null, familyNam
   number: (c.number ?? []).map((n) => ({ value: n.value ?? null, type: n.type ?? null })), note: c.note ?? null,
   aci: c.aciBinary?.length === 16 ? Buffer.from(c.aciBinary).toString('hex').replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5') : null,
   avatar: c.avatar?.avatar ? { contentType: c.avatar.avatar.contentType ?? null, size: c.avatar.avatar.size ?? null, isProfile: !!c.avatar.isProfile } : null });
+const groupProjection = (data) => data?.groupV2 ? {
+  groupRevision: Number(data.groupV2.revision),
+  groupChange: b64(data.groupV2.groupChange),
+  groupMaster: b64(data.groupV2.masterKey),
+  groupProfile: !!data.profileKey?.length,
+} : {};
+
 const summarizeData = (d) => ({
+  ...groupProjection(d),
   contact: (d.contact ?? []).map(contactSummary),
   reaction: d.reaction ? { emoji: d.reaction.emoji ?? null, remove: !!d.reaction.remove, targetSentTimestamp: Number(d.reaction.targetSentTimestamp),
     targetAuthor: aciFromBinary(d.reaction.targetAuthorAciBinary) } : null,

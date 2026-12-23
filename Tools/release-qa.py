@@ -47,7 +47,8 @@ HANDOFF_TESTS = {
     "lean:callboundary": ("joinedDeviceConfirmation", "roomPollLifecycle", "pollCapacity"),
     "lean:crypto": ("primitiveEnvelopeContract",),
 }
-SCENARIO_TESTS = ("profileTransport", "modificationConflicts", "modificationRetries", "credentialRefreshScope",
+SCENARIO_TESTS = ("committedGroupNotices", "groupWriterReconciliation", "acceptedBeforeCommit", "durableRetryHistories",
+                  "restoredReplicaHistories", "linkedExpiryEdges", "profileTransport", "modificationConflicts", "modificationRetries", "credentialRefreshScope",
                   "responseTransactions", "streamTermination", "restoreRetry", "uploadRetention", "linkedSyncAuthority", "competingTimers", "profileCarriers", "durableRetry", "terminalHistory",
                   "parserOwnership", "serviceIdentity", "channelReplacement", "scheduleHistory", "passwordRestart",
                   "relinkInterrupt", "inviteLifecycle", "publishUpload", "uploadSubmission", "arrayExtraction",
@@ -86,7 +87,8 @@ BINDINGS = "Checked 32 Swift policy call sites"
 HANDOFFS = "Checked 150 Swift handoff call sites"
 EXTRACTION = "Checked 13 SwiftSyntax decisions and 6 profile-key paths"
 ADAPTERS = "Checked 5 handwritten Swift adapters"
-BOUNDARIES = ("Signed Keychain lifecycle passed", "Desktop modification histories matched 3125 schedules",
+BOUNDARIES = ("Checked 8 group, delivery and linked projections with 8 negative controls",
+              "Signed Keychain lifecycle passed", "Desktop modification histories matched 3125 schedules",
               "Checked 4 Swift switch, optional and range adapters",
               "Checked profile fields and the resource array loop",
               "Desktop delivery: 896 recipient decisions",

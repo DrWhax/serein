@@ -185,6 +185,114 @@ struct LinkedSyncTests {
         #expect(competing)
     }
 
+    // Closed SQLCipher snapshots preserve the deletion marker only when
+    // captured after the deletion. Replay the same delayed events in every order.
+    @Test func restoredReplicaHistories() throws {
+        let dir = try TemporaryFile(Data())
+        defer { dir.remove() }
+        let root = dir.url.deletingLastPathComponent()
+        let me = LinkAndSyncUnitTests.account(), peer = UUID().uuidString.lowercased()
+        let other = UUID().uuidString.lowercased()
+        func orders(_ choices: [Int]) -> [[Int]] {
+            if choices.isEmpty { return [[]] }
+            return choices.flatMap { first in orders(choices.filter { $0 != first }).map { [first] + $0 } }
+        }
+        let permutations = orders([0,1,5,8])
+        try #require(permutations.count == 24)
+        for checkpoint in 0..<3 {
+            var r = try Replica(root: root, me: me, device: UInt32(checkpoint + 2), a: peer, b: other)
+            defer { try? r.store.pool.close() }
+            let history = permutations.map { $0 + [7,1,5,0,8] }
+            let lines = history.map { "restore \(checkpoint) " + $0.map(String.init).joined(separator: " ") }
+            let expected = try SystemOracle.replay(lines, mode: "handoffs")
+            let records = try history.indices.map { try r.original(UInt64(1000 + $0*10)) }
+            func deletion(_ sent: Sent) -> Sent {
+                var d = sent
+                d.timestamp += 5
+                d.message.timestamp = d.timestamp
+                d.message.clearBody()
+                d.message.delete.targetSentTimestamp = sent.timestamp
+                return d
+            }
+            try r.store.pool.write { db in
+                for s in records {
+                    try r.deliver(s, db)
+                    if checkpoint == 1 { try r.deliver(r.edit(s, to: 2), db) }
+                    if checkpoint == 2 { try r.deliver(deletion(s), db) }
+                }
+            }
+            // Close before copying. Refuse to restore a file with an outstanding WAL.
+            let wal = r.file.path + "-wal"
+            try r.store.pool.close()
+            try #require(!FileManager.default.fileExists(atPath: wal))
+            let snapshot = try Data(contentsOf: r.file)
+            r.store = try SignalDatabase(url: r.file, key: r.key)
+            try r.store.pool.write { db in
+                for s in records {
+                    try r.deliver(deletion(s), db)
+                    let row = try #require(try r.message(db, s.timestamp))
+                    try #require(row["deletedForEveryone"] as? Bool == true)
+                }
+            }
+            try r.store.pool.close()
+            try #require(!FileManager.default.fileExists(atPath: wal))
+            try snapshot.write(to: r.file, options: .atomic)
+            r.store = try SignalDatabase(url: r.file, key: r.key)
+            var traces = Array(repeating: [String](), count: records.count)
+            for index in history[0].indices {
+                if history[0][index] == 7 { try r.restart() }
+                try r.store.pool.write { db in
+                    for (i,s) in records.enumerated() {
+                        let events: [ReceiveEvent]
+                        switch history[i][index] {
+                        case 0: events = try r.deliver(s,db)
+                        case 1:
+                            var update = s
+                            update.isRecipientUpdate = true
+                            update.message.body = "recipient status only"
+                            update.unidentifiedStatus = [try r.status(other,true)]
+                            events = try r.deliver(update,db)
+                        case 5: events = try r.deliver(r.edit(s,to:2),db)
+                        case 7: events = []
+                        case 8: events = try r.deliver(deletion(s),db)
+                        default: throw JobError.permanent("unknown replica event")
+                        }
+                        let row = try #require(try r.message(db,s.timestamp))
+                        let deleted = row["deletedForEveryone"] as? Bool == true
+                        let body = row["body"] as? String ?? "0"
+                        let revisions = row["editHistory"] as? [JSON] ?? []
+                        let id = try #require(row["id"] as? String)
+                        let visible = try LinkedRecipients.visibleBody(db,id:id,now:2000)
+                        if deleted {
+                            #expect(visible == nil && row["body"] == nil && revisions.isEmpty)
+                            #expect(!events.contains { if case .sentTranscript = $0 { true } else { false } })
+                        } else {
+                            #expect(visible == body)
+                        }
+                        traces[i].append("\(body):\(max(0,revisions.count-1)):\(deleted)")
+                    }
+                }
+            }
+            for i in history.indices {
+                try #require(traces[i].joined(separator: ",") == expected[i], "checkpoint \(checkpoint), \(history[i])")
+            }
+        }
+    }
+
+    @Test func linkedExpiryEdges() throws {
+        var lines = [String](), observed = [String]()
+        for start: Int64 in [0, 1, 1_900_000_000_000] {
+            for seconds: UInt32 in [0,1,60,UInt32.max] {
+                let end = start + 1000 * Int64(seconds)
+                for now in [max(0,end-1),end,end+1] {
+                    lines.append("expire \(start) \(seconds) \(now)")
+                    observed.append(String(LinkedRecipients.expired(start: start, seconds: seconds, now: now)))
+                }
+            }
+        }
+        #expect(try SystemOracle.replay(lines,mode:"handoffs") == observed)
+    }
+
     @Test func linkedMetadata() throws {
         try withReplica { r in
             try r.store.pool.write { db in
