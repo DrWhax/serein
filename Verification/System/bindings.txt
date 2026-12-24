@@ -102,12 +102,12 @@ Messaging/MessageReceiver.swift / dispatch / Self.acceptsLinkedSync
     ourAci = account . aci
     localDevice = account . deviceId
 
-Messaging/MessageSender.swift / authorization / Transitions.submitIdentity
+Messaging/MessageSender.swift / authorization / PolicyAdapter.submitIdentity
     sameKey = ProtocolStore . identityRow ( db , serviceId : peer ) ? . key == identity
     needsApproval = ProtocolStore . needsApproval ( db , serviceId : peer )
     blocked = Self . isBlocked ( db , serviceId : peer )
 
-Messaging/MessageSender.swift / authorization / Transitions.submitIdentity
+Messaging/MessageSender.swift / authorization / PolicyAdapter.submitIdentity
     sameKey = SignalCrypto . constantTimeEqual ( current , encryptedIdentity )
     needsApproval = ProtocolStore . needsApproval ( db , serviceId : serviceId )
     blocked = false
@@ -120,7 +120,13 @@ Messaging/MessageSender.swift / mayShareProfile / PolicyAdapter.profile
     hidden = state [ " removalStage " ] != nil
     let state = try MessageStore . jsonObject ( json )
 
-Messaging/Messenger+IdentityApproval.swift / validate / Transitions.reviewIdentity
+Messaging/MessageSender.swift / preparingProfile / PolicyAdapter.profileAction
+    permitted = permitted
+    replay = payload . resendAuthorization != nil
+    required = payload . content . dataMessage . flags & ConversationState . profileKeyUpdateFlag != 0
+    let permitted = try await database . pool . read { db in if ! payload . groupId . isEmpty { return try Self . groupSharesProfile ( db , groupId : payload . groupId , account : self . account , key : key ) } guard let peer else { return false } return ( try ? Self . authorizeProfile ( db , peer : peer , account : self . account , key : key ) ) != nil }
+
+Messaging/Messenger+IdentityApproval.swift / validate / PolicyAdapter.reviewIdentity
     activeAccount = active . aci == account . aci
     activeKey = SignalCrypto . constantTimeEqual ( active . aciIdentity . publicKey . serialize ( ) , local )
     reviewAccount = ourServiceId == account . aci
@@ -173,6 +179,18 @@ Messaging/PolicyAdapter.swift / receipt / Transitions.receipt
 
 Messaging/PolicyAdapter.swift / response / Transitions.response
     _ = request
+
+Messaging/PolicyAdapter.swift / reviewIdentity / Transitions.reviewIdentity
+    activeAccount = activeAccount
+    activeKey = activeKey
+    reviewAccount = reviewAccount
+    reviewKey = reviewKey
+    peerKey = peerKey
+
+Messaging/PolicyAdapter.swift / submitIdentity / Transitions.submitIdentity
+    sameKey = sameKey
+    needsApproval = needsApproval
+    blocked = blocked
 
 Messaging/SendLog.swift / authorize / VerifiedPolicy.resend
     blocked = blocked

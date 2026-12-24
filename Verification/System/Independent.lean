@@ -10,6 +10,7 @@ import System.Representation
 import System.BoundarySyntax
 import System.Adapters
 import System.CollectionSyntax
+import System.SessionPolicy
 
 namespace SereinISA
 open Arm64 SereinSystem LinkedImage
@@ -567,6 +568,29 @@ theorem reactionCaller_ok (a c d e f : Bool) (b : Option Bool) :
     exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
 #print axioms reactionCaller_ok
 
+-- The two authorization adapters return zero for allow, one for refusal.
+-- Run the linked caller and both possible entry points of its callee.
+theorem reviewIdentityCaller_ok (a b c d e : Bool) :
+    returned (run [reviewIdentityCaller, reviewIdentity, reviewIdentityBody] 64
+      (boot (BitVec.ofNat 64 reviewIdentityCaller.1) (bit a) (bit b) (bit c) (bit d) (bit e)))
+      (bit (!Decisions.reviewIdentity a b c d e)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms reviewIdentityCaller_ok
+
+theorem submitIdentityCaller_ok (a b c : Bool) :
+    returned (run [submitIdentityCaller, submitIdentity, submitIdentityBody] 64
+      (boot (BitVec.ofNat 64 submitIdentityCaller.1) (bit a) (bit b) (bit c) 0 0))
+      (bit (!Decisions.submitIdentity a b c)) := by
+  cases a <;> cases b <;> cases c <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms submitIdentityCaller_ok
+
+theorem profileActionCaller_ok (permitted replay required : Bool) :
+    returned (run [profileActionCaller] 64
+      (boot (BitVec.ofNat 64 profileActionCaller.1) (bit permitted) (bit replay) (bit required) 0 0))
+      (BitVec.ofNat 64 (SessionPolicy.action permitted replay required)) := by
+  cases permitted <;> cases replay <;> cases required <;> exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
+#print axioms profileActionCaller_ok
+
 theorem profileCaller_ok (a b d e : Bool) (c : Option Bool) :
     returned (run [profileCaller, profile, profileBody] 64
       (boot (BitVec.ofNat 64 profileCaller.1) (bit a) (bit b) (optionalBit c) (bit d) (bit e)))
@@ -574,6 +598,23 @@ theorem profileCaller_ok (a b d e : Bool) (c : Option Bool) :
   rcases c with _|(_|_) <;> cases a <;> cases b <;> cases d <;> cases e <;>
     exact ⟨⟨rfl,rfl,rfl⟩,rfl⟩
 #print axioms profileCaller_ok
+
+-- Pass the actual X0 returned by the profile grant caller to the disposition
+-- caller. Each entry is booted with its own ABI frame. The async read and
+-- transport that connect them are covered separately by Swift conformance.
+theorem profileComposition_ok (a b d e replay required : Bool) (c : Option Bool) :
+    let gate := run [profileCaller, profile, profileBody] 64
+      (boot (BitVec.ofNat 64 profileCaller.1) (bit a) (bit b) (optionalBit c) (bit d) (bit e))
+    let permitted := Disclosure.profile a b (c.getD false) d e
+    returned gate (bit permitted) ∧
+    returned (run [profileActionCaller] 64
+      (boot (BitVec.ofNat 64 profileActionCaller.1) (out gate) (bit replay) (bit required) 0 0))
+      (BitVec.ofNat 64 (SessionPolicy.action permitted replay required)) := by
+  have h := profileCaller_ok a b d e c
+  refine ⟨h, ?_⟩
+  rw [h.2]
+  exact profileActionCaller_ok _ _ _
+#print axioms profileComposition_ok
 
 -- Ranks in MessageStore. Zero covers unrecognized and absent old states.
 inductive Rank where | other | delivered | read | viewed

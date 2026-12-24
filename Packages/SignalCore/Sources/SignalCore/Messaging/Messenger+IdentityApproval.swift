@@ -24,11 +24,11 @@ public struct ReviewedIdentity: Sendable, Equatable {
         let local = account.aciIdentity.publicKey.serialize()
         guard let active = try Account.load(db),
               let current = try ProtocolStore.identityRow(db, serviceId: serviceId)?.key,
-              Transitions.reviewIdentity(activeAccount: active.aci == account.aci,
+              PolicyAdapter.reviewIdentity(activeAccount: active.aci == account.aci,
                   activeKey: SignalCrypto.constantTimeEqual(active.aciIdentity.publicKey.serialize(), local),
                   reviewAccount: ourServiceId == account.aci,
                   reviewKey: SignalCrypto.constantTimeEqual(ourKey, local),
-                  peerKey: SignalCrypto.constantTimeEqual(current, key)) else {
+                  peerKey: SignalCrypto.constantTimeEqual(current, key)) == .allow else {
             throw IdentityReviewError.identityChanged
         }
     }

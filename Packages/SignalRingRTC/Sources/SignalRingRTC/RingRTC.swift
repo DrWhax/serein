@@ -102,11 +102,12 @@ public final class RingRTC {
     func startPump() {
         let p = EventPump()
         pump = p
-        p.start(endpoint) { [weak self] found in
+        p.start(endpoint) { [weak self, weak p] found, generation in
             MainActor.assumeIsolated {
+                guard let self, self.pump === p else { return }
                 switch found {
-                case .events(let batch): self?.process(batch)
-                case .lost(let generation): self?.endpointLost(generation)
+                case .events(let batch): self.process(batch, generation: generation)
+                case .lost(let generation): self.endpointLost(generation)
                 }
             }
         }
@@ -319,14 +320,52 @@ public final class RingRTC {
 
     // MARK: HTTP (group calls, call links)
 
+    // A replacement endpoint can begin at generation zero again. Bind both
+    // the pump instance and generation while dispatching the request.
+    var issuingGeneration: UInt64?
+
+    @MainActor public final class HTTPReply {
+        private weak var rtc: RingRTC?
+        private weak var pump: EventPump?
+        private let generation: UInt64
+        private let requestId: UInt32
+
+        fileprivate init(_ rtc: RingRTC, requestId: UInt32) {
+            self.rtc = rtc
+            pump = rtc.pump
+            generation = rtc.issuingGeneration ?? rtc.endpoint.generation
+            self.requestId = requestId
+        }
+
+        private func finish(_ command: String, _ fields: [String: JSONValue]) {
+            guard let rtc else { return }
+            self.rtc = nil
+            guard rtc.pump === pump, rtc.endpoint.generation == generation,
+                  rtc.forLiveEndpoint("an HTTP completion") else { return }
+            var message = fields
+            message["requestId"] = .int(Int64(requestId))
+            _ = try? rtc.run(command, message, generation: generation)
+        }
+
+        public func received(status: Int, body: Data) {
+            finish("receivedHttpResponse", ["statusCode": .int(Int64(status)), "body": .bytes(body)])
+        }
+
+        public func failed(_ debugInfo: String?) {
+            finish("httpRequestFailed", ["debugInfo": debugInfo.map { .string($0) } ?? .null])
+        }
+    }
+
+    public func httpReply(requestId: UInt32) -> HTTPReply {
+        HTTPReply(self, requestId: requestId)
+    }
+
     public func receivedHttpResponse(requestId: UInt32, status: Int, body: Data) {
-        guard forLiveEndpoint("an HTTP response") else { return }
-        _ = try? run("receivedHttpResponse", ["requestId": .int(Int64(requestId)), "statusCode": .int(Int64(status)), "body": .bytes(body)])
+        httpReply(requestId: requestId).received(status: status, body: body)
     }
 
     public func httpRequestFailed(requestId: UInt32, debugInfo: String?) {
-        guard forLiveEndpoint("an HTTP failure") else { return }
-        _ = try? run("httpRequestFailed", ["requestId": .int(Int64(requestId)), "debugInfo": debugInfo.map { .string($0) } ?? .null])
+        httpReply(requestId: requestId).failed(debugInfo)
     }
 
     // MARK: group calls

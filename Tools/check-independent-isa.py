@@ -47,7 +47,7 @@ EXTRA = ("mayRequest", "promote", "profileKey", "edit", "deletion", "reaction", 
 FINITE = ("acceptsTimer", "storageSharing", "profile", "mayPost", "resend", "viewOnce",
           "attachment", "identity", "response", *EXTRA)
 TIMERS = ("localTimer", "remoteTimer")
-ADAPTERS = ("deletion", "reaction", "receipt", "profile", "response")
+ADAPTERS = ("deletion", "reaction", "receipt", "profile", "response", "reviewIdentity", "submitIdentity", "profileAction")
 HANDWRITTEN = {
     "transcriptAdapter": b"_$s10SignalCore13DeliveryRulesO10transcript",
     "visibleAdapter": b"_$s10SignalCore13DeliveryRulesO7visible",
@@ -66,10 +66,11 @@ ENTRIES.update(n + "Caller" for n in ADAPTERS)
 ENTRIES.update(HANDWRITTEN)
 ROOTS = {n + s + "_ok" for n in FINITE for s in ("", "Body")} | {"editCopy_ok","local_edges","remote_edges","caller_ok"}
 ROOTS.update(n + "Caller_ok" for n in ADAPTERS)
+ROOTS.add("profileComposition_ok")
 ROOTS.update(n + "_ok" for n in HANDWRITTEN)
 COUNTS = {"localTimer": 1782, "remoteTimer": 32076}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
-MIN_ARM64_RESULTS = 117
+MIN_ARM64_RESULTS = 121
 PROOF_GROUPS = ("paths", "frame", "simulation", "execution", "complete")
 
 
@@ -311,7 +312,7 @@ def validate(evidence, segments):
             any(not isinstance(a, list) or not a or not set(a) <= AXIOMS for a in roots.values())):
         raise ValueError("unexpected ISA theorem or axiom")
     frame = evidence.get("frame", {})
-    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 4288
+    if (frame.get("source_sha256") != sha(FRAMES.read_bytes()) or frame.get("runs") != 4480
             or frame.get("theorems", {}).keys() != FRAME_ROOTS
             or any(not a or not set(a) <= AXIOMS for a in frame["theorems"].values())):
         raise ValueError("missing register or stack evidence")
@@ -449,7 +450,11 @@ def incremental_source(old, segments, hardware):
         # The finite proofs supply the complete fetch image to run. Keep
         # indirect helper dependencies explicit and recheck unknown forms.
         deps = set(re.findall(r"\b\w+\b",body)) & ENTRIES
-        if name in ("local_edges","remote_edges"):
+        # Composition references both caller lemmas by name. Keep their
+        # definitions together when either code range changes.
+        if name in ("profileComposition_ok","profileCaller_ok","profileActionCaller_ok"):
+            deps = {"profileCaller","profile","profileBody","profileActionCaller"}
+        elif name in ("local_edges","remote_edges"):
             deps = TIMER_CODE
         elif name == "caller_ok":
             deps = {"editCaller","edit","editBody","editCopy"}
@@ -535,7 +540,7 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
         frame = subprocess.run(["lake","env","lean","-s","65536","-o", Path(env["LEAN_PATH"])/"Frames.olean",
                                 FRAMES.name],cwd=SYSTEM,env=env,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=240)
-        if frame.returncode or "ABI executions 4288" not in frame.stdout.splitlines():
+        if frame.returncode or "ABI executions 4480" not in frame.stdout.splitlines():
             raise ValueError(f"frame check failed: {frame.stdout[-1600:]}")
         frame_proofs = proof_roots(frame.stdout, "Frames", FRAME_ROOTS)
         sim = subprocess.run(["lake","env","lean","-s","65536","-o",Path(env["LEAN_PATH"])/"Simulation.olean",
@@ -544,14 +549,14 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
         if sim.returncode:
             raise ValueError(f"simulation proof failed: {sim.stdout[-1800:]}")
         sim_proofs = proof_roots(sim.stdout, "Simulation", SIM_ROOTS)
-        print("Frame simulation: 4 kernel results across 67 linked ranges")
+        print("Frame simulation: 4 kernel results across 70 linked ranges")
         execution = subprocess.run(["lake","env","lean","-s","65536",EXECUTION.name],cwd=SYSTEM,env=env,
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=300)
         if execution.returncode:
             raise ValueError(f"execution proof failed: {execution.stdout[-1800:]}")
         exec_proofs = proof_roots(execution.stdout,"Execution",EXEC_ROOTS)
-        print("Fault freedom and data independence: 12 kernel results across 67 linked ranges")
-        print("Register and stack audit: 67 ranges, 12 kernel results, 4288 ABI executions")
+        print("Fault freedom and data independence: 12 kernel results across 70 linked ranges")
+        print("Register and stack audit: 70 ranges, 12 kernel results, 4480 ABI executions")
         if timers:
             returns = old["complete"]["theorems"]
         else:
@@ -594,7 +599,7 @@ def verify(segments, self_test=False, hardware=None, compilers=(), incremental=F
                 raise ValueError(f"unexpected result for altered helper: {test.stdout[-1000:]}")
             print("Independent ARM64: altered shared helper rejected by Lean")
     report = {"commit": PIN["commit"], "manifest_sha256": sha(LOCK.read_bytes()), "proof_sha256": sha(PROOF.read_bytes()),
-            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=4288, theorems=frame_proofs),
+            "frame":dict(source_sha256=sha(FRAMES.read_bytes()), runs=4480, theorems=frame_proofs),
             "simulation":dict(source_sha256=sha(SIMULATION.read_bytes()), theorems=sim_proofs),
             "execution":dict(source_sha256=sha(EXECUTION.read_bytes()), theorems=exec_proofs),
             "complete":dict(source_sha256=sha(COMPLETE.read_bytes()), theorems=returns),

@@ -451,8 +451,9 @@ public final class CallingService {
     @discardableResult
     func forwardSFURequest(to target: RingRTC, requestId: UInt32, url: String, method: HttpMethod, headers: [String: String], body: Data?,
                            finished: @escaping @MainActor () -> Void = {}) -> Task<Void, Never>? {
+        let reply = target.httpReply(requestId: requestId)
         guard let u = URL(string: url), Self.isSFU(u, config.sfuURL) else {
-            target.httpRequestFailed(requestId: requestId, debugInfo: "bad url")
+            reply.failed("bad url")
             return nil
         }
         let name = switch method {
@@ -462,16 +463,16 @@ public final class CallingService {
         case .delete: "DELETE"
         }
         let http = self.http
-        return Task { @MainActor [weak target] in
+        return Task { @MainActor in
             defer { finished() }
             do {
                 try Task.checkCancellation()
                 let r = try await http.send(name, u, body: body, headers: headers)
-                target?.receivedHttpResponse(requestId: requestId, status: r.status, body: r.body)
+                reply.received(status: r.status, body: r.body)
             } catch HTTPError.status(let code, _) {
-                target?.receivedHttpResponse(requestId: requestId, status: code, body: Data())
+                reply.received(status: code, body: Data())
             } catch {
-                target?.httpRequestFailed(requestId: requestId, debugInfo: "\(error)")
+                reply.failed( "\(error)")
             }
         }
     }

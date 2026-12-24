@@ -177,12 +177,13 @@ public typealias LocalCallEndpointFactory = @Sendable (_ fieldTrials: String) th
 final class EventPump: Sendable {
     let stopped = Atomic<Bool>(false)
 
-    func start(_ endpoint: any RingRTCEndpoint, deliver: @escaping @Sendable (EndpointEvents) -> Void) {
+    func start(_ endpoint: any RingRTCEndpoint, deliver: @escaping @Sendable (EndpointEvents, UInt64) -> Void) {
         let thread = Thread { [self] in
             while !self.stopped.load(ordering: .relaxed) {
+                let generation = endpoint.generation
                 let found = endpoint.waitEvents(timeoutMs: 250)
                 if case .events(let batch) = found, batch.isEmpty { continue }
-                DispatchQueue.main.async { deliver(found) }
+                DispatchQueue.main.async { deliver(found, generation) }
             }
         }
         thread.name = "ringrtc.events"

@@ -607,5 +607,31 @@
     "Packages/SignalCore/Sources/SignalCore/Messaging/LinkedTranscript.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/MessageReceiver.swift",
     "Packages/SignalCore/Sources/SignalCore/Messaging/MessageModifiers.swift"
+  ],
+  "CallBoundary.callback-origins": [
+    "Packages/SignalRingRTC/Sources/SignalRingRTC/RingRTC.swift",
+    "Packages/SignalRingRTC/Sources/SignalRingRTC/Endpoint.swift",
+    "Packages/SignalRingRTC/Sources/SignalRingRTC/RingRTC+Events.swift",
+    "Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/GroupHTTP.swift",
+    "Packages/SignalRingRTC/Sources/SwiftCallingServiceAdapter/EndpointGroupRoom.swift",
+    "Packages/SignalCore/Sources/SignalCore/Calling/CallingService.swift"
+  ],
+  "System.profile-disposition": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger.swift",
+    "Packages/SignalCore/Sources/SignalCore/Net/SocketManager.swift"
+  ],
+  "System.upgrade-jobs": [
+    "Packages/SignalCore/Sources/SignalCore/Database/SignalDatabase.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Acknowledgement.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/DeliveryPlan.swift",
+    "Packages/SignalCore/Sources/SignalCore/Groups/GroupStore.swift"
+  ],
+  "System.authorization-callers": [
+    "Packages/SignalCore/Sources/SignalCore/Messaging/PolicyAdapter.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Messenger+IdentityApproval.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/MessageSender.swift",
+    "Packages/SignalCore/Sources/SignalCore/Messaging/Transitions.generated.swift"
   ]
 }

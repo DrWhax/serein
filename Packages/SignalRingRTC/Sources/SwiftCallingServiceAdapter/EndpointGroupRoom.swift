@@ -170,8 +170,12 @@ actor GroupRoom {
         }
     }
 
+    func acceptsCompletion(version: UUID, poll: UInt64? = nil) -> Bool {
+        !closed && self.version == version && (poll == nil || poll == pollNumber)
+    }
+
     private func peekResult(_ result: JSONValue?, version: UUID, number: UInt64) async {
-        guard !closed, self.version == version, number == pollNumber else { return }
+        guard acceptsCompletion(version: version, poll: number) else { return }
         poll = nil
         if let result, !result["info"].isNull { await applyPeek(result["info"]) }
     }
@@ -222,7 +226,7 @@ actor GroupRoom {
     }
 
     private func joinResult(_ reply: GroupHTTP.Reply, session: GroupMediaSession, version: UUID) async {
-        guard !closed, self.version == version else { return }
+        guard acceptsCompletion(version: version) else { return }
         guard (200..<300).contains(reply.status), let joined = try? JSONDecoder().decode(Joined.self, from: reply.body),
               joined.demuxId > 0, joined.demuxId & 15 == 0, let key = GroupIdentity.hex(joined.dhePublicKey), key.count == 32,
               !joined.iceUfrag.isEmpty, !joined.icePwd.isEmpty, !joined.conferenceId.isEmpty else {

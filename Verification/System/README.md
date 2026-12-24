@@ -169,6 +169,31 @@ physical removal cannot be distinguished by this lookup from a first delivery.
 Transport deduplication, timestamp accuracy, entity resolution and actual
 delivery remain external assumptions.
 
+## Session policy and database upgrades
+
+[SessionPolicy](System/SessionPolicy.lean) separates the permission read
+before serialization from the authorization read that precedes transport.
+A lost grant stops an encrypted send carrying a key. On a fresh attempt,
+ordinary messages may be redacted. Exact resends and key updates must be
+refused if the grant is absent. The 64 schedules include a rolled-back
+permission change. A queued message fixture holds a real encrypted attempt
+until after withdrawal, then checks the retry at a local peer and in the
+durable send log. A change after submission cannot retract an in-flight send.
+
+The signed proofs execute both identity adapters through their linked
+decisions. The profile composition theorem passes the grant caller's X0
+result to the disposition entry using separate ABI frames. Swift tests
+check the enum tags and actual asynchronous handoff. The signed proof
+does not cover Swift scheduling, database reads or the transport.
+
+The historical job test seeds 16 group conversations at each of the eight
+registered Serein schema boundaries. Each encrypted file upgrades directly
+through the production opener and is reopened again. The checks cover
+deletion markers, sharing, blocks, group membership, pending job identity,
+unknown fields, recipient changes and one-time delivery plan migration.
+These are synthetic historical Serein databases. Legacy rows cannot
+recover previous mappings that were never persisted.
+
 ## From local writes to other devices
 
 [Handoffs.lean](System/Handoffs.lean) uses eight projections from the production
@@ -449,15 +474,15 @@ satisfy the result checks.
 | 20 Boolean functions, identity and request response | 45 kernel-checked return-value theorems across public entries and optimized copies, by exhaustive argument cases |
 | Local and remote timers | Symbolic core proofs over all UInt32 inputs, two complete-entry boundary theorems, 1,782 local and 32,076 remote executions |
 | Compiled edit caller | The public MessageEditPolicy.allowed entry, including the call into the generated edit routine, for every Boolean combination just below, at and above the 24-hour cutoff |
-| Compiled row adapters | Five entry proofs cover message requests, deletion, reactions, profile sharing and receipts, including each optional Bool tag and ranks zero through three |
+| Compiled row adapters | Eight entry proofs cover message requests, deletion, reactions, profile sharing, profile disposition, identity review, identity submission and receipts, including each optional Bool tag and ranks zero through three |
 | Handwritten storage, text and notification adapters | Five entry proofs check all 16 notification settings and flag combinations, the three ordinary optional Boolean values in both directions, seven unknown enum payloads, 343 signed range triples and 20 mute-date cases |
 | Linked transcript and visibility | All four original/update cases and eight combinations of erasure, deletion and expiration against the SwiftSyntax translations |
 | Acknowledgement and revision | All 16 combinations of ownership inputs and eight combinations of revision visibility against the SwiftSyntax translations |
 | Retry and upload publication | Two entry proofs cover all eight canonical Boolean triples each against the SwiftSyntax translations |
-| Register and stack effects | A conservative frame certificate over 67 entry ranges, arithmetic and conditional flag refinement, stack-store and reload lemmas and 4,288 reference executions with varied initial registers and memory |
+| Register and stack effects | A conservative frame certificate over 70 entry ranges, arithmetic and conditional flag refinement, stack-store and reload lemmas and 4,480 reference executions with varied initial registers and memory |
 | Compiler and extraction | Source digests, entry locations, raw words, theorem dependencies and timer counts are included in the linked report. The dashboard repeats extraction. |
 
-The 64 entry proofs, 20 symbolic timer statements, twelve frame results,
+The 68 entry and composition proofs, 20 symbolic timer statements, twelve frame results,
 four simulation results, twelve execution results and five stack, field
 and return results are audited separately
 from the static System model. The runner accepts only the standard axioms
@@ -517,7 +542,7 @@ and read/write permission for the five 16-byte slots. The entry's argument
 registers agree. All other registers, flags and stack bytes may differ.
 The edit caller takes a nonnegative millisecond clock in X7. Its signed
 subtraction is proved safe under that precondition. The other entries
-cannot reach the edit trap. All 67 ranges return within 64 steps and agree
+cannot reach the edit trap. All 70 ranges return within 64 steps and agree
 on X0 and, for timer results, X1. Each restores its own return target.
 These results concern modeled execution. Timing, speculative execution,
 and host OS or hardware failures are outside the theorem.
@@ -701,7 +726,7 @@ key parsing and delivery stay in the Swift adapters. Both generated files
 compile as ordinary Swift without embedding a Lean runtime.
 
 [The binding check](../../Tools/PolicyBindings.swift) uses Xcode's SwiftParser
-to record argument tokens, enclosing functions and local initializers at 32
+to record argument tokens, enclosing functions and local initializers at 35
 application calls. It includes the group and sync sender/device gates. Review
 `sh Tools/check-bindings.sh --print` against [bindings.txt](bindings.txt)
 when a call changes. This inventory does not resolve aliases, all mutations,

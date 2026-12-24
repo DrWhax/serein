@@ -217,13 +217,15 @@ public final class MessageSender: Sendable {
             guard let peer else { return false }
             return (try? Self.authorizeProfile(db, peer: peer, account: self.account, key: key)) != nil
         }
-        if permitted { return payload }
-        guard payload.resendAuthorization == nil,
-              payload.content.dataMessage.flags & ConversationState.profileKeyUpdateFlag == 0
-        else { throw JobError.permanent("profile permission changed") }
-        var redacted = payload
-        redacted.omitProfileKey()
-        return redacted
+        switch PolicyAdapter.profileAction(permitted: permitted, replay: payload.resendAuthorization != nil,
+            required: payload.content.dataMessage.flags & ConversationState.profileKeyUpdateFlag != 0) {
+        case .include: return payload
+        case .refuse: throw JobError.permanent("profile permission changed")
+        case .redact:
+            var redacted = payload
+            redacted.omitProfileKey()
+            return redacted
+        }
     }
 
     /// Re-evaluated after connection setup, immediately before transport submission.
@@ -279,16 +281,16 @@ public final class MessageSender: Sendable {
                 }
                 if let encryptedIdentity, let serviceId, serviceId != account.aci {
                     guard let current = try ProtocolStore.identityRow(db, serviceId: serviceId)?.key,
-                          try Transitions.submitIdentity(sameKey: SignalCrypto.constantTimeEqual(current, encryptedIdentity),
-                              needsApproval: ProtocolStore.needsApproval(db, serviceId: serviceId), blocked: false) else {
+                          try PolicyAdapter.submitIdentity(sameKey: SignalCrypto.constantTimeEqual(current, encryptedIdentity),
+                              needsApproval: ProtocolStore.needsApproval(db, serviceId: serviceId), blocked: false) == .allow else {
                         throw SendError.untrustedIdentities([serviceId])
                     }
                 }
                 if let senderKey {
                     for (peer, identity) in senderKey.identities {
-                        guard try Transitions.submitIdentity(sameKey: ProtocolStore.identityRow(db, serviceId: peer)?.key == identity,
+                        guard try PolicyAdapter.submitIdentity(sameKey: ProtocolStore.identityRow(db, serviceId: peer)?.key == identity,
                             needsApproval: ProtocolStore.needsApproval(db, serviceId: peer),
-                            blocked: Self.isBlocked(db, serviceId: peer)) else { throw SendError.untrustedIdentities([peer]) }
+                            blocked: Self.isBlocked(db, serviceId: peer)) == .allow else { throw SendError.untrustedIdentities([peer]) }
                     }
                     try senderKey.endorsements?.authorize(db, for: Set(recipients), group: groupId, account: account)
                     try GroupSender.authorizeSenderKey(db, conversationId: senderKey.conversationId,

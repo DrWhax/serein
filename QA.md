@@ -35,7 +35,7 @@ pass:
 
 The inventory requires at least **723 distinct audited Lean statements**.
 Duplicate names and axiom lists outside the three permitted axioms fail the
-model check. The independent signed-image verifier requires at least **117
+model check. The independent signed-image verifier requires at least **121
 ARM64 results** across its entry, path, frame, simulation, execution and
 end-to-end proofs. It also checks the exact roots of each module. Instruction
 ranges, test cases and repeated executions do not count toward either minimum.
@@ -203,7 +203,7 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 |---|---|---|---|
 | `lean:attachments` | 27 | 16 tests | |
 | `lean:broker` | 19 | 5 tests | |
-| `lean:callboundary` | 60 | 19 tests including 200 endpoint runs, 66 SFU admission schedules, 1,024 roster cases, 32 reconnect schedules and 2,048 media transitions | |
+| `lean:callboundary` | 67 | 21 tests including 128 endpoint and room combinations, 200 endpoint runs, 66 SFU admission schedules, 1,024 roster cases, 32 reconnect schedules and 2,048 media transitions | |
 | `lean:calls` | 15 | rig: 16 tests | |
 | `lean:codecs` | 19 | 6 tests plus two Darwin arm64 object comparisons | |
 | `lean:crypto` | 35 | rig: 10 tests | |
@@ -215,10 +215,10 @@ SignalUI and app tests were rerun later that day, after the unconnected controls
 | `lean:receive` | 46 | 29 tests in 2 runs | |
 | `lean:resend` | 14 | 7 tests | |
 | `lean:send` | 41 | 14 tests | |
-| `lean:system` | 388 | 153 tests in 3 runs with the Desktop checkout, plus signed Keychain checks, 3,125 modification histories, 256 UTF-16, 960 schedule and 896 recipient comparisons | |
+| `lean:system` | 401 | 157 tests in 3 runs with the Desktop checkout, plus signed Keychain checks, 3,125 modification histories, 256 UTF-16, 960 schedule and 896 recipient comparisons | |
 | `dependency:contracts` | | 19 tests in 2 runs | |
 | `test:codecs` | | 246 tests (15 test runs) | 0.8 min |
-| `test:core` | | 669 tests including optional comparisons | 2.5 min |
+| `test:core` | | 673 tests including optional comparisons | 2.5 min |
 | `test:i18n` | | 24 tests | 5 s |
 | `test:media` | | 99 tests | 13 s |
 | `test:ringrtc` | | 172 tests including optional fixtures | 1.5 min |
@@ -240,7 +240,7 @@ The System step compares the generated policy source byte for byte, checks all
 requires the mutation result, the pinned Desktop comparisons including three-device
 replay, the migration tests and seven
 [PolicyCore ARM64 object matches](Verification/System/README.md#source-generation).
-It also checks 32 parsed application call sites, randomized Desktop histories
+It also checks 35 parsed application call sites, randomized Desktop histories
 and both crash points in a block-and-delete transaction. `app:sandbox` runs
 the native transition probe and checks all 133 modeled instructions of the
 four typed methods in addition to the seven Boolean policies. The

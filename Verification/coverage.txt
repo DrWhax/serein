@@ -279,7 +279,7 @@ Packages/SignalRingRTC/Sources/SignalCallingService/main.swift  ! service start 
 
 Packages/SignalRingRTC/Sources/SignalRingRTC/Call.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SignalRingRTC/CallLinkRootKey.swift  - CallLinkRootKeyTests CallSFURequestTests
-Packages/SignalRingRTC/Sources/SignalRingRTC/Endpoint.swift  - EndpointChecksTests SwiftVoiceEndpointTests
+Packages/SignalRingRTC/Sources/SignalRingRTC/Endpoint.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SignalRingRTC/GroupCall+LocalMediaKey.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SignalRingRTC/GroupCall.swift  CallBoundary
 Packages/SignalRingRTC/Sources/SignalRingRTC/RingRTC+Events.swift  CallBoundary

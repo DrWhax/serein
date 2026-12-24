@@ -170,7 +170,10 @@ class ReleaseQATests(unittest.TestCase):
                 self.assertIn(f"theorem {key}_ok ",text)
                 self.assertTrue(timers)
         for key,missing in [("shared","receiptCaller_ok"),("editCopy","caller_ok"),
-                            ("remoteTimerBody","remote_edges"),("reactionCaller","reactionCaller_ok")]:
+                            ("remoteTimerBody","remote_edges"),("reactionCaller","reactionCaller_ok"),
+                            ("reviewIdentityBody","reviewIdentityCaller_ok"),("submitIdentityBody","submitIdentityCaller_ok"),
+                            ("profileActionCaller","profileActionCaller_ok"),
+                            ("profileActionCaller","profileComposition_ok"),("profileBody","profileComposition_ok")]:
             text,reused,timers = prune(old,dict(code,**{key:[4,2]}),{})
             self.assertIn(f"theorem {missing} ",text)
             self.assertNotIn(missing,reused)
@@ -205,7 +208,7 @@ class ReleaseQATests(unittest.TestCase):
         lines = [f"'SereinISA.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
                  for name in sorted(isa["ROOTS"])]
         lines += ["timer false 1782", "timer true 32076"]
-        self.assertEqual(len(isa["audit"]("\n".join(lines))), 64)
+        self.assertEqual(len(isa["audit"]("\n".join(lines))), 68)
         for bad in [lines[1:], lines[:-1], lines + lines[:1],
                     [lines[0].replace("propext","sorryAx"), *lines[1:]],
                     [lines[0].replace("propext","nativeResult"), *lines[1:]]]:
@@ -223,7 +226,7 @@ class ReleaseQATests(unittest.TestCase):
                                         source_sha256=isa["sha"](isa["SIMULATION"].read_bytes())),
                         complete=dict(theorems={k:["propext"] for k in isa["COMPLETE_ROOTS"]},
                                       source_sha256=isa["sha"](isa["COMPLETE"].read_bytes())),
-                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=4288,
+                        frame=dict(theorems={k:["propext"] for k in isa["FRAME_ROOTS"]},runs=4480,
                                    source_sha256=isa["sha"](isa["FRAMES"].read_bytes())),
                         paths=dict(theorems={k:["propext"] for k in isa["PATH_ROOTS"]},
                                    source_sha256=isa["sha"](isa["PATHS"].read_bytes()),
@@ -233,13 +236,13 @@ class ReleaseQATests(unittest.TestCase):
                         image_module_sha256=isa["sha"](isa["source"](code).encode()),
                         theorems={k:["propext"] for k in isa["ROOTS"]}, timer_runs=isa["COUNTS"])
         isa["validate"](evidence, code)
-        self.assertEqual(isa["proof_count"](evidence), 117)
+        self.assertEqual(isa["proof_count"](evidence), 121)
         # A future reduction in the declared root list must also fail when
         # its report matches that shorter list exactly.
         reduced = dict(evidence, theorems=dict(evidence["theorems"]))
         removed, _ = reduced["theorems"].popitem()
         with patch.dict(isa["validate"].__globals__, ROOTS=isa["ROOTS"] - {removed}):
-            with self.assertRaisesRegex(ValueError, "116 signed ARM64 results, minimum 117"):
+            with self.assertRaisesRegex(ValueError, "120 signed ARM64 results, minimum 121"):
                 isa["validate"](reduced, code)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"cache.json"

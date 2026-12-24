@@ -1954,7 +1954,7 @@
       "CallBoundary.Poll.limit",
       "CallBoundary.Poll.accepted"
     ],
-    "residual": "The endpoint must route callbacks to the issuing instance. Retired identifiers must stay distinct from late replies across wraparound."
+    "residual": "The asynchronous reply must retain its issuing pump and generation. Distinct UUIDs and correct XPC generation enforcement are assumed. The local high-bit allocator stops at exhaustion."
   },
   {
     "id": "System.profile-transport",
@@ -2124,6 +2124,75 @@
       "SereinSystem.Handoffs.restored",
       "SereinSystem.Handoffs.deadline",
       "SereinSystem.Handoffs.subtraction_fits"
+    ],
+    "residual": null
+  },
+  {
+    "id": "CallBoundary.callback-origins",
+    "model": "CallBoundary",
+    "owner": "RingRTC",
+    "claim": "A reply with a matching number but a retired pump or generation cannot complete the live request. Room results require the live version and poll.",
+    "enforcement": "Compare 128 callback histories and check exhaustion with two outstanding high-bit identifiers.",
+    "test": "GroupHTTPConformanceTests",
+    "disposition": "proof",
+    "basis": [
+      "CallBoundary.Origin.routed",
+      "CallBoundary.Origin.reused_number",
+      "CallBoundary.Origin.single_use",
+      "CallBoundary.Origin.current_room",
+      "CallBoundary.Origin.fresh",
+      "CallBoundary.Origin.exhausted",
+      "CallBoundary.Origin.chain"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.profile-disposition",
+    "model": "System",
+    "owner": "MessageSender",
+    "claim": "A transmitted profile key requires both grant reads. A later grant cannot attach a key to an already redacted payload.",
+    "enforcement": "Compare preparation, final checks and retries in 64 schedules. Hold a queued send after encryption and observe a redacted retry at a local peer.",
+    "test": "ProfileSubmissionTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionPolicy.action_rule",
+      "SereinSystem.SessionPolicy.disclosed",
+      "SereinSystem.SessionPolicy.no_upgrade",
+      "SereinSystem.SessionPolicy.revocation",
+      "SereinSystem.SessionPolicy.retried"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.upgrade-jobs",
+    "model": "System",
+    "owner": "SignalDatabase",
+    "claim": "The additive projection preserves job identity, deletion, grants and membership. An installed delivery binding cannot be reassigned on migration.",
+    "enforcement": "Seed all eight schema versions, compare 128 protected projections, replay delivery migration and rebind recipients after upgrade.",
+    "test": "AsyncBoundaryMigrationTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionPolicy.protected_history",
+      "SereinSystem.SessionPolicy.preserved",
+      "SereinSystem.SessionPolicy.idempotent",
+      "SereinSystem.SessionPolicy.retired",
+      "SereinSystem.SessionPolicy.no_rebind",
+      "SereinSystem.SessionPolicy.wrong_owner"
+    ],
+    "residual": null
+  },
+  {
+    "id": "System.authorization-callers",
+    "model": "System",
+    "owner": "PolicyAdapter",
+    "claim": "The allow tag requires all identity review checks or, at submission, a matching key with no pending approval or block.",
+    "enforcement": "Compare canonical Swift tags with Lean and verify the signed identity callers and profile grant composition separately.",
+    "test": "ProfileSubmissionTests",
+    "disposition": "proof",
+    "basis": [
+      "SereinSystem.SessionPolicy.approved",
+      "SereinSystem.SessionPolicy.submitted",
+      "SereinSystem.SessionPolicy.action_rule"
     ],
     "residual": null
   }

@@ -5,10 +5,20 @@ import Foundation
 import CallingWire
 
 extension RingRTC {
-    func process(_ batch: [JSONValue]) {
+    func process(_ batch: [JSONValue], generation: UInt64? = nil) {
         // Anything but a log line is work: the endpoint is kept a while longer.
         if batch.contains(where: { $0["type"].string != "onLogMessage" }) { noteActivity() }
-        for e in batch { handle(e) }
+        for e in batch {
+            if e["type"].string == "sendHttpRequest", let generation {
+                guard endpoint.generation == generation else { continue }
+                let previous = issuingGeneration
+                issuingGeneration = generation
+                defer { issuingGeneration = previous }
+                handle(e)
+            } else {
+                handle(e)
+            }
+        }
     }
 
     func handle(_ e: JSONValue) {

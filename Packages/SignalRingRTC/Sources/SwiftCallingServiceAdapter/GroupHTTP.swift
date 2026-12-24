@@ -7,20 +7,26 @@ import Synchronization
 final class GroupHTTP: Sendable {
     typealias Reply = (status: Int, body: Data)
     private struct State {
-        var next: UInt32 = 0
+        var lastIssued: UInt32
         var closed = false
         var requests: [UInt32: AsyncStream<Reply>.Continuation] = [:]
     }
-    private let state = Mutex(State())
+    private let state: Mutex<State>
+
+    // Never recycle a high-bit request number on this endpoint, even after
+    // timeout or cancellation. A new endpoint gets its own reply scope.
+    init(lastIssued: UInt32 = 0x8000_0000) {
+        state = Mutex(State(lastIssued: max(lastIssued, 0x7fff_ffff)))
+    }
 
     func perform(_ request: JSONValue, emit: @Sendable (JSONValue) -> Void) async -> Reply {
         guard case .object(var fields) = request, !Task.isCancelled else { return (602, Data()) }
         let (stream, continuation) = AsyncStream<Reply>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let id = state.withLock { s -> UInt32? in
-            guard !s.closed, s.requests.count < 64 else { return nil }
-            repeat { s.next = (s.next &+ 1) | 0x8000_0000 } while s.requests[s.next] != nil
-            s.requests[s.next] = continuation
-            return s.next
+            guard !s.closed, s.requests.count < 64, s.lastIssued < .max else { return nil }
+            s.lastIssued += 1
+            s.requests[s.lastIssued] = continuation
+            return s.lastIssued
         }
         guard let id else { return (602, Data()) }
         defer { state.withLock { $0.requests.removeValue(forKey: id) }?.finish() }

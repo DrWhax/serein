@@ -445,7 +445,7 @@ constructor:
     (groupGen : ∀ (g : GroupR), g ∈ s.groups → g.gen ≤ s.gen ∧ s.reported ≤ g.gen) : Gens s
 def CallBoundary.Configured : St → Prop :=
 fun s => s.config = true → ∀ (e : Nat), s.ep = some e → e ∈ s.configOn
-257 definitions
+273 definitions
 CallBoundary.Admission.Audience 3931117990 403126073
 CallBoundary.Admission.Cache 3931117990 9643970929687001212
 CallBoundary.Admission.Cache.epoch 3947153296 514611988
@@ -565,8 +565,24 @@ CallBoundary.GroupR.participants 1312134856 192691274
 CallBoundary.Inv 2166328814 9633923895900416151
 CallBoundary.Inv.mk 2365912689 -
 CallBoundary.Origin 3931117990 9275429351419827255
+CallBoundary.Origin.Stamp 3931117990 13961520163860698654
+CallBoundary.Origin.Stamp.casesOn 1707433190 1659464813
+CallBoundary.Origin.Stamp.generation 2940657952 2948826061
+CallBoundary.Origin.Stamp.mk 1133201182 -
+CallBoundary.Origin.Stamp.pump 2940657952 3787059993
+CallBoundary.Origin.Stamp.rec 2371415230 -
 CallBoundary.Origin.call 4129441408 -
+CallBoundary.Origin.deliver 617192581 4041086996
 CallBoundary.Origin.group 4129441408 -
+CallBoundary.Origin.instDecidableEqStamp 1172008573 3613413822
+CallBoundary.Origin.instDecidableEqStamp.decEq 1421036252 3846764818
+CallBoundary.Origin.instDecidableEqStamp.decEq._proof_1 76153305 -
+CallBoundary.Origin.instDecidableEqStamp.decEq._proof_2 1857479736 -
+CallBoundary.Origin.instDecidableEqStamp.decEq._proof_3 892333352 -
+CallBoundary.Origin.instDecidableEqStamp.decEq._proof_4 2364618836 -
+CallBoundary.Origin.instDecidableEqStamp.decEq.match_1 1084163805 3816688850
+CallBoundary.Origin.reserve 530230018 3991147994
+CallBoundary.Origin.room 3421353495 3454026969
 CallBoundary.Origin.rtc 4129441408 -
 CallBoundary.Out 3931117990 17260013410089319742
 CallBoundary.Out.casesOn 3846550067 3922535883
@@ -703,6 +719,20 @@ CallBoundary.step 1323141432 391480770
 CallBoundary.step.match_1 2925423331 3472226347
 CallBoundary.step.match_3 1989172578 3675625459
 CallBoundary.updGroup 900381087 4220625584
+Origin.routed : ∀ (a b : Origin.Stamp) (up used : Bool),
+  Origin.deliver a b up used = true ↔ a = b ∧ up = true ∧ ¬used = true
+Origin.reused_number : ∀ (a b : Origin.Stamp) (up used : Bool),
+  a.pump ≠ b.pump ∨ a.generation ≠ b.generation → Origin.deliver a b up used = false
+Origin.single_use : ∀ (a b : Origin.Stamp) (up : Bool), Origin.deliver a b up true = false
+Origin.current_room : ∀ (c : Bool) (v i p : Nat) (n : Option Nat),
+  Origin.room c v i p n = true ↔ ¬c = true ∧ v = i ∧ (n = none ∨ n = some p)
+Origin.fresh : ∀ (last count id : Nat) (closed : Bool),
+  2147483647 ≤ last →
+    Origin.reserve last count closed = some id →
+      last < id ∧ 2147483648 ≤ id ∧ id ≤ 4294967295 ∧ count < 64 ∧ ¬closed = true
+Origin.exhausted : ∀ (n : Nat) (c : Bool), Origin.reserve 4294967295 n c = none
+Origin.chain : ∀ (a b c n m : Nat) (up down : Bool),
+  Origin.reserve a n up = some b → Origin.reserve b m down = some c → a < b ∧ b < c
 Poll.once : ∀ (xs : List Poll.Slot) (e id : Nat) (s : Poll.Slot), s ∈ Poll.take xs e id → s.endpoint ≠ e ∨ s.id ≠ id
 Poll.other_room : ∀ (xs : List Poll.Slot) (s t : Poll.Slot),
   s ∈ xs → s.id ≠ t.id ∨ s.endpoint ≠ t.endpoint → s ∈ Poll.take xs t.endpoint t.id
@@ -887,6 +917,13 @@ step_out : ∀ (s : St) (e : Ev), ∃ n, (step s e).out = s.out ++ n ∧ ∀ (o 
 reported_only_refused : ∀ (s : St) (u : Nat),
   ¬(s.selfKnown = true ∧ u = selfId) →
     (¬∃ g, g ∈ s.groups ∧ g.link = false ∧ u ∈ g.members) → (step s (Ev.message u)).out = s.out
+CallBoundary.Origin.routed depends on axioms: [propext]
+CallBoundary.Origin.reused_number depends on axioms: [propext]
+CallBoundary.Origin.single_use depends on axioms: [propext]
+CallBoundary.Origin.current_room depends on axioms: [Quot.sound, propext]
+CallBoundary.Origin.fresh depends on axioms: [Classical.choice, Quot.sound, propext]
+CallBoundary.Origin.exhausted depends on axioms: [propext]
+CallBoundary.Origin.chain depends on axioms: [Classical.choice, Quot.sound, propext]
 CallBoundary.Poll.once depends on axioms: [Classical.choice, Quot.sound, propext]
 CallBoundary.Poll.other_room depends on axioms: [Classical.choice, Quot.sound, propext]
 CallBoundary.Poll.disjoint depends on axioms: [Classical.choice, Quot.sound, propext]

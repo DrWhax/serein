@@ -44,10 +44,11 @@ HANDOFF_TESTS = {
     "lean:queue": ("cooperativeDrain",),
     "lean:receive": ("notificationRequestRoundTrip",),
     "lean:resend": ("acceptedDeviceLedger", "mockDeliveryLog"),
-    "lean:callboundary": ("joinedDeviceConfirmation", "roomPollLifecycle", "pollCapacity"),
+    "lean:callboundary": ("joinedDeviceConfirmation", "roomPollLifecycle", "pollCapacity", "callbackOrigins", "pollIDExhaustion"),
     "lean:crypto": ("primitiveEnvelopeContract",),
 }
-SCENARIO_TESTS = ("committedGroupNotices", "groupWriterReconciliation", "acceptedBeforeCommit", "durableRetryHistories",
+SCENARIO_TESTS = ("authorizationCallers", "profileRevocationSchedules", "queuedProfileWithdrawal", "historicalGroupJobs",
+                  "committedGroupNotices", "groupWriterReconciliation", "acceptedBeforeCommit", "durableRetryHistories",
                   "restoredReplicaHistories", "linkedExpiryEdges", "profileTransport", "modificationConflicts", "modificationRetries", "credentialRefreshScope",
                   "responseTransactions", "streamTermination", "restoreRetry", "uploadRetention", "linkedSyncAuthority", "competingTimers", "profileCarriers", "durableRetry", "terminalHistory",
                   "parserOwnership", "serviceIdentity", "channelReplacement", "scheduleHistory", "passwordRestart",
@@ -73,17 +74,17 @@ SCENARIO_TESTS = ("committedGroupNotices", "groupWriterReconciliation", "accepte
                   "desktopTimers", "desktopRequests", "desktopEdits", "desktopEditOrder", "desktopDeletes",
                   "desktopIdentity", "desktopStorageMerge", "sameGroupConflictUsesPhoneRecord")
 TYPED_EVIDENCE = "Typed ARM64: 133 audited instructions across 8 entries"
-ISA_EVIDENCE = "Independent ARM64: 64 kernel proofs, 33858 timer executions"
+ISA_EVIDENCE = "Independent ARM64: 68 kernel proofs, 33858 timer executions"
 ISA_CONTROL = "Independent ARM64: altered shared helper rejected by Lean"
 ISA_OBLIGATIONS = ("Reconstructed timer paths: 20 audited symbolic theorems",
-                   "Frame simulation: 4 kernel results across 67 linked ranges",
-                   "Fault freedom and data independence: 12 kernel results across 67 linked ranges",
+                   "Frame simulation: 4 kernel results across 70 linked ranges",
+                   "Fault freedom and data independence: 12 kernel results across 70 linked ranges",
                    "Timer entry through return: 5 kernel results",
                    "Swift -Osize: identity, response and both symbolic timer cores checked by Lean",
-                   "Register and stack audit: 67 ranges, 12 kernel results, 4288 ABI executions",
+                   "Register and stack audit: 70 ranges, 12 kernel results, 4480 ABI executions",
                    "Apple Silicon: 15390 native timer results matched the reference CPU")
 HISTORIES = "Desktop histories 2048 schedules, 49152 events, 147456 replica comparisons"
-BINDINGS = "Checked 32 Swift policy call sites"
+BINDINGS = "Checked 35 Swift policy call sites"
 HANDOFFS = "Checked 150 Swift handoff call sites"
 EXTRACTION = "Checked 13 SwiftSyntax decisions and 6 profile-key paths"
 ADAPTERS = "Checked 5 handwritten Swift adapters"

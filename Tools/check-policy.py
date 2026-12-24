@@ -92,6 +92,13 @@ def fingerprint():
     paths += [GENERATED, CORE.parent.parent / "Package.swift", ROOT / "Tools/check-policy-arm64.py"]
     paths += [SYSTEM / "System" / (name + ".lean") for name in ("Interleaving", "Swift", "Disclosure", "Recovery", "Continuity", "PolicyArm64")]
     paths += [SYSTEM / "Main.lean", ROOT / "Tools/generate-policy.sh"]
+    rtc = ROOT/"Packages/SignalRingRTC/Sources"
+    paths += [SYSTEM/"System/SessionPolicy.lean", TESTS/"ProfileSubmissionTests.swift",
+              TESTS/"AsyncBoundaryMigrationTests.swift", CORE/"Database/SignalDatabase.swift",
+              CORE/"Calling/CallingService.swift", ROOT/"Verification/CallBoundary/CallBoundary/Origin.lean",
+              rtc/"SignalRingRTC/RingRTC.swift", rtc/"SignalRingRTC/RingRTC+Events.swift",
+              rtc/"SignalRingRTC/Endpoint.swift", rtc/"SwiftCallingServiceAdapter/EndpointGroupRoom.swift",
+              rtc/"CallXPC/CallXPC.swift"]
     paths += [SYSTEM/"System/Production.lean", TESTS/"ProductionTests.swift", CORE/"Net/SocketManager+Profiles.swift",
               CORE/"Profiles/ProfilesV2.swift", CORE/"Groups/GroupsService+Modify.swift", CORE/"Groups/GroupLinks.swift",
               CORE/"Database/KeychainKeyStore.swift", CORE.parent/"MessageParsing/BackupStreaming.swift",

@@ -73,7 +73,7 @@ SEREIN_CALLBOUNDARY_ORACLE="$oracle" SEREIN_CALLBOUNDARY_CASES="${SEREIN_CALLBOU
   swift test --filter 'GroupHTTPConformanceTests|CallBoundaryConformanceTests|CallSessionConformanceTests|CallLinkSignalingTests/roomAndCurrentAudienceBindGroupedMessagesAndFallback' > "$tmp/swift" 2>&1 || status=$?
 grep -E 'Test run|passed after|failed after|disagree|production |model |outputs seen' "$tmp/swift" | tail -40
 [ "$status" -eq 0 ] || exit "$status"
-for test in roomPollLifecycle pollCapacity randomRuns roomAndCurrentAudienceBindGroupedMessagesAndFallback captureConsent rotationSchedules replacementRevokesReceiver; do
+for test in callbackOrigins pollIDExhaustion roomPollLifecycle pollCapacity randomRuns roomAndCurrentAudienceBindGroupedMessagesAndFallback captureConsent rotationSchedules replacementRevokesReceiver; do
   grep -Fq "$test() passed" "$tmp/swift" || { echo "missing boundary test: $test" >&2; exit 1; }
 done
 

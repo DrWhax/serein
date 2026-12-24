@@ -113,8 +113,13 @@ deadline. Successful delivery remains a separate integration test.
 
 [CallBoundary.Poll](CallBoundary/CallBoundary/Poll.lean) covers the waiting
 requests on one endpoint. The Swift test exercises the real timeout,
-overlapping rooms, cancellation and the outstanding request limit. Endpoint
-identity and delayed replies across identifier wraparound remain assumptions.
+overlapping rooms, cancellation and the outstanding request limit.
+[Origin](CallBoundary/CallBoundary/Origin.lean) binds one-shot HTTP replies to
+an endpoint pump, generation and request number. High-bit room IDs are never
+recycled within a single endpoint. At exhaustion, new polls fail until the
+endpoint is replaced. Room result delivery also checks the current room
+version and poll number. This assumes distinct actor versions and correct
+generation checks at the XPC command boundary.
 
 The signed-image check follows the message-request adapter into the compiled
 policy and back for all six request tags. SQLCipher tests separately compare

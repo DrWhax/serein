@@ -1,3 +1,4 @@
+import System.SessionPolicy
 import System.Handoffs
 import System.Production
 import System.ResultABI
@@ -98,7 +99,7 @@ def main (args : List String) : IO UInt32 := do
     explore seed.toNat! n.toNat! len.toNat!
     return 0
   | [mode] =>
-    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity", "interleaving", "policy", "membership", "queries", "workflows", "authority", "recipients", "dispatch", "incoming", "boundaries", "sessions", "delivery", "acknowledgements", "linkedSync", "resultABI", "production", "handoffs", "sendlog", "composition"].contains mode then return 2
+    if !["replay", "inspect", "viewer", "clock", "lifecycle", "continuity", "interleaving", "policy", "membership", "queries", "workflows", "authority", "recipients", "dispatch", "incoming", "boundaries", "sessions", "delivery", "acknowledgements", "linkedSync", "resultABI", "production", "handoffs", "sessionPolicy", "sendlog", "composition"].contains mode then return 2
     let stdin ← IO.getStdin
     repeat
       let raw ← stdin.getLine
@@ -117,6 +118,7 @@ def main (args : List String) : IO UInt32 := do
         | "delivery" => Delivery.scenario
         | "acknowledgements" => Acknowledgements.scenario
         | "linkedSync" => LinkedSync.scenario
+        | "sessionPolicy" => SessionPolicy.scenario
         | "handoffs" => Handoffs.scenario
         | "production" => Production.scenario
         | "resultABI" => ResultABI.scenario

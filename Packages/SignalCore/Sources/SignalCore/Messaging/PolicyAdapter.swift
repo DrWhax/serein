@@ -3,6 +3,28 @@
 import PolicyCore
 
 enum PolicyAdapter {
+    enum Authorization { case allow, refuse }
+    enum ProfileAction { case include, redact, refuse }
+
+    // Distinguish the actual caller's enum tag from the policy's Boolean.
+    @inline(never)
+    static func reviewIdentity(activeAccount: Bool, activeKey: Bool, reviewAccount: Bool,
+                               reviewKey: Bool, peerKey: Bool) -> Authorization {
+        Transitions.reviewIdentity(activeAccount: activeAccount, activeKey: activeKey, reviewAccount: reviewAccount,
+                                   reviewKey: reviewKey, peerKey: peerKey) ? .allow : .refuse
+    }
+
+    @inline(never)
+    static func submitIdentity(sameKey: Bool, needsApproval: Bool, blocked: Bool) -> Authorization {
+        Transitions.submitIdentity(sameKey: sameKey, needsApproval: needsApproval, blocked: blocked) ? .allow : .refuse
+    }
+
+    @inline(never)
+    static func profileAction(permitted: Bool, replay: Bool, required: Bool) -> ProfileAction {
+        if permitted { return .include }
+        return replay || required ? .refuse : .redact
+    }
+
     /// Keep removal of the staged marker tied to the same sharing decision.
     @inline(never)
     static func response(_ request: Transitions.Request)

@@ -131,7 +131,7 @@ fun s =>
         (s.stage = Stage.visible → s.shown = 1 ∧ s.disk.message.phase = Media.Lifetime.Phase.consumed)
 def SereinSystem.Retired : State → Nat → Prop :=
 fun s t => t < s.token ∨ t = s.token ∧ s.stage = Stage.idle
-2141 definitions
+2156 definitions
 Attachments.Handoff.Slot 3931117990 5919124788098244629
 Attachments.Handoff.Slot.disk 1607068690 1526283463
 Attachments.Handoff.Slot.lease 660200420 162872772
@@ -1998,6 +1998,21 @@ SereinSystem.SessionChecks.relink 2173501586 1709921305
 SereinSystem.SessionChecks.reply 2855027107 2529678643
 SereinSystem.SessionChecks.success 2547605726 213119644
 SereinSystem.SessionChecks.window 1224722820 497420343
+SereinSystem.SessionPolicy.Snapshot 3931117990 16444213428735109146
+SereinSystem.SessionPolicy.Snapshot.binding 2676821276 421999513
+SereinSystem.SessionPolicy.Snapshot.blocked 1307955357 1906545073
+SereinSystem.SessionPolicy.Snapshot.deleted 1307955357 636971671
+SereinSystem.SessionPolicy.Snapshot.job 1538930204 521323070
+SereinSystem.SessionPolicy.Snapshot.member 1307955357 3934983570
+SereinSystem.SessionPolicy.Snapshot.mk 899440946 -
+SereinSystem.SessionPolicy.Snapshot.schema 1538930204 1837942001
+SereinSystem.SessionPolicy.Snapshot.sharing 1307955357 1891939807
+SereinSystem.SessionPolicy.action 1641654482 1788916164
+SereinSystem.SessionPolicy.eligible 320863122 793745328
+SereinSystem.SessionPolicy.plan 1986711102 641324238
+SereinSystem.SessionPolicy.privacy 1307955357 77396560
+SereinSystem.SessionPolicy.submit 736450379 3358923689
+SereinSystem.SessionPolicy.upgrade 4254754872 2649080589
 SereinSystem.Stage 3931117990 16590556022147877840
 SereinSystem.Stage.casesOn 1041098384 3553121458
 SereinSystem.Stage.ctorIdx 2179400125 924128575
@@ -2273,6 +2288,34 @@ SereinSystem.submitNotice 157666406 2858021598
 SereinSystem.write 2661974275 197755746
 _private.System.Transitions.0.SereinSystem.Transitions.decisionTag 2687754174 3346425085
 _private.System.Transitions.0.SereinSystem.Transitions.requestTag 3031356421 902435065
+SessionPolicy.action_rule : ∀ (p r k : Bool),
+  (SessionPolicy.action p r k = 0 ↔ p = true) ∧
+    (SessionPolicy.action p r k = 1 ↔ ¬p = true ∧ ¬r = true ∧ ¬k = true) ∧
+      (SessionPolicy.action p r k = 2 ↔ ¬p = true ∧ (r = true ∨ k = true))
+SessionPolicy.disclosed : ∀ (prepared live replay required : Bool),
+  SessionPolicy.submit (SessionPolicy.action prepared replay required) live = 0 ↔ prepared = true ∧ live = true
+SessionPolicy.no_upgrade : ∀ (r k : Bool),
+  SessionPolicy.submit (SessionPolicy.action false r k) true = SessionPolicy.action false r k
+SessionPolicy.revocation : ∀ (p r k : Bool), SessionPolicy.submit (SessionPolicy.action p r k) false ≠ 0
+SessionPolicy.retried : ∀ (r k : Bool), SessionPolicy.action false r k = if (r || k) = true then 2 else 1
+SessionPolicy.approved : ∀ (a b c d e : Bool),
+  (!Decisions.reviewIdentity a b c d e).toNat = 0 ↔ a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true
+SessionPolicy.submitted : ∀ (a b c : Bool),
+  (!Decisions.submitIdentity a b c).toNat = 0 ↔ a = true ∧ ¬b = true ∧ ¬c = true
+SessionPolicy.protected_history : ∀ (s : SessionPolicy.Snapshot) (changes : List Migration.Change),
+  have t := List.foldl SessionPolicy.upgrade s changes;
+  t.deleted = s.deleted ∧
+    t.sharing = s.sharing ∧ t.blocked = s.blocked ∧ t.member = s.member ∧ t.job = s.job ∧ t.binding = s.binding
+SessionPolicy.preserved : ∀ (s : SessionPolicy.Snapshot) (cs : List Migration.Change) (r : Nat),
+  have t := List.foldl SessionPolicy.upgrade s cs;
+  SessionPolicy.privacy t = SessionPolicy.privacy s ∧ SessionPolicy.eligible t r = SessionPolicy.eligible s r
+SessionPolicy.idempotent : ∀ (s : SessionPolicy.Snapshot) (owner : Bool) (r next : Nat),
+  SessionPolicy.plan (SessionPolicy.plan s owner r) owner next = SessionPolicy.plan s owner r
+SessionPolicy.retired : ∀ (s : SessionPolicy.Snapshot) (owner : Bool) (r other : Nat),
+  s.deleted = true ∨ ¬s.member = true → SessionPolicy.eligible (SessionPolicy.plan s owner r) other = false
+SessionPolicy.no_rebind : ∀ (s : SessionPolicy.Snapshot) (owner : Bool) (r other : Nat),
+  s.binding = some r → other ≠ r → SessionPolicy.eligible (SessionPolicy.plan s owner other) other = false
+SessionPolicy.wrong_owner : ∀ (s : SessionPolicy.Snapshot) (r : Nat), SessionPolicy.plan s false r = s
 Handoffs.rollback : ∀ (s ok : Bool), Handoffs.publish none s ok = { remote := none, linked := none }
 Handoffs.same_revision : ∀ (r : Option Nat) (s ok : Bool) (a b : Nat),
   (Handoffs.publish r s ok).remote = some a → (Handoffs.publish r s ok).linked = some b → r = some a ∧ a = b ∧ ok = true
@@ -3525,6 +3568,19 @@ progress : ∀ (s : State),
       have t := s.token + 1;
       have final := run s [Event.begin, Event.decoded t true, Event.write t Result.committed, Event.present t];
       final.stage = Stage.visible ∧ final.shown = s.shown + 1
+SereinSystem.SessionPolicy.action_rule depends on axioms: []
+SereinSystem.SessionPolicy.disclosed depends on axioms: []
+SereinSystem.SessionPolicy.no_upgrade depends on axioms: [propext]
+SereinSystem.SessionPolicy.revocation depends on axioms: []
+SereinSystem.SessionPolicy.retried depends on axioms: []
+SereinSystem.SessionPolicy.approved depends on axioms: [propext]
+SereinSystem.SessionPolicy.submitted depends on axioms: [propext]
+SereinSystem.SessionPolicy.protected_history depends on axioms: [propext]
+SereinSystem.SessionPolicy.preserved depends on axioms: [propext]
+SereinSystem.SessionPolicy.idempotent depends on axioms: [propext]
+SereinSystem.SessionPolicy.retired depends on axioms: [propext]
+SereinSystem.SessionPolicy.no_rebind depends on axioms: [Quot.sound, propext]
+SereinSystem.SessionPolicy.wrong_owner depends on axioms: [propext]
 SereinSystem.Handoffs.rollback depends on axioms: []
 SereinSystem.Handoffs.same_revision depends on axioms: [propext]
 SereinSystem.Handoffs.order depends on axioms: []

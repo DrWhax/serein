@@ -142,6 +142,104 @@ import LibSignalClient
         }
     }
 
+    // Build independent historical databases. Every seed starts at its own
+    // schema boundary, then goes straight through the shipping open path.
+    @Test func historicalGroupJobs() throws {
+        struct Fixture {
+            let peer, contact, group, message, job: String
+            let keys: GroupKeys
+        }
+        let versions = SignalDatabase.migrator.migrations
+        try #require(versions.count == 8)
+        let expected = try SystemOracle.replay((0..<128).map { "migration \($0)" }, mode:"sessionPolicy")
+        for (offset,version) in versions.enumerated() {
+            let dir = try TemporaryFile(Data())
+            defer { dir.remove() }
+            let url = dir.url.deletingLastPathComponent().appendingPathComponent("upgrade.sqlite")
+            let key = SignalCrypto.randomBytes(32)
+            let legacy = try Self.open(url,key)
+            try SignalDatabase.migrator.migrate(legacy,upTo:version)
+            let owner = LinkAndSyncUnitTests.account()
+            let cases = try legacy.write { db in
+                try owner.save(db)
+                return try (0..<16).map { n -> Fixture in
+                    let peer = UUID().uuidString.lowercased()
+                    let contact = try MessageStore.privateConversation(db,serviceId:peer)
+                    try MessageStore.updateConversationJSON(db,conversationId:contact) { $0["profileSharing"] = n&2 != 0 }
+                    try ConversationState.setBlocked(db,serviceId:peer,groupId:nil,n&4 != 0)
+                    let keys = try GroupKeys.generate()
+                    let group = try GroupStore.conversation(db, keys:keys).conversationId
+                    var state = GroupV2State()
+                    state.revision = 17
+                    state.membersV2 = [.init(aci:owner.aci,role:GroupRole.administrator,joinedAtVersion:0)]
+                    if n&8 != 0 { state.membersV2.append(.init(aci:peer,role:GroupRole.default,joinedAtVersion:7)) }
+                    try GroupStore.save(db,conversationId:group,state:state,ourAci:owner.aci)
+                    let id = try MessageStore.insert(db,.init(conversationId:group,type:"outgoing",body:"seed",
+                        sentAt:UInt64(100+n),source:owner.aci,sourceDevice:owner.deviceId,serverGuid:nil,
+                        serverTimestamp:nil,unidentified:false,extra:["sendStateByConversationId":[contact:["status":"Pending"]]]))
+                    let job = try JobQueue.insert(db,queueType:ConversationJob.queueType,
+                                                  payload:ConversationJob.normalMessage(conversationId:group,messageId:id))
+                    try db.execute(sql: "UPDATE jobs SET data=json_set(data,'$.futureField',?) WHERE id=?",arguments:[n,job])
+                    if n&1 != 0 { try MessageModifiers.erase(db,id) { $0["deletedForEveryone"] = true } }
+                    return Fixture(peer:peer,contact:contact,group:group,message:id,job:job,keys:keys)
+                }
+            }
+            func snapshot(_ db: Database) throws -> [[Row]] {
+                try ["items","conversations","messages"].map { name in
+                    try Row.fetchAll(db,sql:"SELECT * FROM \(name) ORDER BY id")
+                }
+            }
+            let before = try legacy.read(snapshot)
+            let jobs = try legacy.read { try Row.fetchAll($0,sql:"SELECT * FROM jobs ORDER BY id") }
+            try legacy.close()
+            var migrated: [Row]?
+            for pass in 0...1 {
+                let live = try SignalDatabase(url:url,key:key)
+                defer { try? live.pool.close() }
+                try live.pool.write { db in
+                    let unchanged = try snapshot(db) == before
+                    try #require(unchanged, "protected rows at \(version)")
+                    let installed = try SignalDatabase.migrator.appliedMigrations(db)
+                    try #require(installed == versions)
+                    let sameJobs = try Row.fetchAll(db,sql:"SELECT * FROM jobs ORDER BY id") == (migrated ?? jobs)
+                    try #require(sameJobs, "pending jobs at \(version)")
+                    var other = owner
+                    other.deviceId += 1
+                    #expect(try ConversationJob.migrateDelivery(db,account:other) == 0)
+                    #expect(try ConversationJob.migrateDelivery(db,account:owner) == (pass == 0 ? 8 : 0))
+                    #expect(try ConversationJob.migrateDelivery(db,account:owner) == 0)
+                    for (n,f) in cases.enumerated() {
+                        let group = try #require(try GroupStore.load(db,conversationId:f.group)?.state)
+                        #expect(group.revision == 17 && group.isAdmin(owner.aci))
+                        let sharing = try MessageSender.mayShareProfile(db,peer:f.peer)
+                        let member = group.isMember(f.peer)
+                        let raw = try #require(try String.fetchOne(db,sql:"SELECT data FROM jobs WHERE id=?",arguments:[f.job]))
+                        let job = try JSONDecoder().decode(ConversationJob.self,from:Data(raw.utf8))
+                        #expect(job.messageId == f.message && job.conversationId == f.group)
+                        #expect(try MessageStore.jsonObject(raw)["futureField"] as? Int == n)
+                        let deleted = try Bool.fetchOne(db,sql:"""
+                            SELECT isErased=1 AND body IS NULL AND json_extract(json,'$.deletedForEveryone')=1
+                            FROM messages WHERE id=?
+                            """,arguments:[f.message]) == true
+                        let targets = try job.delivery?.targets(db,owner:.init(owner),chat:f.group,groupId:f.keys.groupId) ?? []
+                        let result = "\(installed.count) \(deleted) \(sharing) \(member) \(job.delivery != nil) \(targets.contains(f.peer))"
+                        try #require(result == expected[offset*16+n], "upgrade \(version) seed \(n)")
+                        if let plan = job.delivery {
+                            #expect(plan.recipients[f.contact] == f.peer)
+                            try db.inSavepoint {
+                                try db.execute(sql:"UPDATE conversations SET serviceId=? WHERE id=?",
+                                               arguments:[UUID().uuidString.lowercased(),f.contact])
+                                #expect(try plan.targets(db,owner:.init(owner),chat:f.group,groupId:f.keys.groupId).isEmpty)
+                                return .rollback
+                            }
+                        }
+                    }
+                    migrated = try Row.fetchAll(db,sql:"SELECT * FROM jobs ORDER BY id")
+                }
+            }
+        }
+    }
+
     private static let leaseMigration = "serein-attachment-download-leases"
 
     private static func open(_ url: URL, _ key: Data) throws -> DatabaseQueue {
