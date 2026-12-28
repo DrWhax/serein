@@ -20,7 +20,7 @@ const fixture = root + 'Verification/System/storage-merge.json';
 function git(...args) {
   return execFileSync('git', ['-C', project + 'Signal-Desktop', ...args], { encoding: 'utf8' });
 }
-const commit = candidate ? git('rev-parse', tag + '^{commit}').trim() : '6f9c4d712cef2cce9058d0427c1cf782a5e2953e';
+const commit = candidate ? git('rev-parse', tag + '^{commit}').trim() : '1b0f205b9acb6282e16eaaca960da6d01c88fbf5';
 assert.equal(git('rev-parse', tag + '^{commit}').trim(), commit, 'Review the Desktop pin before refreshing the fixture');
 if (process.env.SEREIN_GROUP_RETRIES) await compareGroupRetries(git, commit, process.env.SEREIN_GROUP_RETRIES);
 const ops = git('show', commit + ':ts/services/storageRecordOps.preload.ts');
