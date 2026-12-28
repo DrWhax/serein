@@ -122,6 +122,7 @@ let package = Package(
 #if os(macOS)
 package.targets.append(.executableTarget(
     name: "KeychainLifecycle", dependencies: ["SignalCore"], path: "Tests/KeychainLifecycle",
+    swiftSettings: strict,
     linkerSettings: [.unsafeFlags(["-L", ffiDir])]))
 #endif
 

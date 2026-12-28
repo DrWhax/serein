@@ -7,7 +7,7 @@
     "App/SignalSafe/Sources/SignalSafeSystem/SystemNotifications.swift": "82c341e53c4105187498b7adecb325a4e211d576550e67bc57bb39293e565a79",
     "App/SignalSafe/Tests/SignalSafeSystemTests/NotificationPrivacyTests.swift": "bb2e40edb95a6d5e634935bbf8f2977bfcda049c8e1eecea570579753d96a1b0",
     "App/SignalSafe/Tests/SignalSafeSystemTests/SignalSafeSystemTests.swift": "998877490536ccbcd1c63abd4bf87994bec67506958d40e2a9a582955675d0ef",
-    "Packages/SignalCore/Package.swift": "0bb99936656fadd312d10b866ddde735a39cc10787a9c2f9522cc1b92c2be231",
+    "Packages/SignalCore/Package.swift": "cf017d5926174a80bf02f05a8d4e85dee0e7e9cfc60141dd38fd9d6b4f6aae75",
     "Packages/SignalCore/Sources/MessageParsing/BackupStreaming.swift": "1cc100587ba9455f752df7a8d7c5757f0a6631608f052f409587ff6c865d731f",
     "Packages/SignalCore/Sources/MessageParsing/MessageParser.swift": "017368a9a3d6145073ee85295b6cca5b40990a7b01c327d558ad888a12e3e39c",
     "Packages/SignalCore/Sources/MessageParsing/ParserChild.swift": "1a5362ca69a03ba8c3c09bd79b1b7c22fa8b6de70e983a860c15ca2bb35f0876",
@@ -246,5 +246,5 @@
     "Verification/System/handoffs.txt": "10574b624a5187961b32dc71829fc3648d9d2b3b0aeec518dd2fd050a8ab5e8b",
     "Verification/System/storage-merge.json": "ad14bd3496785e65364d64b72d46b46617d5d7e9e5e49d4840b7083aee63b21c"
   },
-  "review": "Desktop pin v8.39.1 -> v8.39.3 (#33): desktop-drift matched every decision; fixtures differ only in tag and commit"
+  "review": "KeychainLifecycle helper target gets the strict Swift settings (strict memory safety, warnings as errors) so lint-codecs passes; no policy change"
 }
