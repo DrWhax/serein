@@ -166,7 +166,16 @@ extension GroupCredentials {
         guard let bytes = Data(base64Encoded: reply.credential) else { throw GroupCredentialError.noCredentialForToday }
         let aci = try Aci.parseFrom(serviceIdString: account.aci)
         let generic = try genericServerParams()
-        let credential = try context.receive(try CreateCallLinkCredentialResponse(contents: bytes), userId: aci, params: generic)
+        let credential = try Self.receiveCreateCallLinkCredential(context, response: bytes, userId: aci, params: generic)
         return credential.present(roomId: roomId, userId: aci, serverParams: generic, callLinkParams: CallLinkSecretParams.deriveFromRootKey(rootKey)).serialize()
+    }
+
+    /// Checks the server's create-auth reply. Since libsignal 0.110 this refuses a server-chosen
+    /// issuance day more than one day from `now`: the calling server sees that day, so the chat
+    /// server could otherwise use it to tag the credential. Stricter than Signal-Desktop, which is
+    /// still on libsignal 0.109.3 (as of 8.40.0-beta.4).
+    static func receiveCreateCallLinkCredential(_ context: CreateCallLinkCredentialRequestContext, response: Data, userId: Aci,
+                                                params: GenericServerPublicParams, now: Date = Date()) throws -> CreateCallLinkCredential {
+        try context.receive(try CreateCallLinkCredentialResponse(contents: response), userId: userId, now: now, params: params)
     }
 }
