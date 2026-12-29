@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # DrWhax/QtSwiftUI v0.1.0: crowell/QtSwiftUI e89a85c plus Serein's live-video raster and blur-cache patches.
-  QTSWIFTUI_COMMIT: b9722635f499d63584c26255570c5c823d9f095b
+  # DrWhax/QtSwiftUI v0.1.1: crowell/QtSwiftUI e89a85c plus Serein's live-video raster and blur-cache patches (and their MSVC fix).
+  QTSWIFTUI_COMMIT: 70cc579d2c5bca089cbc59b556b08bc77c077dfa
 
 jobs:
   build:
