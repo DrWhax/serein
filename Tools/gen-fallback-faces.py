@@ -85,6 +85,8 @@ def main():
         "// with Inter at each bundled weight and the app's cascade list): the face CoreText, and so",
         "// Chromium, falls back to per script and weight. Do not edit.",
         "",
+        "// SwiftFonts exists only where CoreText does (SwiftTextLayout.swift); Linux has its own text stack.",
+        "#if canImport(CoreText)",
         "import Typography",
         "",
         "extension SwiftFonts {",
@@ -93,7 +95,7 @@ def main():
     for script in sorted(table):
         entries = ", ".join(f'{w}: ("{p}", "{n}")' for w, (p, n) in sorted(table[script].items()))
         lines.append(f"        .{script}: [{entries}],")
-    lines += ["    ]", "}", ""]
+    lines += ["    ]", "}", "#endif", ""]
     with open(OUT, "w") as f:
         f.write("\n".join(lines))
     print(f"wrote {OUT}: {len(table)} scripts")
