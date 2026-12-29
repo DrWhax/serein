@@ -96,7 +96,7 @@ open App/SignalSafe/.build/Serein.app
 
 ### MacPorts
 
-The [`Portfile`](macports/aqua/serein/Portfile) builds the pinned **v0.2.11** release.
+The [`Portfile`](macports/aqua/serein/Portfile) builds the pinned **v0.2.12** release.
 On Apple silicon with macOS 27 and Xcode 27 selected, run these commands from the
 repository root.
 
