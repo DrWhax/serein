@@ -6,7 +6,7 @@ For a native desktop launch on Debian 13 ARM64, follow the [Debian setup instruc
 
 ## Build
 
-Use sibling Serein and QtSwiftUI checkouts. Initialize Serein’s pinned vendor dependencies and apply the project patches first. Populate the upstream Signal-Desktop sound assets or supply the generated WAVs in `App/SignalSafe/Resources/Sounds`. Build the toolchain from the Serein root.
+Use sibling Serein and QtSwiftUI checkouts. [The Linux workflow](../../.github/workflows/linux.yml) runs these steps on GitHub's ARM64 runner and pins the QtSwiftUI commit it builds against (currently [v0.1.0](https://github.com/DrWhax/QtSwiftUI/releases/tag/v0.1.0)). Initialize Serein’s pinned vendor dependencies and apply the project patches first. Populate the upstream Signal-Desktop sound assets or supply the generated WAVs in `App/SignalSafe/Resources/Sounds`. Build the toolchain from the Serein root.
 
 ```sh
 docker build -t serein-toolchain -f Tools/linux/Dockerfile vendor/libsignal

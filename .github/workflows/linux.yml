@@ -1,0 +1,92 @@
+# Builds the Linux desktop and its workers on a GitHub-hosted ARM64 runner, the same way
+# Tools/linux/README.md does by hand. Read-only: no secrets, and nothing reaches the release Mac.
+name: Linux
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # DrWhax/QtSwiftUI v0.1.0: crowell/QtSwiftUI e89a85c plus Serein's live-video raster and blur-cache patches.
+  QTSWIFTUI_COMMIT: b9722635f499d63584c26255570c5c823d9f095b
+
+jobs:
+  build:
+    name: Linux (ARM64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    steps:
+      - name: Make room for the toolchain image and build products
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker image prune --all --force
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: serein
+          persist-credentials: false
+
+      # The Linux build needs libsignal and GRDB only; RingRTC's native reference is for macOS interop tests.
+      - name: Fetch the pinned libsignal and GRDB and apply Serein's patches
+        working-directory: serein
+        run: |
+          git submodule update --init --depth 1 -- vendor/libsignal vendor/GRDB.swift
+          Tools/apply-vendor-patches.sh
+
+      # Serein's Package.swift files find QtSwiftUI next to the Serein checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: DrWhax/QtSwiftUI
+          ref: ${{ env.QTSWIFTUI_COMMIT }}
+          path: QtSwiftUI
+          persist-credentials: false
+
+      # Sounds come from Signal-Desktop, which is not a submodule; use the reviewed tag (as the Portfile does).
+      - name: Fetch Signal-Desktop's sounds
+        working-directory: serein
+        run: |
+          tag=$(cat Tools/upstream-desktop.txt)
+          git clone --depth 1 --branch "$tag" --filter=blob:none --sparse https://github.com/signalapp/Signal-Desktop.git Signal-Desktop
+          git -C Signal-Desktop sparse-checkout set sounds
+          ls Signal-Desktop/sounds/*.ogg > /dev/null
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the Linux toolchain (libsignal, SQLCipher, libdispatch, Swift and Qt)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: serein/vendor/libsignal
+          file: serein/Tools/linux/Dockerfile
+          tags: serein-toolchain
+          load: true
+          cache-from: type=gha,scope=linux-toolchain-arm64
+          cache-to: type=gha,scope=linux-toolchain-arm64,mode=max
+
+      - name: Build the desktop and its workers
+        run: |
+          mkdir out
+          docker run --rm --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/work" -w /work/serein \
+            serein-toolchain sh Tools/linux/build-desktop.sh /work/out
+          df -h /
+
+      - name: Package the build
+        run: tar -C out -czf serein-linux-arm64.tar.gz .
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: serein-linux-arm64
+          path: serein-linux-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
