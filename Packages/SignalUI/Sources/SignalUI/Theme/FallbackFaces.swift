@@ -2,6 +2,8 @@
 // with Inter at each bundled weight and the app's cascade list): the face CoreText, and so
 // Chromium, falls back to per script and weight. Do not edit.
 
+// SwiftFonts exists only where CoreText does (SwiftTextLayout.swift); Linux has its own text stack.
+#if canImport(CoreText)
 import Typography
 
 extension SwiftFonts {
@@ -57,3 +59,4 @@ extension SwiftFonts {
         .yiii: [400: ("/System/Library/Fonts/Supplemental/NotoSansYi-Regular.ttf", "NotoSansYi-Regular"), 500: ("/System/Library/Fonts/Supplemental/NotoSansYi-Regular.ttf", "NotoSansYi-Regular"), 600: ("/System/Library/Fonts/Supplemental/NotoSansYi-Regular.ttf", "NotoSansYi-Regular"), 700: ("/System/Library/Fonts/Supplemental/NotoSansYi-Regular.ttf", "NotoSansYi-Regular")],
     ]
 }
+#endif
